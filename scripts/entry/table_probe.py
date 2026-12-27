@@ -2,6 +2,7 @@
 """Check the K70U bootstrap mappings and optional high-address instruction fetch."""
 import argparse
 from pathlib import Path
+import runpy
 import struct
 
 from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_INTR, UC_HOOK_MEM_WRITE
@@ -40,6 +41,20 @@ def expected_tables():
     return result
 
 
+def check_test_adt(blob):
+    # The native-only payload has no TrustCache entry. F08 added one
+    # 40-byte property in the standalone generator as well.
+    require(len(blob) in (13960, 14000), "unexpected test ADT length")
+    read_adt = runpy.run_path(str(Path(__file__).parents[1] / "check-iphone-adt.py"))["read_adt"]
+    nodes = read_adt(blob)
+    gic = nodes["/device-tree/arm-io/intc"]
+    handle = gic["phandle"]
+    require(b"xiaomi,rothko" in nodes["/device-tree"]["compatible"].split(b"\0")
+            and len(handle) == 4 and any(handle) and handle == gic["interrupt-parent"]
+            and ("AAPL,phandle" not in gic if len(blob) == 13960 else gic.get("AAPL,phandle") == handle)
+            and set(nodes["/device-tree/chosen/memory-map"]) == {"name"}, "unexpected test ADT")
+
+
 def payload(image, kernel):
     size, = struct.unpack_from("<I", image, 8)
     raw = decode(image[4096:4096+size])
@@ -57,9 +72,10 @@ def payload(image, kernel):
         pos = STUB-BASE+STARTS
         require(raw[pos:pos+4096] == table.ljust(4096, b"\0"), "thread starts")
         adt, length = struct.unpack_from("<QI", raw, STUB-BASE+4096+96)
-        require(adt == VM+len(native) and length == 13960 and
-                b"xiaomi,rothko\0" in raw[XNU-BASE+len(native):XNU-BASE+len(native)+length],
-                "unexpected test ADT")
+        require(adt == VM+len(native), "unexpected ADT address")
+        start = XNU-BASE+len(native)
+        require(length <= 0x4000 and start+length <= len(raw), "truncated test ADT")
+        check_test_adt(raw[start:start+length])
     require(raw[XNU-BASE:XNU-BASE+len(native)] == native, "unexpected staged kernel")
     if stop == FRAME_EXIT:
         require(raw[XNU-BASE+SYNC_EXIT:XNU-BASE+SYNC_EXIT+4] == branch(XNU+SYNC_EXIT, STUB+0x800),
