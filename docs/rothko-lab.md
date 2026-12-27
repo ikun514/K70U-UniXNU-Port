@@ -278,3 +278,9 @@ Unicorn 用本机 FDT 和合成内存盘分别执行 EL1 与 EL2 入口。唯一
 源码 9bd5974。Zig 0.13 以 aarch64-freestanding-none 汇编 return.S 并导出 .text，使用 aarch64-linux-musl、-nostdlib、-static、-ffreestanding、-fno-stack-protector、-fno-sanitize=all、-Oz、-s 和字符串 LAB_TAG 编译 init.c。入口载体用 pack.py 和 b17201 标记生成。工程打包器 lab_set.py 接受该主体、PID 1、独立工程密钥目录、AOSP avbtool.py 1.3.0 和新输出目录。标准输入为本机原 B 槽的前 64 KiB vbmeta 数据，按需直接传输，不保存或上传设备材料。
 
 输出 K70U-b17201/boot.img 为 67,108,864 字节，压缩内核 32,008,282 字节。init_boot.img 为 8,388,608 字节，内存盘为 3,093 字节。vbmeta.img 为 10,304 字节。独立签名保留其他组件的 35 个描述符，含八个逻辑分区树，三条链的索引保持不变。工程根独立签发，未修改设备信任设置。只做结构和描述符对照。最终镜像在主机仿真中到达返回点。实测前两份 pstore 均无 b17201 标记。
+
+### b17201 首次实机结果
+
+入口 9bd5974，独立签名构建器 98f06ae。只写 boot_b、init_boot_b、vbmeta_b。重新进入硬件 Fastboot 确认 B 为活动槽，A 标记成功且可启动。没有写 A 或 LK。厂商记录中的工程公钥未被设备信任，本次解锁环境继续加载，未更改信任设置。kernel_sz 为 0x01e8685a，装载地址 0x40000000，DTB 在 0x47c80000。内存盘在 0x66f00000，长度 55,691,811，正好等于 vendor_boot 全部片段长度 55,688,718 加上 3,093 字节的实验内存盘。
+
+Linux 控制台报告 EL1，并在 0.271614 秒报告 initramfs 解码失败。0.295580 秒已执行 /init，0.295897 秒输出 K70U-ENTRY b17201 pending!。pmsg 和 console 均为 pending!，命令行没有本次标记。无法证明是否到达 XNU。1.297609 秒 Linux 请求重启至 bootloader，但 USB 没有重新枚举 Fastboot。厂商环中出现六组匹配的长度和跳转记录。A/B 机制耗尽 B 重试次数后自动恢复 A，启动完成，Root 和 SELinux 正常，B 优先级和重试次数回到 0。下一步要区分入口守卫提前返回和执行后写回失败。
