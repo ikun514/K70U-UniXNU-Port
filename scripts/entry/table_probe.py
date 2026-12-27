@@ -9,13 +9,15 @@ from unicorn import UC_HOOK_MEM_READ
 import unicorn.arm64_const as ac
 from pack import (BASE, BANNER, BANNER_TEMPLATE, STUB, XNU, PC, START, TABLE_EXIT, TRANSLATE_EXIT,
                   LINUX_PC, TABLE_ROOT, TABLE_WINDOW, VM, decode, require, branch, stage,
-                  ARM_INIT, FRAME_EXIT, SYNC_EXIT, PLATFORM_EXIT, STARTS, adapt)
+                  ARM_INIT, FRAME_EXIT, SYNC_EXIT, PLATFORM_EXIT, CLOCK_EXIT, STARTS, adapt)
 
 DT = 0x47c80000
 SIZE = 34 * 4096
 
 
 def exit_point(raw):
+    if raw[STUB-BASE+0x32c:STUB-BASE+0x334] == b"MMU1CLK1":
+        return CLOCK_EXIT
     if raw[STUB-BASE+0x32c:STUB-BASE+0x334] in (b"MMU1PE01", b"MMU1LOG1"):
         return PLATFORM_EXIT
     if raw[STUB-BASE+0x32c:STUB-BASE+0x334] == b"MMU1NAT1":
@@ -47,9 +49,9 @@ def payload(image, kernel):
             and label[:16]+b"T:" not in raw, "expected an unexecuted marker")
     require(raw[STUB-BASE+0x328:STUB-BASE+0x32c] == b"PT12", "probe mode")
     stop = exit_point(raw)
-    platform = stop == PLATFORM_EXIT
+    platform = stop in (PLATFORM_EXIT, CLOCK_EXIT)
     native = stage(kernel, tables=True, translate=stop != TABLE_EXIT,
-                   native=stop == FRAME_EXIT or platform, platform=platform)
+                   native=stop == FRAME_EXIT or platform, platform=platform, clock=stop == CLOCK_EXIT)
     if platform:
         table = adapt(kernel, native, VM, STUB+STARTS-XNU)
         pos = STUB-BASE+STARTS
@@ -105,7 +107,7 @@ def model_refresh(cpu, ambiguous, samples=None):
 def simulate(raw, corrupt=False, fdt=None, ambiguous=False, stuck=False):
     stop = exit_point(raw)
     vector = raw[STUB-BASE+0x330:STUB-BASE+0x334] == b"SVC1"
-    platform = stop == PLATFORM_EXIT
+    platform = stop in (PLATFORM_EXIT, CLOCK_EXIT)
     logo = raw[STUB-BASE+0x330:STUB-BASE+0x334] == b"LOG1"
     frame = stop == FRAME_EXIT or platform
     cpu = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
@@ -117,6 +119,8 @@ def simulate(raw, corrupt=False, fdt=None, ambiguous=False, stuck=False):
     cpu.reg_write(ac.UC_ARM64_REG_SP, 0x84000)
     saved = {(3, 0, 12, 0, 0): 0x4000, (3, 0, 4, 1, 0): 0x45000,
              (3, 3, 13, 0, 2): 0x1234, (3, 3, 13, 0, 3): 0x5678}
+    if stop == CLOCK_EXIT:
+        saved[(3, 0, 13, 0, 1)] = 0x125
     for fields, value in saved.items():
         cpu.cpr_write(*fields, value)
     for key in ((3, 0, 2, 0, 0), (3, 0, 2, 0, 1), (3, 0, 2, 0, 2),
@@ -171,11 +175,16 @@ def simulate(raw, corrupt=False, fdt=None, ambiguous=False, stuck=False):
     if platform:
         def platform_step(cpu, pc, size, arg):
             translated.append(pc)
-            if pc == VM+PLATFORM_EXIT and corrupt:
+            if pc == VM+CLOCK_EXIT and corrupt:
+                cpu.mem_write(0x43140310, struct.pack("<I", 24000000))
+            elif pc == VM+PLATFORM_EXIT and corrupt and stop == PLATFORM_EXIT:
                 cpu.mem_write(0x42664888, bytes(8))
 
         milestones = [VM+ARM_INIT, VM+0x42774c14-XNU, VM+0x43023c58-XNU,
                       VM+0x42fb65c4-XNU, VM+0x42fb332c-XNU, VM+PLATFORM_EXIT, VM-0x4000+0x680]
+        if stop == CLOCK_EXIT:
+            milestones[-1:-1] = [VM+p-XNU for p in (0x42953220, 0x429541a4, 0x4301b65c,
+                                   0x42950938, 0x4293ff24, 0x4295af30, XNU+CLOCK_EXIT)]
         for addr in milestones:
             cpu.hook_add(UC_HOOK_CODE, platform_step, begin=addr, end=addr)
     elif frame:
@@ -241,6 +250,10 @@ def simulate(raw, corrupt=False, fdt=None, ambiguous=False, stuck=False):
         require(cpu.mem_read(TABLE_ROOT, SIZE) == expected_tables(), "table contents")
     if platform:
         require(translated == milestones, f"platform milestones {translated}")
+        if stop == CLOCK_EXIT:
+            require(result == (b"R:08020018" if corrupt else b"K:0802000d"), f"clock {result}")
+            print(f"topology, initial thread, rtclock_early_init, {result.decode()}, Linux ABI restored")
+            return
         if logo:
             expected = bytearray(0xcf3000)
             if not corrupt:

@@ -498,3 +498,9 @@ python scripts/entry/fileset_inputs.py /local/core /local/iphone.toml /local/Bui
 ```
 
 15 个根扩展全部存在，依赖闭包内有 31 个可执行成员和 7 个内核接口条目。上游 Layout.validate 在 4 KiB 下通过，规划大小为 0x592c000，超过当前入口探针 0x1800000 的窗口。还未验证 RELEASE LTO 对照构建、符号绑定、真实物理装载或用户空间。OS 与 Cryptex1,SystemOS 分别指向 141-10103-223.dmg.aea 和 141-10617-235.dmg.aea。尚未取得可挂载的系统卷。固件及其内容均未提交。
+
+### b1720b 启动线程和早期时钟
+
+在 b17207 的构建参数中以 LAB_CLOCK 代替 LAB_PLATFORM。保留 4 KiB 的原生 c94ea72 内核和合成 ADT，将唯一诊断出口从平台初始化返回点延至 0xfffffff007c23e04，紧接 rtclock_early_init。沿途执行 ml_parse_cpu_topology、ml_get_boot_cpu_number、thread_bootstrap、machine_set_current_thread 和早期时钟初始化。本版无显示代码。
+
+诊断代码读取 topology_info 的版本、逻辑核数、簇数与启动核记录，交叉核对 BootCpuData、CpuDataEntries、TPIDR_EL1 与线程指针，检查 gPEClockFrequencyInfo 里的 13 MHz 时基。返回值的四个字节分别为 CPU 数、簇数、启动核号和以 MHz 计的配置频率。主机运行得到 K:0802000d。把时基字段改成 24 MHz 后得到 R:08020018。两次均检查了 Linux 入口参数及 CONTEXTIDR_EL1 等寄存器的恢复。尚未证明其他 CPU 启动、定时中断或 cpu_init 完成。

@@ -8,7 +8,7 @@ import sys
 
 from pack import (BASE, BANNER, BANNER_TEMPLATE, EXIT, LINUX_PC, PC, START,
                   STUB, VM, XNU, TABLE_EXIT, TRANSLATE_EXIT, FRAME_EXIT, PLATFORM_EXIT,
-                  branch, decode, require, stage)
+                  CLOCK_EXIT, branch, decode, require, stage)
 
 
 def table_evidence(body, kernel, console):
@@ -17,7 +17,13 @@ def table_evidence(body, kernel, console):
     tag = label[9:15]
     n, = struct.unpack_from("<I", body, 8)
     stop = exit_point(raw)
-    if stop == PLATFORM_EXIT and tag in (b"b17208", b"b17209", b"b1720a"):
+    if stop == CLOCK_EXIT:
+        require(tag == b"b1720b" and n == 32011044, "clock carrier")
+        require(struct.unpack_from("<I", raw, STUB-BASE+0x758)[0] == 0x52800966,
+                "clock completion marker")
+        stage_code = b"K"
+        value = (8 << 24) | (2 << 16) | 13
+    elif stop == PLATFORM_EXIT and tag in (b"b17208", b"b17209", b"b1720a"):
         activity = tag == b"b1720a"
         refresh = tag != b"b17208"
         require(n == {b"b17208": 32013767, b"b17209": 32015598, b"b1720a": 32015788}[tag]

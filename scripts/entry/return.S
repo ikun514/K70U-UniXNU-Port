@@ -3,7 +3,7 @@
 // Runs in the decompressed Image. No stack, disk access, MMIO or reset.
 // LAB_NATIVE executes the kernel's own stack-using prologue and vector.
 .section .text,"ax",%progbits
-#ifdef LAB_LOGO
+#if defined(LAB_LOGO) || defined(LAB_CLOCK)
 #define LAB_PLATFORM 1
 #endif
 #ifdef LAB_PLATFORM
@@ -162,6 +162,10 @@ check_mmu:
   stp   x9, x10, [x29, #96]
   mrs   x9, tpidr_el1
   str   x9, [x29, #112]
+#ifdef LAB_CLOCK
+  mrs   x9, contextidr_el1
+  str   x9, [x29, #120]
+#endif
 #endif
 #endif
 #endif
@@ -286,6 +290,8 @@ linux_entry_branch:
 #ifdef LAB_PLATFORM
 #ifdef LAB_LOGO
   .ascii "LOG1"
+#elif defined(LAB_CLOCK)
+  .ascii "CLK1"
 #else
   .ascii "PE01"
 #endif
@@ -443,6 +449,64 @@ restore_result:
   b     table_done
 .org 0x680
 #ifdef LAB_PLATFORM
+#ifdef LAB_CLOCK
+  // arm_init has installed the first thread and returned from rtclock_early_init.
+  adr   x15, start
+  mov   w6, #'T'
+  add   x10, x15, #0x1d9, lsl #12
+  add   x10, x10, #0xa60
+  ldp   w8, w9, [x10]
+  ldr   w11, [x10, #12]
+  lsl   w9, w9, #24
+  orr   w9, w9, w11, lsl #16
+  cmp   w8, #2
+  b.ne  platform_out
+  ldr   x12, [x10, #40]
+  sub   x13, x12, x15
+  cmp   x13, #0x180, lsl #12
+  b.lo  platform_out
+  cmp   x13, #0x200, lsl #12
+  b.hs  platform_out
+  tst   x12, #7
+  b.ne  platform_out
+  ldr   w12, [x12]
+  cmp   w12, #8
+  b.hs  platform_out
+  orr   w9, w9, w12, lsl #8
+  mov   w6, #'B'
+  add   x11, x15, #0xc7e, lsl #12
+  add   x11, x11, #0xf60
+  cmp   x19, x11
+  b.ne  platform_out
+  ldrh  w11, [x19]
+  cmp   w11, w12
+  b.ne  platform_out
+  add   x11, x15, #0xcf3, lsl #12
+  add   x11, x11, #0xbb8
+  add   x11, x11, x12, lsl #4
+  ldr   x11, [x11, #8]
+  cmp   x11, x19
+  b.ne  platform_out
+  mrs   x11, tpidr_el1
+  cmp   x11, x20
+  b.ne  platform_out
+  ldr   x11, [x19, #0x30]
+  cmp   x11, x20
+  b.ne  platform_out
+  mov   w6, #'R'
+  add   x11, x15, #0xd40, lsl #12
+  ldr   w11, [x11, #0x310]
+  movz  w12, #0x4240
+  movk  w12, #0xf, lsl #16
+  udiv  w13, w11, w12
+  and   w13, w13, #255
+  orr   w9, w9, w13
+  movz  w12, #0x5d40
+  movk  w12, #0xc6, lsl #16
+  cmp   w11, w12
+  b.ne  platform_out
+  mov   w6, #'K'
+#else
   // PE_init_platform(FALSE, BootArgs) just returned.
   mov   w6, #'A'
   mov   x9, x20
@@ -495,6 +559,7 @@ restore_result:
   b.ne  platform_out
   orr   x9, x9, x11
   mov   w6, #'P'
+#endif
 platform_out:
   // Native fixups and platform setup write many pages. Flush the entire
   // bounded kernel mapping before switching back to uncached Linux entry.
@@ -634,6 +699,10 @@ skip_logo:
   ldp   x10, x11, [x29, #104]
   msr   cpacr_el1, x10
   msr   tpidr_el1, x11
+#ifdef LAB_CLOCK
+  ldr   x10, [x29, #120]
+  msr   contextidr_el1, x10
+#endif
   b     restore_result
 #else
 high_pc:

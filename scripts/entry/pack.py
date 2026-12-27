@@ -24,6 +24,7 @@ ARM_INIT = 0xc1f608
 FRAME_EXIT = ARM_INIT + 19*4
 SYNC_EXIT = 0x5460e8
 PLATFORM_EXIT = 0xc1fc90
+CLOCK_EXIT = 0xc1fe04
 TABLE_ROOT = 0x425b7000
 TABLE_WINDOW = 12 << 21
 
@@ -72,7 +73,7 @@ def native_returns(image):
         image[src:src+4] = branch(XNU+src, STUB+dst)
 
 
-def stage(kernel, tables=False, translate=False, native=False, platform=False):
+def stage(kernel, tables=False, translate=False, native=False, platform=False, clock=False):
     magic, cpu, sub, kind, n, length = struct.unpack_from("<6I", kernel)
     require((magic, cpu, sub & 255, kind) == (0xfeedfacf, 0x100000c, 2, 2), "arm64e executable")
     image = bytearray()
@@ -127,7 +128,11 @@ def stage(kernel, tables=False, translate=False, native=False, platform=False):
         if platform:
             require(struct.unpack_from("<4I", image, PLATFORM_EXIT-12) ==
                     (0x52800000, 0xaa1403e1, 0x97fe4a4e, 0x97e4cc05), "PE_init_platform call")
-            image[PLATFORM_EXIT:PLATFORM_EXIT+4] = branch(XNU+PLATFORM_EXIT, STUB+0x680)
+            stop = CLOCK_EXIT if clock else PLATFORM_EXIT
+            if clock:
+                require(struct.unpack_from("<4I", image, stop-12) ==
+                        (0xb902429f, 0x97e4704a, 0x97e4dc4c, 0xf0ffa3c0), "clock path")
+            image[stop:stop+4] = branch(XNU+stop, STUB+0x680)
         else:
             native_returns(image)
     else:
@@ -181,8 +186,9 @@ def pack(boot, shim, kernel, adt, tag, logo=None, picture=None):
     raw.extend(code)
     display = shim[0x330:0x334] == b"LOG1"
     require(display == (logo is not None) == (picture is not None), "logo arguments")
-    platform = display or shim[0x330:0x334] == b"PE01"
-    image = stage(kernel, tables, translate, platform or shim[0x330:0x334] == b"NAT1", platform)
+    clock = shim[0x330:0x334] == b"CLK1"
+    platform = clock or display or shim[0x330:0x334] == b"PE01"
+    image = stage(kernel, tables, translate, platform or shim[0x330:0x334] == b"NAT1", platform, clock)
     used = len(image) + 0x4000
     span = TABLE_WINDOW if tables else used
     args = bytearray(XNU-STUB-4096)
