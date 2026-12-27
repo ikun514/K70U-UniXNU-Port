@@ -137,8 +137,9 @@ def build(deps, work, jobs, prepare, reference):
     require(status["configured"] and board["os"]["name"] == PROFILE
             and board["arch"]["name"] == "arm64e" and board["ipsw"]["product"] == "iPhone18,2"
             and xnu == [pins["iphone_reference"]["xnu_revision"]]
-            and len(status["patch_order"]) == 104 and
-            Path(status["patch_order"][-1]) == device / "patches/xnu/ios27/0001-guarded-stack-alignment.patch",
+            and len(status["patch_order"]) == 105 and
+            Path(status["patch_order"][-1]) == device / "patches/xnu/ios27/0002-typed-notification-handler.patch"
+            and Path(status["patch_order"][-2]) == device / "patches/xnu/ios27/0001-guarded-stack-alignment.patch",
             "Unexpected target or patch selection")
     (work / "status.json").write_text(json.dumps(status, indent=2), encoding="utf8")
     if prepare:

@@ -1,0 +1,41 @@
+diff --git a/iokit/DriverKit/Makefile b/iokit/DriverKit/Makefile
+--- a/iokit/DriverKit/Makefile
++++ b/iokit/DriverKit/Makefile
+@@ -62,3 +62,6 @@
+-	$(_v)$(IIG) --def $< --header $@ --impl $(patsubst %.h,%.iig.cpp,$@) --framework-name DriverKit ${OTHER_IIG_FLAGS} -- ${OTHER_IIG_CFLAGS} $(_vstdout)
++	$(_v)$(IIG) --def $< --header $@ --impl $(patsubst %.h,%.iig.cpp,$@) --framework-name DriverKit ${OTHER_IIG_FLAGS} -- ${OTHER_IIG_CFLAGS} $(_vstdout)
++	$(_v)if test "$(notdir $@)" = IOService.h; then \
++		python3 "$(SRCROOT)/iokit/DriverKit/k70u_notification.py" "$(patsubst %.h,%.iig.cpp,$@)" || { $(RM) "$@"; exit 1; }; \
++	fi
+
+ $(GENERATED_IMPL) : $(GENERATED_HEADERS)
+diff --git a/iokit/DriverKit/k70u_notification.py b/iokit/DriverKit/k70u_notification.py
+new file mode 100644
+--- /dev/null
++++ b/iokit/DriverKit/k70u_notification.py
+@@ -0,0 +1,25 @@
++"""Use a typed C++ callback for the IOService notification RPC on K70U."""
++from pathlib import Path
++import sys
++
++path = Path(sys.argv[1])
++source = path.read_text(encoding="utf-8")
++call = ("            ret = IOService::StateNotificationItemCreate_Invoke(rpc, self, "
++        "SimpleMemberFunctionCast(IOService::StateNotificationItemCreate_Handler, "
++        "*self, &IOService::StateNotificationItemCreate_Impl));")
++if source.count(call) != 1:
++    raise SystemExit("Unexpected iig-port IOService notification dispatch")
++# The handler receives the same IOService passed to _Invoke. Keep its RPC
++# validation, argument decoding, result propagation and reply construction.
++typed = """#if KERNEL && !defined(XNU_FILESET_REFERENCE)
++            IOService::StateNotificationItemCreate_Handler create =
++                [](OSMetaClassBase *object, OSString *name, OSDictionary *value)
++                    -> kern_return_t {
++                    return static_cast<IOService *>(object)
++                        ->StateNotificationItemCreate_Impl(name, value);
++                };
++            ret = IOService::StateNotificationItemCreate_Invoke(rpc, self, create);
++#else
++""" + call + """
++#endif"""
++path.write_text(source.replace(call, typed), encoding="utf-8", newline="\n")

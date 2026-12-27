@@ -33,7 +33,15 @@ python scripts/entry/strict_fileset.py ../deps/core ../deps/diting /local/BuildM
 
 2927be7 的预链接器在处理原厂组件的栈余量检查时发现开发内核缺少 `_unixnu_kernel_stack_shift`，仅写出配对记录。根据 XNU stack_alloc_internal 使用的两个低端保护页和一个高端保护页，4 KiB 目标按整个分配范围对齐，再从对齐值计算偏移位数。保留保护页和原有检查。参考 [diting 的 4 KiB 适配](https://github.com/dddqmmx/UniXNU-diting/blob/54b7cd546edd1124323e92cfff363812d05beaa9/patches/xnu-ios27/ios27-4k-arm64e-userland.patch)。
 
-当前清单按架构、SoC、系统和设备顺序共应用 104 个补丁。设备补丁通过新的 patches/xnu/series 选取，旧版 18 项移至同目录的 series-legacy。Windows 的全系列应用检查通过。Ubuntu 增量开发内核链接完成，nm 在 0xfffffff0071a9850 找到栈位数符号。对照构建有 XNU_FILESET_REFERENCE 定义，保留原始栈实现，沿用已经构建的 RELEASE 对照内核。
+3af42b1 清单按架构、SoC、系统和设备顺序共应用 104 个补丁。设备补丁通过新的 patches/xnu/series 选取，旧版 18 项移至同目录的 series-legacy。Windows 的全系列应用检查通过。Ubuntu 增量开发内核链接完成，nm 在 0xfffffff0071a9850 找到栈位数符号。对照构建有 XNU_FILESET_REFERENCE 定义，保留原始栈实现，沿用已经构建的 RELEASE 对照内核。
+
+### F14 之后的通知回调实验
+
+F14 的 PLATPM 位于 IOService::setPlatform 调用之前。该函数初始化 IOSystemStateNotification，后者调用 StateNotificationItemCreate。开发内核与预链接集合的对应指令一致。集合偏移 0x4316f10 落在 IOService::_Dispatch 分发到 StateNotificationItemCreate_Impl 的调用处，0x44b5600 是 panic_with_thread_kernel_state 对 panic 的调用，0x3bb1864 在 DebuggerTrapWithState 内。后两个位置不能用来确定首个异常的类型。尚无证据表明执行到了 PMInstantiatePowerDomains。
+
+第 105 个补丁只改变开发内核的这一个分发点。[Linux IIG 生成器](https://github.com/Nyktis/iig-port/blob/ea6d147d668ca15d490da638012243fcd705f30d/iig.cpp#L3230-L3233)原先通过成员函数转换生成回调。这里用符合 Handler 声明的普通 C++ 函数调用原来的成员函数。保留 _Invoke、参数验证、返回处理和 RELEASE 对照分支。若生成点缺失或不唯一，构建立刻失败。未改动指针认证、签名策略或启动验证。
+
+本地主机使用最小 C++ 模型验证了空值、非空值和错误返回，另验证了拒绝缺失、重复的生成点。该测试无法确认硬件异常的具体类型。新内核需重新进行严格预链接并按新符号布局重新定位诊断点。不能对新内核沿用 F14 固定偏移。下一项真机证据为 PMROOT 或更后的执行记录。
 
 ## 2026-12-27 构建记录
 
