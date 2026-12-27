@@ -1,4 +1,4 @@
-"""F03 to F24 early-boot diagnostics for the local K70U development kernel only."""
+"""F03 to F25 early-boot diagnostics for the local K70U development kernel only."""
 from pathlib import Path
 import struct
 import subprocess
@@ -553,7 +553,36 @@ MEMORY_SITES = tuple(x for x in SELECTOR_SITES if x[2] not in (
     (0x3e21238, 0x97f70a2e, "MDGOOD"),
     (0x3e21278, 0x97f70a1e, "MDFAIL"),
 )
+# Both sites are the C-string arguments of OSSymbol::withCStringNoCopy
+# in this development XNU's OSMetaClass::postModLoad. No arbitrary logging.
+STORAGE_NAMES = {
+    "MODNAM": (
+        ("com.apple.iokit.IOStorageFamily", "STORAG"),
+        ("com.apple.filesystems.apfs", "APFSLD"),
+        ("com.apple.iokit.IOHIDFamily", "HIDMOD"),
+        ("com.apple.iokit.IOReportFamily", "REPORT"),
+    ),
+    "CLSNAM": (
+        ("IOBlockStorageDevice", "BLOCKD"),
+        ("IOBlockStorageDriver", "BLOCKR"),
+        ("IOMedia", "IMEDIA"),
+        ("IOMediaBSDClient", "MEDBSD"),
+        ("AppleAPFSContainerScheme", "SCHEME"),
+        ("AppleAPFSContainer", "APCONT"),
+        ("AppleAPFSVolume", "APVOLM"),
+        ("AppleAPFSVolumeBSDClient", "VOLBSD"),
+        ("IOReportHub", "RPHUB!"),
+        ("IOHIDEventDriver", "HIDEVT"),
+    ),
+}
+STORAGE_SITES = tuple(x for x in MEMORY_SITES if x[2] not in (
+    "MDPATH", "MDADDR", "MDADD!", "RDARGS", "CHOSEN", "RDXML!", "RDCAST",
+)) + (
+    (0x42b5028, 0x9400ed07, "MODNAM"),
+    (0x42b5250, 0x9400ec7d, "CLSNAM"),
+)
 DT_MODES = {
+    "F25": STORAGE_SITES,
     "F24": MEMORY_SITES,
     "F07": DT_SITES, "F08": DT_SITES, "F09": BSD_SITES,
     "F10": FINAL_SITES, "F11": FINAL_SITES, "F12": CPU_SITES,
@@ -642,19 +671,19 @@ def validate_vm(kernel, native, boot, io, dt, bsd, final, notify):
 
 
 def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_tag="F07"):
-    validate(kernel, native, notify=dt_tag in ("F15", "F16", "F17", "F18", "F19", "F20", "F24"))
+    validate(kernel, native, notify=dt_tag in ("F15", "F16", "F17", "F18", "F19", "F20", "F24", "F25"))
     require(sum((boot, vm, io, dt)) <= 1, "choose one diagnostic mode")
     require(dt_tag in DT_MODES and (dt or dt_tag == "F07"), "unexpected DT marker")
     final = dt_tag in ("F10", "F11")
     bsd = final or dt_tag == "F09"
     io = io or dt
-    cpu = dt_tag in ("F12", "F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F24")
+    cpu = dt_tag in ("F12", "F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F24", "F25")
     sites = DT_MODES[dt_tag] if dt else IO_SITES if io else BOOT_SITES if boot else VM_SITES if vm else SITES
     flags = ["-DK70U_F07"] if dt else ["-DK70U_F06"] if io else ["-DK70U_F05"] if boot else ["-DK70U_F04"] if vm else []
     if cpu:
         check_alias_cell(kernel, native)
         flags.append("-DK70U_F12")
-        if dt_tag in ("F15", "F16", "F17", "F18", "F19", "F20", "F24"):
+        if dt_tag in ("F15", "F16", "F17", "F18", "F19", "F20", "F24", "F25"):
             flags.extend(["-DK70U_F14", "-DK70U_F15"])
             if dt_tag in ("F17", "F19"):
                 if dt_tag == "F19":
@@ -663,8 +692,13 @@ def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_t
                 require(kernel[0x2be75d:0x2be76a] == b"Waiting_'%s'\0" and
                         kernel[0x4352bec:0x4352bf4] == bytes.fromhex("e1c30191e00314aa"),
                         "expected development wait name on stack")
-            if dt_tag in ("F20", "F24"):
+            if dt_tag in ("F20", "F24", "F25"):
                 flags.append("-DK70U_F20")
+                if dt_tag == "F25":
+                    flags.append("-DK70U_F25")
+                    for pc, expected in ((0x42b5020, "c81a43f9000140f907ed0094f30300aa"),
+                                         (0x42b5248, "157978f8a00e40f97dec0094e10300aa")):
+                        require(kernel[pc:pc+16] == bytes.fromhex(expected), "postModLoad inputs")
                 if dt_tag == "F24":
                     flags.append("-DK70U_F24")
                     require(kernel[0x229b23:].startswith(b"Added memory device md") and
@@ -692,7 +726,7 @@ def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_t
     if final:
         flags.append("-DK70U_F10")
     if vm or boot or io:
-        validate_vm(kernel, native, boot, io, dt, bsd, final, dt_tag in ("F15", "F16", "F17", "F18", "F19", "F20", "F24"))
+        validate_vm(kernel, native, boot, io, dt, bsd, final, dt_tag in ("F15", "F16", "F17", "F18", "F19", "F20", "F24", "F25"))
     with tempfile.TemporaryDirectory() as tmp:
         obj, raw = Path(tmp)/"f03.o", Path(tmp)/"f03.bin"
         if io or boot:
@@ -703,8 +737,20 @@ def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_t
                     target = "parent_" + PARENT[name]
                 if dt_tag == "F24" and name == "MDGOOD":
                     target = "memory_header"
+                if dt_tag == "F25" and name in STORAGE_NAMES:
+                    target = "watch_" + name
                 slots.append(f"boot_point {name},{target}\n")
             (Path(tmp)/"post_slots.inc").write_bytes("".join(slots).encode("ascii"))
+            if dt_tag == "F25":
+                table = []
+                for kind, names in STORAGE_NAMES.items():
+                    table.append(f"table_{kind}:")
+                    for text, marker in names:
+                        require(len(marker) == 6 and len(text) < 200, "bad observer table")
+                        table.extend([f".byte {17+len(text)+1}", f'.ascii "K70U-F25:{marker}\\n"',
+                                      f'.asciz "{text}"'])
+                    table.append(".byte 0")
+                (Path(tmp)/"storage.inc").write_bytes(("\n".join(table)+"\n").encode("ascii"))
             flags.extend(["-I", tmp])
         subprocess.run([zig, "cc", "-target", "aarch64-freestanding-none", "-c", *flags,
                         Path(__file__).with_suffix(".S"), "-o", obj], check=True)
@@ -716,15 +762,15 @@ def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_t
     require(len(code) == 0xa00 and not any(kernel[PAD:PAD+len(code)]) and
             not any(native[NATIVE+PAD-ENTRY:NATIVE+PAD-ENTRY+len(code)]), "startup padding")
     out = bytearray(kernel)
-    if dt_tag in ("F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F24"):
+    if dt_tag in ("F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F24", "F25"):
         # IOPlatformExpertDevice::startIOServiceMatching in the locally
         # compiled kernel. Only F13-F17 force kIOServiceSynchronous.
-        start = NOTIFY_REGISTER if dt_tag in ("F15", "F16", "F17", "F18", "F19", "F20", "F24") else 0x43a8f4c
+        start = NOTIFY_REGISTER if dt_tag in ("F15", "F16", "F17", "F18", "F19", "F20", "F24", "F25") else 0x43a8f4c
         orig = bytes.fromhex("08820a91095241f9e00314aa01008052f10308aa31abeff231093fd7")
         ref = NATIVE + start - ENTRY
         require(kernel[start:start+len(orig)] == native[ref:ref+len(orig)] == orig,
                 "platform registerService call")
-        if dt_tag not in ("F18", "F19", "F20", "F24"):
+        if dt_tag not in ("F18", "F19", "F20", "F24", "F25"):
             struct.pack_into("<I", out, start+12, 0x52800041)  # mov w1, #2
     out[PAD:PAD+len(code)] = code
     if vm or boot or io:

@@ -1142,3 +1142,11 @@ check_f03.py FILESET NATIVE ZIG --f24 在 Unicorn 检查 21 个诊断位置。MD
 THREAD PLATOK BSDINI VFSOUT IOBPUB BSDOUT ROOTIN RDARGS CHOSEN RDXML! RDCAST MDPATH MDADDR MDADD! MDNXSB RDWAIT
 
 F24 首次在这台 K70U 的 XNU 实例中观察到内存盘注册成功路径，同时在该盘开头读到 NXSB 和预期的 4096 字节块、4096 块几何。它来自本次唯一传入的 16 MiB AppOS。没有通过 UFS 读盘，未证明 XNU 文件系统已解析卷 UUID 或列出目录。OS 根选择没有改成 AppOS，仍在等候根服务，未见 ROOTOK 或 MOUNT!。
+
+### F25 观察存储类注册
+
+F24 的内存盘走 XNU BSD 的 mdevadd。它本身不能证明 IOStorageFamily 已提供 IOMedia 或 APFS 服务。沿用 966c370、完整 AppOS 内存盘和真实 OS 选择器，观察自编 XNU 的 OSMetaClass::postModLoad 中提交给 OSSymbol::withCStringNoCopy 的模块标识和类名，只将命中的固定名称记为 6 字符标记。位置在插入类字典之前，不能据此断言注册最终完成或设备服务已匹配。对原有调用者无返回值改写，无 UFS 或文件系统写操作。
+
+STORAG 为 IOStorageFamily，APFSLD 为 com.apple.filesystems.apfs。BLOCKD、BLOCKR、IMEDIA、MEDBSD 分别代表 IOBlockStorageDevice、IOBlockStorageDriver、IOMedia、IOMediaBSDClient。SCHEME、APCONT、APVOLM、VOLBSD 分别为 AppleAPFSContainerScheme、AppleAPFSContainer、AppleAPFSVolume、AppleAPFSVolumeBSDClient。另用 IOHIDFamily 和 IOReportFamily 作对照。MDGOOD 表示内存盘创建成功路径。
+
+check_f03.py FILESET NATIVE ZIG --f25 在 Unicorn 验证 16 个位置，遍历 14 个标识和空串、前缀、扩展名等不匹配输入，字符串终止符在映射末字节。验证返回调用位置、寄存器保护和日志内容。LZ4 为 49744019 字节。

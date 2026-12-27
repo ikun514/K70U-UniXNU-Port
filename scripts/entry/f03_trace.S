@@ -120,7 +120,10 @@ emit_pc:
   strb w14, [x11]
   b record_done
 #ifdef K70U_F15
-#ifdef K70U_F24
+#ifdef K70U_F25
+panic_label: .ascii "K70U25P:"
+sync_label: .ascii "F25:S00:"
+#elif defined(K70U_F24)
 panic_label: .ascii "K70U24P:"
 sync_label: .ascii "F24:S00:"
 #elif defined(K70U_F20)
@@ -563,6 +566,32 @@ memory_header:
   adr x15, memory_label
   b mapped_kernel
 memory_label: .ascii "K70U-F24:MDNXSB\n"
+#endif
+#ifdef K70U_F25
+// Compare only until the first mismatch or terminator. x0 is the same
+// input string that the original call consumes. Unlisted names emit nothing.
+watch_MODNAM:
+  adr x9, table_MODNAM
+  b watch_row
+watch_CLSNAM:
+  adr x9, table_CLSNAM
+watch_row:
+  cbz x0, skip
+  ldrb w10, [x9]
+  cbz w10, skip
+  add x15, x9, #1
+  add x11, x9, #17
+  add x9, x9, x10
+  mov x12, x0
+watch_compare:
+  ldrb w13, [x11], #1
+  ldrb w14, [x12], #1
+  cmp w13, w14
+  b.ne watch_row
+  cbnz w13, watch_compare
+  b mapped_kernel
+#include "storage.inc"
+.balign 4
 #endif
 .org 0x880, 0
 map_kernel:
