@@ -960,3 +960,13 @@ F19 的 ADT 不含 root-matching，启动参数中没有 rd 或 rootdev。XNU �
 THREAD PLATOK BSDINI UNLOCK VFSOUT IOBPUB BSDOUT ROOTIN IOBWAI TIMED! UNLOCK RDARGS CHOSEN RDXML! RDCAST RDWAIT TIMED!
 
 已到读取 /chosen、解析 XML、尝试字典转换以及开始等待根服务的调用点。没有记录 RDFALL 和 HFSTYP。结合主机回读，符合走显式匹配路径的预期。RDCAST 记录在转换前，没有直接记录返回对象。TIMED! 在定时等待调用前，不能推断已经超时。没有 ROOTOK 或 MOUNT!，没有证据表明目标卷存在。保持默认注册和显式 OS 选择器，后续优先解决只读介质发布。
+
+### F20 的 UFS 驱动目标文件
+
+在 Linux 上使用 scripts/build-iphone-linux.py 生成 iPhone 内核编译记录。将 Apple IOStorageFamily 固定在 7edb88fbae296fb7c8ce2f64e115e116e566d51c。沿用上游的 compile_command 和该树的 TargetConditionals.h。以下命令中的 TREE 指向 out/rothko/ios-27.2.1-24B156/rothko/tree，STORAGE 为 IOStorageFamily 检出目录，OUT 为仓库外的产物目录。
+
+```sh
+python3 drivers/NativeMtkUfs/Test/build-object.py "$TREE" "$STORAGE" "$OUT"
+```
+
+编译整个 NativeMtkUfs.cpp，保留 XNU 头文件的指定初始化器警告，检查 Mach-O 类型和 arm64e 子类型后才发布 NativeMtkUfs.o。此次独立编译发现仍引用其他设备的 yunluo_log_position。目标文件不代表链接成功、加载驱动或访问闪存。
