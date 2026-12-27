@@ -56,3 +56,41 @@ SPI6.0 的设备树时钟上限为 15 MHz，FocalTech 支持 10 个触点，每�
 ## A/B 状态
 
 引导加载程序报告 A 槽 successful=yes、unbootable=no，B 槽 successful=no、unbootable=yes、retry-count=0。B 槽存在启动分区，但无法作为已验证的回退系统。未切换槽位或写入分区，手机仍从 A 槽正常启动。
+
+## 在 Android 进程中检查 DarwinBoot 加载布局
+
+本次将 [DarwinBoot 的固定版本](https://github.com/UniXNU/DarwinBoot/tree/e27fa7b0708023282b7bc9850e2b913efe96b51c/DarwinBootPkg/Driver) 中的 ParseKernel、AdtNode、AdtWindowConsistent 和 PlaceImage 编译成 ARM64 用户空间程序。使用 Linux C 库适配只读解析所需的基础类型和内存操作。在同一台实验机上输入 [c94ea72 的原生内核](linux-build.md)和 13,960 字节的合成测试 ADT。程序只在进程堆上排列段，未执行内核指令、申请固件物理页或调用 ExitBootServices。
+
+| 结果 | 实测值 |
+| --- | --- |
+| 解析程序退出状态 | 0 |
+| 非空映射段 | 10 个，Mach-O 另有 8 个零长度段 |
+| 入口相对内核基址的偏移 | 0x54a490 |
+| 启动参数、设备树相对偏移 | 0x17b8000、0x17bc000 |
+| 本次布局占用 | 0x17c0000，即 23.75 MiB |
+| 缺省连续窗口、32 MiB 对齐后的偏移 | 256 MiB、0x1004000 |
+
+按上游 [AllocateWindow](https://github.com/UniXNU/DarwinBoot/blob/e27fa7b0708023282b7bc9850e2b913efe96b51c/DarwinBootPkg/Driver/DarwinBoot.c#L565-L604) 的对齐规则检查[旧固件静态表](https://github.com/ChallengeThePeak/Silicium-Rothko/blob/1042eec40697720087cd0955090766112b243cd0/Platforms/Xiaomi/rothkoPkg/Library/MemoryMapLib/MemoryMapLib.c)，Free 03a 和 Free 16 的大小在纸面上满足要求。这两段仅作为离线对照，不能硬编码为实机地址。下一步需取得启动当次的 UEFI 内存描述符、保留区及固件输入范围，排除交叠。
+
+### 构建和输入格式
+
+使用 Zig 0.13.0 和上述固定提交的可信 DarwinBoot 源码。输出在仓库外。
+
+```sh
+python3 scripts/build-loader-check.py ../DarwinBoot/DarwinBootPkg/Driver ../load-check
+```
+
+只对无 ramdisk、无额外组件的测试组合使用。向程序标准输入依次发送两个 32 位小端长度值、Mach-O 数据和 ADT 数据。以下命令用于已放置这三个文件的 Android 临时目录。完成后清理本次生成的临时文件。
+
+```sh
+set -o pipefail
+emit_size() {
+  n=$(wc -c < "$1")
+  for shift_bits in 0 8 16 24; do
+    printf "\\$(printf '%03o' "$(( (n >> shift_bits) & 255 ))")"
+  done
+}
+(emit_size macho.data && emit_size adt.data && cat macho.data adt.data) | ./load-check
+```
+
+退出状态 2–3 表示输入长度或传输异常，4 表示内核解析失败，5–6 表示 ADT 解析失败或包含不支持的组件，7–10 表示内存窗口或布局检查失败。本轮旧版 Windows adb 的直接二进制标准输入传输中断，改用手机本地管道后完成解析。手机上的三个临时文件已删除。
