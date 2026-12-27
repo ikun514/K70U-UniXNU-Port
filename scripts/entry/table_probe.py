@@ -5,6 +5,7 @@ from pathlib import Path
 import struct
 
 from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_INTR, UC_HOOK_MEM_WRITE
+from unicorn import UC_HOOK_MEM_READ
 import unicorn.arm64_const as ac
 from pack import (BASE, BANNER, BANNER_TEMPLATE, STUB, XNU, PC, START, TABLE_EXIT, TRANSLATE_EXIT,
                   LINUX_PC, TABLE_ROOT, TABLE_WINDOW, VM, decode, require, branch, stage,
@@ -68,7 +69,7 @@ def payload(image, kernel):
     return raw, label
 
 
-def model_refresh(cpu, ambiguous):
+def model_refresh(cpu, ambiguous, samples=None):
     writes = []
     banks = [0x14001000, 0x14201000, 0x14401000, 0x14601000]
     dsi, ovl = 0x1420a000, 0x14402000
@@ -84,6 +85,11 @@ def model_refresh(cpu, ambiguous):
     for i in range(1+int(ambiguous)):
         reg(banks[1]+0x30+i*32, 0x8000)
         reg(banks[2]+0x30+i*32, 1)
+    if samples is not None:
+        sequence = iter(samples)
+        def busy(c, access, addr, size, value, arg):
+            reg(dsi+12, next(sequence, samples[-1]) << 31)
+        cpu.hook_add(UC_HOOK_MEM_READ, busy, begin=dsi+12, end=dsi+12)
     reg(ovl+12, 1)
     reg(ovl+32, (2712 << 16) | 1220)
     reg(ovl+0x2c, 3)
@@ -96,7 +102,7 @@ def model_refresh(cpu, ambiguous):
     return writes
 
 
-def simulate(raw, corrupt=False, fdt=None, ambiguous=False):
+def simulate(raw, corrupt=False, fdt=None, ambiguous=False, stuck=False):
     stop = exit_point(raw)
     vector = raw[STUB-BASE+0x330:STUB-BASE+0x334] == b"SVC1"
     platform = stop == PLATFORM_EXIT
@@ -122,9 +128,11 @@ def simulate(raw, corrupt=False, fdt=None, ambiguous=False):
         cpu.mem_protect(addr, size, 3)
     cpu.mem_write(TABLE_ROOT, b"\xa5"*SIZE)
     if logo:
-        refresh = raw[BANNER+9:BANNER+15] == b"b17209"
+        activity = raw[BANNER+9:BANNER+15] == b"b1720a"
+        refresh = activity or raw[BANNER+9:BANNER+15] == b"b17209"
         if refresh:
-            writes = model_refresh(cpu, ambiguous)
+            samples = (1,) if stuck else (0, 1, 0)
+            writes = model_refresh(cpu, ambiguous, samples if activity else None)
         require(fdt and 40 <= len(fdt) <= 0x400000, "need live FDT on stdin")
         cpu.mem_map(DT, 0x400000, 1)
         cpu.mem_write(DT, fdt)
@@ -132,7 +140,7 @@ def simulate(raw, corrupt=False, fdt=None, ambiguous=False):
 
         def omit_delay(cpu, pc, size, arg):
             # Model a zero timer frequency only after both readbacks.
-            cpu.reg_write(ac.UC_ARM64_REG_X10, 0)
+            cpu.reg_write(ac.UC_ARM64_REG_X9 if activity else ac.UC_ARM64_REG_X10, 0)
 
         delay = 0x43bd0624 if refresh else 0x43bd04bc
         cpu.hook_add(UC_HOOK_CODE, omit_delay, begin=delay, end=delay)
@@ -245,6 +253,8 @@ def simulate(raw, corrupt=False, fdt=None, ambiguous=False):
             success = b"L:00002d02"
             if refresh:
                 success = b"L:20000000" if ambiguous else b"L:80632d02"
+                if activity and not ambiguous:
+                    success = b"L:a9632d02" if stuck else b"L:a6632d02"
                 allowed = [(0x14201020, 4, 1), (0x14401020, 4, 1),
                            (0x1420a000, 4, 0), (0x1420a000, 4, 1)]
                 require(writes == ([] if corrupt or ambiguous else allowed), f"display writes {writes}")
@@ -289,5 +299,7 @@ if __name__ == "__main__":
     fdt = sys.stdin.buffer.read(0x400001) if data[STUB-BASE+0x330:STUB-BASE+0x334] == b"LOG1" else None
     simulate(data, fdt=fdt)
     simulate(data, corrupt=True, fdt=fdt)
-    if data[BANNER+9:BANNER+15] == b"b17209":
+    if data[BANNER+9:BANNER+15] in (b"b17209", b"b1720a"):
         simulate(data, ambiguous=True, fdt=fdt)
+    if data[BANNER+9:BANNER+15] == b"b1720a":
+        simulate(data, stuck=True, fdt=fdt)

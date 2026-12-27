@@ -17,24 +17,30 @@ def table_evidence(body, kernel, console):
     tag = label[9:15]
     n, = struct.unpack_from("<I", body, 8)
     stop = exit_point(raw)
-    if stop == PLATFORM_EXIT and tag in (b"b17208", b"b17209"):
-        refresh = tag == b"b17209"
-        require(n == (32015598 if refresh else 32013767)
+    if stop == PLATFORM_EXIT and tag in (b"b17208", b"b17209", b"b1720a"):
+        activity = tag == b"b1720a"
+        refresh = tag != b"b17208"
+        require(n == {b"b17208": 32013767, b"b17209": 32015598, b"b1720a": 32015788}[tag]
                 and raw[STUB-BASE+0x330:STUB-BASE+0x334] == b"LOG1",
                 "different display carrier")
         require(struct.unpack_from("<6Q", raw, STUB-BASE+4096+40) ==
                 (0xfd91f000, 1, 4992, 1220, 2712, 32), "video settings")
         freq = 0x3bd0620 if refresh else 0x3bd04b8
-        require(struct.unpack_from("<I", raw, freq)[0] == 0xd53be00a, "display helper")
+        require(struct.unpack_from("<I", raw, freq)[0] ==
+                (0xd53be009 if activity else 0xd53be00a), "display helper")
         pic = raw[0x3be0000:0x3be4000]
         require(pic.count(0) == 10623, "different picture")
         stage_code = b"L"
         value = 2*(len(pic)-pic.count(0))
         if refresh:
-            results = re.findall(rb"K70U-XNU b17209:L:([0-9a-f]{8})", console)
+            results = re.findall(rb"K70U-XNU " + tag + rb":L:([0-9a-f]{8})", console)
             require(len(results) == 1, "missing refresh result")
             v = int(results[0], 16)
-            require(v >> 28 == 8 and (v >> 24 & 15) < 10 and v >> 20 & 2
+            if activity:
+                require(v >> 24 in (0xa6, 0xae), "no new DSI BUSY rise and fall")
+            else:
+                require(v >> 28 == 8 and (v >> 24 & 15) < 10, "invalid display group")
+            require(v >> 20 & 2
                     and v >> 20 & 12 and 1 <= (v >> 16 & 15) <= 3
                     and (v & 65535) == value, "unconfirmed display request")
             value = v

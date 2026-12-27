@@ -77,6 +77,24 @@ static int display(const u8 *dt) {
 #define DSI 0x1420a000UL
 #define DIM (WIDTH | (HEIGHT<<16))
 
+#ifdef LAB_ACTIVITY
+static u64 ticks(void);
+// Sample INTSTA.BUSY without acknowledging or clearing any display status.
+static u32 activity(u32 before) {
+    u32 prev=before, rising=0, falling=0;
+    u64 start=ticks();
+    // The device timer is 13 MHz. Bound polling by both time and reads.
+    for (u32 i=0; i<250000; i++) {
+        u32 busy=REG(DSI+0x0c)>>31;
+        if (!prev && busy) rising=1;
+        if (rising && prev && !busy) falling=1;
+        prev=busy;
+        if (falling || (!(i&63) && ticks()-start>=650000)) break;
+    }
+    return (before<<27)|(rising<<26)|(falling<<25)|(prev<<24);
+}
+#endif
+
 static u32 push(void) {
     if (REG(DSI+0x14)&3) return 0x10000000;
     u32 group=0, banks=0, layers=0;
@@ -125,6 +143,11 @@ static u32 push(void) {
     }
     u32 info=(group<<24)|(banks<<20)|(layers<<16);
     if (!layers) return 0x40000000|info|seen;
+#ifdef LAB_ACTIVITY
+    // b17209 observed group zero. Reserve its nibble for activity.
+    if (group!=0) return 0x60000000|info;
+    u32 before=REG(DSI+0x0c)>>31;
+#endif
     // Only the enable bits of the existing group and DSI0 START are written.
     __asm__ volatile("dsb sy" ::: "memory");
     for (u32 bank=0;bank<4;bank++)
@@ -134,7 +157,11 @@ static u32 push(void) {
     __asm__ volatile("dsb sy" ::: "memory");
     REG(DSI)=1;
     __asm__ volatile("dsb sy" ::: "memory");
+#ifdef LAB_ACTIVITY
+    return 0xa0000000|activity(before)|info;
+#else
     return 0x80000000|info;
+#endif
 }
 #endif
 
@@ -185,7 +212,11 @@ u32 render(const u8 *dt, const u64 *args, const u8 *pixels) {
     __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(freq));
     if (freq && freq<=100000000) {
         u64 start=ticks();
+#ifdef LAB_ACTIVITY
+        while (ticks()-start < freq*6) __asm__ volatile("yield");
+#else
         while (ticks()-start < freq*3) __asm__ volatile("yield");
+#endif
     }
     return ink;
 }
