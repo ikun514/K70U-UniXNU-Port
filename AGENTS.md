@@ -9,13 +9,23 @@ LK 的路径。
 
 以效率为先，优先做出能在 Redmi K70 至尊版（`rothko`）上实际启动或刷入的
 最小可测镜像。具备实测条件后优先上机，能验证单个启动阶段就先验证，
-无需等待全部外设适配。记录构建版本、镜像哈希、到达的启动阶段和首个
+无需等待全部外设适配。记录 Git 版本、产物名称、到达的启动阶段和首个
 失败点，用结果决定下一步。仅完成链接的 `kernel.macho` 不可直接刷入。
 
 机主已授权对**本项目指定的这台 K70U 实验机**执行移植测试所需的操作，
 包括清除数据、恢复出厂设置、确认设备端测试所需的授权协议和权限提示、
 刷写非 LK 分区、重启及采集诊断日志，无需逐次向机主请求确认。先核实
 目标设备。这项授权不适用于其他手机，也不因复制本仓库而转移。
+
+## 开发效率与源码管理
+
+- 效率第一。禁止无意义备份、重复性测试和哈希校验。只做能回答新问题的
+  验证，已有结论直接复用。条件未变时不重跑相同测试。
+- 勤用 Git。每完成一项独立改动就提交并推送，提交说明写清目的和结果。
+  需要恢复时从 [Git 历史](https://github.com/ikun514/K70U-UniXNU-Port/commits/main/) 取回。
+- 确认推送成功后，清除本地已上传的项目源码副本，不另存源码备份。
+  仅清理本项目的工作副本。不得误删未提交或未推送的成果、未跟踪文件、
+  用户原有资料、私有仓库或要交付的产物。主代理和子代理均遵守本规则。
 
 Read the official UniXNU guides before changing this repository:
 
@@ -35,5 +45,5 @@ Keep UEFI changes in the separate `ChallengeThePeak/Silicium-Rothko`
 repository. Device-specific XNU changes belong in `patches/xnu` and must be
 listed in `patches/xnu/series` in application order. Do not copy IPSW, firmware,
 userdata images, kernelcache binaries, pstore logs or generated images into this
-repository; record their hashes and locations in the verification record or the
-parent bring-up reports.
+repository. Identify the tested artifact by its build revision and filename
+in the verification record or the parent bring-up reports.
