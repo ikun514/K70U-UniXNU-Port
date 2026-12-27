@@ -631,3 +631,21 @@ fileset_volume.py 的 `--f04 NATIVE ZIG` 使用 F03 的受限日志页和 24 个
 根据当前开发内核的 arm_init 尾段及 machine_startup 反汇编，这段不返回的路径未直接使用 x28。F04 在调用 PE_consistent_debug_inherit 前保存参数，使用 XNU ml_io_map 获取单页日志映射，在 x28 保留地址。该调用使用 XNU 的早期 IO 映射，启动期间保留。不调用尚需 kernel_map 的 ml_io_unmap。之后按函数调用顺序观察串口、控制台、平台初始化、时钟和 machine_startup。
 
 `python scripts/entry/check_f03.py FILESET NATIVE ZIG --f04` 核对启动页表、临时页移除、24 个诊断点和返回目标。模拟 ml_io_map 破坏临时寄存器，检查空映射、错误物理地址和转换失败时均不写日志。测试后半段只执行诊断代码，不实际调用内核映射和平台函数。F04 主体 40050688 字节，压缩 Image 40046490 字节。
+
+### F04 真机结果
+
+[da1379d](https://github.com/ikun514/K70U-UniXNU-Port/commit/da1379db3fb52b230e4dca562c206a2c41129dd1)，固件 3e0d77d，K70U-F04/boot.lab.bin。核对已有配套父描述、init_boot_b 和 F03 标识后仅写 boot_b。确认 B 活跃且有六次尝试，A 标记成功且可启动。没有写 A 或 LK。
+
+手机自行回到 A。Android 启动完成，Root uid 0，SELinux Enforcing，B 尝试归零。boot_b 的标识为 k70u.uefi=3e0d77d:f04，expdb 有三条 kernel_sz=0x02630f9a。480 字节 pmsg-ramoops-0 中有如下 24 条记录，省略共同的 K70U-F04 前缀。
+
+```text
+MAPPED VMINIT VMENTR VMPHYS VMSEGS VMFILE VMPAGE VMPROT
+VMSORT SWITCH VMDONE SERIAL SEREND KPRINT CONSOL CONEND
+PEPOST CPUPIO TIMER! FIQINI FIQEND MACHIN CONFIG KSTART
+```
+
+VMDONE 证实 arm_vm_init 已返回，使用 XNU ml_io_map 的新日志映射可以正常工作。CONEND、FIQEND 和 KSTART 分别确认 PE_create_console、fiq_context_init、machine_conf 的返回。创建控制台不证明面板有新输出。KSTART 位于 machine_startup 跳转到 kernel_bootstrap 前，不代表已进入首个内核线程。复位原因未知。
+
+### 12 GiB 机型高地址内存
+
+F04 回到 A 后只读核对 FDT 与 /proc/iomem。物理内存总区间 [0x40000000, 0x340000000)，4 GiB 以上有 8 个固定保留区，另有 4 个未提供 reg 的设备树保留节点。Android 的 System RAM 列表包含 [0x12fdf0000, 0x1bfffe000) 和 [0x1c0000000, 0x33d600000)。旧版 24 GiB 高内存驱动的第一个区间跨过 [0x1bfffe000, 0x1c0000000) 的 dramc-rk0，第二个区间侵入顶部保留区，后两个超出物理内存。继续禁用。Android 观测值不能直接作为固件分配表，需检查实际启动时的保留区和动态分配。
