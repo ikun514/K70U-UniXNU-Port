@@ -8,3 +8,5 @@ CONFIG_XNU_NATIVE_UFS=n
 CONFIG_XNU_NATIVE_HID_INPUT=n
 CONFIG_XNU_NATIVE_MOBILE_DISPLAY=n
 CONFIG_XNU_NATIVE_MTK_CPU_FREQ=n
+# Linux ld64 supports the kernel-collection link, not ld-classic thread starts.
+CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
