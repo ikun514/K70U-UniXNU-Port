@@ -918,3 +918,9 @@ check_f03.py --f18 检查了默认注册参数 0、启动页表、映射失败�
 THREAD MATCH! MATCHD MAXCPU CPUSLP STARTD PLATIN NTDONE DTNVRM TOPLST DTNUBS PLATOK STARTD STARTD CPUINI CPUSET CPUWAK CPUGOT PERFOK BSDINI IOTIME MATCHW UNLOCK VFSINI
 
 有 9 组配置线程进入匹配。默认注册允许配置线程和启动线程独立运行。CPU 数量等待已返回，首次确认到达 bsd_init、IOKitInitializeTime 及 vfsinit 的调用位置。尚不能由这次 UNLOCK 判断 F17 所需服务是否已发布，IOKitInitializeTime 自身也会等 IORTC。VFSINI 后还有一组配置线程创建记录。不能从日志截断推断 vfsinit 停滞。下一次不再记录高频调度和同步异常。
+
+### F19 追踪 BSD 和根设备
+
+沿用 F18 默认注册。去掉配置工作线程和同步异常的高频记录，保留 panic 及 TOPLST 后的公开服务名称。VFSOPV、VNODE! 和 NSPACE 位于 vfsinit 内。VFSOUT 在 vfsinit 返回后。PTHINI、DOMAIN 和 KMINIT 分别在 pthread_init、domaininit 和 kminit 调用前。IOBPUB 是 IOKitBSDInit 内的发布调用，BSDOUT 是其返回后的调用。ROOTIN、IOBWAI、RDARGS、RDWAIT、NOROOT 和 ROOTOK 依次关注 IOFindBSDRoot、IOBSD 资源等待、准备启动参数空间、根服务等待、缺失根设备提示及设置根设备。MOUNT! 位于调用 vfs_mountroot 前。各标记只证明其所在分支被执行。此版本没有指定根卷或改变任何等待条件。
+
+check_f03.py --f19 通过 33 个位置的仿真，含 4 种合成服务名称及默认注册参数。K70U-F19/boot.lab.bin 主体 40054784 字节，压缩 Image 40047257 字节。

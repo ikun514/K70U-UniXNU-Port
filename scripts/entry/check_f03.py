@@ -1,4 +1,4 @@
-"""Run cold startup and isolated F03 to F18 marker paths, modeling system registers."""
+"""Run cold startup and isolated F03 to F19 marker paths, modeling system registers."""
 import argparse
 from pathlib import Path
 import struct
@@ -34,7 +34,7 @@ def tables(mapped):
 def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
     iokit = iokit or dt
     boot = boot or iokit
-    cpu = dt_tag in ("F12", "F13", "F14", "F15", "F16", "F17", "F18")
+    cpu = dt_tag in ("F12", "F13", "F14", "F15", "F16", "F17", "F18", "F19")
     sites = DT_MODES[dt_tag] if dt else IO_SITES if iokit else BOOT_SITES if boot else VM_SITES if vm else SITES
     tag = dt_tag if dt else "F06" if iokit else "F05" if boot else "F04" if vm else "F03"
     vm = vm or boot
@@ -100,7 +100,7 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
             sp = u.reg_read(ac.UC_ARM64_REG_SP)
             u.mem_write(sp+STACK_OFFSETS[PARENT[name]], struct.pack("<Q", io))
             u.reg_write(ac.UC_ARM64_REG_X28, 37)
-        if tag == "F17" and name in ("CLASS!", "NAMES!", "RESRC!", "WNAME!"):
+        if tag in ("F17", "F19") and name in ("CLASS!", "NAMES!", "RESRC!", "WNAME!"):
             buf = u.reg_read(ac.UC_ARM64_REG_SP) + 0x70
             if name == "WNAME!":
                 u.mem_write(buf, b"Waiting_'Mock_Name-17'\\x00")
@@ -111,7 +111,7 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
         if name == "PANICK":
             u.reg_write(ac.UC_ARM64_REG_X6, alias+0x43a98e8)
         if name == "SYNCEX":
-            if tag in ("F15", "F16", "F17", "F18"):
+            if tag in ("F15", "F16", "F17", "F18", "F19"):
                 u.reg_write(ac.UC_ARM64_REG_X1, (0x25 << 26) | 0x12345)
             ctx = alias+0x5917000
             u.reg_write(ac.UC_ARM64_REG_X19, ctx)
@@ -133,18 +133,18 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
             initial[ac.UC_ARM64_REG_X19] = initial[ac.UC_ARM64_REG_X0]
         else:
             initial[ac.UC_ARM64_REG_X30] = start+site+4
-        u.emu_start(start+site, stop, count=4096 if tag == "F17" else 512)
+        u.emu_start(start+site, stop, count=4096 if tag in ("F17", "F19") else 512)
         require(u.reg_read(ac.UC_ARM64_REG_PC) == stop, "wrong destination "+name)
         require(all(u.reg_read(r) == v for r, v in initial.items()), "register mismatch "+name)
 
         if saved:
             u.reg_write(ac.UC_ARM64_REG_X28, io)
 
-    if tag in ("F13", "F14", "F15", "F16", "F17", "F18"):
+    if tag in ("F13", "F14", "F15", "F16", "F17", "F18", "F19"):
         u.reg_write(ac.UC_ARM64_REG_X20, 0x1234)
-        call = NOTIFY_REGISTER if tag in ("F15", "F16", "F17", "F18") else 0x43a8f4c
+        call = NOTIFY_REGISTER if tag in ("F15", "F16", "F17", "F18", "F19") else 0x43a8f4c
         u.emu_start(alias+call+8, alias+call+24, count=4)
-        require(u.reg_read(ac.UC_ARM64_REG_X0) == 0x1234 and u.reg_read(ac.UC_ARM64_REG_X1) == (0 if tag == "F18" else 2),
+        require(u.reg_read(ac.UC_ARM64_REG_X0) == 0x1234 and u.reg_read(ac.UC_ARM64_REG_X1) == (0 if tag in ("F18", "F19") else 2),
                 "unexpected root service registration arguments")
     before = u.mem_read(RING, 4096)
     for result in (() if boot else (1, RING+4096)):
@@ -171,13 +171,13 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
     if tag == "F14":
         content = content.replace(b"K70U-F14:PANICK\n", b"K70U14P:43a98e4\n")
         content = content.replace(b"K70U-F14:SYNCEX\n", b"K70U14S:43a390c\n")
-    if tag in ("F15", "F16", "F17", "F18"):
+    if tag in ("F15", "F16", "F17", "F18", "F19"):
         content = content.replace(f"K70U-{tag}:PANICK\n".encode(), f"K70U{tag[1:]}P:43a98e4\n".encode())
         content = content.replace(f"K70U-{tag}:SYNCEX\n".encode(), f"{tag}:S25:43a390c\n".encode())
-    if tag == "F17":
+    if tag in ("F17", "F19"):
         for name in ("CLASS!", "NAMES!", "RESRC!", "WNAME!"):
-            content = content.replace(f"K70U-F17:{name}\n".encode(),
-                                      f"{name[0]}17:Mock_Name-17".encode().ljust(31) + b"\n")
+            content = content.replace(f"K70U-{tag}:{name}\n".encode(),
+                                      f"{name[0]}{tag[1:]}:Mock_Name-17".encode().ljust(31) + b"\n")
     expected = struct.pack("<III", 0x43474244, len(content), len(content))+content
     require(u.mem_read(io if vm else RING, 4096) == expected.ljust(4096, b"\0"), "bad pmsg output")
     require(u.mem_read(alias+0xdf7000, 34*4096) == tables(False), "temporary mapping retained")
