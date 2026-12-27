@@ -272,3 +272,9 @@ python scripts/entry/menu_volume.py ../K70U-M01-v1.menu.fat
 lab_ramdisk.py 将两个文件装入 newc，用仅含原文字节的单个 legacy LZ4 块封装。PID 1 读取 /k70u-entry，向内核日志和通过 sysfs 获取设备号的 pmsg 输出结果，随后请求重启至 bootloader。不挂载持久化文件系统，不改槽位。日志缺失、pending! 或 missing! 都不能证明 XNU 入口执行。
 
 Unicorn 用本机 FDT 和合成内存盘分别执行 EL1 与 EL2 入口。唯一标记时观察到 14 个 XNU 程序计数器，内存盘解压后仅有标记改变。无标记和重复标记直接交回 Linux。2,584 字节的 PID 1 在模拟系统调用下验证了双日志和重启请求。此处没有验证真实的解压、日志留存或复位。
+
+### b17201 工程镜像
+
+源码 9bd5974。Zig 0.13 以 aarch64-freestanding-none 汇编 return.S 并导出 .text，使用 aarch64-linux-musl、-nostdlib、-static、-ffreestanding、-fno-stack-protector、-fno-sanitize=all、-Oz、-s 和字符串 LAB_TAG 编译 init.c。入口载体用 pack.py 和 b17201 标记生成。工程打包器 lab_set.py 接受该主体、PID 1、独立工程密钥目录、AOSP avbtool.py 1.3.0 和新输出目录。标准输入为本机原 B 槽的前 64 KiB vbmeta 数据，按需直接传输，不保存或上传设备材料。
+
+输出 K70U-b17201/boot.img 为 67,108,864 字节，压缩内核 32,008,282 字节。init_boot.img 为 8,388,608 字节，内存盘为 3,093 字节。vbmeta.img 为 10,304 字节。独立签名保留其他组件的 35 个描述符，含八个逻辑分区树，三条链的索引保持不变。工程根独立签发，未修改设备信任设置。只做结构和描述符对照。最终镜像在主机仿真中到达返回点。实测前两份 pstore 均无 b17201 标记。
