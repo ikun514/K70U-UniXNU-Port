@@ -22,7 +22,7 @@ fastboot 28.0.1 传输成功，设备在执行 `boot` 命令时返回 `FAILED (r
 | CPU | 八个在线，频率策略分为 4+3+1。CPU0–7 分次实测 CNTFRQ 为 13 MHz 且计数递增 | 未验证 XNU 中断投递 |
 | 用户空间 | Android 页大小为 4096，内核公布 PACA 和 PACG | 未验证新 XNU 的 MMU 交接和指针认证 |
 
-Android 的 CPU 节点名称依次为 `0,1,2,3,100,101,102,200`，公共 DTS 的 reg 序列为 `0,100,200,300,400,500,600,700`（十六进制）。节点名与 reg 是不同信息。当前无法读取实机 reg，保留公开 DTS，待取得有效属性后再决定是否调整。
+Android 的 CPU 节点名称依次为 `0,1,2,3,100,101,102,200`，公共 DTS 的 reg 序列为 `0,100,200,300,400,500,600,700`（十六进制）。节点名与 reg 是不同信息。随后从对应版本 vendor_boot 的基础 DTB 读出，各节点 reg 依次为 0x000、0x100 至 0x700，与 ADT 一致。Android 普通 shell 仍不能读取运行时 reg。
 
 [计时程序](../scripts/android-cpu-check.c)用 `zig cc -target aarch64-linux-musl -O2 -static -s -Wall -Werror scripts/android-cpu-check.c -o ../cpu-check` 编译。该程序只变更自己的线程亲和性，默认检查八核，也可用参数 0–7 单测指定核心。退出状态非零表示没有覆盖全部指定核心。报告的结果仅代表这一台手机。
 
@@ -38,3 +38,21 @@ python3 scripts/check-iphone-adt.py ../deps ../rothko.dtb
 ```
 
 本轮生成 13,960 字节、20 个节点，识别为 iPhone18,2、phone、arm64e。核对了 GIC 地址转换、PSCI、八个 CPU、256 字节随机种子与空的启动内存映射。板级覆盖项移除参考配置的根卷匹配请求，保留系统构建元数据。测试采用合成标识和公开 DTS 的 7 GiB 窗口，禁止部署。
+
+## 本地固件与 ADT 对照
+
+将同版设备的 vendor_boot.img 和 dtbo.img 放在仓库之外，使用单条命令对照。仅支持该机 v4 vendor_boot 和单条目 v0 DT 表。脚本只读取表和设备树，默认不输出任何文件。
+
+```sh
+python3 scripts/check-iphone-adt.py ../deps ../rothko.dtb --android-images ../images
+```
+
+本次对照通过八个 CPU 的 reg、PSCI 调用方式、GICv3 分发器与重分发器窗口、13 MHz 时钟和定时器中断参数。UFS 寄存器窗口在 0x112b0000，长度 0x2a00。脚本通过符号表解析 DTBO 中的 DSI0 和 SPI6 片段，未模拟引导时的动态修改。
+
+SPI6.0 的设备树时钟上限为 15 MHz，FocalTech 支持 10 个触点，每像素 100 个单位。两轴上界加一后分别除以 100，得到 1220 和 2712。最大坐标超过 16 位，不能直接套用旧设备的 16 位报文解码。仍需确认实际 SPI 数据包的编码。
+
+静态内存声明不同。基础 DTB 仅描述从 0x40000000 开始的 1 GiB，公开板级 DTS 描述同一起点的 7 GiB。程序单独报告这项差异。CPU 和中断检查通过不表示可部署。
+
+## A/B 状态
+
+引导加载程序报告 A 槽 successful=yes、unbootable=no，B 槽 successful=no、unbootable=yes、retry-count=0。B 槽存在启动分区，但无法作为已验证的回退系统。未切换槽位或写入分区，手机仍从 A 槽正常启动。

@@ -107,7 +107,95 @@ def verify(tree, blob):
     return len(nodes)
 
 
-def check(deps, dtb, output):
+def android_table(path, vendor, read_fdt):
+    """Read one FDT from an Android v0 DT table without extracting a ramdisk."""
+    with path.open("rb") as stream:
+        stream.seek(0, 2)
+        size = stream.tell()
+        stream.seek(0)
+        base, limit = 0, size
+        if vendor:
+            head = stream.read(2128)
+            magic, ver, page = struct.unpack_from("<8sII", head)
+            require((magic, ver, page) == (b"VNDRBOOT", 4, 4096), "Expected K70U vendor_boot v4")
+            ramdisk, = struct.unpack_from("<I", head, 24)
+            header, limit = struct.unpack_from("<II", head, 2096)
+            base = page + ((ramdisk + page - 1) // page) * page
+            require(header == len(head) and base + limit <= size, "Invalid vendor DTB bounds")
+            stream.seek(base)
+        magic, total, hdr, stride, count, entries, _, version = struct.unpack(">8I", stream.read(32))
+        require((magic, version, hdr, stride, count) == (0xd7b7ab1e, 0, 32, 32, 1)
+                and hdr <= entries and entries + stride <= total <= limit,
+                "Expected a single-entry Android DT table v0")
+        stream.seek(base + entries)
+        length, offset = struct.unpack(">II", stream.read(8))
+        require(entries + stride <= offset and offset + length <= total
+                and 40 <= length <= 16 * 1024 * 1024, "Out-of-range Android DT entry")
+        stream.seek(base + offset)
+        return read_fdt(stream.read(length))
+
+
+def child(node, name):
+    matches = [n for n in node.children if n.name == name]
+    require(len(matches) == 1, f"Missing or ambiguous node: {name}")
+    return matches[0]
+
+
+def compare_android(images, tree, blob, read_fdt):
+    """Compare base hardware with the generated ADT. Do not apply runtime fixups."""
+    base = android_table(images / "vendor_boot.img", True, read_fdt)
+    overlay = android_table(images / "dtbo.img", False, read_fdt)
+    nodes = read_adt(blob)
+    require("MT6989" in base.strings("model"), "Unexpected vendor DTB")
+    cpus = [n for n in child(base, "cpus").children if n.name.startswith("cpu@") and n.enabled()]
+    require(len(cpus) == 8, "Expected 8 enabled vendor CPU nodes")
+    timer = child(base, "timer")
+    require(timer.cells("interrupts") == child(tree, "timer").cells("interrupts"),
+            "Timer interrupt specifiers differ")
+    hz = timer.scalar("clock-frequency")
+    for i, cpu in enumerate(cpus):
+        output = nodes[f"/device-tree/cpus/cpu{i}"]
+        require(cpu.strings("enable-method") == ["psci"]
+                and output["reg"] == struct.pack("<I", cpu.scalar("reg"))
+                and output["timebase-frequency"] == struct.pack("<I", hz),
+                f"Vendor {cpu.name} and ADT cpu{i} differ")
+    require(child(base, "psci").properties["method"] == nodes["/device-tree/psci"]["method"],
+            "PSCI conduit differs")
+    gic = child(base, "interrupt-controller@c400000")
+    public = child(tree, gic.name)
+    for key in ("reg", "compatible", "interrupts"):
+        require(gic.properties[key] == public.properties[key], f"GIC {key} differs")
+    soc = child(base, "soc")
+    require(child(soc, "ufshci@112b0000").cells("reg") == child(tree, "soc").cells("ufs"),
+            "UFS register window differs")
+    print(f"Vendor base and board: 8 CPU reg values, PSCI, GIC, {hz} Hz timer and UFS window agree")
+    # Resolve only the named fragment targets. A full overlay merge and boot-time
+    # reservations are deliberately outside the scope of this comparison.
+    def fragment(symbol, controller):
+        require(child(base, "__symbols__").strings(symbol) == ["/soc/" + controller],
+                f"Wrong {symbol} controller")
+        child(soc, controller)
+        refs = child(overlay, "__fixups__").strings(symbol)
+        names = [ref.split(":")[0].lstrip("/") for ref in refs if ref.endswith(":target:0")]
+        require(len(names) == 1, f"Ambiguous {symbol} overlay")
+        return child(child(overlay, names[0]), "__overlay__")
+
+    panel = fragment("dsi0", "dsi0@1420a000")
+    touch = child(fragment("spi6", "spi6@11016000"), "xiaomi_touch@0")
+    require(touch.enabled() and touch.scalar("reg") == 0, "SPI6.0 touch is disabled")
+    factor = touch.scalar("focaltech,super-resolution-factors")
+    width, height, _ = child(tree, "soc").cells("display")
+    require(factor > 0 and touch.cells("focaltech,display-coords") ==
+            [0, 0, width * factor - 1, height * factor - 1], "FocalTech axes differ from display")
+    panels = [n.name for n in panel.children if n.name.startswith("panel") and n.enabled()]
+    print(f"DSI0 candidates {panels}, SPI6.0 limit {touch.scalar('spi-max-frequency')} Hz, "
+          f"{touch.scalar('focaltech,max-touch-number')} slots, {factor} units/pixel")
+    print("Static memory reg matches board:",
+          child(base, "memory@40000000").cells("reg") == child(tree, "memory@40000000").cells("reg"))
+    print("Static trees only. Live reservations and driver bindings are not inferred.")
+
+
+def check(deps, dtb, output, images):
     ref = tomllib.loads((ROOT / "iphone-reference.toml").read_text(encoding="utf8"))["iphone_reference"]
     core, donor = deps / "core", deps / "diting"
     for repo, pin in ((core, CORE), (donor, ref["revision"])):
@@ -134,9 +222,11 @@ def check(deps, dtb, output):
     try:
         tree = read_fdt(dtb.read_bytes())
         blob = generate(dtb, config, unique_chip_id=TEST_ID)
+        count = verify(tree, blob)
+        if images:
+            compare_android(images, tree, blob, read_fdt)
     except Error as exc:
         raise ValueError(str(exc)) from exc
-    count = verify(tree, blob)
     if output:
         require(not output.resolve().is_relative_to(ROOT) and output.name.endswith(".test.adt"),
                 "Output must be a new *.test.adt file outside the device repository")
@@ -151,8 +241,9 @@ if __name__ == "__main__":
     parser.add_argument("deps", type=Path, help="Directory with pinned core and diting checkouts")
     parser.add_argument("dtb", type=Path, help="Compiled public rothko.dts")
     parser.add_argument("--output", type=Path, help="Optional new *.test.adt outside the repository")
+    parser.add_argument("--android-images", type=Path, help="Read local vendor_boot.img and dtbo.img")
     args = parser.parse_args()
     try:
-        check(args.deps.resolve(), args.dtb, args.output)
+        check(args.deps.resolve(), args.dtb, args.output, args.android_images)
     except (OSError, ValueError, KeyError, struct.error, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"FAIL: {exc}\n")
