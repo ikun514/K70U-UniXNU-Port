@@ -38,8 +38,6 @@
 #include <libkern/libkern.h>
 #include <kern/clock.h>
 #include <kern/task.h>
-extern "C" void k70u_pmsg(const char *);
-#define kprintf(...) do { char msg[384]; snprintf(msg, sizeof(msg), __VA_ARGS__); k70u_pmsg(msg); } while (0)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-volatile"
 #pragma clang diagnostic ignored "-Wignored-attributes"
@@ -761,7 +759,7 @@ void probeCryptexMediaRegistry(unsigned round);
   // Those take VFS/registry locks and have wedged the system during mount.
   for (unsigned round = 1; round <= 60; ++round) {
     IOSleep(5000);
-    kprintf("NativeMtkUfs: r=%u preboot=%d exec=%d/%d bind=%d vis=%d "
+    IOLog("NativeMtkUfs: r=%u preboot=%d exec=%d/%d bind=%d vis=%d "
             "reads=%u errs=%u breq=%u\n",
             round, yunluo_preboot_status, yunluo_exec_stage, yunluo_exec_errno,
             yunluo_bind_err, yunluo_cache_visible,
@@ -770,7 +768,7 @@ void probeCryptexMediaRegistry(unsigned round);
     // Did APFS ever reach the cryptex window?  opens/ioctls/reads are bumped
     // only by the secondary instance's own bdevsw entry points, so a row of
     // zeros means the volume was never probed, not that probing failed.
-    kprintf("NativeMtkUfs: r=%u cryptex open=%u ioctl=%u read=%u badcmd=%u dev='%s'\n",
+    IOLog("NativeMtkUfs: r=%u cryptex open=%u ioctl=%u read=%u badcmd=%u dev='%s'\n",
             round, yunluo_cryptex_opens, yunluo_cryptex_ioctls,
             yunluo_cryptex_reads, yunluo_cryptex_badcmd, yunluo_cryptex_dev);
     // Inspect only the media created for the SystemOS instance.
@@ -832,7 +830,7 @@ void probeCryptexMediaRegistry(unsigned round)
     }
   }
   it->release();
-  kprintf("NativeMtkUfs: r=%u cryptex registry size=%u hint=%u client=%u '%s'\n",
+  IOLog("NativeMtkUfs: r=%u cryptex registry size=%u hint=%u client=%u '%s'\n",
           round, sizeMatch, hintMatch, clientMatch, clientName);
 }
 
@@ -931,7 +929,7 @@ IOService *NativeMtkUfs::probe(IOService *provider, SInt32 *score)
 		*score = 1000;
 	}
 	/* Attached to IOResources/IOBSD so the console already exists. */
-	kprintf("NativeMtkUfs: stage 1 probe reached\n");
+	IOLog("NativeMtkUfs: stage 1 probe reached\n");
 	return this;
 }
 
@@ -945,7 +943,7 @@ bool NativeMtkUfs::mapRegisters()
   if (!ufsMemory || !clockMemory) {
     OSSafeReleaseNULL(clockMemory);
     OSSafeReleaseNULL(ufsMemory);
-    kprintf("NativeMtkUfs: IODeviceMemory::withRange failed\n");
+    IOLog("NativeMtkUfs: IODeviceMemory::withRange failed\n");
     return false;
   }
   ufsMapping = ufsMemory->map(kIOMapAnywhere | kIOMapInhibitCache);
@@ -953,7 +951,7 @@ bool NativeMtkUfs::mapRegisters()
   ufsMemory->release();
   clockMemory->release();
   if (!ufsMapping || !clockMapping) {
-    kprintf("NativeMtkUfs: MMIO map failed (ufs=%p clock=%p)\n",
+    IOLog("NativeMtkUfs: MMIO map failed (ufs=%p clock=%p)\n",
             static_cast<void *>(ufsMapping), static_cast<void *>(clockMapping));
     return false;
   }
@@ -968,7 +966,7 @@ bool NativeMtkUfs::mapRegisters()
   if (!aoMapping || !pdnMapping) return false;
   ao = aoMapping->getVirtualAddress(); pdn = pdnMapping->getVirtualAddress();
   native_mtkufs_stage = 2;  // stage 2: MMIO mapped
-  kprintf("NativeMtkUfs: stage 2 mapped UFS 0x%llx at %p, TOPCKGEN 0x%llx at %p\n",
+  IOLog("NativeMtkUfs: stage 2 mapped UFS 0x%llx at %p, TOPCKGEN 0x%llx at %p\n",
           static_cast<unsigned long long>(kUfsBase), reinterpret_cast<void *>(ufs),
           static_cast<unsigned long long>(kClockBase), reinterpret_cast<void *>(clock));
   return true;
@@ -987,7 +985,7 @@ void NativeMtkUfs::readCapabilities()
   nutrs = (cap & kCcapNutrs) + 1U;
   nutmrs = ((cap >> 16) & kCcapNutmrs) + 1U;
 
-  kprintf("NativeMtkUfs: UFSHCI version=0x%04x CCAP=0x%08x HCS=0x%08x MTK_HW_VER=0x%08x "
+  IOLog("NativeMtkUfs: UFSHCI version=0x%04x CCAP=0x%08x HCS=0x%08x MTK_HW_VER=0x%08x "
           "nutrs=%u nutmrs=%u dma64=%u\n",
           version, cap, hcs, hwVersion, nutrs, nutmrs,
           (cap & kCcapDma64) ? 1U : 0U);
@@ -1021,8 +1019,8 @@ bool NativeMtkUfs::enableClocks()
   __asm__ volatile("dsb sy" ::: "memory");
   const bool gatesOk = ((*reinterpret_cast<volatile uint32_t *>(ao + 4) & 0x30f) == 0) &&
                        ((*reinterpret_cast<volatile uint32_t *>(pdn + 4) & 0x2b) == 0);
-  if (!muxGatesOk || !gatesOk) { kprintf("NativeMtkUfs: MT6989 clock gates failed\n"); return false; }
-  kprintf("NativeMtkUfs: stage 3 clocks: ufs_sel=%u aes_ufsfde_sel=%u "
+  if (!muxGatesOk || !gatesOk) { IOLog("NativeMtkUfs: MT6989 clock gates failed\n"); return false; }
+  IOLog("NativeMtkUfs: stage 3 clocks: ufs_sel=%u aes_ufsfde_sel=%u "
           "mux-gates=%s ufs-gates=%s (MT6989_CFG11=0x%08x PDN_STA=0x%08x)\n",
           ufsParent, aesParent, muxGatesOk ? "ok" : "not-clear",
           gatesOk ? "ok" : "not-clear", readClock(kTopCfg11),
@@ -1031,7 +1029,7 @@ bool NativeMtkUfs::enableClocks()
     // Index 7 is reserved in both parent tables (spec §1.4).  Do not program a
     // replacement parent from here; report it so a later stage can derive the
     // correct PLL/mux setup.
-    kprintf("NativeMtkUfs: WARNING reserved TOPCKGEN parent index (ufs=%u aes=%u)\n",
+    IOLog("NativeMtkUfs: WARNING reserved TOPCKGEN parent index (ufs=%u aes=%u)\n",
             ufsParent, aesParent);
   }
   // Gate checks are required. Settling time on rothko is still unverified.
@@ -1047,21 +1045,21 @@ bool NativeMtkUfs::requestReferenceClock()
   // mphy-ver=1 skips legacy PHY MMIO. RTFF requires restore then power-on.
   const uint64_t off = mtkSip(1ULL << 9, 0, 0);
   const uint64_t on = mtkSip(1ULL << 9, 1, 0);
-  kprintf("NativeMtkUfs: RTFF MTCMOS off=%llx on=%llx\n", off, on);
+  IOLog("NativeMtkUfs: RTFF MTCMOS off=%llx on=%llx\n", off, on);
   if (off || on) return false;
   const uint64_t smcResult = mtkSip(kSipRefClkNotification, 1, 0);
   if (smcResult != 0) {
     // TODO(spec §5.2, §6 #4): the EL3 implementation of 0xC2000276 is not in the
     // tree.  The kernel side of the vendor driver does not check this return
     // value either; the ACK handshake below is the real gate.
-    kprintf("NativeMtkUfs: REF_CLK_NOTIFICATION SMC returned 0x%llx (EL3 support unknown)\n",
+    IOLog("NativeMtkUfs: REF_CLK_NOTIFICATION SMC returned 0x%llx (EL3 support unknown)\n",
             static_cast<unsigned long long>(smcResult));
   }
 
   writeUfs(kRefClkCtrl, readUfs(kRefClkCtrl) | kRefClkRequest);
   if (!waitUfsMask(kRefClkCtrl, kRefClkRequest | kRefClkAck,
                    kRefClkRequest | kRefClkAck, 3000, 100)) {
-    kprintf("NativeMtkUfs: stage 4 reference clock ACK timeout REFCLK_CTRL=0x%08x\n",
+    IOLog("NativeMtkUfs: stage 4 reference clock ACK timeout REFCLK_CTRL=0x%08x\n",
             readUfs(kRefClkCtrl));
     return false;
   }
@@ -1069,11 +1067,11 @@ bool NativeMtkUfs::requestReferenceClock()
   // quirk and is not in this tree.  Use zero until measured on hardware.
   IODelay(32);
   const uint64_t post = mtkSip(kSipRefClkNotification, 1, 1);
-  kprintf("NativeMtkUfs: REFCLK POST=%llx\n", post);
+  IOLog("NativeMtkUfs: REFCLK POST=%llx\n", post);
   if (post) return false;
   native_mtkufs_refclk_ctrl = readUfs(kRefClkCtrl);
   native_mtkufs_stage = 4;  // stage 4: reference clock requested
-  kprintf("NativeMtkUfs: stage 4 reference clock requested/acked (SMC=0x%llx ctrl=0x%08x)\n",
+  IOLog("NativeMtkUfs: stage 4 reference clock requested/acked (SMC=0x%llx ctrl=0x%08x)\n",
           static_cast<unsigned long long>(smcResult), readUfs(kRefClkCtrl));
   return true;
 }
@@ -1087,7 +1085,7 @@ bool NativeMtkUfs::resetDeviceAndHost()
   // Stop the host first (spec §3.5 step 1).
   writeUfs(kHce, 0);
   if (!waitUfsMask(kHce, 1, 0, 100000, 100)) {
-    kprintf("NativeMtkUfs: stage 5 HBA did not stop (HCE=0x%08x)\n", readUfs(kHce));
+    IOLog("NativeMtkUfs: stage 5 HBA did not stop (HCE=0x%08x)\n", readUfs(kHce));
     return false;
   }
 
@@ -1097,7 +1095,7 @@ bool NativeMtkUfs::resetDeviceAndHost()
   IODelay(10);
   const uint64_t highResult = mtkSip(kSipDeviceReset, 1, 0);
   IOSleep(100);
-  kprintf("NativeMtkUfs: device reset SMC low=0x%llx high=0x%llx\n",
+  IOLog("NativeMtkUfs: device reset SMC low=0x%llx high=0x%llx\n",
           static_cast<unsigned long long>(lowResult),
           static_cast<unsigned long long>(highResult));
   // TODO(spec §5.2, §6 #4/#11): EL3 may not implement DEVICE_RESET at all.  The
@@ -1115,7 +1113,7 @@ bool NativeMtkUfs::resetDeviceAndHost()
   *reinterpret_cast<volatile uint32_t *>(pdn + 0x4c) = 4;
   __asm__ volatile("dsb sy" ::: "memory");
   native_mtkufs_stage = 5;  // stage 5: device reset + host reset done
-  kprintf("NativeMtkUfs: stage 5 device+host resets done\n");
+  IOLog("NativeMtkUfs: stage 5 device+host resets done\n");
   return true;
 }
 
@@ -1125,7 +1123,7 @@ bool NativeMtkUfs::resetDeviceAndHost()
 bool NativeMtkUfs::allocateHostMemory()
 {
   if (nutrs < 2 || nutrs > 32 || nutmrs < 1 || nutmrs > 8) {
-    kprintf("NativeMtkUfs: unusable queue geometry nutrs=%u nutmrs=%u\n", nutrs, nutmrs);
+    IOLog("NativeMtkUfs: unusable queue geometry nutrs=%u nutmrs=%u\n", nutrs, nutmrs);
     return false;
   }
 
@@ -1143,7 +1141,7 @@ bool NativeMtkUfs::allocateHostMemory()
           static_cast<IOOptionBits>(kIOMemoryPhysicallyContiguous),
       kDataBytes, 4096);
   if (!hostMemory || !dataMemory) {
-    kprintf("NativeMtkUfs: DMA buffer allocation failed\n");
+    IOLog("NativeMtkUfs: DMA buffer allocation failed\n");
     return false;
   }
 
@@ -1156,7 +1154,7 @@ bool NativeMtkUfs::allocateHostMemory()
   if (!hostBytesPtr || !dataBytesPtr || !hostPhysical || !dataPhysical ||
       hostLength < hostBytes || dataLength < kDataBytes ||
       (hostPhysical & 4095U) || (dataPhysical & 4095U)) {
-    kprintf("NativeMtkUfs: DMA buffer unusable host=%p/0x%llx/%llu data=%p/0x%llx/%llu\n",
+    IOLog("NativeMtkUfs: DMA buffer unusable host=%p/0x%llx/%llu data=%p/0x%llx/%llu\n",
             static_cast<void *>(hostBytesPtr),
             static_cast<unsigned long long>(hostPhysical),
             static_cast<unsigned long long>(hostLength),
@@ -1168,7 +1166,7 @@ bool NativeMtkUfs::allocateHostMemory()
   const bool wide = (native_mtkufs_hcap & kCcapDma64) != 0;
   if (!dmaSpanFits(hostPhysical, hostBytes, wide) ||
       !dmaSpanFits(dataPhysical, kDataBytes, wide)) {
-    kprintf("NativeMtkUfs: DMA buffers exceed controller address width\n");
+    IOLog("NativeMtkUfs: DMA buffers exceed controller address width\n");
     return false;
   }
 
@@ -1192,7 +1190,7 @@ bool NativeMtkUfs::allocateHostMemory()
 
   cleanDcache(hostBytesPtr, hostBytes);
   cleanDcache(dataBytesPtr, kDataBytes);
-  kprintf("NativeMtkUfs: host memory %u bytes phys=0x%llx, data %u bytes phys=0x%llx "
+  IOLog("NativeMtkUfs: host memory %u bytes phys=0x%llx, data %u bytes phys=0x%llx "
           "(nutrs=%u nutmrs=%u)\n",
           hostBytes, static_cast<unsigned long long>(hostPhysical), kDataBytes,
           static_cast<unsigned long long>(dataPhysical), nutrs, nutmrs);
@@ -1205,7 +1203,7 @@ bool NativeMtkUfs::enableHostController()
     if (readUfs(kHce) & 1U) {
       writeUfs(kHce, 0);
       if (!waitUfsMask(kHce, 1, 0, 100000, 1000)) {
-        kprintf("NativeMtkUfs: HCE did not clear (attempt %u HCE=0x%08x)\n",
+        IOLog("NativeMtkUfs: HCE did not clear (attempt %u HCE=0x%08x)\n",
                 outer, readUfs(kHce));
         continue;
       }
@@ -1241,7 +1239,7 @@ bool NativeMtkUfs::enableHostController()
       writeUfs(kIe, kUicMask);
       return true;
     }
-    kprintf("NativeMtkUfs: HCE did not set (attempt %u HCE=0x%08x HCS=0x%08x)\n",
+    IOLog("NativeMtkUfs: HCE did not set (attempt %u HCE=0x%08x HCS=0x%08x)\n",
             outer, readUfs(kHce), readUfs(kHcs));
   }
   return false;
@@ -1253,12 +1251,12 @@ bool NativeMtkUfs::enableController()
     return false;
   }
   if (!enableHostController()) {
-    kprintf("NativeMtkUfs: stage 6 controller enable failed\n");
+    IOLog("NativeMtkUfs: stage 6 controller enable failed\n");
     return false;
   }
   native_mtkufs_hcs = readUfs(kHcs);
   native_mtkufs_stage = 6;  // stage 6: HCE + UIC interrupts enabled
-  kprintf("NativeMtkUfs: stage 6 HCE=0x%08x HCS=0x%08x IE=0x%08x\n",
+  IOLog("NativeMtkUfs: stage 6 HCE=0x%08x HCS=0x%08x IE=0x%08x\n",
           readUfs(kHce), native_mtkufs_hcs, readUfs(kIe));
   return true;
 }
@@ -1272,7 +1270,7 @@ bool NativeMtkUfs::uicCommand(uint8_t opcode, uint32_t arg1, uint32_t arg2,
   native_mtkufs_uic_opcode = opcode;
   native_mtkufs_uic_step = 1;
   if (!waitUfsMask(kHcs, kHcsUicReady, kHcsUicReady, 100000, 10)) {
-    kprintf("NativeMtkUfs: UIC 0x%02x not ready HCS=0x%08x\n", opcode, readUfs(kHcs));
+    IOLog("NativeMtkUfs: UIC 0x%02x not ready HCS=0x%08x\n", opcode, readUfs(kHcs));
     native_mtkufs_uic_result = 0xFFFFFFFFU;
     return false;
   }
@@ -1339,7 +1337,7 @@ bool NativeMtkUfs::uicCommand(uint8_t opcode, uint32_t arg1, uint32_t arg2,
   }
 
   if (uicError) {
-    kprintf("NativeMtkUfs: UIC layer event opcode=0x%02x IS=0x%08x "
+    IOLog("NativeMtkUfs: UIC layer event opcode=0x%02x IS=0x%08x "
             "PA=%08x DL=%08x N=%08x T=%08x DME=%08x complete=%u result=%02x\n",
             opcode, observedStatus, native_mtkufs_uic_errors[0],
             native_mtkufs_uic_errors[1], native_mtkufs_uic_errors[2],
@@ -1347,12 +1345,12 @@ bool NativeMtkUfs::uicCommand(uint8_t opcode, uint32_t arg1, uint32_t arg2,
             completed ? 1U : 0U, readArg2 & 0xFFU);
   }
   if (!completed) {
-    kprintf("NativeMtkUfs: UIC 0x%02x timeout (IS=0x%08x HCS=0x%08x)\n",
+    IOLog("NativeMtkUfs: UIC 0x%02x timeout (IS=0x%08x HCS=0x%08x)\n",
             opcode, observedStatus, readUfs(kHcs));
     return false;
   }
   if (readArg2 & 0xFFU) {
-    kprintf("NativeMtkUfs: UIC 0x%02x error (arg2=0x%08x)\n", opcode, readArg2);
+    IOLog("NativeMtkUfs: UIC 0x%02x error (arg2=0x%08x)\n", opcode, readArg2);
     return false;
   }
   return true;
@@ -1365,7 +1363,7 @@ void NativeMtkUfs::drainUicInterrupts()
   // asserted.  Fatal bits are deliberately left for the caller.
   const uint32_t status = readUfs(kIs);
   if (status & kIsUicError) {
-    kprintf("NativeMtkUfs: draining UIC error IS=0x%08x HCS=0x%08x\n",
+    IOLog("NativeMtkUfs: draining UIC error IS=0x%08x HCS=0x%08x\n",
             status, readUfs(kHcs));
   }
   const uint32_t clear = status & kIsUicEventBits;
@@ -1383,7 +1381,7 @@ bool NativeMtkUfs::dmeSet(uint16_t idn, uint8_t selector, uint32_t value)
     return false;
   }
   if (result != 0) {
-    kprintf("NativeMtkUfs: DME_SET 0x%04x sel %u result 0x%02x\n", idn, selector, result);
+    IOLog("NativeMtkUfs: DME_SET 0x%04x sel %u result 0x%02x\n", idn, selector, result);
     return false;
   }
   return true;
@@ -1399,7 +1397,7 @@ bool NativeMtkUfs::dmeGet(uint16_t idn, uint8_t selector, uint32_t *value)
     return false;
   }
   if (result != 0) {
-    kprintf("NativeMtkUfs: DME_GET 0x%04x sel %u result 0x%02x\n", idn, selector, result);
+    IOLog("NativeMtkUfs: DME_GET 0x%04x sel %u result 0x%02x\n", idn, selector, result);
     return false;
   }
   if (value) {
@@ -1435,7 +1433,7 @@ bool NativeMtkUfs::preLink()
 
   uint32_t omc = 0;
   if (!dmeGet(0xd09e, 0, &omc) || !dmeSet(0xd09e, 0, omc | 0x10)) return false;
-  kprintf("NativeMtkUfs: pre-link PA_LOCALVERINFO=0x%04x (UniPro major %u)\n",
+  IOLog("NativeMtkUfs: pre-link PA_LOCALVERINFO=0x%04x (UniPro major %u)\n",
           uniproVersion, hwMajor);
   return true;
 }
@@ -1447,27 +1445,27 @@ void NativeMtkUfs::postLink()
   if (dmeGet(kVsSavePowerControl, 0, &savePower)) {
     savePower |= (1U << 0) | (1U << 2) | (1U << 3);
     if (!dmeSet(kVsSavePowerControl, 0, savePower)) {
-      kprintf("NativeMtkUfs: post-link VS_SAVEPOWERCONTROL failed\n");
+      IOLog("NativeMtkUfs: post-link VS_SAVEPOWERCONTROL failed\n");
     }
   } else {
-    kprintf("NativeMtkUfs: post-link VS_SAVEPOWERCONTROL read failed\n");
+    IOLog("NativeMtkUfs: post-link VS_SAVEPOWERCONTROL read failed\n");
   }
 
   uint32_t debugClock = 0;
   if (dmeGet(kVsDebugClockEnable, 0, &debugClock)) {
     debugClock &= ~(1U << 5);
     if (!dmeSet(kVsDebugClockEnable, 0, debugClock)) {
-      kprintf("NativeMtkUfs: post-link VS_DEBUGCLOCKENABLE failed\n");
+      IOLog("NativeMtkUfs: post-link VS_DEBUGCLOCKENABLE failed\n");
     }
   } else {
-    kprintf("NativeMtkUfs: post-link VS_DEBUGCLOCKENABLE read failed\n");
+    IOLog("NativeMtkUfs: post-link VS_DEBUGCLOCKENABLE read failed\n");
   }
 
   // Read UECPA once to clear a possible LINERESET error (spec §3.7).  The
   // auto-hibernate idle timer value (0xC05) is written after the descriptors
   // are read, exactly as the vendor device-init sequence does (spec §3.8).
   (void)readUfs(kUecpa);
-  kprintf("NativeMtkUfs: post-link clock gating configured, UECPA cleared\n");
+  IOLog("NativeMtkUfs: post-link clock gating configured, UECPA cleared\n");
 }
 
 // HS gear-up: the link currently runs PWM-G1, which caps a polled read at a
@@ -1516,7 +1514,7 @@ bool NativeMtkUfs::gearUpHighSpeed()
     if (!dmeSet(a.idn, 0, a.value)) {
       // Keep going: the gear attributes are what matter, and a timeout value
       // the device does not expose is not a reason to stay at PWM.
-      kprintf("NativeMtkUfs: attribute %s (0x%04x) rejected, continuing\n",
+      IOLog("NativeMtkUfs: attribute %s (0x%04x) rejected, continuing\n",
               a.name, a.idn);
       native_mtkufs_hs_rejected = native_mtkufs_hs_rejected + 1;
     }
@@ -1528,7 +1526,7 @@ bool NativeMtkUfs::gearUpHighSpeed()
                                static_cast<uint32_t>(kPaPowerMode) << 16, 0,
                                mode, &result, nullptr);
   if (!sent || result != 0) {
-    kprintf("NativeMtkUfs: DME_SET(PA_PWRMODE 0x%x) failed sent=%d result=0x%02x\n",
+    IOLog("NativeMtkUfs: DME_SET(PA_PWRMODE 0x%x) failed sent=%d result=0x%02x\n",
             mode, sent ? 1 : 0, result);
     return false;
   }
@@ -1547,17 +1545,17 @@ bool NativeMtkUfs::gearUpHighSpeed()
     __asm__ volatile("yield" ::: "memory");
   }
   if (upmcrs != kPwrOk) {
-    kprintf("NativeMtkUfs: power mode change not taken, UPMCRS=0x%x HCS=0x%08x\n",
+    IOLog("NativeMtkUfs: power mode change not taken, UPMCRS=0x%x HCS=0x%08x\n",
             upmcrs, readUfs(kHcs));
     return false;
   }
 
   uint32_t now = 0;
   if (dmeGet(kPaPowerMode, 0, &now)) {
-    kprintf("NativeMtkUfs: link power mode now 0x%x (lanes=%u, want 0x%x)\n",
+    IOLog("NativeMtkUfs: link power mode now 0x%x (lanes=%u, want 0x%x)\n",
             now, lanes, mode);
     if (now != mode) {
-      kprintf("NativeMtkUfs: WARNING link still not at HS after UPMCRS=PWR_OK\n");
+      IOLog("NativeMtkUfs: WARNING link still not at HS after UPMCRS=PWR_OK\n");
     }
   }
   return true;
@@ -1577,7 +1575,7 @@ bool NativeMtkUfs::makeOperational()
 
   // UTRLRDY, UTMRLRDY and UCRDY must all be set before run/stop (spec §4.6).
   if (!waitUfsMask(kHcs, kHcsListsReady, kHcsListsReady, 100000, 100)) {
-    kprintf("NativeMtkUfs: controller not ready for requests HCS=0x%08x\n", readUfs(kHcs));
+    IOLog("NativeMtkUfs: controller not ready for requests HCS=0x%08x\n", readUfs(kHcs));
     return false;
   }
   writeUfs(kUtmrRunStop, 1);
@@ -1589,7 +1587,7 @@ bool NativeMtkUfs::makeOperational()
   // and has no interrupt source registered, so only the UIC mask stays enabled.
   utpReady = true;
   native_mtkufs_hcs = readUfs(kHcs);
-  kprintf("NativeMtkUfs: UTP lists operational HCS=0x%08x UTRL=0x%llx UTMR=0x%llx\n",
+  IOLog("NativeMtkUfs: UTP lists operational HCS=0x%08x UTRL=0x%llx UTMR=0x%llx\n",
           native_mtkufs_hcs,
           static_cast<unsigned long long>(hostPhysical),
           static_cast<unsigned long long>(utmrPhysical));
@@ -1604,15 +1602,15 @@ bool NativeMtkUfs::linkStartup()
     if (attempt > 0) {
       // Vendor link retry restarts HCE; no DEVICE_PWR low-power call with
       // an unknown UFS version, and no filesystem/storage write.
-      kprintf("NativeMtkUfs: re-enabling HCE before link startup attempt %u\n", attempt + 1);
+      IOLog("NativeMtkUfs: re-enabling HCE before link startup attempt %u\n", attempt + 1);
       if (!enableHostController()) {
-        kprintf("NativeMtkUfs: HCE restart failed during link retry\n");
+        IOLog("NativeMtkUfs: HCE restart failed during link retry\n");
         return false;
       }
     }
 
     if (!preLink()) {
-      kprintf("NativeMtkUfs: pre-link DME sequence failed (attempt %u)\n", attempt + 1);
+      IOLog("NativeMtkUfs: pre-link DME sequence failed (attempt %u)\n", attempt + 1);
       continue;
     }
 
@@ -1626,7 +1624,7 @@ bool NativeMtkUfs::linkStartup()
     }
     const uint32_t hcs = readUfs(kHcs);
     native_mtkufs_hcs = hcs;
-    kprintf("NativeMtkUfs: link startup attempt %u complete=%u result=0x%02x HCS=0x%08x\n",
+    IOLog("NativeMtkUfs: link startup attempt %u complete=%u result=0x%02x HCS=0x%08x\n",
             attempt + 1, completed ? 1U : 0U, result, hcs);
 
     if (completed && result == 0 && (hcs & kHcsDevicePresent)) {
@@ -1638,12 +1636,12 @@ bool NativeMtkUfs::linkStartup()
       // read, so every later transfer runs at the higher gear.
       // MT6989 first qualification retains PWM mode.
       native_mtkufs_stage = 7;  // stage 7: link startup + UIC command complete
-      kprintf("NativeMtkUfs: stage 7 link up, DEVICE_PRESENT set\n");
+      IOLog("NativeMtkUfs: stage 7 link up, DEVICE_PRESENT set\n");
       return true;
     }
   }
 
-  kprintf("NativeMtkUfs: stage 7 link startup failed after all retries "
+  IOLog("NativeMtkUfs: stage 7 link startup failed after all retries "
           "(last UIC result 0x%02x)\n",
           native_mtkufs_uic_result);
   return false;
@@ -1748,7 +1746,7 @@ bool NativeMtkUfs::runUtp(unsigned tag, uint32_t commandType, uint32_t direction
   if (fatal) {
     native_mtkufs_utp_errors = native_mtkufs_utp_errors + 1;
     utpReady = false;  // controller state is no longer trustworthy
-    kprintf("NativeMtkUfs: UTP tag %u fatal IS=0x%08x OCS=0x%x HCS=0x%08x\n",
+    IOLog("NativeMtkUfs: UTP tag %u fatal IS=0x%08x OCS=0x%x HCS=0x%08x\n",
             tag, fatal, ocsValue, readUfs(kHcs));
     return false;
   }
@@ -1758,7 +1756,7 @@ bool NativeMtkUfs::runUtp(unsigned tag, uint32_t commandType, uint32_t direction
     // transport instead of reusing a possibly still-outstanding tag; a later
     // version should stop HBA, re-enable HCE and re-run makeOperational().
     utpReady = false;
-    kprintf("NativeMtkUfs: UTP tag %u timeout OCS=0x%x IS=0x%08x HCS=0x%08x\n",
+    IOLog("NativeMtkUfs: UTP tag %u timeout OCS=0x%x IS=0x%08x HCS=0x%08x\n",
             tag, ocsValue, readUfs(kIs), readUfs(kHcs));
     return false;
   }
@@ -1784,13 +1782,13 @@ bool NativeMtkUfs::sendNop()
   }
   if (ocs != 0) {
     native_mtkufs_utp_errors = native_mtkufs_utp_errors + 1;
-    kprintf("NativeMtkUfs: NOP OUT OCS=0x%x\n", ocs);
+    IOLog("NativeMtkUfs: NOP OUT OCS=0x%x\n", ocs);
     return false;
   }
   const uint8_t *response = ucd + kUpiuResponseOffset;
   if (response[0] != kUpiuNopIn || response[6] != 0) {
     native_mtkufs_utp_errors = native_mtkufs_utp_errors + 1;
-    kprintf("NativeMtkUfs: unexpected NOP response type=0x%02x code=0x%02x\n",
+    IOLog("NativeMtkUfs: unexpected NOP response type=0x%02x code=0x%02x\n",
             response[0], response[6]);
     return false;
   }
@@ -1829,7 +1827,7 @@ bool NativeMtkUfs::sendQuery(bool write, uint8_t opcode, uint8_t idn,
   }
   if (ocs != 0) {
     native_mtkufs_utp_errors = native_mtkufs_utp_errors + 1;
-    kprintf("NativeMtkUfs: query opcode 0x%02x idn 0x%02x OCS=0x%x\n",
+    IOLog("NativeMtkUfs: query opcode 0x%02x idn 0x%02x OCS=0x%x\n",
             opcode, idn, ocs);
     return false;
   }
@@ -1837,13 +1835,13 @@ bool NativeMtkUfs::sendQuery(bool write, uint8_t opcode, uint8_t idn,
   const uint8_t *response = ucd + kUpiuResponseOffset;
   if (response[0] != kUpiuQueryResponse) {
     native_mtkufs_utp_errors = native_mtkufs_utp_errors + 1;
-    kprintf("NativeMtkUfs: query opcode 0x%02x idn 0x%02x unexpected type 0x%02x\n",
+    IOLog("NativeMtkUfs: query opcode 0x%02x idn 0x%02x unexpected type 0x%02x\n",
             opcode, idn, response[0]);
     return false;
   }
   if (response[6] != 0) {
     native_mtkufs_utp_errors = native_mtkufs_utp_errors + 1;
-    kprintf("NativeMtkUfs: query opcode 0x%02x idn 0x%02x response 0x%02x\n",
+    IOLog("NativeMtkUfs: query opcode 0x%02x idn 0x%02x response 0x%02x\n",
             opcode, idn, response[6]);
     return false;
   }
@@ -1859,7 +1857,7 @@ bool NativeMtkUfs::sendQuery(bool write, uint8_t opcode, uint8_t idn,
     if (segmentLength > descriptorMax ||
         segmentLength > (512U - kUpiuResponseHeader)) {
       native_mtkufs_utp_errors = native_mtkufs_utp_errors + 1;
-      kprintf("NativeMtkUfs: descriptor idn 0x%02x length %u exceeds buffer %u\n",
+      IOLog("NativeMtkUfs: descriptor idn 0x%02x length %u exceeds buffer %u\n",
               idn, segmentLength, descriptorMax);
       return false;
     }
@@ -1902,10 +1900,10 @@ bool NativeMtkUfs::readDescriptors()
     IODelay(1000);
   }
   if (!nopDone) {
-    kprintf("NativeMtkUfs: stage 8 NOP OUT/IN failed\n");
+    IOLog("NativeMtkUfs: stage 8 NOP OUT/IN failed\n");
     return false;
   }
-  kprintf("NativeMtkUfs: NOP OUT/IN ok\n");
+  IOLog("NativeMtkUfs: NOP OUT/IN ok\n");
 
   // fDeviceInit: SET_FLAG (retried like ufshcd_query_flag_retry), then poll
   // READ_FLAG until it clears (1500 ms).
@@ -1919,7 +1917,7 @@ bool NativeMtkUfs::readDescriptors()
     }
   }
   if (!flagSet) {
-    kprintf("NativeMtkUfs: fDeviceInit SET_FLAG failed\n");
+    IOLog("NativeMtkUfs: fDeviceInit SET_FLAG failed\n");
     return false;
   }
   const uint64_t initDeadline = deadlineAfterMs(1500);
@@ -1929,7 +1927,7 @@ bool NativeMtkUfs::readDescriptors()
     if (!sendQuery(false, static_cast<uint8_t>(kQueryReadFlag),
                    static_cast<uint8_t>(kFlagDeviceInit), 0, 0, 0, 0,
                    &flagValue, nullptr, 0, nullptr)) {
-      kprintf("NativeMtkUfs: fDeviceInit READ_FLAG failed\n");
+      IOLog("NativeMtkUfs: fDeviceInit READ_FLAG failed\n");
       return false;
     }
     if ((flagValue & 0xFFU) == 0) {
@@ -1942,10 +1940,10 @@ bool NativeMtkUfs::readDescriptors()
     IOSleep(10);
   }
   if (!initialized) {
-    kprintf("NativeMtkUfs: fDeviceInit did not clear within 1500 ms\n");
+    IOLog("NativeMtkUfs: fDeviceInit did not clear within 1500 ms\n");
     return false;
   }
-  kprintf("NativeMtkUfs: fDeviceInit complete\n");
+  IOLog("NativeMtkUfs: fDeviceInit complete\n");
 
   uint8_t device[0x100];
   uint8_t geometry[0x100];
@@ -1962,7 +1960,7 @@ bool NativeMtkUfs::readDescriptors()
                                          &deviceLength) &&
                           deviceLength >= 0x1A;
   if (!haveDevice) {
-    kprintf("NativeMtkUfs: device descriptor read failed (length=%u)\n", deviceLength);
+    IOLog("NativeMtkUfs: device descriptor read failed (length=%u)\n", deviceLength);
     return false;
   }
 
@@ -1972,7 +1970,7 @@ bool NativeMtkUfs::readDescriptors()
                             geometryLength >= 0x0D;
   if (!haveGeometry) {
     // Raw geometry spans the device; it is not the capacity of a selected LU.
-    kprintf("NativeMtkUfs: geometry descriptor unavailable (length=%u)\n",
+    IOLog("NativeMtkUfs: geometry descriptor unavailable (length=%u)\n",
             geometryLength);
   }
 
@@ -1981,19 +1979,19 @@ bool NativeMtkUfs::readDescriptors()
                                        &unitLength) &&
                         unitLength >= 0x13;
   if (!haveUnit) {
-    kprintf("NativeMtkUfs: LUN %u unit descriptor read failed (length=%u)\n",
+    IOLog("NativeMtkUfs: LUN %u unit descriptor read failed (length=%u)\n",
             kUserLun, unitLength);
     return false;
   }
   if (!isUsableUserUnitDescriptor(unit)) {
-    kprintf("NativeMtkUfs: refuse non-user LU: type=%u index=%u enabled=%u boot=%u\n",
+    IOLog("NativeMtkUfs: refuse non-user LU: type=%u index=%u enabled=%u boot=%u\n",
             unit[1], unit[2], unit[3], unit[4]);
     return false;
   }
 
   // Report bLUWriteProtect for diagnostics. Both exposed disks remain read-only.
   unitWriteProtect = unit[kUnitDescWriteProtect];
-  kprintf("NativeMtkUfs: LUN %u unit desc write-protect=0x%02x (%s) qdepth=%u\n",
+  IOLog("NativeMtkUfs: LUN %u unit desc write-protect=0x%02x (%s) qdepth=%u\n",
           kUserLun, unitWriteProtect,
           unitWriteProtect == 0 ? "writable" : "REFUSES WRITES",
           unit[kUnitDescQueueDepth]);
@@ -2004,14 +2002,14 @@ bool NativeMtkUfs::readDescriptors()
   const uint32_t queueDepth = (deviceLength > kDeviceDescQueueDepth)
                                   ? device[kDeviceDescQueueDepth]
                                   : 0;
-  kprintf("NativeMtkUfs: device descriptor len=%u spec=0x%04x manf=0x%04x "
+  IOLog("NativeMtkUfs: device descriptor len=%u spec=0x%04x manf=0x%04x "
           "numLU=%u queueDepth=%u\n",
           deviceLength, specVersion, manufacturer, numLu, queueDepth);
 
   uint64_t rawCapacity512 = 0;
   if (haveGeometry) {
     rawCapacity512 = getBe64(geometry + kGeometryDescCapacity);
-    kprintf("NativeMtkUfs: geometry rawCapacity512=%llu maxLU=%u minAddrBlock=%u\n",
+    IOLog("NativeMtkUfs: geometry rawCapacity512=%llu maxLU=%u minAddrBlock=%u\n",
             static_cast<unsigned long long>(rawCapacity512),
             static_cast<unsigned>(geometry[kGeometryDescMaxLu]),
             static_cast<unsigned>(geometry[kGeometryDescMinBlock]));
@@ -2020,7 +2018,7 @@ bool NativeMtkUfs::readDescriptors()
   const uint8_t blockExponent = unit[kUnitDescBlockSize];
   const uint64_t logicalBlocks = getBe64(unit + kUnitDescBlockCount);
   if (blockExponent < 9 || blockExponent > 20) {
-    kprintf("NativeMtkUfs: LUN %u invalid bLogicalBlockSize exponent %u\n",
+    IOLog("NativeMtkUfs: LUN %u invalid bLogicalBlockSize exponent %u\n",
             kUserLun, blockExponent);
     return false;
   }
@@ -2028,12 +2026,12 @@ bool NativeMtkUfs::readDescriptors()
   uint64_t unitBytes = 0;
   if (logicalBlocks != 0) {
     if (logicalBlocks > (~static_cast<uint64_t>(0)) / blockSize) {
-      kprintf("NativeMtkUfs: LUN %u capacity overflow\n", kUserLun);
+      IOLog("NativeMtkUfs: LUN %u capacity overflow\n", kUserLun);
       return false;
     }
     unitBytes = logicalBlocks * blockSize;
   } else {
-    kprintf("NativeMtkUfs: LUN %u is empty; refusing whole-device capacity fallback\n",
+    IOLog("NativeMtkUfs: LUN %u is empty; refusing whole-device capacity fallback\n",
             kUserLun);
     return false;
   }
@@ -2050,7 +2048,7 @@ bool NativeMtkUfs::readDescriptors()
   // Micron/H9HQ15 broken-VCC handling, WDC RX lane limit) are not applied.
   // They affect HS gear-up and power management; the PWM-G1 read path below
   // does not depend on them.
-  kprintf("NativeMtkUfs: LUN %u blockSize=%u blocks=%llu (%llu bytes), "
+  IOLog("NativeMtkUfs: LUN %u blockSize=%u blocks=%llu (%llu bytes), "
           "geometry=%llu bytes\n",
           kUserLun, deviceBlockSize, static_cast<unsigned long long>(logicalBlocks),
           static_cast<unsigned long long>(unitBytes),
@@ -2063,10 +2061,10 @@ bool NativeMtkUfs::readDescriptors()
   // 1 in ~434k), and the code's own suspicion has always been requests that
   // land around a hibernate exit.  Cost: a little idle power, no function.
   writeUfs(kAhit, 0);
-  kprintf("NativeMtkUfs: auto-hibernate disabled (AHIT=0x%08x)\n", readUfs(kAhit));
+  IOLog("NativeMtkUfs: auto-hibernate disabled (AHIT=0x%08x)\n", readUfs(kAhit));
 
   native_mtkufs_stage = 8;  // stage 8: descriptors read
-  kprintf("NativeMtkUfs: stage 8 descriptors read\n");
+  IOLog("NativeMtkUfs: stage 8 descriptors read\n");
   return true;
 }
 
@@ -2101,7 +2099,7 @@ bool NativeMtkUfs::readDeviceBlocksLocked(uint64_t lba, uint32_t blocks, void *o
   // READ(10) carries a 32-bit LBA.  Media larger than 2 TiB would need READ(16),
   // which this first version does not implement.
   if (lba > 0xFFFFFFFFULL || blocks - 1ULL > 0xFFFFFFFFULL - lba) {
-    kprintf("NativeMtkUfs: READ(10) LBA 0x%llx exceeds the 32-bit CDB field\n",
+    IOLog("NativeMtkUfs: READ(10) LBA 0x%llx exceeds the 32-bit CDB field\n",
             static_cast<unsigned long long>(lba));
     return false;
   }
@@ -2144,14 +2142,14 @@ bool NativeMtkUfs::readDeviceBlocksLocked(uint64_t lba, uint32_t blocks, void *o
   }
   if (ocs != 0) {
     native_mtkufs_utp_errors = native_mtkufs_utp_errors + 1;
-    kprintf("NativeMtkUfs: READ(10) lba=%llu blocks=%u OCS=0x%x\n",
+    IOLog("NativeMtkUfs: READ(10) lba=%llu blocks=%u OCS=0x%x\n",
             static_cast<unsigned long long>(lba), blocks, ocs);
     return false;
   }
 
   const uint8_t *response = ucd + kUpiuResponseOffset;
   if (response[0] != 0x21 || response[2] != kUserLun || response[3] != tag) {
-    kprintf("NativeMtkUfs: READ(10) response identity mismatch type=%02x lun=%u tag=%u\n",
+    IOLog("NativeMtkUfs: READ(10) response identity mismatch type=%02x lun=%u tag=%u\n",
             response[0], response[2], response[3]);
     return false;
   }
@@ -2159,7 +2157,7 @@ bool NativeMtkUfs::readDeviceBlocksLocked(uint64_t lba, uint32_t blocks, void *o
   const uint32_t scsiStatus = response[7];
   if (responseCode != 0 || scsiStatus != 0) {
     native_mtkufs_utp_errors = native_mtkufs_utp_errors + 1;
-    kprintf("NativeMtkUfs: READ(10) lba=%llu blocks=%u response=0x%02x scsi=0x%02x\n",
+    IOLog("NativeMtkUfs: READ(10) lba=%llu blocks=%u response=0x%02x scsi=0x%02x\n",
             static_cast<unsigned long long>(lba), blocks, responseCode, scsiStatus);
     // utp_cmd_rsp: 12-byte UPIU header, residual + four reserved dwords,
     // then big-endian sense length at 32 and sense bytes at 34.
@@ -2177,7 +2175,7 @@ bool NativeMtkUfs::readDeviceBlocksLocked(uint64_t lba, uint32_t blocks, void *o
         asc = sense[2];
         ascq = sense[3];
       }
-      kprintf("NativeMtkUfs: LUN %u sense len=%u code=%02x key=%02x ASC=%02x ASCQ=%02x\n",
+      IOLog("NativeMtkUfs: LUN %u sense len=%u code=%02x key=%02x ASC=%02x ASCQ=%02x\n",
               kUserLun, senseLength, code, key, asc, ascq);
       lastScsiSenseKey = key;
     }
@@ -2205,19 +2203,19 @@ bool NativeMtkUfs::proveLbaZero()
     }
     // A reset may leave UNIT ATTENTION pending. The failed READ consumes it;
     // retry only that explicit condition, never an arbitrary CHECK CONDITION.
-    kprintf("NativeMtkUfs: LUN %u UNIT ATTENTION, retrying read (%u/3)\n",
+    IOLog("NativeMtkUfs: LUN %u UNIT ATTENTION, retrying read (%u/3)\n",
             kUserLun, attempt + 1);
     IOSleep(10);
   }
   if (!read) {
     // Sense above distinguishes NOT READY, UNIT ATTENTION and illegal requests.
     // Do not guess a power-state transition or silently ignore CHECK CONDITION.
-    kprintf("NativeMtkUfs: stage 9 LBA 0 read failed\n");
+    IOLog("NativeMtkUfs: stage 9 LBA 0 read failed\n");
     return false;
   }
   const uint8_t *first = dataBytesPtr;
   native_mtkufs_stage = 9;  // stage 9: UTP read of LBA 0 succeeded
-  kprintf("NativeMtkUfs: stage 9 LBA 0 read ok, first bytes %02x %02x %02x %02x\n",
+  IOLog("NativeMtkUfs: stage 9 LBA 0 read ok, first bytes %02x %02x %02x %02x\n",
           static_cast<unsigned>(first[0]), static_cast<unsigned>(first[1]),
           static_cast<unsigned>(first[2]), static_cast<unsigned>(first[3]));
   return true;
@@ -2286,7 +2284,7 @@ IOReturn NativeMtkUfs::readSectors(uint64_t sector, uint32_t count, void *out)
 bool NativeMtkUfs::setBlockDeviceType()
 {
   if (!setProperty(kIOBlockStorageDeviceTypeKey, kIOBlockStorageDeviceTypeGeneric)) {
-    kprintf("NativeMtkUfs: cannot publish Generic block-device type\n");
+    IOLog("NativeMtkUfs: cannot publish Generic block-device type\n");
     return false;
   }
   return true;
@@ -2331,7 +2329,7 @@ extern "C" bool yunluo_publish_cryptex(void)
             }
             yunluo_cryptex_dev[k] = 0;
             __atomic_store_n(&yunluo_cryptex_dev_ready, 1, __ATOMIC_RELEASE);
-            kprintf("NativeMtkUfs: cryptex volume /dev/%s\n", yunluo_cryptex_dev);
+            IOLog("NativeMtkUfs: cryptex volume /dev/%s\n", yunluo_cryptex_dev);
             break;
           }
         }
@@ -2343,7 +2341,7 @@ extern "C" bool yunluo_publish_cryptex(void)
     }
   }
   if (!yunluo_cryptex_dev[0]) {
-    kprintf("NativeMtkUfs: cryptex volume never attached\n");
+    IOLog("NativeMtkUfs: cryptex volume never attached\n");
   }
 }
 
@@ -2422,7 +2420,7 @@ void cryptexStrategy(buf_t bp)
       break;
     }
     if (seq <= 2) {
-      kprintf("NativeMtkUfs: cryptex read#%u blkno=%llu bsize=%u off=%llu "
+      IOLog("NativeMtkUfs: cryptex read#%u blkno=%llu bsize=%u off=%llu "
               "srcmagic=%c%c%c%c\n",
               seq, (unsigned long long)buf_blkno(bp), bsize,
               (unsigned long long)off,
@@ -2531,7 +2529,7 @@ int cryptexIoctl(dev_t, u_long cmd, caddr_t data, int, proc_t)
     return 0;
   default:
     yunluo_cryptex_badcmd = static_cast<uint32_t>(cmd);
-    kprintf("NativeMtkUfs: cryptex unknown ioctl 0x%x\n", static_cast<unsigned>(cmd));
+    IOLog("NativeMtkUfs: cryptex unknown ioctl 0x%x\n", static_cast<unsigned>(cmd));
     return ENOTTY;
   }
 }
@@ -2551,17 +2549,17 @@ bool publishCryptexBlockDev()
   /* Major 8 is the first slot outside Apple's reserved 0..7 range. */
   const int maj = bdevsw_add(8, &gCryptexBdevsw);
   if (maj < 0) {
-    kprintf("NativeMtkUfs: bdevsw_add failed\n");
+    IOLog("NativeMtkUfs: bdevsw_add failed\n");
     return false;
   }
   gCryptexDevNode = devfs_make_node(makedev(maj, 0), DEVFS_BLOCK, 0, 0, 0600, "cryptex");
   if (!gCryptexDevNode) {
-    kprintf("NativeMtkUfs: devfs_make_node failed\n");
+    IOLog("NativeMtkUfs: devfs_make_node failed\n");
     (void)bdevsw_remove(maj, &gCryptexBdevsw);
     return false;
   }
   gCryptexMajor = maj;
-  kprintf("NativeMtkUfs: /dev/cryptex major=%d nblkdev=%d blocks=%llu\n", maj, nblkdev,
+  IOLog("NativeMtkUfs: /dev/cryptex major=%d nblkdev=%d blocks=%llu\n", maj, nblkdev,
           static_cast<unsigned long long>(kCryptexWindowBlocks));
   return true;
 }
@@ -2579,7 +2577,7 @@ bool NativeMtkUfs::publishSecondaryWindow()
     return false;
   }
   if (kCryptexWindowBaseLba + kCryptexWindowBlocks > deviceCapacityBlocks) {
-    kprintf("NativeMtkUfs: cryptex window outside the LUN cap=%llu\n",
+    IOLog("NativeMtkUfs: cryptex window outside the LUN cap=%llu\n",
             static_cast<unsigned long long>(deviceCapacityBlocks));
     return false;
   }
@@ -2589,7 +2587,7 @@ bool NativeMtkUfs::publishSecondaryWindow()
   //  - an IOKit IOMedia: lets the apfs kext build the volume device (diskNs1),
   //    which is what mount_apfs itself mounts.
   if (!publishCryptexBlockDev()) {
-    kprintf("NativeMtkUfs: bdev cryptex unavailable\n");
+    IOLog("NativeMtkUfs: bdev cryptex unavailable\n");
   }
 
   NativeMtkUfs *second = new NativeMtkUfs;
@@ -2621,7 +2619,7 @@ bool NativeMtkUfs::publishSecondaryWindow()
     second->dataBytesPtr = static_cast<uint8_t *>(second->dataMemory->getBytesNoCopy());
   }
   if (!second->dataBytesPtr) {
-    kprintf("NativeMtkUfs: cryptex bounce buffer allocation failed\n");
+    IOLog("NativeMtkUfs: cryptex bounce buffer allocation failed\n");
     second->release();
     return false;
   }
@@ -2632,7 +2630,7 @@ bool NativeMtkUfs::publishSecondaryWindow()
   }
   IOService *parent = ufsProvider ? ufsProvider : this;
   if (!second->attach(parent)) {
-    kprintf("NativeMtkUfs: cryptex media attach failed\n");
+    IOLog("NativeMtkUfs: cryptex media attach failed\n");
     second->release();
     return false;
   }
@@ -2644,7 +2642,7 @@ bool NativeMtkUfs::publishSecondaryWindow()
   second->registerService();
   gCryptexMedia = second;
   gCryptexPublished = true;
-  kprintf("NativeMtkUfs: cryptex media published lba=%llu blocks=%llu\n",
+  IOLog("NativeMtkUfs: cryptex media published lba=%llu blocks=%llu\n",
           static_cast<unsigned long long>(kCryptexWindowBaseLba),
           static_cast<unsigned long long>(kCryptexWindowBlocks));
   {
@@ -2754,7 +2752,7 @@ bool NativeMtkUfs::selectUnixnuLayout()
 {
   gUnixnuVerified = false;
   if (deviceBlockSize != 4096 || !RothkoMedia::approved.fits(deviceCapacityBlocks)) {
-    kprintf("NativeMtkUfs: unixnu: unexpected LU2 geometry block=%u blocks=%llu, media refused\n",
+    IOLog("NativeMtkUfs: unixnu: unexpected LU2 geometry block=%u blocks=%llu, media refused\n",
             deviceBlockSize, static_cast<unsigned long long>(deviceCapacityBlocks));
     return false;
   }
@@ -2762,7 +2760,7 @@ bool NativeMtkUfs::selectUnixnuLayout()
   osReads = {1, 1};
   // Require a conventional primary GPT and a matching, isolated entry.
   if (!readDeviceBlocks(1, 1, gUnixnuGpt) || memcmp(gUnixnuGpt, "EFI PART", 8) != 0) {
-    kprintf("NativeMtkUfs: unixnu: primary GPT header unreadable, media refused\n");
+    IOLog("NativeMtkUfs: unixnu: primary GPT header unreadable, media refused\n");
     return false;
   }
   const uint32_t headerBytes = getLe32(gUnixnuGpt + 12);
@@ -2776,7 +2774,7 @@ bool NativeMtkUfs::selectUnixnuLayout()
   if (headerBytes < 92 || headerBytes > 512 || entryBytes != 128 ||
       entriesCount < 128 || entriesCount > sizeof(gGptEntries) / 128 ||
       getLe64(gUnixnuGpt + 24) != 1 || getLe64(gUnixnuGpt + 32) != deviceCapacityBlocks - 1) {
-    kprintf("NativeMtkUfs: unixnu: GPT geometry hdr=%u entries=%u x %u at %llu rejected\n",
+    IOLog("NativeMtkUfs: unixnu: GPT geometry hdr=%u entries=%u x %u at %llu rejected\n",
             headerBytes, entriesCount, entryBytes, static_cast<unsigned long long>(entriesLba));
     return false;
   }
@@ -2784,7 +2782,7 @@ bool NativeMtkUfs::selectUnixnuLayout()
   const uint32_t headerCrcNow = gptCrc32(gUnixnuGpt, headerBytes);
   putLe32(gUnixnuGpt + 16, headerCrc);
   if (headerCrcNow != headerCrc) {
-    kprintf("NativeMtkUfs: unixnu: GPT header CRC mismatch, media refused\n");
+    IOLog("NativeMtkUfs: unixnu: GPT header CRC mismatch, media refused\n");
     return false;
   }
   const uint32_t entriesBytes = entriesCount * entryBytes;
@@ -2795,22 +2793,22 @@ bool NativeMtkUfs::selectUnixnuLayout()
   osReads = table;
   if (!readDeviceBlocks(entriesLba, entryBlocks, gGptEntries) ||
       gptCrc32(gGptEntries, entriesBytes) != entriesCrc) {
-    kprintf("NativeMtkUfs: unixnu: GPT entries unreadable or CRC mismatch, media refused\n");
+    IOLog("NativeMtkUfs: unixnu: GPT entries unreadable or CRC mismatch, media refused\n");
     return false;
   }
   if (!RothkoMedia::matches(RothkoMedia::approved, gGptEntries, entriesBytes,
                             usableFirst, usableLast)) {
-    kprintf("NativeMtkUfs: no isolated unixnu partition at the approved location\n");
+    IOLog("NativeMtkUfs: no isolated unixnu partition at the approved location\n");
     return false;
   }
   const uint64_t kUnixnuFirstLba = RothkoMedia::approved.first;
   osReads = {kUnixnuFirstLba, 1};
   if (!readDeviceBlocks(kUnixnuFirstLba, 1, gUnixnuManifest)) {
-    kprintf("NativeMtkUfs: unixnu: manifest block unreadable\n");
+    IOLog("NativeMtkUfs: unixnu: manifest block unreadable\n");
     return false;
   }
   if (memcmp(gUnixnuManifest, "SHNGROOT", 8) != 0 || getLe32(gUnixnuManifest + 8) != 1) {
-    kprintf("NativeMtkUfs: unixnu: no SHNGROOT v1 manifest (first bytes %02x %02x %02x %02x), "
+    IOLog("NativeMtkUfs: unixnu: no SHNGROOT v1 manifest (first bytes %02x %02x %02x %02x), "
             "media refused\n", gUnixnuManifest[0], gUnixnuManifest[1], gUnixnuManifest[2],
             gUnixnuManifest[3]);
     return false;
@@ -2818,20 +2816,20 @@ bool NativeMtkUfs::selectUnixnuLayout()
   uint8_t digest[32];
   k70uSha256(gUnixnuManifest, 4064, digest);
   if (memcmp(digest, gUnixnuManifest + 4064, 32) != 0) {
-    kprintf("NativeMtkUfs: unixnu: manifest SHA-256 mismatch, media refused\n");
+    IOLog("NativeMtkUfs: unixnu: manifest SHA-256 mismatch, media refused\n");
     return false;
   }
   RothkoMedia::Window disks[2], containers[2];
   if (!RothkoMedia::diskWindows(RothkoMedia::approved, gUnixnuManifest,
                                 sizeof(gUnixnuManifest), disks)) {
-    kprintf("NativeMtkUfs: expected two isolated read-only v1 disk windows\n");
+    IOLog("NativeMtkUfs: expected two isolated read-only v1 disk windows\n");
     return false;
   }
   for (unsigned i = 0; i < 2; ++i) {
     osReads = {disks[i].first, 1};
     if (!readDeviceBlocks(disks[i].first, 1, gUnixnuProbe) ||
         !RothkoMedia::container(disks[i], gUnixnuProbe, sizeof(gUnixnuProbe), containers[i])) {
-      kprintf("NativeMtkUfs: invalid APFS geometry for disk %u\n", i);
+      IOLog("NativeMtkUfs: invalid APFS geometry for disk %u\n", i);
       return false;
     }
   }
@@ -2849,11 +2847,11 @@ bool NativeMtkUfs::selectUnixnuLayout()
 bool NativeMtkUfs::start(IOService *provider)
 {
   if (!RothkoMedia::approved.count) {
-    kprintf("NativeMtkUfs: no approved dedicated partition, controller untouched\n");
+    IOLog("NativeMtkUfs: no approved dedicated partition, controller untouched\n");
     return false;
   }
   if (!kDirectDmaVerified) {
-    kprintf("NativeMtkUfs: unverified DMA handoff, controller untouched\n");
+    IOLog("NativeMtkUfs: unverified DMA handoff, controller untouched\n");
     return false;
   }
   if (secondaryWindow) {
@@ -2868,7 +2866,7 @@ bool NativeMtkUfs::start(IOService *provider)
   }
   gate = IOLockAlloc();
   if (!gate) {
-    kprintf("NativeMtkUfs: IOLockAlloc failed\n");
+    IOLog("NativeMtkUfs: IOLockAlloc failed\n");
     return false;
   }
   if (!gUtpGate) {
@@ -2916,7 +2914,7 @@ bool NativeMtkUfs::start(IOService *provider)
   if (kernel_thread_start(mediaSnapshotThread, nullptr, &snapshotThread) == KERN_SUCCESS) {
     thread_deallocate(snapshotThread);
   }
-  kprintf("NativeMtkUfs: stage 10 media published: %llu 512-byte sectors, "
+  IOLog("NativeMtkUfs: stage 10 media published: %llu 512-byte sectors, "
           "device block %u, read-only\n",
           static_cast<unsigned long long>(mediaSectors), deviceBlockSize);
   // The secondary window requires a separate publication request.
@@ -3044,22 +3042,22 @@ IOReturn NativeMtkUfs::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block
             gVerifyMismatch++;
             /* Majority vote: the third read decides which copy to serve. */
             if (!io->readDeviceBlocksLocked(lba + b, 1, gVerifyExpect)) {
-              kprintf("NativeMtkUfs: VERIFY MISMATCH lba=%llu block=%u (tiebreak read failed, keeping first)\n",
+              IOLog("NativeMtkUfs: VERIFY MISMATCH lba=%llu block=%u (tiebreak read failed, keeping first)\n",
                       static_cast<unsigned long long>(lba + b), b);
               continue;
             }
             if (memcmp(gVerifyExpect, second, 4096) == 0) {
               memcpy(first, second, 4096);
               gVerifyFixed++;
-              kprintf("NativeMtkUfs: VERIFY FIXUP lba=%llu block=%u (first copy was bad, served re-read)\n",
+              IOLog("NativeMtkUfs: VERIFY FIXUP lba=%llu block=%u (first copy was bad, served re-read)\n",
                       static_cast<unsigned long long>(lba + b), b);
             } else {
-              kprintf("NativeMtkUfs: VERIFY MISMATCH lba=%llu block=%u (re-read was bad, kept first)\n",
+              IOLog("NativeMtkUfs: VERIFY MISMATCH lba=%llu block=%u (re-read was bad, kept first)\n",
                       static_cast<unsigned long long>(lba + b), b);
             }
           }
         } else if (gVerifyChecked % 4096 == 0) {
-          kprintf("NativeMtkUfs: verify checked=%llu mismatch=%llu fixed=%llu\n",
+          IOLog("NativeMtkUfs: verify checked=%llu mismatch=%llu fixed=%llu\n",
                   static_cast<unsigned long long>(gVerifyChecked),
                   static_cast<unsigned long long>(gVerifyMismatch),
                   static_cast<unsigned long long>(gVerifyFixed));
@@ -3092,7 +3090,7 @@ IOReturn NativeMtkUfs::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block
   completion->action(completion->target, completion->parameter, result, done);
   const uint32_t request = native_mtkufs_block_requests;
   if (request <= 32) {
-    kprintf("NativeMtkUfs: io done req=%u block=%llu count=%llu result=0x%x "
+    IOLog("NativeMtkUfs: io done req=%u block=%llu count=%llu result=0x%x "
             "done=%llu len=%llu\n",
             request, static_cast<unsigned long long>(block),
             static_cast<unsigned long long>(count), result,

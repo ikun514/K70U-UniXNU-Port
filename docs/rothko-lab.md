@@ -974,3 +974,7 @@ python3 drivers/NativeMtkUfs/Test/build-object.py "$TREE" "$STORAGE" "$OUT"
 ### 移除旧机型的分区写入接口
 
 删除未使用的 expdb 日志线程、崩溃日志写入、持久化 Data 接口及其旧分区常量。两个只读窗口保留原有 UTP 锁的读串行化，移除等待日志写入的代码。保留 k70u_pmsg 和设备侧只读范围限制。独立编译后不再依赖 yunluo_log_position。
+
+### 通过 IOKit 记录 UFS 诊断
+
+iPhone 开发树的基础 XNU 目标文件没有导出旧版独立 k70u_pmsg 接口。改为直接调用 IOLog，移除局部格式化缓冲区和旧宏。该改动只影响尚未启用的存储驱动，没有修改 F20 的启动标记或刷写镜像。IOLog 能否持久化仍需真机确认。
