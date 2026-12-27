@@ -346,3 +346,24 @@ K70U-b17202/boot.lab.bin 长 67,108,864 字节，压缩内核 32,007,866 字节�
 开启 LAB_BANNER、LAB_TABLES、LAB_TRANSLATE 和 LAB_VECTOR。与 b17204 使用同一个原生停点。诊断页在高虚拟地址配置 VBAR_EL1 为 0xfffffff007000800，执行 SVC #0x7205。EL1h 同步向量偏移 0x200，分支到 0xfffffff007000700。处理程序读取 ESR_EL1、ELR_EL1、SPSR_EL1 和 VBAR_EL1，检查返回地址 0xfffffff0070006a0、EL1h 和高地址向量基址。执行 ERET 后再检查综合征，成功时由低地址返回路径转录 S 和实际读到的 ESR 低 32 位。
 
 Unicorn 将 SVC 送到主机中断钩子，因此模拟器由钩子填入异常入口状态。向量指令、处理程序、ERET 和恢复地址的指令在仿真器中执行。模拟结果单独不能证明硬件异常投递。检查器按实机载体中的 SVC 立即数推算预期值，另检查向量分支、ESR 读取与 ERET。
+
+### b17205 真机结果
+
+[源码 e2909f9](https://github.com/ikun514/K70U-UniXNU-Port/commit/e2909f9a35fa5960fff73129f357995fa4b4110e)，Redmi K70 至尊版 12 GiB，iPhone 27.2.1 原生内核 c94ea72。K70U-b17205/boot.lab.bin 为 67,108,864 字节。只更新 boot_b，保留 b17201 配套 init_boot_b 和 vbmeta_b，保留原有 vendor_boot_b、A 系统与 LK。新的硬件 Fastboot 会话报告 B 为活动槽、A 可启动。
+
+实机读回的 boot_b 主体含 32,009,651 字节压缩内核（0x01e86db3），静态版本行以 b17205:0:pending! 开始，厂商日志中出现六组匹配长度。恢复后的 console-ramoops-0 有 42,418 字节，以下仅摘录诊断字段。
+
+```text
+[0.000000] Linux version 6.1.162-android14-11-gddab21e1a7ae […] K70U-XNU b17205:S:56007205
+[0.040344] CPU: All CPU(s) started at EL1
+[0.261038] rootfs image is not initramfs (Decoding failed); looks like an initrd
+[1.287252] reboot: Restarting system with command 'bootloader'
+```
+
+S 只在经过高地址处理程序、ERET 以及恢复后的综合征检查后产生。ESR_EL1 低 32 位 0x56007205 的 EC 为 0x15，IL 为 1，立即数为 0x7205。检测前控制台没有此版本，恢复后的 A 内核也不含此标记。原检查器入口漏登记 b17205，修正后直接核对本轮实机 boot_b 的主体、原生 Mach-O 和控制台，结果通过。把实验立即数改成 0x7204 或模拟 V:pending! 的日志均被拒绝，无需再次启动。
+
+```sh
+adb exec-out su -c 'cat /sys/fs/pstore/console-ramoops-0' | python scripts/entry/banner_evidence.py /local/K70U-b17205/boot.lab.bin /local/clean-native.macho
+```
+
+XNU 在写入原生向量基址前的 0x42950348 主动返回。这里确认的是诊断页的同步异常处理，没有执行 XNU 自身的异常处理程序和虚拟地址 C 入口。未观察到异常中断试验流程。Linux 仍报告内存盘解码警告和旧 b17201 的 pending!。设备请求重启至 bootloader 后没有枚举 Fastboot，B 重试耗尽后回到 A，sys.boot_completed 为 1，A 标记成功，B 优先级与剩余重试均为 0，KernelSU 返回 uid 0，SELinux Enforcing。B 上仍为本实验版本。

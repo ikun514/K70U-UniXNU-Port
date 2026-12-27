@@ -51,7 +51,8 @@ def table_evidence(body, kernel, console):
 
 def evidence(body, kernel, console):
     require(body.startswith(b"ANDROID!") and len(body) >= 32014336, "boot v4 body")
-    if body[44:68] in (b"k70u.xnu=b17203:pending!", b"k70u.xnu=b17204:pending!"):
+    if body[44:68] != b"k70u.xnu=b17202:pending!":
+        require(re.fullmatch(rb"k70u\.xnu=b[0-9a-f]{5}:pending!", body[44:68]), "invalid tag")
         return table_evidence(body, kernel, console)
     n, = struct.unpack_from("<I", body, 8)
     require(n == 32007866 and body[44:68] == b"k70u.xnu=b17202:pending!", "unexpected build")
