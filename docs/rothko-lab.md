@@ -1274,3 +1274,17 @@ python scripts/entry/exec_trace.py CORE DITING dev-f34.macho prelink/kernel.mach
 在主机运行 `python scripts/entry/boot_trace.py pmsg.bin`。只输出最后一个 UFSIN! 之后的 F35 标记和数字事件。FAULT/RESULT、CALL/RETURN 依靠各自独立的序号匹配。缺失返回值可能源于截断、异步返回或正在处理的请求。CALL 只包含系统调用号，不能推断打开的路径。CLEAN 的 shadow 和 current_init 位用于区分 exec 期间清理的进程。
 
 主机 C++ 测试将 BootTrace.cpp 接到内存外的标准输出。分别生成 2049 次缺页与系统调用请求，解码匹配 35 组缺页、130 组系统调用，无多余或缺失的返回。此结果只验证记录格式与采样。
+
+### F35 真机结果
+
+[e23e540](https://github.com/ikun514/K70U-UniXNU-Port/commit/e23e540e11f5c575572a29310c0f67a8d2c8f6c5) 的 K70U-F35/boot.lab.bin，固件 966c370，内核 71fa414。只刷 boot_b。重进硬件 Fastboot 后 A 成功可启动，B 未标记成功、可启动且余 6 次。启动约 240 秒后 ADB 回连，Android A 完成启动，KernelSU uid 0 和 SELinux Enforcing。boot_b 版本为 k70u.uefi=966c370:f35。pmsg 共 632 字节。
+
+```text
+UFSIN! APPHDR CLASOK HOFOK! RSTOK! LNKOK! DSCOK! GPTOK! MANOK! CNTOK!
+APPSUB SYSSUB OSSUB! SUBMIT OSR001 APPR01 SYSR01 APPUUI OSR016 OSR064
+SYSR08 SYSR32 SYSR64 OSUUID OSR128
+ROOT rootdev=0x1000006
+AUTH apfs_errno=80 owner_authorized=0 rootdev=0x1000006
+```
+
+vfs_mountroot 成功。FSIOC_KERNEL_ROOTAUTH 在该根卷返回 EAUTH，未获其他受信策略授权，符合上游走认证失败分支的条件。记录在 AUTH 处结束，无 ACCEPT 或 INIT。只看到 SystemOS 读请求，本轮没有 SystemOS 联合挂载的证据。不能从本次日志推断用户态是否可用。
