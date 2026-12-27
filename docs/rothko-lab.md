@@ -1025,3 +1025,9 @@ Android A 上 /proc/device-tree 根节点和 /soc 的 #address-cells、#size-cel
 memory@40000000 的长度为 0x300000000。目标板 DTS 向 XNU 声明的长度更小，只有 0x1c0000000。驱动要求主机列表和数据缓冲区同时满足控制器、36 位总线、目标 XNU 物理内存范围和页对齐限制，拒绝两个缓冲区相交，拒绝进入本机 dramc-rk0 保留页。仍由内存分配器保证其他保留区和动态占用，未证明设备可以直接 DMA。kDirectDmaVerified 保持 false。
 
 Test/transport.cpp 新增 19 个编译期断言，覆盖 32 位及 36 位末页、回绕、目标内存首尾、保留页、两个地址顺序下的相邻与重叠。AArch64 编译通过。
+
+### F21 在 XNU 入口观察存储时钟
+
+保留 F20 的内核、调度、OS 卷选择器和后续观察点。在自编开发内核 283db29 的冷启动清表前，确认 EL1、MMU 和数据缓存关闭、pmsg 头有效且留有空间，再读取 TOPCKGEN 的 CLK_CFG_11（0x100000c0），记录 F21:TOP 及 8 位十六进制数。仅在位 31、23 都为零时读取 UFSCFG_AO 状态（0x112b8004）并记录 F21:AO_。不访问 UFSCFG_PDN、UFS 控制器或时钟写寄存器。pmsg 是原有保留 RAM 日志。没有将新 UFS 驱动接入镜像。
+
+python scripts/entry/check_f21.py FILESET NATIVE ZIG 在 Unicorn 中启动至 TCR 前，6 个样本覆盖双读取、两个门控位、错误签名、不一致计数和空间不足。观察到预期 MMIO 读取且没有 MMIO 写入，核对原启动参数和 pmsg 字节。fileset_volume.py --f21 构建的 LZ4 负载为 40047014 字节。仅使用实验机已有完整的 b17201 父描述和 init_boot，禁止使用签名脚本生成的简化父描述刷机。
