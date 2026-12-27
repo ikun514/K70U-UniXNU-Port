@@ -623,3 +623,11 @@ TOPOIN CPUSET CLOCKD CPUINI CPUDON VMINIT
 ```
 
 MMU-ON 和 HIGHVA 确认开启地址转换并进入高地址 arm_init。PEDONE、CLOCKD 和 CPUDON 分别在首次 PE_init_platform、rtclock_early_init、cpu_init 返回之后。VMINIT 发生在撤销临时映射和调用 arm_vm_init 之前。不能据此定位复位点或声称虚拟内存初始化完成。下一版在正式内核映射可用时采集新记录。
+
+### F04 虚拟内存切换
+
+fileset_volume.py 的 `--f04 NATIVE ZIG` 使用 F03 的受限日志页和 24 个新记录点。VMINIT 和 VMENTR 分别在 arm_vm_init 调用前和函数内部。SWITCH 位于首次调用 set_mmu_ttb_alternate 前，先撤销本次新增的页表项。VMDONE 要求 arm_vm_init 已返回、ml_io_map 成功且检查了新地址。若缺少 VMDONE，也可能是日志映射未建立。
+
+根据当前开发内核的 arm_init 尾段及 machine_startup 反汇编，这段不返回的路径未直接使用 x28。F04 在调用 PE_consistent_debug_inherit 前保存参数，使用 XNU ml_io_map 获取单页日志映射，在 x28 保留地址。该调用使用 XNU 的早期 IO 映射，启动期间保留。不调用尚需 kernel_map 的 ml_io_unmap。之后按函数调用顺序观察串口、控制台、平台初始化、时钟和 machine_startup。
+
+`python scripts/entry/check_f03.py FILESET NATIVE ZIG --f04` 核对启动页表、临时页移除、24 个诊断点和返回目标。模拟 ml_io_map 破坏临时寄存器，检查空映射、错误物理地址和转换失败时均不写日志。测试后半段只执行诊断代码，不实际调用内核映射和平台函数。F04 主体 40050688 字节，压缩 Image 40046490 字节。

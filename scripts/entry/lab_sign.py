@@ -39,6 +39,8 @@ def build(body, keys, avbtool, out):
         tag = "uefi-3e0d77d-f02"
     elif payload[44:PAGE] == b"k70u.uefi=3e0d77d:f03".ljust(PAGE-44, b"\0"):
         tag = "uefi-3e0d77d-f03"
+    elif payload[44:PAGE] == b"k70u.uefi=3e0d77d:f04".ljust(PAGE-44, b"\0"):
+        tag = "uefi-3e0d77d-f04"
     else:
         require(label and not any(payload[68:PAGE]), "unrecognized lab image")
         tag = label[1].decode()

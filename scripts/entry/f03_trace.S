@@ -1,7 +1,58 @@
 // K70U 3af42b1 cold path only. No storage controller or firmware calls.
-// Trace calls take scratch x9-x17. x0-x8, x18-x30, SP and NZCV survive.
+// Trace calls take scratch x9-x17. x0-x8, x18-x30, SP and NZCV survive except F04 x28 as noted.
 // 128-byte slots, with the original branch destination filled by f03_trace.py.
 .text
+#ifdef K70U_F04
+// 64-byte slots for the VM transition. Only x28 (dead in the remaining
+// non-returning arm_init path) holds the post-VM mapping across calls.
+.macro vm_point label, target=translated, mode=call
+  mrs x17, nzcv
+  adr x15, 1f
+  adr x16, 2f
+  b \target
+1:
+  .ascii "K70U-F04:\label\n"
+  .if (. - 1b) != 16
+    .error "marker length"
+  .endif
+2:
+  .ifc \mode,drop
+  b remove_page
+  .else
+  nop
+  .endif
+  nop
+  msr nzcv, x17
+  .long 0x14000000
+  .balign 64
+.endm
+
+start_slots:
+vm_point MAPPED,install
+vm_point VMINIT
+vm_point VMENTR
+vm_point VMPHYS
+vm_point VMSEGS
+vm_point VMFILE
+vm_point VMPAGE
+vm_point VMPROT
+vm_point VMSORT
+vm_point SWITCH,translated,drop
+vm_point VMDONE,map_kernel
+vm_point SERIAL,mapped_kernel
+vm_point SEREND,mapped_kernel
+vm_point KPRINT,mapped_kernel
+vm_point CONSOL,mapped_kernel
+vm_point CONEND,mapped_kernel
+vm_point PEPOST,mapped_kernel
+vm_point CPUPIO,mapped_kernel
+vm_point TIMER!,mapped_kernel
+vm_point FIQINI,mapped_kernel
+vm_point FIQEND,mapped_kernel
+vm_point MACHIN,mapped_kernel
+vm_point CONFIG,mapped_kernel
+vm_point KSTART,mapped_kernel
+#else
 .macro point label, mode=call
   mrs x17, nzcv
   adr x15, 1f
@@ -49,6 +100,7 @@ point CLOCKD
 point CPUINI
 point CPUDON
 point VMINIT,drop
+#endif
 
 // F02 established x25 as the first of 34 cleared pages. Require exactly
 // two L2s, the cold path and an empty spare L3. Publish the L2 entry last.
@@ -116,6 +168,7 @@ translated:
   b.ne skip
 append:
   mov x9, #0x480f0000
+checked_address:
   ldr w10, [x9]
   movz w11, #0x4244
   movk w11, #0x4347, lsl #16
@@ -143,7 +196,7 @@ append:
 skip:
   br x16
 
-// Before the original arm_vm_init call, remove only our own temporary
+// Before arm_vm_init (F03) or its TTBR switch (F04), remove our temporary
 // entry from the same bootstrap root. Access the tables via their high VA.
 remove_page:
   ldr x10, owner
@@ -180,4 +233,49 @@ finish:
   br x16
 .balign 8
 root_delta: .quad (0x3ddf500 - 0xdf7000)
+#ifdef K70U_F04
+// XNU ml_io_map runs only after arm_vm_init. Keep its one-page IO
+// mapping for the rest of this diagnostic boot, as io_map requires.
+.org 0x880, 0
+map_kernel:
+  hint #27                     // pacibsp
+  sub sp, sp, #112
+  stp x0, x1, [sp]
+  stp x2, x3, [sp,#16]
+  stp x4, x5, [sp,#32]
+  stp x6, x7, [sp,#48]
+  stp x8, x15, [sp,#64]
+  stp x16, x17, [sp,#80]
+  stp x29, x30, [sp,#96]
+  add x29, sp, #96
+  mov x0, #0x480f0000
+  mov x1, #4096
+  .long 0x94000000            // packer resolves BL ml_io_map
+  mov x28, x0
+  ldp x0, x1, [sp]
+  ldp x2, x3, [sp,#16]
+  ldp x4, x5, [sp,#32]
+  ldp x6, x7, [sp,#48]
+  ldp x8, x15, [sp,#64]
+  ldp x16, x17, [sp,#80]
+  ldp x29, x30, [sp,#96]
+  add sp, sp, #112
+  hint #31                     // autibsp
+mapped_kernel:
+  cbz x28, skip
+  tst x28, #4095
+  b.ne skip
+  mrs x12, par_el1
+  at s1e1w, x28
+  isb
+  mrs x10, par_el1
+  msr par_el1, x12
+  tbnz x10, #0, skip
+  ubfx x10, x10, #12, #36
+  mov x9, #0x480f0000
+  cmp x9, x10, lsl #12
+  b.ne skip
+  mov x9, x28
+  b checked_address
+#endif
 .org 0xa00, 0
