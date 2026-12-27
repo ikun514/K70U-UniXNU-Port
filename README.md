@@ -12,6 +12,7 @@
 
 | B 槽真机实验 | 实测结果 | 边界 |
 | --- | --- | --- |
+| [68e275f](docs/rothko-lab.md#68e275f-真机结果) | 机主目视确认出现 UEFI 界面 | 未确认 UniXNU 菜单、DarwinBoot 交接或 iOS。该镜像无系统卷 |
 | [b1720b](docs/rothko-lab.md#b1720b-真机结果) | `K:0802000d`，首线程和 13 MHz 时基配置通过检查 | 仅启动核，未到 cpu_init。后续转向 UEFI、DarwinBoot 与 MH_FILESET |
 | [b1720a](docs/rothko-lab.md#b1720a-真机结果) | `L:a6712d02`，XNU 平台初始化后提交启动图，DSI 控制器由空闲变忙再回到空闲 | 实屏画面待确认 |
 | [b17209](docs/rothko-lab.md#b17209-真机结果) | `L:80712d02`，核对显示图层并发出一次 DSI 刷新请求 | 等待实屏确认，未运行 iOS 用户空间 |
@@ -30,12 +31,12 @@
 | 内核 | XNU 12377.121.6 应用 103 个补丁后完成[独立目录编译与链接](docs/linux-build.md)，无未解析符号 |
 | 加载器 | [DarwinBoot 解析测试](docs/rothko-lab.md)在 Android 进程中通过，原生内核和测试 ADT 的布局占 23.75 MiB，b17202 的入口实测使用独立引导页，未验证 DarwinBoot 交接 |
 | CPU 与设备树 | K70U ArmCpu 和 ArmDTPlatform 通过编译检查，八个核心均在 Android 下测得 13 MHz，固件和 [iPhone ADT 对照](scripts/check-iphone-adt.py)通过 CPU 与中断检查，XNU 多核启动待验证 |
-| UEFI 与存储 | [2 MiB RELEASE 固件](docs/rothko-lab.md#uefi-release-构建)已编译，[离线 v4 样本与仿真](docs/rothko-lab.md#v4-离线样本与-dxe-仿真)已到 ArmGicDxe。旧 FD 有三处保留区冲突，禁止刷入。已按[实测地址](docs/rothko-lab.md#运行时内存表)修正源码，待重建 |
+| UEFI 与存储 | [68e275f 真机结果](docs/rothko-lab.md#68e275f-真机结果)已确认 UEFI 显示。未启用 UFS。旧 db63110 有三处内存冲突，禁止刷入 |
 | 显示、触控与外设 | 在 N12 36 面板上验证了命令模式刷新请求，持续显示和触控待验证 |
 
-### 为什么实验机没有 UniXNU 菜单
+### UEFI 界面和 UniXNU 菜单
 
-本轮入口直接调用 XNU，便于在早期平台初始化后保存回执。上游的 [UniXNU 菜单](https://github.com/UniXNU/UniXNU/blob/988d8affbe863b62a4101cef5164b8acfd1e555e/package/UniXNUPkg/Library/UniXNULib/Menu.c#L126) 需要先运行 UEFI 图形环境。[K70U 固件清单](https://github.com/ChallengeThePeak/Silicium-Rothko/blob/68e275f1858886268703cbc23c3fdeaac8a2ad6f/Platforms/Xiaomi/rothkoPkg/Include/DXE.inc#L27-L50) 列出了 RothkoDisplayDxe 和 UniXNU 应用，未列出 [AdvancedLogDxe 二维码插件](https://github.com/UniXNU/UniXNU/blob/988d8affbe863b62a4101cef5164b8acfd1e555e/package/UniXNUPkg/Driver/AdvancedLogDxe/AdvancedLogDxe.c#L383)。菜单、XNU 早期回执和 iOS 用户空间是三个独立的验证点。
+b1720b 入口直接调用 XNU，便于在早期平台初始化后保存回执。68e275f 已在实验机上显示 UEFI 界面，尚未确认具体菜单。上游的 [UniXNU 菜单](https://github.com/UniXNU/UniXNU/blob/988d8affbe863b62a4101cef5164b8acfd1e555e/package/UniXNUPkg/Library/UniXNULib/Menu.c#L126) 需要先运行 UEFI 图形环境。[K70U 固件清单](https://github.com/ikun514/Silicium-Rothko/blob/68e275f1858886268703cbc23c3fdeaac8a2ad6f/Platforms/Xiaomi/rothkoPkg/Include/DXE.inc#L27-L50) 列出了 RothkoDisplayDxe 和 UniXNU 应用，未列出 [AdvancedLogDxe 二维码插件](https://github.com/UniXNU/UniXNU/blob/988d8affbe863b62a4101cef5164b8acfd1e555e/package/UniXNUPkg/Driver/AdvancedLogDxe/AdvancedLogDxe.c#L383)。菜单、XNU 早期回执和 iOS 用户空间是三个独立的验证点。
 
 [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目与路线](docs/mt6989.md) · [提交问题](https://github.com/ikun514/K70U-UniXNU-Port/issues)
 

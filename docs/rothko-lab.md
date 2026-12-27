@@ -524,3 +524,9 @@ python scripts/build-uefi-lab.py --builtin-menu /local/images /local/rothko-shim
 ```
 
 实验机专用 boot 容器长 344064 字节，LZ4 内核字段长 338373，独立实验签名后元数据位于 360448。回读封装内容与 FD 和引导页一致。仅沿用 b17201 已有配套完整父描述和内存盘。签名工具输出的简化父描述不可写入设备。此路径没有 Linux 返回桩、XNU 或系统卷。
+
+### 68e275f 真机结果
+
+设备仓库 6903f2f21b0a39ba433518d9bd9af687202d6d71，固件 68e275f1858886268703cbc23c3fdeaac8a2ad6f，产物 K70U-uefi-68e275f/boot.lab.bin。检查 b17201 配套父描述、内存盘和实际分区路径后，仅写 boot_b。Fastboot 报告发送与写入均成功，切到 B 并重新进入硬件 Fastboot，B 剩余六次尝试，A 标记成功且可启动。没有写入 A 或 LK。
+
+机主看到 UEFI 界面。这是首次确认此版固件在这台 K70U 上有可见输出。尚不能识别具体菜单，也没有证据说明 DarwinBoot 已收到内核。当前镜像未带 XNU、外部菜单卷或 iOS 系统卷。下一步要验证 UniXNU 是否实际选中内存卷上的配置，并让 DarwinBoot 读取配套载荷。
