@@ -1,4 +1,4 @@
-"""F03 to F10 early-boot diagnostics for the local K70U development kernel only."""
+"""F03 to F11 early-boot diagnostics for the local K70U development kernel only."""
 from pathlib import Path
 import struct
 import subprocess
@@ -352,8 +352,8 @@ def validate_vm(kernel, native, boot, io, dt, bsd, final):
 def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_tag="F07"):
     validate(kernel, native)
     require(sum((boot, vm, io, dt)) <= 1, "choose one diagnostic mode")
-    require(dt_tag == "F07" or (dt and dt_tag in ("F08", "F09", "F10")), "unexpected DT marker")
-    final = dt_tag == "F10"
+    require(dt_tag == "F07" or (dt and dt_tag in ("F08", "F09", "F10", "F11")), "unexpected DT marker")
+    final = dt_tag in ("F10", "F11")
     bsd = final or dt_tag == "F09"
     io = io or dt
     sites = FINAL_SITES if final else BSD_SITES if bsd else DT_SITES if dt else IO_SITES if io else BOOT_SITES if boot else VM_SITES if vm else SITES

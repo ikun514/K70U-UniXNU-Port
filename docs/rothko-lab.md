@@ -759,3 +759,11 @@ check_f03.py 的 --f10 模式通过 38 处调用仿真。压缩 Image 长 400464
 THREAD COMMPG KLDEND LOCKIN VMFNL! PHYSKV LOWMEM PLKTXT
 
 PLKTXT 是 arm_vm_prot_finalize 更新 __PRELINK_TEXT 映射前的调用位置。未见 PLKDAT，尚未进入本轮的启动栈分配记录点。未捕获具体断言。
+
+### F11 连续页提示一致性
+
+F11 沿用 F10 的 38 个位置和 F08 的 ADT。启动参数为 `-v use_contiguous_hint=0`。自编内核的 arm_vm_init 在 0x3dd5670 调用 PE_parse_boot_argn，默认值为 1。4 KiB 页对应的连续页提示以 64 KiB 为一组。
+
+本机 fileset 的外层 __PRELINK_TEXT 从基址偏移 0x8000 到 0xde0000，包含内核 __TEXT 的 0x184000 至 0x320000。外层段在启动初期和最终都不请求连续页提示，内层 __TEXT 的早期映射允许该提示。按当前虚拟基址 0xfffffff007004000 计算，第一个 2 MiB 区间内存在 7 组重叠的完整 64 KiB 区域。XNU 在 arm_vm_page_granular_helper 中要求活动映射保持该位一致。这里只改变性能提示，保持段权限、断言、签名策略和大小页配置不变。尚未捕获具体异常或断言。
+
+压缩 Image 40046461 字节，主体 40050688 字节。

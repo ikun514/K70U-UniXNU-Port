@@ -19,6 +19,7 @@ from strict_fileset import git, require, verify
 ROOT = Path(__file__).resolve().parents[2]
 MIB = 1 << 20
 BASE = "/EFI/UniXNU/"
+TAGS = tuple(f"F{n:02d}" for n in range(1, 12))
 CONFIG = b"""version = 1
 [boot]
 timeout = 8
@@ -120,7 +121,7 @@ def pack(images, shim, fd, disk, *, tag="F01"):
     with (images / "boot.img").open("rb") as f:
         header = bytearray(f.read(4096))
     require(not any(header[44:]) and not any(header[12:16]), "unexpected Android v4 reference")
-    require(tag in ("F01", "F02", "F03", "F04", "F05", "F06", "F07", "F08", "F09", "F10"), "unknown build")
+    require(tag in TAGS, "unknown build")
     token = ("k70u.uefi=3e0d77d:" + tag.lower()).encode()
     header[44:44+len(token)] = token
     struct.pack_into("<I", header, 8, len(payload))
@@ -134,6 +135,8 @@ def main():
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
     mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--f11", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
+                      help="use F10 sites with consistent page hints across overlapping text ranges")
     mode.add_argument("--f10", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
                       help="trace VM finalization and the boot stack transition")
     mode.add_argument("--f09", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
@@ -160,21 +163,27 @@ def main():
     verify(report, args.kernel)
     require(report["matcher_version"] == 14 and Path(report["output"]).resolve() == args.kernel.resolve(),
             "mismatched prelink report")
-    adt, trust = inputs(args.deps, args.dtb, args.manifest, xnu_handle=bool(args.f08 or args.f09 or args.f10))
     kernel = args.kernel.read_bytes()
     config = CONFIG
-    tag = next((t for t in ("F02", "F03", "F04", "F05", "F06", "F07", "F08", "F09", "F10") if getattr(args, t.lower())), "F01")
+    tag = next((t for t in TAGS[1:] if getattr(args, t.lower())), "F01")
+    adt, trust = inputs(args.deps, args.dtb, args.manifest, xnu_handle=tag >= "F08")
     if tag != "F01":
         if tag == "F02":
             from f02_trace import trace
         else:
             from f03_trace import trace
         native, zig = getattr(args, tag.lower())
-        options = {"F04": {"vm": True}, "F05": {"boot": True}, "F06": {"io": True}, "F07": {"dt": True},
-                   "F08": {"dt": True, "dt_tag": "F08"}, "F09": {"dt": True, "dt_tag": "F09"},
-                   "F10": {"dt": True, "dt_tag": "F10"}}.get(tag, {})
+        options = {"F04": {"vm": True}, "F05": {"boot": True}, "F06": {"io": True}}.get(tag, {})
+        if tag >= "F07":
+            options = {"dt": True, "dt_tag": tag}
         kernel = trace(kernel, native.read_bytes(), zig, **options)
         config = CONFIG.replace(b"F01", tag.encode()).replace(b"timeout = 8", b"timeout = 2")
+    if tag == "F11":
+        # The kernel __TEXT overlaps the fileset __PRELINK_TEXT. Keep
+        # contiguous hint bits consistent from the first map to the last.
+        config = config.replace(b'args = "-v"', b'args = "-v use_contiguous_hint=0"')
+        require(tomllib.loads(config.decode())["entry"][0]["args"] == "-v use_contiguous_hint=0",
+                "expected F11 kernel arguments")
     files = {"unixnu.toml": config, "Payloads/kernel.macho": kernel,
              "Payloads/kernel.macho.adt": adt, "Payloads/kernel.macho.trustcache": trust}
     with tempfile.TemporaryDirectory() as temp:
