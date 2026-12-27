@@ -1,4 +1,4 @@
-"""F03 to F09 early-boot diagnostics for the local K70U development kernel only."""
+"""F03 to F10 early-boot diagnostics for the local K70U development kernel only."""
 from pathlib import Path
 import struct
 import subprocess
@@ -257,12 +257,53 @@ BSD_SITES = (
     (0x3c04798, 0x9413637c, "BSDEND"),
 )
 PARENT.update(dict.fromkeys((s[2] for s in BSD_SITES if 0x40d9a50 <= s[0] <= 0x40da424), "bsd"))
-STACK_OFFSETS = {"bsd": 0x90, "cpp": 0, "tree": 0xc0, "uuid": 0xb0, "kext": 0x130, "ext": 0x10, "builtin": 0x40}
+FINAL_SITES = (
+    (0x3c042d0, 0x94073332, "THREAD"),
+    (0x3c0457c, 0x9404ec34, "COMMPG"),
+    (0x3c046bc, 0x941bd8d0, "KLDEND"),
+    (0x3c046fc, 0x94077d35, "LOCKIN"),
+    (0x3de3bec, 0x97ffc46a, "VMFNL!"),
+    (0x3dd4db4, 0x97fffc66, "PHYSKV"),
+    (0x3dd4dcc, 0x940043c9, "LOWMEM"),
+    (0x3dd4e10, 0x940043b8, "GAPMEM"),
+    (0x3dd4e30, 0x94000618, "PLKTXT"),
+    (0x3dd4e54, 0x9400060f, "PLKDAT"),
+    (0x3dd4e64, 0x97ffedd7, "STKALL"),
+    (0x3dd060c, 0x97fbd0b3, "ALLOC1"),
+    (0x3dd0660, 0x97fbd09e, "ALLOC2"),
+    (0x3dd4e6c, 0x9400490a, "SWSTK!"),
+    (0x3dd4e88, 0x97fffc31, "NEWSTK"),
+    (0x3dd4e94, 0x94004397, "FREEDT"),
+    (0x3dd4ebc, 0x940005f5, "RODATA"),
+    (0x3de3bfc, 0x97fd2e7e, "DEFER!"),
+    (0x3de5f20, 0x941b0403, "MFPAN!"),
+    (0x3dd6934, 0x941b8fff, "VMPAN!"),
+    (0x3c04700, 0x94017894, "LOCKOK"),
+    (0x3c04704, 0x94017898, "POSTIN"),
+    (0x3c0477c, 0x94210b7a, "PELOCK"),
+    (0x432b83c, 0x97e493f3, "START!"),
+    (0x432b84c, 0x9401f5ae, "MATCH!"),
+    (0x43a8f18, 0x97ff560a, "WKLOOP"),
+    (0x432b854, 0x97fe5a66, "MATCHD"),
+    (0x3c0478c, 0x9404447a, "VMLIM!"),
+    (0x3c04794, 0x9413549b, "BSDINI"),
+    (0x40d9a50, 0x97f6da8d, "THROTT"),
+    (0x40d9e88, 0x94094587, "IOTIME"),
+    (0x40d9e8c, 0x97f5b2fc, "VFSINI"),
+    (0x40d9ea4, 0x940dacae, "VFSOUT"),
+    (0x40da088, 0x940cd82d, "IOBSD!"),
+    (0x40da08c, 0x97f4a4c1, "BSDOUT"),
+    (0x40da11c, 0x940cdd9f, "ROOTIN"),
+    (0x40da16c, 0x97f5c9b9, "MOUNT!"),
+    (0x40da424, 0x94000041, "UTASK!"),
+)
+PARENT.update({"MFPAN!": "mfree", "VMPAN!": "builtin"})
+STACK_OFFSETS = {"mfree": 0x20, "bsd": 0x90, "cpp": 0, "tree": 0xc0, "uuid": 0xb0, "kext": 0x130, "ext": 0x10, "builtin": 0x40}
 IO_MAP = 0x3de517c
 MAP_CALL = PAD + 0x8b0
 
 
-def validate_vm(kernel, native, boot, io, dt, bsd):
+def validate_vm(kernel, native, boot, io, dt, bsd, final):
     import capstone
     import re
 
@@ -295,6 +336,11 @@ def validate_vm(kernel, native, boot, io, dt, bsd):
         for pc, word in ((0x42db8c4, 0xa9136ffc), (0x44c0d88, 0xa9016ffc), (0x44c10f8, 0xa9046ffc)):
             matched(pc, 4)
             require(struct.unpack_from("<I", kernel, pc)[0] == word, "extension frame")
+    if final:
+        ranges += ((0x3de3bd0, 0x3de3c38), (0x3dd4d94, 0x3dd4ee4), (0x3dd05c0, 0x3dd06a0))
+        for pc, word in ((0x3de5cf8, 0xa9026ffc), (0x3dd6698, 0xa9046ffc)):
+            matched(pc, 4)
+            require(struct.unpack_from("<I", kernel, pc)[0] == word, "VM frame")
     for start, end in ranges:
         seen = 0
         for ins in cs.disasm(kernel[start:end], start):
@@ -306,15 +352,18 @@ def validate_vm(kernel, native, boot, io, dt, bsd):
 def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_tag="F07"):
     validate(kernel, native)
     require(sum((boot, vm, io, dt)) <= 1, "choose one diagnostic mode")
-    require(dt_tag == "F07" or (dt and dt_tag in ("F08", "F09")), "unexpected DT marker")
-    bsd = dt_tag == "F09"
+    require(dt_tag == "F07" or (dt and dt_tag in ("F08", "F09", "F10")), "unexpected DT marker")
+    final = dt_tag == "F10"
+    bsd = final or dt_tag == "F09"
     io = io or dt
-    sites = BSD_SITES if bsd else DT_SITES if dt else IO_SITES if io else BOOT_SITES if boot else VM_SITES if vm else SITES
+    sites = FINAL_SITES if final else BSD_SITES if bsd else DT_SITES if dt else IO_SITES if io else BOOT_SITES if boot else VM_SITES if vm else SITES
     flags = ["-DK70U_F07"] if dt else ["-DK70U_F06"] if io else ["-DK70U_F05"] if boot else ["-DK70U_F04"] if vm else []
     if bsd:
         flags.append("-DK70U_F09")
+    if final:
+        flags.append("-DK70U_F10")
     if vm or boot or io:
-        validate_vm(kernel, native, boot, io, dt, bsd)
+        validate_vm(kernel, native, boot, io, dt, bsd, final)
     with tempfile.TemporaryDirectory() as tmp:
         obj, raw = Path(tmp)/"f03.o", Path(tmp)/"f03.bin"
         if io or boot:

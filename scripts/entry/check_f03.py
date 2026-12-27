@@ -1,4 +1,4 @@
-"""Run cold startup and isolated F03 to F09 marker paths, modeling system registers."""
+"""Run cold startup and isolated F03 to F10 marker paths, modeling system registers."""
 import argparse
 from pathlib import Path
 import struct
@@ -8,7 +8,7 @@ from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE
 import unicorn.arm64_const as ac
 
 from check_f02 import BASE, ARGS, RING, STOP
-from f03_trace import ENTRY, SITES, VM_SITES, BOOT_SITES, IO_SITES, DT_SITES, BSD_SITES, PARENT, STACK_OFFSETS, IO_MAP, PAD, trace
+from f03_trace import ENTRY, SITES, VM_SITES, BOOT_SITES, IO_SITES, DT_SITES, BSD_SITES, FINAL_SITES, PARENT, STACK_OFFSETS, IO_MAP, PAD, trace
 from strict_fileset import require
 
 ROOT = BASE + 0xdf7000
@@ -34,7 +34,7 @@ def tables(mapped):
 def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
     iokit = iokit or dt
     boot = boot or iokit
-    sites = BSD_SITES if dt_tag == "F09" else DT_SITES if dt else IO_SITES if iokit else BOOT_SITES if boot else VM_SITES if vm else SITES
+    sites = FINAL_SITES if dt_tag == "F10" else BSD_SITES if dt_tag == "F09" else DT_SITES if dt else IO_SITES if iokit else BOOT_SITES if boot else VM_SITES if vm else SITES
     tag = dt_tag if dt else "F06" if iokit else "F05" if boot else "F04" if vm else "F03"
     vm = vm or boot
     u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
@@ -157,7 +157,8 @@ if __name__ == "__main__":
     mode.add_argument("--f07", action="store_true")
     mode.add_argument("--f08", action="store_true")
     mode.add_argument("--f09", action="store_true")
+    mode.add_argument("--f10", action="store_true")
     a = cli.parse_args()
-    opts = dict(dt=a.f07 or a.f08 or a.f09, dt_tag="F09" if a.f09 else "F08" if a.f08 else "F07")
+    opts = dict(dt=a.f07 or a.f08 or a.f09 or a.f10, dt_tag="F10" if a.f10 else "F09" if a.f09 else "F08" if a.f08 else "F07")
     image = trace(a.kernel.read_bytes(), a.native.read_bytes(), a.zig, vm=a.f04, boot=a.f05, io=a.f06, **opts)
     run(image, vm=a.f04, boot=a.f05, iokit=a.f06, **opts)

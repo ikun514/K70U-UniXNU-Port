@@ -743,3 +743,9 @@ check_f03.py 的 --f09 模式通过 49 处仿真，检查分支、寄存器和�
 THREAD CONFIG RETURN INTENA SCREEN COMMPG COMTXT MACINI VNGUAR DTRACE TCRUN! TCLOAD KSTART KLDEND MBUTAG LOCKIN
 
 已越过 vm_commpage_init、load_static_trust_cache 和 OSKextRemoveKextBootstrap 调用。LOCKIN 位于 machine_lockdown 调用前，LOCKOK 在返回后的下一条调用。未见 LOCKOK、PELOCK、MATCH!、BSDINI 或 ROOTIN。需要确认内存权限收尾、启动栈切换和延迟释放的进度，没有证据表明根设备等待导致了此次重启。自编内核 0x432bc78 处加载的键为 AAPL,phandle。XNU 12377.121.6 的 iokit/Kernel/IODeviceTreeSupport.cpp 用它登记中断控制器。查不到父节点时，IODTMapOneInterrupt 仍向 IODTGetICellCounts 传入查找结果。下一步保留 phandle 并补齐同值的 AAPL,phandle。
+
+### F10 启动栈与延迟释放
+
+F10 保留 F08 的 GIC 句柄。38 个位置覆盖 arm_vm_prot_finalize 内的内存释放、段权限收尾、cpu_stack_alloc、arm64_replace_bootstack、延迟释放及后续服务匹配。MFPAN! 和 VMPAN! 分别只覆盖 ml_static_mfree 的 panic 分支与页表辅助函数中的栈检查失败分支。DEFER! 位于 vm_page_free_list 调用前。未更改系统保护或异常处理行为。
+
+check_f03.py 的 --f10 模式通过 38 处调用仿真。压缩 Image 长 40046402，主体 40050688 字节，签名元数据偏移 40067072。
