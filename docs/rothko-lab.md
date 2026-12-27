@@ -785,3 +785,13 @@ F12 沿用 F11 启动参数和 GIC 修正。THREAD 映射 pmsg 后，使用自�
 MAXCPU 在 kperf_init_early 调用 ml_wait_max_cpus 前，CPUSLP 在等待方休眠前，CPUSET、CPUWAK 在登记方获取锁、唤醒前，CPUGOT 在等待方退出循环后。NOPLAT 是 IOPanicPlatform 的 panic 调用前。DTNVRM、NVRMOK、DTFAIL 标识平台驱动的不同分支，CPUINI 和 CPUREG 位于 ArmCpu::start 内。
 
 check_f03.py 的 --f12 模式对 46 个位置执行仿真，逐个改变 x28，核对共享映射、寄存器和分支。未模拟调度或并发。压缩 Image 40046537 字节，主体 40050688 字节。
+
+### F12 真机结果
+
+[fd93b12](https://github.com/ikun514/K70U-UniXNU-Port/commit/fd93b12a53842ece37ed0156a9f86edc50d071de)，固件 3e0d77d，K70U-F12/boot.lab.bin。沿用配套 init_boot_b 和完整 vbmeta_b，仅写 boot_b，硬件 Fastboot 确认 A 成功可启动、B 活跃且有六次尝试。未写 A 槽分区或 LK。
+
+251 秒后 Android A 启动完成，uid 0、SELinux Enforcing。boot_b 标记 k70u.uefi=3e0d77d:f12，压缩长度 40046537。272 字节 pmsg-ramoops-0 中有 11 条 K70U-F12 记录，console-ramoops-0 没有项目记录。
+
+THREAD LOCKOK PELOCK MATCH! MATCHD VMLIM! LIMITS KPERF! MAXCPU CPULCK CPUSLP
+
+KPERF! 证实 vm_set_restrictions 返回。启动线程进入 ml_wait_max_cpus，在 lck_mtx_sleep 调用前写出 CPUSLP。没有 CPUSET、CPUWAK、CPUGOT，也没有 DTNVRM、CPUINI、NOPLAT。无法仅凭缺失记录判断匹配线程是否有运行机会。
