@@ -1122,3 +1122,7 @@ python drivers/NativeMtkUfs/Test/replay-apfs.py DITING AppOS IMAGE zig cc -x c++
 ```
 
 DITING 为本地参考仓库，脚本从 iphone-reference.toml 锁定的提交读取 tools/apfs/apfs.py 和 migration/ios27/target.toml。IMAGE 为仓库外的原始卷文件。文件模拟 UTP 传输，驱动的 container 和 doAsyncReadWrite 处理几何、窗口基址、分段及回调。读取器的每次取数均与源文件相同区间直接比较。检查卷 UUID、跨 128 KiB 的 33 块请求及最后一块。可在 DITING 之前增加 --directory 尝试列出根目录，原样保留解析错误。没有设备访问、控制器启用或挂载。
+
+### AppCryptex 读取结果
+
+e19e0ef，Windows 上的 Zig C++17 和参考读取器 54b7cd5。15 次请求读到 AppCryptex，卷 UUID 为 3A8063C9-676F-44A3-B140-FE3C61DD90AE，容器检查点 XID 为 15，卷标记为 sealed。分段及末块数据都一致。加 --directory 后共 19 次读请求逐字节符合原文件，参考程序在读取文件系统树的第 21 块时报 bad Fletcher-64 checksum。该块的前 32 字节均为零，节点标志为 0x19。保留失败结果，没有改变读取器的校验行为。上述结果不能证明文件树可遍历、手机已读盘或系统已挂载。
