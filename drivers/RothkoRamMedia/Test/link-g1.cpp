@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#include "../LinkG1.h"
+#include <assert.h>
+#include <stdio.h>
+
+struct Mock {
+    uint32_t stale = 0x410, first = 0x400, second = 0x10, rc = 0, pmc = 1;
+    unsigned reads = 0, commands = 0, writes = 0, reject = 0;
+    bool busy = false, wrongMode = false;
+    bool idle() const { return !busy; }
+    bool ready() const { return true; }
+    uint32_t errors() const { return 4; }
+    uint32_t status() {
+        if (!commands) return stale;
+        return reads++ == 0 ? first : second;
+    }
+    void ack(uint32_t mask) { stale &= ~mask; }
+    void record(const char *, uint32_t) {}
+    bool next() const { return reads < 3; }
+    void start(uint32_t mode) { assert(!stale && mode == 0x11); ++commands; }
+    uint32_t upmcrs() const { return pmc; }
+    uint32_t result() const { return rc; }
+    bool power(uint32_t mode) { return Rothko::requestPower(*this, mode); }
+    bool set(uint16_t id, uint32_t value) {
+        ++writes;
+        if (id == 0x1580) assert(value == 2);
+        if (id == 0x1560) assert(value == 1);
+        return id != reject;
+    }
+    bool get(uint16_t id, uint32_t &value) {
+        if (id == 0x1571) value = commands && !wrongMode ? 0x11 : 0x55;
+        else value = id == 0x1580 ? 2 : 1;
+        return true;
+    }
+};
+
+int main() {
+    Mock m;
+    assert(Rothko::fastG1(m) && m.writes == 17 && m.commands == 1);
+    m = {}; m.first = 0x10; m.second = 0x400; assert(Rothko::fastG1(m));
+    m = {}; m.first = 0x410; assert(Rothko::fastG1(m));
+    m = {}; m.busy = true; assert(!Rothko::fastG1(m) && !m.writes);
+    m = {}; m.reject = 0x15d4; assert(!Rothko::fastG1(m) && !m.commands);
+    m = {}; m.second = 0; assert(!Rothko::fastG1(m));
+    m = {}; m.first = 0; assert(!Rothko::fastG1(m));
+    m = {}; m.first |= 4; assert(!Rothko::fastG1(m));
+    m = {}; m.pmc = 0; assert(!Rothko::fastG1(m));
+    m = {}; m.rc = 1; assert(!Rothko::fastG1(m));
+    m = {}; m.wrongMode = true; assert(!Rothko::fastG1(m));
+    puts("3 completion orders and 8 fail-closed cases passed");
+}

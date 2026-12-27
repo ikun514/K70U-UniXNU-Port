@@ -12,7 +12,7 @@ def replace(path, old, new):
     path.write_text(text.replace(old, new))
 
 
-def stage(media, anchor):
+def stage(media, anchor, g1=False):
     key = anchor.read_bytes()
     if len(key) != 395 or key[:8] != b"VROOTKEY" or key[-3:] != b"\x01\x00\x01":
         raise ValueError("use a 395-byte independent VerifiedRoot public anchor")
@@ -49,3 +49,21 @@ struct PolicyAllocation {
         for path in sources:
             record = c_record if path.suffix == ".c" else cpp_record''')
     replace(builder, "(F34 read-only UFS OS + SystemOS + AppOS RAM)", "(F36 signed UFS and AppOS RAM)")
+
+    if g1:
+        for name in ("G1Host.h", "LinkG1.h"):
+            shutil.copyfile(ROOT / "drivers/RothkoRamMedia" / name, media / name)
+        replace(media / "LabLog.h", "K70U-F36:", "K70U-F37:")
+        replace(media / "LabLog.cpp", "'F','3','0',':'", "'F','3','7',':'")
+        replace(builder, "(F36 signed UFS and AppOS RAM)", "(F37 signed HS-G1 UFS and AppOS RAM)")
+        replace(engine, '#include "PolicyWindow.h"', '#include "LinkG1.h"\n#include "PolicyWindow.h"')
+        replace(engine, "    bool initLayout()", '#include "G1Host.h"\n    bool initLayout()')
+        replace(engine, "        PolicyAllocation memory;", """        G1Host link{*this, 0};
+        ROTHKO_MARK("G1REQ!");
+        if (!Rothko::fastG1(link)) { ROTHKO_MARK("G1FAIL"); return false; }
+        ROTHKO_MARK("G1GOOD");
+        policyStart = mach_absolute_time();
+        PolicyAllocation memory;""")
+        replace(media / "PolicyWindow.h", "        done += n;", """        done += n;
+        if (done <= 128 || !(done % 1024) || done == policyBlocks)
+            engine.policyProgress(done);""")

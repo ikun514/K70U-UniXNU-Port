@@ -104,7 +104,7 @@ def enable_appos_media(core, trace=False):
 ''' + link))
 
 
-def trace_builder(work, anchor=None):
+def trace_builder(work, anchor=None, g1=False):
     # Only the F34 read-only transport and logging backend are reused. XNU
     # changes come exclusively from the ordered device series.
     media = work / "trace-media"
@@ -123,11 +123,11 @@ def trace_builder(work, anchor=None):
     shutil.copyfile(ROOT / "drivers/RothkoRamMedia/BootTrace.cpp", media / "BootTrace.cpp")
     if anchor:
         import runpy
-        runpy.run_path(str(ROOT / "scripts/entry/stage_verified.py"))["stage"](media, anchor)
+        runpy.run_path(str(ROOT / "scripts/entry/stage_verified.py"))["stage"](media, anchor, g1)
     return media / "build.py"
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None):
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False):
     trace = trace or anchor is not None
     pins = tomllib.loads((ROOT / "iphone-reference.toml").read_text(encoding="utf8"))
     revision = pins["iphone_reference"]["revision"]
@@ -165,7 +165,7 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                     device / pins["iphone_reference"]["path"]], check=True)
     patch_tools(core, deps / "diting", revision)
     if appos_media or trace:
-        builder = trace_builder(work, anchor) if trace else ROOT / "drivers/RothkoRamMedia/build.py"
+        builder = trace_builder(work, anchor, g1) if trace else ROOT / "drivers/RothkoRamMedia/build.py"
         os.environ["ROTHKO_MEDIA_BUILDER"] = str(builder)
         enable_appos_media(core, trace)
     args = ["-D", device, "--local-module", f"soc:mt6989={work / 'soc'}", "--out", work / "out"]
@@ -216,7 +216,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                     "Unexpected diagnostic kernel")
             if anchor:
                 require({"_vr_open", "_vr_verify_block", "_vr_xnu_crypto"}.issubset(names)
-                        and b"K70U-F36:VROK!!" in image.read_bytes(), "missing F36 UFS filter")
+                        and (b"K70U-F37:VROK!!" if g1 else b"K70U-F36:VROK!!") in image.read_bytes(),
+                        "missing signed UFS filter")
     if reference:
         release_reference(core, args, jobs)
 
@@ -227,6 +228,8 @@ if __name__ == "__main__":
     parser.add_argument("work", type=Path, help="New output directory outside the device repository")
     parser.add_argument("-j", type=int, default=min(os.cpu_count() or 4, 16))
     media = parser.add_mutually_exclusive_group()
+    media.add_argument("--g1-media", type=Path, metavar="PUBLIC_ANCHOR",
+                       help="F37 only: request HS-G1 and trace signed policy loading")
     media.add_argument("--verified-media", type=Path, metavar="PUBLIC_ANCHOR",
                        help="F36 only: require signed 24B156 read-only UFS data before copy-out")
     media.add_argument("--trace-boot", action="store_true",
@@ -247,4 +250,4 @@ if __name__ == "__main__":
                 and os.access(linker, os.X_OK), "set UNIXNU_LTO_LD to an absolute LTO-enabled ld64 path")
         os.environ["UNIXNU_LTO_LD"] = linker
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
-          args.appos_media, args.trace_boot, args.verified_media)
+          args.appos_media, args.trace_boot, args.verified_media or args.g1_media, bool(args.g1_media))

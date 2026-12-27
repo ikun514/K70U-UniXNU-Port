@@ -1342,3 +1342,7 @@ UFSIN! APPHDR CLASOK HOFOK! RSTOK! LNKOK! DSCOK! GPTOK! MANOK! VRLOAD VRHEAD
 ```
 
 策略区分配和首批 32 块读取完成。日志未出现 VRHALF、VRIO!!、VRREAD、VRFAIL、VROK!!、ROOT 或 AUTH。尚无证据确认已完成前 16384 块。未证实重启原因。F35 的 EAUTH 仍待解决，不能将其当作本次的停止点。
+
+### F37 链路切换实验
+
+`--g1-media PUBLIC_ANCHOR` 复用 F36 已安装的双卷策略。只在确认本机 GPT、清单和 APFS 容器后、读取策略前请求 HS-G1。保留现有收发通道数。参考 [Linux UFS 核心](https://github.com/torvalds/linux/blob/master/drivers/ufs/core/ufshcd.c) 和 [UFSHCI 定义](https://github.com/torvalds/linux/blob/master/include/ufs/ufshci.h)，要求空队列、命令完成、电源模式完成、UPMCRS 为 PWR_LOCAL 并回读目标模式和档位。切换失败时不在未知状态下读盘。G1GOOD 只代表该次切换回读符合条件，读盘和认证仍需独立证据。策略读取开始后记录前四次批量传输、每 1024 块和最后一次完成时的累计块数及微秒数。
