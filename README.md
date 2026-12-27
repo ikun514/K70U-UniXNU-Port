@@ -3,10 +3,10 @@
 为 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）适配 iPhone 版 iOS。当前候选为 **iOS 27.2.1（24B156）**，参考固件为 `iPhone18,2`（V54AP），目标界面类型为 `phone`。
 
 > [!WARNING]
-> **已在 Linux 上编译并链接 arm64e XNU，尚无可刷镜像。** 本次跳过系统预链接，未运行 iOS 或验证真机启动。上游早期测试曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
+> **[已在 K70U 真机确认原生 XNU 入口](docs/entry-b17202.md)。** B 槽实验版本 b17202 读取启动参数后主动返回 Linux，控制台记录为 `K70U-XNU b17202:X:425b7001`。尚未启动 iOS 用户空间，无可供刷入的完整系统。早期 K70U 参考项目曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
 
 > [!CAUTION]
-> **请勿刷入 842a7f6 的入口测试样本。** 失败记录显示 boot_a 元数据头无效。已恢复配套 boot_a，Android A 槽和 Root 正常，尚无 XNU 入口执行证据。详见[本次测试记录](docs/rothko-lab.md#入口样本首次上机)。
+> **请勿刷入 842a7f6 的入口测试样本。** 失败记录显示 boot_a 元数据头无效。已恢复配套 boot_a，Android A 槽和 Root 正常。该旧样本没有执行证据。详见[本次测试记录](docs/rothko-lab.md#入口样本首次上机)。
 
 ## 当前进度
 
@@ -16,7 +16,7 @@
 | --- | --- |
 | 固件与设备标识 | 已对照外部配置核对版本、机型、arm64e 和手机界面参数 |
 | 内核 | XNU 12377.121.6 应用 103 个补丁后完成[独立目录编译与链接](docs/linux-build.md)，无未解析符号 |
-| 加载器 | [DarwinBoot 解析测试](docs/rothko-lab.md)在 Android 进程中通过，原生内核和测试 ADT 的布局占 23.75 MiB，尚未跳转执行 XNU |
+| 加载器 | [DarwinBoot 解析测试](docs/rothko-lab.md)在 Android 进程中通过，原生内核和测试 ADT 的布局占 23.75 MiB，b17202 的入口实测使用独立引导页，未验证 DarwinBoot 交接 |
 | CPU 与设备树 | K70U ArmCpu 和 ArmDTPlatform 通过编译检查，八个核心均在 Android 下测得 13 MHz，固件和 [iPhone ADT 对照](scripts/check-iphone-adt.py)通过 CPU 与中断检查，XNU 多核启动待验证 |
 | UEFI 与存储 | [2 MiB RELEASE 固件](docs/rothko-lab.md#uefi-release-构建)已编译，[离线 v4 样本与仿真](docs/rothko-lab.md#v4-离线样本与-dxe-仿真)已到 ArmGicDxe。旧 FD 有三处保留区冲突，禁止刷入。已按[实测地址](docs/rothko-lab.md#运行时内存表)修正源码，待重建 |
 | 显示、触控与外设 | 本版本暂无真机验证结果 |
