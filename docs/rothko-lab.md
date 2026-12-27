@@ -486,3 +486,15 @@ XNU 在第一次 PE_init_platform 返回后进入诊断代码。诊断代码核�
 读取 boot_b 主体 32022528 字节，压缩内核长 32015788 字节。静态标记为 b1720a:0:pending!，厂商日志有 6 条匹配长度的记录。上一轮控制台长 42418 字节，Linux 版本行含 `K70U-XNU b1720a:L:a6712d02`。A6 中的 6 表示触发前空闲，触发后出现 BUSY 上升沿，随后出现下降沿，结束时空闲。同步组为 0，寄存器组掩码 7，图层掩码 1，共读回 11522 个非黑采样点。检查器拒绝忙位持续为高、像素数少一个、仅发出刷新指令三种对照记录。
 
 控制器活动已实测，白苹果是否可见仍待现场确认。没有启动 UEFI 菜单或 iOS 用户空间。Linux 仍报告内存盘解码告警，旧 PID 1 报告 b17201 pending!，1.294304 秒后请求重启。B 重试耗尽后回到 A，系统启动完成，A 标记成功，KernelSU uid 0、SELinux Enforcing。没有写入或擦除 LK。
+
+### iPhone 27.2.1 系统输入检查
+
+从板级配置指向的 Apple 更新服务器按需读取固件 ZIP 目录、BuildManifest.plist 和五个指定组件。Customer Erase Install 对应 iPhone18,2、V54AP、24B156。原厂 kernelcache.release.v54 解包后为 78512128 字节、301 个条目的 MH_FILESET，内核标识为 XNU 13432.42.3。本地 c94ea72 来自 XNU 12377.121.6，报告 Darwin 25.5.0。二者需要预链接兼容性验证。
+
+在仓库外准备固定的 UniXNU 988d8af、XnuPrelink 0ac4483、iPhone 配置和本地构建产物后运行以下检查。
+
+```sh
+python scripts/entry/fileset_inputs.py /local/core /local/iphone.toml /local/BuildManifest.plist /local/kernelcache.decompressed /local/clean-native.macho
+```
+
+15 个根扩展全部存在，依赖闭包内有 31 个可执行成员和 7 个内核接口条目。上游 Layout.validate 在 4 KiB 下通过，规划大小为 0x592c000，超过当前入口探针 0x1800000 的窗口。还未验证 RELEASE LTO 对照构建、符号绑定、真实物理装载或用户空间。OS 与 Cryptex1,SystemOS 分别指向 141-10103-223.dmg.aea 和 141-10617-235.dmg.aea。尚未取得可挂载的系统卷。固件及其内容均未提交。
