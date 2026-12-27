@@ -8,13 +8,15 @@ from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_INTR
 import unicorn.arm64_const as ac
 from pack import (BASE, BANNER, BANNER_TEMPLATE, STUB, XNU, PC, START, TABLE_EXIT, TRANSLATE_EXIT,
                   LINUX_PC, TABLE_ROOT, TABLE_WINDOW, VM, decode, require, branch, stage,
-                  ARM_INIT, FRAME_EXIT, SYNC_EXIT)
+                  ARM_INIT, FRAME_EXIT, SYNC_EXIT, PLATFORM_EXIT, STARTS, adapt)
 
 DT = 0x47c80000
 SIZE = 34 * 4096
 
 
 def exit_point(raw):
+    if raw[STUB-BASE+0x32c:STUB-BASE+0x334] == b"MMU1PE01":
+        return PLATFORM_EXIT
     if raw[STUB-BASE+0x32c:STUB-BASE+0x334] == b"MMU1NAT1":
         return FRAME_EXIT
     if raw[STUB-BASE+0x32c:STUB-BASE+0x330] == b"MMU1":
@@ -44,13 +46,23 @@ def payload(image, kernel):
             and label[:16]+b"T:" not in raw, "expected an unexecuted marker")
     require(raw[STUB-BASE+0x328:STUB-BASE+0x32c] == b"PT12", "probe mode")
     stop = exit_point(raw)
-    native = stage(kernel, tables=True, translate=stop != TABLE_EXIT, native=stop == FRAME_EXIT)
+    platform = stop == PLATFORM_EXIT
+    native = stage(kernel, tables=True, translate=stop != TABLE_EXIT,
+                   native=stop == FRAME_EXIT or platform, platform=platform)
+    if platform:
+        table = adapt(kernel, native, VM, STUB+STARTS-XNU)
+        pos = STUB-BASE+STARTS
+        require(raw[pos:pos+4096] == table.ljust(4096, b"\0"), "thread starts")
+        adt, length = struct.unpack_from("<QI", raw, STUB-BASE+4096+96)
+        require(adt == VM+len(native) and length == 13960 and
+                b"xiaomi,rothko\0" in raw[XNU-BASE+len(native):XNU-BASE+len(native)+length],
+                "unexpected test ADT")
     require(raw[XNU-BASE:XNU-BASE+len(native)] == native, "unexpected staged kernel")
     if stop == FRAME_EXIT:
         require(raw[XNU-BASE+SYNC_EXIT:XNU-BASE+SYNC_EXIT+4] == branch(XNU+SYNC_EXIT, STUB+0x800),
                 "vector return")
     for src, dst in ((BASE+4, STUB), (STUB+0x320, XNU+PC), (XNU+PC, XNU+START),
-                     (XNU+stop, STUB+(0x680 if stop == FRAME_EXIT else 0x200)),
+                     (XNU+stop, STUB+(0x680 if stop == FRAME_EXIT or platform else 0x200)),
                      (STUB+0x324, LINUX_PC)):
         require(raw[src-BASE:src-BASE+4] == branch(src, dst), "control transfer")
     return raw, label
@@ -59,7 +71,8 @@ def payload(image, kernel):
 def simulate(raw, corrupt=False):
     stop = exit_point(raw)
     vector = raw[STUB-BASE+0x330:STUB-BASE+0x334] == b"SVC1"
-    frame = stop == FRAME_EXIT
+    platform = stop == PLATFORM_EXIT
+    frame = stop == FRAME_EXIT or platform
     cpu = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
     cpu.ctl_set_cpu_model(ac.UC_CPU_ARM64_MAX)
     # Match the AArch64 non-secure EL1 context in the original entry emulator.
@@ -79,6 +92,12 @@ def simulate(raw, corrupt=False):
     for addr, size in ((BASE+(BANNER & ~4095), 4096), (STUB+0x3000, 4096), (TABLE_ROOT, SIZE)):
         cpu.mem_protect(addr, size, 3)
     cpu.mem_write(TABLE_ROOT, b"\xa5"*SIZE)
+    if platform:
+        cpu.mem_protect(0x425a0000, 0x130000, 3)
+        cpu.mem_protect(0x43030000, 0x234000, 3)
+        # Native early text updates followed by IC IVAU at 0x42967368.
+        for addr in (0x427d3000, 0x42966000):
+            cpu.mem_protect(addr, 4096, 7)
     if frame:
         for addr in (0x43044000, 0x43253000, 0x4325b000):
             cpu.mem_protect(addr, 4096, 3)
@@ -97,7 +116,17 @@ def simulate(raw, corrupt=False):
             cpu.mem_write(TABLE_ROOT+0x31c0+40, bytes(8))
 
     cpu.hook_add(UC_HOOK_CODE, trace, begin=XNU+PC, end=XNU+stop+4)
-    if frame:
+    if platform:
+        def platform_step(cpu, pc, size, arg):
+            translated.append(pc)
+            if pc == VM+PLATFORM_EXIT and corrupt:
+                cpu.mem_write(0x42664888, bytes(8))
+
+        milestones = [VM+ARM_INIT, VM+0x42774c14-XNU, VM+0x43023c58-XNU,
+                      VM+0x42fb65c4-XNU, VM+0x42fb332c-XNU, VM+PLATFORM_EXIT, VM-0x4000+0x680]
+        for addr in milestones:
+            cpu.hook_add(UC_HOOK_CODE, platform_step, begin=addr, end=addr)
+    elif frame:
         high = VM - (XNU-STUB)
 
         def step(cpu, pc, size, arg):
@@ -146,7 +175,7 @@ def simulate(raw, corrupt=False):
                 cpu.reg_write(ac.UC_ARM64_REG_PC, base+0x200)
 
             cpu.hook_add(UC_HOOK_INTR, enter)
-    cpu.emu_start(BASE, LINUX_PC, count=100000)
+    cpu.emu_start(BASE, LINUX_PC, count=12000000 if platform else 100000)
     require(cpu.reg_read(ac.UC_ARM64_REG_PC) == LINUX_PC, "no return")
     require(cpu.reg_read(ac.UC_ARM64_REG_SP) == 0x84000
             and cpu.reg_read(ac.UC_ARM64_REG_PSTATE) & 0x3cf == 0x3c5, "EL1 stack or DAIF")
@@ -158,6 +187,11 @@ def simulate(raw, corrupt=False):
     result = bytes(cpu.mem_read(BASE+BANNER+16, 10))
     if not corrupt or frame:
         require(cpu.mem_read(TABLE_ROOT, SIZE) == expected_tables(), "table contents")
+    if platform:
+        require(translated == milestones, f"platform milestones {translated}")
+        require(result == (b"D:087bc000" if corrupt else b"P:087bc001"), f"platform result {result}")
+        print(f"arm_init, static_if, boot args, PE_init_platform, SecureDTInit, {result.decode()}, Linux ABI restored")
+        return
     if frame:
         seq = list(range(VM+ARM_INIT, VM+FRAME_EXIT+4, 4)) + list(range(high+0x680, high+0x704, 4))
         seq += [VM+off for off in (0x545000, 0x546000, 0x546004, 0x546008, SYNC_EXIT-4, SYNC_EXIT)]

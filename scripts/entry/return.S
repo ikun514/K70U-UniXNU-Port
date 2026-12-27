@@ -3,6 +3,9 @@
 // Runs in the decompressed Image. No stack, disk access, MMIO or reset.
 // LAB_NATIVE executes the kernel's own stack-using prologue and vector.
 .section .text,"ax",%progbits
+#ifdef LAB_PLATFORM
+#define LAB_NATIVE 1
+#endif
 #if defined(LAB_TABLES) && !defined(LAB_BANNER)
 #error LAB_TABLES requires LAB_BANNER
 #endif
@@ -277,7 +280,11 @@ linux_entry_branch:
 #ifdef LAB_TRANSLATE
   .ascii "MMU1"
 #ifdef LAB_NATIVE
+#ifdef LAB_PLATFORM
+  .ascii "PE01"
+#else
   .ascii "NAT1"
+#endif
 #endif
 #ifdef LAB_VECTOR
   .ascii "SVC1"
@@ -428,7 +435,75 @@ restore_result:
   cbz   x6, linux_return
   b     table_done
 .org 0x680
-#ifdef LAB_NATIVE
+#ifdef LAB_PLATFORM
+  // PE_init_platform(FALSE, BootArgs) just returned.
+  mov   w6, #'A'
+  mov   x9, x20
+  adr   x15, start
+  add   x10, x15, #0x1b5, lsl #12
+  add   x11, x10, #0x338
+  cmp   x20, x11
+  b.ne  platform_out
+  ldr   x11, [x10, #0x7b8]
+  cmp   x11, x20
+  b.ne  platform_out
+  add   x11, x15, #0x1000
+  mov   x12, x20
+  mov   x13, #0x90
+1:
+  ldr   x7, [x11], #8
+  ldr   x8, [x12], #8
+  cmp   x7, x8
+  b.ne  platform_out
+  subs  x13, x13, #1
+  b.ne  1b
+  mov   w6, #'D'
+  add   x10, x15, #0x264, lsl #12
+  ldr   w11, [x10, #0xc58]
+  cmp   w11, #1
+  b.ne  platform_out
+  ldr   x11, [x10, #0xcf8]
+  cmp   x11, x20
+  b.ne  platform_out
+  ldr   x9, [x10, #0x878]
+  ldr   x11, [x10, #0xcf0]
+  cmp   x11, x9
+  b.ne  platform_out
+  ldr   x11, [x20, #96]
+  cmp   x11, x9
+  b.ne  platform_out
+  ldr   x12, [x10, #0x880]
+  ldr   w11, [x20, #104]
+  cmp   x11, x12
+  b.ne  platform_out
+  ldr   w11, [x10, #0xd00]
+  cmp   x11, x12
+  b.ne  platform_out
+  add   x12, x9, x12
+  ldr   x11, [x10, #0x888]
+  cmp   x11, x12
+  b.ne  platform_out
+  ldr   w11, [x10, #0x890]
+  cmp   w11, #1
+  b.ne  platform_out
+  orr   x9, x9, x11
+  mov   w6, #'P'
+platform_out:
+  // Native fixups and platform setup write many pages. Flush the entire
+  // bounded kernel mapping before switching back to uncached Linux entry.
+  add   x11, x15, #0x4000
+  add   x10, x15, #0xc00, lsl #12
+  add   x10, x10, #0xc00, lsl #12
+  mrs   x12, ctr_el0
+  ubfx  x12, x12, #16, #4
+  mov   x13, #4
+  lsl   x13, x13, x12
+2:
+  dc    civac, x11
+  add   x11, x11, x13
+  cmp   x11, x10
+  b.lo  2b
+#elif defined(LAB_NATIVE)
 // Enter after arm_init loads _mh_execute_header.flags, with SP_EL0 active.
 native_frame:
   mov   w6, #'C'
@@ -507,6 +582,8 @@ native_out:
   add   x10, x10, #0x8000
   sub   x10, x10, #16
   dc    civac, x10
+#endif
+#ifdef LAB_NATIVE
   dsb   sy
   add   x15, x15, #0x3000
   ldr   x4, [x15, #96]

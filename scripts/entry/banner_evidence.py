@@ -7,7 +7,8 @@ import struct
 import sys
 
 from pack import (BASE, BANNER, BANNER_TEMPLATE, EXIT, LINUX_PC, PC, START,
-                  STUB, VM, XNU, TABLE_EXIT, TRANSLATE_EXIT, FRAME_EXIT, branch, decode, require, stage)
+                  STUB, VM, XNU, TABLE_EXIT, TRANSLATE_EXIT, FRAME_EXIT, PLATFORM_EXIT,
+                  branch, decode, require, stage)
 
 
 def table_evidence(body, kernel, console):
@@ -16,7 +17,13 @@ def table_evidence(body, kernel, console):
     tag = label[9:15]
     n, = struct.unpack_from("<I", body, 8)
     stop = exit_point(raw)
-    if stop == FRAME_EXIT:
+    if stop == PLATFORM_EXIT:
+        require(tag == b"b17207" and n == 32010997, "different platform carrier")
+        require(struct.unpack_from("<2I", raw, STUB-BASE+0x740) ==
+                (0xaa0b0129, 0x52800a06), "platform marker")
+        stage_code = b"P"
+        value = struct.unpack_from("<Q", raw, STUB-BASE+4096+96)[0] | 1
+    elif stop == FRAME_EXIT:
         require(tag == b"b17206" and n == 32009435, "different arm_init carrier")
         for off, word in ((0x700, 0xd4000001 | (0x7206 << 5)), (0x800, 0xd538520d),
                           (0x834, 0xd69f03e0)):

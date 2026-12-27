@@ -391,3 +391,11 @@ XNU 在写入原生向量基址前的 0x42950348 主动返回。这里确认的�
 ```
 
 原生 XNU 启用 MMU，进入 arm_init，帧指针 0xfffffff007e53ff0 和 SCTLR.M 位组合得到 N:07e53ff1。同步异常向量前段来自 XNU，ERET 来自诊断代码。banner_evidence.py 接受实机记录，拒绝低位清零和阶段改为 C 的样本。尚未执行后续平台初始化。B 重试耗尽后自动回 A，A 已标记成功，sys.boot_completed 为 1，内核版本不含实验标签，KernelSU uid 0，SELinux Enforcing。B 优先级和剩余重试均为 0。
+
+### b17207 启动参数与平台初始化
+
+主机运行原始 c94ea72 时，arm_init 取到相同的 __thread_starts 起止地址。static_if_init 在 0x42774c54 读取未重定位的条目时产生异常。Mach-O 的 LC_DYLD_CHAINED_FIXUPS 含 4 KiB 页的格式 7 记录，没有外部导入。对照 xnu-12377.121.6 的 osfmk/arm/arm_init.c 和 osfmk/mach/dyld_kernel_fixups.h，新增仅供这份构建使用的加载适配。
+
+编译参数为 LAB_BANNER、LAB_TABLES、LAB_TRANSLATE、LAB_PLATFORM。thread_starts.py 在 0x42402000 放置 369 条链的起点及步长头，共 1480 字节。转换 72766 个普通偏移到分段编码的链接地址，30562 条认证记录保持原样。引导时由 XNU 原有代码完成重定位和指针认证相关初始化。只修改装载副本中引用表首尾的两对指令及一个诊断出口。原生向量未插入分支。
+
+原生代码复制 0x480 字节 boot_args，执行 cpu_data_init 和第一次 PE_init_platform，包含 SecureDTInit。0xfffffff007c23c90 在平台调用返回后转入探针，比较 BootArgs 指针与完整副本，核对 PE_state 初始化标志、参数指针、设备树地址和长度，以及 SecureDT 的根、长度、末尾和初始化标志。主机正常回执 P:087bc001。清空 SecureDT 末尾后得到 D:087bc000。返回前按 CTR_EL0 的数据缓存行大小清理本轮内核映射。此实验仍使用 13960 字节合成 ADT，没有验证真实外设驱动。

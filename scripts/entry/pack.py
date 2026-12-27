@@ -6,6 +6,7 @@ import re
 import struct
 
 import lz4.block
+from thread_starts import STARTS, adapt
 
 from boot_layout import inspect
 
@@ -22,6 +23,7 @@ TRANSLATE_EXIT = 0x54c348
 ARM_INIT = 0xc1f608
 FRAME_EXIT = ARM_INIT + 19*4
 SYNC_EXIT = 0x5460e8
+PLATFORM_EXIT = 0xc1fc90
 TABLE_ROOT = 0x425b7000
 TABLE_WINDOW = 12 << 21
 
@@ -70,7 +72,7 @@ def native_returns(image):
         image[src:src+4] = branch(XNU+src, STUB+dst)
 
 
-def stage(kernel, tables=False, translate=False, native=False):
+def stage(kernel, tables=False, translate=False, native=False, platform=False):
     magic, cpu, sub, kind, n, length = struct.unpack_from("<6I", kernel)
     require((magic, cpu, sub & 255, kind) == (0xfeedfacf, 0x100000c, 2, 2), "arm64e executable")
     image = bytearray()
@@ -122,7 +124,12 @@ def stage(kernel, tables=False, translate=False, native=False):
                     0xd5033b9f, 0xd5182000, 0xd5033fdf, 0xd65f03c0), "unexpected TTBR path")
     if native:
         require(translate and symbols == [VM+ARM_INIT], "expected _arm_init symbol")
-        native_returns(image)
+        if platform:
+            require(struct.unpack_from("<4I", image, PLATFORM_EXIT-12) ==
+                    (0x52800000, 0xaa1403e1, 0x97fe4a4e, 0x97e4cc05), "PE_init_platform call")
+            image[PLATFORM_EXIT:PLATFORM_EXIT+4] = branch(XNU+PLATFORM_EXIT, STUB+0x680)
+        else:
+            native_returns(image)
     else:
         image[stop:stop+4] = branch(XNU+stop, STUB+0x200)
     return image
@@ -163,13 +170,17 @@ def pack(boot, shim, kernel, adt, tag):
     code[0x320:0x324] = branch(STUB+0x320, XNU+PC)
     code[0x324:0x328] = branch(STUB+0x324, LINUX_PC)
     raw.extend(code)
-    image = stage(kernel, tables, translate, shim[0x330:0x334] == b"NAT1")
+    platform = shim[0x330:0x334] == b"PE01"
+    image = stage(kernel, tables, translate, platform or shim[0x330:0x334] == b"NAT1", platform)
     used = len(image) + 0x4000
     span = TABLE_WINDOW if tables else used
     args = bytearray(XNU-STUB-4096)
     struct.pack_into("<HH4x4Q", args, 0, 2, 2, VM, XNU, span, XNU+used)
     struct.pack_into("<QI", args, 96, VM+len(image), len(adt))
     struct.pack_into("<QQ", args, 0x470, 0, span)
+    if platform:
+        starts = adapt(kernel, image, VM, STUB+STARTS-XNU)
+        args[STARTS-4096:STARTS-4096+len(starts)] = starts
     raw.extend(args)
     require(BASE+len(raw) == XNU, "placement")
     raw.extend(image)
