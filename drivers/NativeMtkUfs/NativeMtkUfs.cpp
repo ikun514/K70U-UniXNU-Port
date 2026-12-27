@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 //
-// MediaTek MT6789 (Xiaomi "yunluo") UFS host driver, first bring-up version.
+// Redmi K70 Ultra (MT6989) read-only media policy on the MT6789 driver.
+// Disabled until the controller port and a dedicated partition are ready.
 //
 // The register-level behaviour follows docs/UFS_MT6789_PORT_SPEC.md, which is
 // source-derived from the vendor kernel tree and has never been run on this
@@ -22,6 +23,7 @@
 // Evidence/unknown markers use the same grades as the spec: "S" source-confirmed,
 // "U" unknown, "B" blocker.  Every value not directly given by the spec is a
 // clearly marked TODO rather than an invented constant.
+#include "RothkoMedia.h"
 #include <IOKit/IOLib.h>
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOBufferMemoryDescriptor.h>
@@ -254,31 +256,15 @@ constexpr uint64_t kSipDeviceReset = 1ULL << 1;             // 0x02
 constexpr uint64_t kSipRefClkNotification = 1ULL << 3;      // 0x08
 [[maybe_unused]] constexpr uint64_t kSipHostPwrCtrl = 1ULL << 5;             // 0x20
 [[maybe_unused]] constexpr uint64_t kSipDevicePwrCtrl = 1ULL << 7;           // 0x80
-// The whole media is the APFS container window inside super (LU2, 4096-byte LBA).
-[[maybe_unused]] constexpr uint64_t kSuperWindowBaseLba = 0x48800ULL;
-
-// iOS 17 keeps the system dylibs and the dyld shared cache in the
-// Cryptex1,SystemOS APFS container. On this port it is written to the start of
-// `userdata` (factory scatter: 0x2BC000000; 806400 x 4096 = 3,303,014,400 B,
-// volume UUID 8846FE78-2910-4297-AF97-D59BB6F8FC16). Publishing it as its own
-// block device lets the apfs kext attach a second container.
-// [k70u unx1 2026-11-05] On rothko the cryptex window is the "SystemOS" region of
-// the unixnu SHNGROOT manifest; selectUnixnuLayout() fills these in.  Zero means
-// "no cryptex window" and publishSecondaryWindow() refuses.
+// Only the two APFS regions of a dedicated partition may be published.
 uint64_t kCryptexWindowBaseLba = 0;
 uint64_t kCryptexWindowBlocks = 0;
 
-// [k70u unx1] The GPT partition every rothko XNU region lives in: entry #92
-// "unixnu", created on 2026-11-02 by shrinking userdata
-// (reports/dual-system-split-20261102.md).  The driver re-reads the GPT and only
-// accepts a layout when the entry still spans exactly this range.
-constexpr uint64_t kUnixnuFirstLba = 81964800ULL;
-constexpr uint64_t kUnixnuLastLba = 129150719ULL;
 bool gUnixnuVerified = false;
 uint64_t gUnixnuDataFirstLba = 0;   // NativeRamBlock persistent Data store region
 uint64_t gUnixnuDataBlocks = 0;
-constexpr char kCryptexVolumeUUID[] = "8846FE78-2910-4297-AF97-D59BB6F8FC16";
-[[maybe_unused]] constexpr uint64_t kSuperWindowBytes = 0x220000000ULL;
+// Profile target only. Publication still requires verification of the actual volume.
+constexpr char kCryptexVolumeUUID[] = "C78313FC-73C7-461D-A8A7-D3273E1B2B7B";
 
 // UPIU / UTP constants (spec §4.2..§4.4, §4.8).
 constexpr uint32_t kUpiuCommand = 0x01;
@@ -289,8 +275,6 @@ constexpr uint32_t kUpiuQueryResponse = 0x36;
 constexpr uint32_t kUpiuQueryFuncRead = 0x01;
 constexpr uint32_t kUpiuQueryFuncWrite = 0x81;
 constexpr uint32_t kUpiuCmdFlagsRead = 0x40;
-// UPIU command flags, ufs.h: UPIU_CMD_FLAGS_WRITE = 0x20, UPIU_CMD_FLAGS_READ = 0x40.
-constexpr uint32_t kUpiuCmdFlagsWrite = 0x20;
 
 constexpr uint32_t kQueryReadDesc = 0x01;
 constexpr uint32_t kQueryReadFlag = 0x05;
@@ -309,8 +293,6 @@ constexpr uint32_t kUicLinkStartup = 0x16;
 
 constexpr uint32_t kUtpNoData = 0x00000000;
 constexpr uint32_t kUtpDeviceToHost = 0x04000000;
-// ufshci.h: UTP_HOST_TO_DEVICE = 0x02000000, the WRITE direction.
-constexpr uint32_t kUtpHostToDevice = 0x02000000;
 constexpr uint32_t kUtpReqDescIntCmd = 0x01000000;
 constexpr uint32_t kOcsInvalid = 0x0F;
 constexpr uint32_t kOcsMask = 0x0F;
@@ -591,12 +573,11 @@ class NativeMtkUfs : public IOService {
   uint32_t deviceBlockSize = 0;  // UFS logical block size from the unit descriptor
   uint64_t deviceBlocks = 0;     // blocks in this instance's published window
   uint64_t deviceCapacityBlocks = 0;  // blocks in the whole LUN (bounds for reads)
-  // bLUWriteProtect of the selected LU.  Non-zero means the device rejects
-  // WRITE(10) with sense data, so the expdb log writer must not even try.
   uint8_t unitWriteProtect = 0xFF;
-  // Media block i lives at LU2 LBA windowBaseLba + i.  The primary instance
-  // serves the `super` window (the OS root APFS container); the secondary one
-  // serves the Cryptex1,SystemOS container written to userdata.
+  // During discovery allow only the next metadata read. Once published
+  // these become the two independent read-only container windows.
+  RothkoMedia::Window osReads = {};
+  RothkoMedia::Window systemReads = {};
   uint64_t windowBaseLba = 0;
   bool secondaryWindow = false;
   IOService *ufsProvider = nullptr;
@@ -655,6 +636,7 @@ class NativeMtkUfs : public IOService {
   bool readDescriptors();
   bool proveLbaZero();
   bool selectUnixnuLayout();
+  void clearLayout();
   bool readDeviceBlocks(uint64_t lba, uint32_t blocks, void *out);
   bool readDeviceBlocksLocked(uint64_t lba, uint32_t blocks, void *out);
   bool writeDeviceBlocks(uint64_t lba, uint32_t blocks, const void *in);
@@ -2248,33 +2230,19 @@ bool NativeMtkUfs::readDescriptors()
   if (rawCapacity512 && rawCapacity512 <= (~static_cast<uint64_t>(0)) / 512ULL) {
     geometryBytes = rawCapacity512 * 512ULL;
   }
-  // Rothko exposes the actual full LUN read-only; GPT is read from the device.
-  const uint64_t mediaBytes = unitBytes;
-  if (mediaBytes == 0 || mediaBytes > (~static_cast<uint64_t>(0)) - 511ULL) {
-    kprintf("NativeMtkUfs: unusable media size\n");
-    return false;
-  }
-
+  // The unit geometry only bounds discovery. Do not report it as OS media.
   deviceBlockSize = blockSize;
-  deviceCapacityBlocks = logicalBlocks ? logicalBlocks : (unitBytes / deviceBlockSize);
-  deviceBlocks = mediaBytes / deviceBlockSize;
-  mediaSectors = mediaBytes / 512ULL;
-  native_mtkufs_sectors = mediaSectors;
-  if (mediaSectors == 0 || deviceBlocks == 0) {
-    kprintf("NativeMtkUfs: media geometry is empty\n");
-    return false;
-  }
+  deviceCapacityBlocks = logicalBlocks;
 
   // TODO(spec §3.10): device-specific quirks (Samsung PA_TACTIVATE/H8 time,
   // Micron/H9HQ15 broken-VCC handling, WDC RX lane limit) are not applied.
   // They affect HS gear-up and power management; the PWM-G1 read path below
   // does not depend on them.
   kprintf("NativeMtkUfs: LUN %u blockSize=%u blocks=%llu (%llu bytes), "
-          "geometry=%llu bytes, media=%llu 512-byte sectors\n",
+          "geometry=%llu bytes\n",
           kUserLun, deviceBlockSize, static_cast<unsigned long long>(logicalBlocks),
           static_cast<unsigned long long>(unitBytes),
-          static_cast<unsigned long long>(geometryBytes),
-          static_cast<unsigned long long>(mediaSectors));
+          static_cast<unsigned long long>(geometryBytes));
 
   // No inherited APFS window or reference-frequency attribute write.
   // AHIT: fb144 disables auto-hibernate (0x18 = 0, the vendor's explicit
@@ -2312,6 +2280,9 @@ bool NativeMtkUfs::readDeviceBlocks(uint64_t lba, uint32_t blocks, void *out)
 bool NativeMtkUfs::readDeviceBlocksLocked(uint64_t lba, uint32_t blocks, void *out)
 {
   lastScsiSenseKey = 0xFF;
+  if (!osReads.contains(lba, blocks) && !systemReads.contains(lba, blocks)) {
+    return false;
+  }
   if (!utpReady || !deviceBlockSize || blocks == 0 || blocks > 0xFFFFU) {
     return false;
   }
@@ -2410,228 +2381,13 @@ bool NativeMtkUfs::readDeviceBlocksLocked(uint64_t lba, uint32_t blocks, void *o
 }
 
 // ---------------------------------------------------------------------------
-// WRITE(10): the expdb console log window
-// ---------------------------------------------------------------------------
-// Same UTP transfer request as the read path with three differences, all of
-// which the ABI pins down: CDB opcode 0x0A instead of 0x28, UPIU command
-// flags 0x20 (WRITE) instead of 0x40 (READ), and a host-to-device UTRD
-// direction of 0x02000000 instead of 0x04000000.  runUtp() already cleans the
-// data buffer before the doorbell, which is what a write direction needs, and
-// invalidates the UTRD while polling, which stays correct.
-//
-// Refuses when the LU reported bLUWriteProtect, so a mis-set window can never
-// turn into a stream of sense errors.
-// [k70u unx1] The only place that decides whether a WRITE(10) may be sent.
-static bool rangeInside(uint64_t lba, uint64_t blocks, uint64_t first, uint64_t count)
-{
-  return count != 0 && blocks != 0 && lba >= first && lba - first < count &&
-         blocks <= count - (lba - first);
-}
-
-static bool unixnuWriteAllowed(uint64_t lba, uint32_t blocks)
-{
-  if (!gUnixnuVerified || blocks == 0) {
-    return false;
-  }
-  if (!rangeInside(lba, blocks, kUnixnuFirstLba, kUnixnuLastLba - kUnixnuFirstLba + 1ULL)) {
-    return false;
-  }
-  return rangeInside(lba, blocks, gUnixnuDataFirstLba, gUnixnuDataBlocks) ||
-         rangeInside(lba, blocks, kLogWindowFirstLba, kLogWindowBlocks);
-}
-
-bool NativeMtkUfs::writeDeviceBlocks(uint64_t lba, uint32_t blocks, const void *in)
-{
-  if (!gUtpGate) {
-    return writeDeviceBlocksLocked(lba, blocks, in);
-  }
-  utpGateLockTracked();
-  const bool ok = writeDeviceBlocksLocked(lba, blocks, in);
-  utpGateUnlockTracked();
-  return ok;
-}
-
-// The log window is the only caller, and it is the only writer this driver
-// accepts.  lba is an absolute LU2 LBA; the range check here is the last line
-// of defence against a log-writer bug spilling out of expdb.
-bool NativeMtkUfs::logWriteBlocks(uint64_t lba, uint32_t blocks, const void *in)
-{
-  if (lba < kLogWindowFirstLba || lba > kLogWindowLastLba ||
-      blocks > kLogWindowLastLba - lba + 1ULL) {
-    native_mtkufs_log_errors = native_mtkufs_log_errors + 1;
-    kprintf("NativeMtkUfs: log write refused lba=%llu blocks=%u (window %llu..%llu)\n",
-            static_cast<unsigned long long>(lba), blocks,
-            static_cast<unsigned long long>(kLogWindowFirstLba),
-            static_cast<unsigned long long>(kLogWindowLastLba));
-    return false;
-  }
-  return writeDeviceBlocks(lba, blocks, in);
-}
-
-bool NativeMtkUfs::writeDeviceBlocksLocked(uint64_t lba, uint32_t blocks, const void *in)
-{
-  // [k70u unx1] Only the verified unixnu Data and Log regions are writable.
-  if (!unixnuWriteAllowed(lba, blocks)) {
-    native_mtkufs_write_refused = native_mtkufs_write_refused + 1;
-    if (native_mtkufs_write_refused <= 8) {
-      kprintf("NativeMtkUfs: WRITE refused lba=%llu blocks=%u verified=%u "
-              "(only unixnu Data/Log are writable)\n",
-              static_cast<unsigned long long>(lba), blocks, gUnixnuVerified ? 1U : 0U);
-    }
-    return false;
-  }
-  lastScsiSenseKey = 0xFF;
-  if (!utpReady || !deviceBlockSize || !in || blocks == 0 || blocks > 0xFFFFU) {
-    return false;
-  }
-  if (unitWriteProtect != 0) {
-    native_mtkufs_write_refused = native_mtkufs_write_refused + 1;
-    return false;
-  }
-  if (lba > 0xFFFFFFFFULL || blocks - 1ULL > 0xFFFFFFFFULL - lba) {
-    kprintf("NativeMtkUfs: WRITE(10) LBA 0x%llx exceeds the 32-bit CDB field\n",
-            static_cast<unsigned long long>(lba));
-    return false;
-  }
-  if (deviceCapacityBlocks &&
-      (lba >= deviceCapacityBlocks || blocks > deviceCapacityBlocks - lba)) {
-    return false;
-  }
-  const uint64_t bytes64 = static_cast<uint64_t>(blocks) * deviceBlockSize;
-  if (bytes64 == 0 || bytes64 > kDataBytes || bytes64 > 0xFFFFFFFFULL) {
-    return false;
-  }
-  const uint32_t bytes = static_cast<uint32_t>(bytes64);
-
-  // Copy into the DMA bounce buffer before runUtp cleans it.
-  memcpy(dataBytesPtr, in, bytes);
-
-  const unsigned tag = 0;
-  uint8_t *ucd = ucdAt(tag);
-  bzero(ucd, kUcdPayload);
-
-  ucd[0] = static_cast<uint8_t>(kUpiuCommand);
-  ucd[1] = static_cast<uint8_t>(kUpiuCmdFlagsWrite);
-  ucd[2] = kUserLun;
-  ucd[3] = static_cast<uint8_t>(tag);
-  putBe32(ucd + 12, bytes);  // expected data transfer length, big endian
-  uint8_t *cdb = ucd + 16;
-  // 0x2A is WRITE(10); 0x0A is WRITE(6), whose CDB is 6 bytes, and the device
-  // answered the 10-byte form with ILLEGAL REQUEST / INVALID FIELD IN CDB
-  // (key 05 ASC 24) when this said 0x0A.
-  cdb[0] = 0x2A;  // WRITE(10)
-  // No FUA here: the same UFS class of device rejected it.  Durability comes
-  // from an explicit SYNCHRONIZE CACHE(10) after the payload instead.
-  cdb[1] = 0;
-  cdb[2] = static_cast<uint8_t>(lba >> 24);
-  cdb[3] = static_cast<uint8_t>(lba >> 16);
-  cdb[4] = static_cast<uint8_t>(lba >> 8);
-  cdb[5] = static_cast<uint8_t>(lba);
-  cdb[6] = 0;
-  cdb[7] = static_cast<uint8_t>(blocks >> 8);
-  cdb[8] = static_cast<uint8_t>(blocks);
-  cdb[9] = 0;
-
-  uint32_t ocs = kOcsInvalid;
-  if (!runUtp(tag, utpCommandType(false), kUtpHostToDevice, bytes, 5000, &ocs)) {
-    return false;
-  }
-  if (ocs != 0) {
-    native_mtkufs_utp_errors = native_mtkufs_utp_errors + 1;
-    native_mtkufs_write_errors = native_mtkufs_write_errors + 1;
-    kprintf("NativeMtkUfs: WRITE(10) lba=%llu blocks=%u OCS=0x%x\n",
-            static_cast<unsigned long long>(lba), blocks, ocs);
-    return false;
-  }
-
-  const uint8_t *response = ucd + kUpiuResponseOffset;
-  if (response[0] != 0x21 || response[2] != kUserLun || response[3] != tag) {
-    kprintf("NativeMtkUfs: WRITE(10) response identity mismatch type=%02x lun=%u tag=%u\n",
-            response[0], response[2], response[3]);
-    return false;
-  }
-  const uint32_t responseCode = response[6];
-  const uint32_t scsiStatus = response[7];
-  if (responseCode != 0 || scsiStatus != 0) {
-    native_mtkufs_utp_errors = native_mtkufs_utp_errors + 1;
-    native_mtkufs_write_errors = native_mtkufs_write_errors + 1;
-    const uint32_t senseLength = getBe16(response + 32);
-    uint8_t key = 0xFF, asc = 0xFF, ascq = 0xFF;
-    if (senseLength >= 4 && senseLength <= 18) {
-      const uint8_t *sense = response + 34;
-      const uint8_t code = sense[0] & 0x7FU;
-      if ((code == 0x70 || code == 0x71) && senseLength >= 14) {
-        key = sense[2] & 0xFU;
-        asc = sense[12];
-        ascq = sense[13];
-      } else if (code == 0x72 || code == 0x73) {
-        key = sense[1] & 0xFU;
-        asc = sense[2];
-        ascq = sense[3];
-      }
-      lastScsiSenseKey = key;
-    }
-    kprintf("NativeMtkUfs: WRITE(10) lba=%llu blocks=%u response=0x%02x scsi=0x%02x "
-            "sense key=%02x ASC=%02x ASCQ=%02x\n",
-            static_cast<unsigned long long>(lba), blocks, responseCode, scsiStatus,
-            key, asc, ascq);
-    return false;
-  }
-
-  native_mtkufs_writes = native_mtkufs_writes + 1;
-  return true;
-}
-
-// SYNCHRONIZE CACHE(10) over the whole LU: everything written so far reaches
-// the medium.  The log writer calls this once per round after the payload and
-// header are out, so a reset cannot leave the header naming bytes that are
-// still in the device's write cache.
-bool NativeMtkUfs::syncDeviceCache()
-{
-  if (!gUtpGate) {
-    return syncDeviceCacheLocked();
-  }
-  utpGateLockTracked();
-  const bool ok = syncDeviceCacheLocked();
-  utpGateUnlockTracked();
-  return ok;
-}
-
-bool NativeMtkUfs::syncDeviceCacheLocked()
-{
-  if (!utpReady) {
-    return false;
-  }
-  const unsigned tag = 0;
-  uint8_t *ucd = ucdAt(tag);
-  bzero(ucd, kUcdPayload);
-
-  ucd[0] = static_cast<uint8_t>(kUpiuCommand);
-  ucd[1] = 0;  // no data
-  ucd[2] = kUserLun;
-  ucd[3] = static_cast<uint8_t>(tag);
-  putBe32(ucd + 12, 0);
-  uint8_t *cdb = ucd + 16;
-  cdb[0] = 0x35;  // SYNCHRONIZE CACHE(10), whole LUN
-  // cdb[1..9] stay zero: no IMMED, LBA 0, length 0 (means "to the end").
-
-  uint32_t ocs = kOcsInvalid;
-  if (!runUtp(tag, utpCommandType(false), kUtpNoData, 0, 5000, &ocs)) {
-    return false;
-  }
-  if (ocs != 0) {
-    kprintf("NativeMtkUfs: SYNCHRONIZE CACHE OCS=0x%x\n", ocs);
-    return false;
-  }
-  const uint8_t *response = ucd + kUpiuResponseOffset;
-  if (response[6] != 0 || response[7] != 0) {
-    kprintf("NativeMtkUfs: SYNCHRONIZE CACHE response=0x%02x scsi=0x%02x\n",
-            response[6], response[7]);
-    return false;
-  }
-  native_mtkufs_syncs = native_mtkufs_syncs + 1;
-  return true;
-}
+// The legacy storage and diagnostic entry points must reject all mutations.
+// No SCSI write or whole-LU cache synchronization request is constructed.
+bool NativeMtkUfs::writeDeviceBlocks(uint64_t, uint32_t, const void *) { return false; }
+bool NativeMtkUfs::writeDeviceBlocksLocked(uint64_t, uint32_t, const void *) { return false; }
+bool NativeMtkUfs::logWriteBlocks(uint64_t, uint32_t, const void *) { return false; }
+bool NativeMtkUfs::syncDeviceCache() { return false; }
+bool NativeMtkUfs::syncDeviceCacheLocked() { return false; }
 
 bool NativeMtkUfs::proveLbaZero()
 {
@@ -2717,7 +2473,7 @@ IOReturn NativeMtkUfs::readSectors(uint64_t sector, uint32_t count, void *out)
     destination += copyBytes;
     cursor += copyBytes;
   }
-  patchMediaSectors(sector, count, out);
+  // Return the bytes from the selected APFS container unchanged.
   return kIOReturnSuccess;
 }
 
@@ -2945,7 +2701,7 @@ unsigned gPatchedMediaCount = 0;
 unsigned NativeMtkUfs::setApfsMediaProperties()
 {
   if (!gUnixnuVerified) {
-    return 0; // Raw LU2 fallback: no synthetic APFS personality.
+    return 0;
   }
   const uint64_t windowSize = windowBytes();
   OSDictionary *matching = IOService::serviceMatching("IOMedia");
@@ -3862,7 +3618,8 @@ bool NativeMtkUfs::publishSecondaryWindow()
   if (!gUnixnuVerified || kCryptexWindowBlocks == 0) {
     return false; // No verified SystemOS region in unixnu.
   }
-  if (secondaryWindow || gCryptexPublished || !utpReady || !deviceBlockSize ||
+  if (!online || !systemReads.count ||
+      secondaryWindow || gCryptexPublished || !utpReady || !deviceBlockSize ||
       !deviceCapacityBlocks) {
     return false;
   }
@@ -4040,40 +3797,21 @@ uint8_t gUnixnuGpt[4096];
 uint8_t gUnixnuManifest[4096];
 uint8_t gUnixnuProbe[4096];
 
-struct UnixnuRegion {
-  const char *name;
-  uint32_t requiredFlag;
-  bool found;
-  uint64_t offset;
-  uint64_t size;
-};
-
-bool nameIsUnixnu(const uint8_t *utf16)
-{
-  static const char kName[] = "unixnu";
-  for (unsigned i = 0; i < 36; ++i) {
-    const uint16_t ch = static_cast<uint16_t>(utf16[2 * i] | (utf16[2 * i + 1] << 8));
-    const uint16_t want = i < 6 ? static_cast<uint16_t>(kName[i]) : 0;
-    if (ch != want) {
-      return false;
-    }
-  }
-  return true;
-}
 }  // namespace
 
 bool NativeMtkUfs::selectUnixnuLayout()
 {
   gUnixnuVerified = false;
-  if (deviceBlockSize != 4096 || deviceCapacityBlocks <= kUnixnuLastLba) {
-    kprintf("NativeMtkUfs: unixnu: unexpected LU2 geometry block=%u blocks=%llu, raw LU2 kept\n",
+  if (deviceBlockSize != 4096 || !RothkoMedia::approved.fits(deviceCapacityBlocks)) {
+    kprintf("NativeMtkUfs: unixnu: unexpected LU2 geometry block=%u blocks=%llu, media refused\n",
             deviceBlockSize, static_cast<unsigned long long>(deviceCapacityBlocks));
     return false;
   }
 
-  // 1. The primary GPT must still describe "unixnu" at exactly the known range.
+  osReads = {1, 1};
+  // Require a conventional primary GPT and a matching, isolated entry.
   if (!readDeviceBlocks(1, 1, gUnixnuGpt) || memcmp(gUnixnuGpt, "EFI PART", 8) != 0) {
-    kprintf("NativeMtkUfs: unixnu: primary GPT header unreadable, raw LU2 kept\n");
+    kprintf("NativeMtkUfs: unixnu: primary GPT header unreadable, media refused\n");
     return false;
   }
   const uint32_t headerBytes = getLe32(gUnixnuGpt + 12);
@@ -4082,9 +3820,11 @@ bool NativeMtkUfs::selectUnixnuLayout()
   const uint32_t entriesCount = getLe32(gUnixnuGpt + 80);
   const uint32_t entryBytes = getLe32(gUnixnuGpt + 84);
   const uint32_t entriesCrc = getLe32(gUnixnuGpt + 88);
-  if (headerBytes < 92 || headerBytes > 512 || entryBytes < 128 || entryBytes > 512 ||
-      entriesCount == 0 || entriesCount > sizeof(gGptEntries) / entryBytes || entriesLba < 2 ||
-      entriesLba >= kUnixnuFirstLba) {
+  const uint64_t usableFirst = getLe64(gUnixnuGpt + 40);
+  const uint64_t usableLast = getLe64(gUnixnuGpt + 48);
+  if (headerBytes < 92 || headerBytes > 512 || entryBytes != 128 ||
+      entriesCount < 128 || entriesCount > sizeof(gGptEntries) / 128 ||
+      getLe64(gUnixnuGpt + 24) != 1 || getLe64(gUnixnuGpt + 32) != deviceCapacityBlocks - 1) {
     kprintf("NativeMtkUfs: unixnu: GPT geometry hdr=%u entries=%u x %u at %llu rejected\n",
             headerBytes, entriesCount, entryBytes, static_cast<unsigned long long>(entriesLba));
     return false;
@@ -4093,162 +3833,74 @@ bool NativeMtkUfs::selectUnixnuLayout()
   const uint32_t headerCrcNow = gptCrc32(gUnixnuGpt, headerBytes);
   putLe32(gUnixnuGpt + 16, headerCrc);
   if (headerCrcNow != headerCrc) {
-    kprintf("NativeMtkUfs: unixnu: GPT header CRC mismatch, raw LU2 kept\n");
+    kprintf("NativeMtkUfs: unixnu: GPT header CRC mismatch, media refused\n");
     return false;
   }
   const uint32_t entriesBytes = entriesCount * entryBytes;
   const uint32_t entryBlocks = (entriesBytes + 4095U) / 4096U;
+  const RothkoMedia::Window table = {entriesLba, entryBlocks};
+  if (!RothkoMedia::tableFits(RothkoMedia::approved, table, usableFirst,
+                              usableLast, deviceCapacityBlocks)) return false;
+  osReads = table;
   if (!readDeviceBlocks(entriesLba, entryBlocks, gGptEntries) ||
       gptCrc32(gGptEntries, entriesBytes) != entriesCrc) {
-    kprintf("NativeMtkUfs: unixnu: GPT entries unreadable or CRC mismatch, raw LU2 kept\n");
+    kprintf("NativeMtkUfs: unixnu: GPT entries unreadable or CRC mismatch, media refused\n");
     return false;
   }
-  bool partition = false;
-  for (uint32_t i = 0; i < entriesCount; ++i) {
-    const uint8_t *entry = gGptEntries + static_cast<uint64_t>(i) * entryBytes;
-    if (!nameIsUnixnu(entry + 56)) {
-      continue;
-    }
-    const uint64_t first = getLe64(entry + 32);
-    const uint64_t last = getLe64(entry + 40);
-    kprintf("NativeMtkUfs: unixnu: GPT entry %u lba %llu..%llu\n", i + 1,
-            static_cast<unsigned long long>(first), static_cast<unsigned long long>(last));
-    if (first != kUnixnuFirstLba || last != kUnixnuLastLba || partition) {
-      kprintf("NativeMtkUfs: unixnu: entry does not match %llu..%llu (or duplicate), raw LU2 kept\n",
-              static_cast<unsigned long long>(kUnixnuFirstLba),
-              static_cast<unsigned long long>(kUnixnuLastLba));
-      return false;
-    }
-    partition = true;
-  }
-  if (!partition) {
-    kprintf("NativeMtkUfs: unixnu: no GPT entry named unixnu, raw LU2 kept\n");
+  if (!RothkoMedia::matches(RothkoMedia::approved, gGptEntries, entriesBytes,
+                            usableFirst, usableLast)) {
+    kprintf("NativeMtkUfs: no isolated unixnu partition at the approved location\n");
     return false;
   }
-
-  // 2. SHNGROOT manifest in the first unixnu block.
-  const uint64_t partitionBytes = (kUnixnuLastLba - kUnixnuFirstLba + 1ULL) * 4096ULL;
+  const uint64_t kUnixnuFirstLba = RothkoMedia::approved.first;
+  osReads = {kUnixnuFirstLba, 1};
   if (!readDeviceBlocks(kUnixnuFirstLba, 1, gUnixnuManifest)) {
     kprintf("NativeMtkUfs: unixnu: manifest block unreadable\n");
     return false;
   }
   if (memcmp(gUnixnuManifest, "SHNGROOT", 8) != 0 || getLe32(gUnixnuManifest + 8) != 1) {
     kprintf("NativeMtkUfs: unixnu: no SHNGROOT v1 manifest (first bytes %02x %02x %02x %02x), "
-            "raw LU2 kept\n", gUnixnuManifest[0], gUnixnuManifest[1], gUnixnuManifest[2],
+            "media refused\n", gUnixnuManifest[0], gUnixnuManifest[1], gUnixnuManifest[2],
             gUnixnuManifest[3]);
     return false;
   }
   uint8_t digest[32];
   k70uSha256(gUnixnuManifest, 4064, digest);
   if (memcmp(digest, gUnixnuManifest + 4064, 32) != 0) {
-    kprintf("NativeMtkUfs: unixnu: manifest SHA-256 mismatch, raw LU2 kept\n");
+    kprintf("NativeMtkUfs: unixnu: manifest SHA-256 mismatch, media refused\n");
     return false;
   }
-  const uint32_t count = getLe32(gUnixnuManifest + 12);
-  if (count == 0 || 24 + count * 128U > 4064U) {
-    kprintf("NativeMtkUfs: unixnu: manifest entry count %u rejected\n", count);
+  RothkoMedia::Window disks[2], containers[2];
+  if (!RothkoMedia::diskWindows(RothkoMedia::approved, gUnixnuManifest,
+                                sizeof(gUnixnuManifest), disks)) {
+    kprintf("NativeMtkUfs: expected two isolated read-only v1 disk windows\n");
     return false;
   }
-  UnixnuRegion regions[4] = {
-    {"OS", 1U, false, 0, 0},
-    {"SystemOS", 1U, false, 0, 0},
-    {"Data", 2U, false, 0, 0},
-    {"Log", 2U, false, 0, 0},
-  };
-  for (uint32_t i = 0; i < count; ++i) {
-    const uint8_t *e = gUnixnuManifest + 24 + 128U * i;
-    char name[33];
-    memcpy(name, e, 32);
-    name[32] = 0;
-    const uint64_t offset = getLe64(e + 32);
-    const uint64_t size = getLe64(e + 40);
-    const uint32_t flags = getLe32(e + 52);
-    kprintf("NativeMtkUfs: unixnu: manifest '%s' offset=0x%llx size=0x%llx flags=%u\n", name,
-            static_cast<unsigned long long>(offset), static_cast<unsigned long long>(size), flags);
-    for (UnixnuRegion &r : regions) {
-      if (strcmp(name, r.name) != 0) {
-        continue;
-      }
-      if (r.found || (offset % 4096ULL) || (size % 4096ULL) || size == 0 || offset < 4096ULL ||
-          offset > partitionBytes || size > partitionBytes - offset || !(flags & r.requiredFlag)) {
-        kprintf("NativeMtkUfs: unixnu: region %s rejected\n", r.name);
-        return false;
-      }
-      r.found = true;
-      r.offset = offset;
-      r.size = size;
+  for (unsigned i = 0; i < 2; ++i) {
+    osReads = {disks[i].first, 1};
+    if (!readDeviceBlocks(disks[i].first, 1, gUnixnuProbe) ||
+        !RothkoMedia::container(disks[i], gUnixnuProbe, sizeof(gUnixnuProbe), containers[i])) {
+      kprintf("NativeMtkUfs: invalid APFS geometry for disk %u\n", i);
+      return false;
     }
   }
-  if (!regions[0].found) {
-    kprintf("NativeMtkUfs: unixnu: manifest has no OS region, raw LU2 kept\n");
-    return false;
-  }
-  for (unsigned a = 0; a < 4; ++a) {
-    for (unsigned b = a + 1; b < 4; ++b) {
-      if (regions[a].found && regions[b].found &&
-          regions[a].offset < regions[b].offset + regions[b].size &&
-          regions[b].offset < regions[a].offset + regions[a].size) {
-        kprintf("NativeMtkUfs: unixnu: regions %s and %s overlap\n", regions[a].name, regions[b].name);
-        return false;
-      }
-    }
-  }
-
-  // 3. OS and SystemOS must be APFS containers with 4 KiB blocks that fit their region.
-  uint64_t containerBlocks[2] = {0, 0};
-  for (unsigned k = 0; k < 2; ++k) {
-    if (!regions[k].found) {
-      continue;
-    }
-    const uint64_t lba = kUnixnuFirstLba + regions[k].offset / 4096ULL;
-    if (!readDeviceBlocks(lba, 1, gUnixnuProbe) || memcmp(gUnixnuProbe + 0x20, "NXSB", 4) != 0 ||
-        getLe32(gUnixnuProbe + 0x24) != 4096U || getLe64(gUnixnuProbe + 0x28) == 0 ||
-        getLe64(gUnixnuProbe + 0x28) > regions[k].size / 4096ULL) {
-      kprintf("NativeMtkUfs: unixnu: %s region at lba %llu is not a fitting APFS container\n",
-              regions[k].name, static_cast<unsigned long long>(lba));
-      if (k == 0) {
-        return false;
-      }
-      regions[k].found = false;
-      continue;
-    }
-    containerBlocks[k] = getLe64(gUnixnuProbe + 0x28);
-  }
-
-  // 4. Commit.
-  windowBaseLba = kUnixnuFirstLba + regions[0].offset / 4096ULL;
-  deviceBlocks = containerBlocks[0];
-  mediaSectors = (deviceBlocks * 4096ULL) / 512ULL;
-  native_mtkufs_sectors = mediaSectors;
-  if (regions[1].found) {
-    kCryptexWindowBaseLba = kUnixnuFirstLba + regions[1].offset / 4096ULL;
-    kCryptexWindowBlocks = containerBlocks[1];
-  }
-  if (regions[2].found) {
-    gUnixnuDataFirstLba = kUnixnuFirstLba + regions[2].offset / 4096ULL;
-    gUnixnuDataBlocks = regions[2].size / 4096ULL;
-  }
-  if (regions[3].found && regions[3].size >= 2 * 4096ULL) {
-    kLogWindowFirstLba = kUnixnuFirstLba + regions[3].offset / 4096ULL;
-    kLogWindowBlocks = regions[3].size / 4096ULL;
-    kLogWindowLastLba = kLogWindowFirstLba + kLogWindowBlocks - 1ULL;
-  }
+  osReads = containers[0];
+  systemReads = containers[1];
+  windowBaseLba = osReads.first;
+  deviceBlocks = osReads.count;
+  mediaSectors = deviceBlocks * 8;
+  kCryptexWindowBaseLba = systemReads.first;
+  kCryptexWindowBlocks = systemReads.count;
   gUnixnuVerified = true;
-  kprintf("NativeMtkUfs: unixnu layout verified: OS lba=%llu blocks=%llu, SystemOS lba=%llu "
-          "blocks=%llu, Data lba=%llu blocks=%llu, Log lba=%llu blocks=%llu\n",
-          static_cast<unsigned long long>(windowBaseLba), static_cast<unsigned long long>(deviceBlocks),
-          static_cast<unsigned long long>(kCryptexWindowBaseLba),
-          static_cast<unsigned long long>(kCryptexWindowBlocks),
-          static_cast<unsigned long long>(gUnixnuDataFirstLba),
-          static_cast<unsigned long long>(gUnixnuDataBlocks),
-          static_cast<unsigned long long>(kLogWindowFirstLba),
-          static_cast<unsigned long long>(kLogWindowBlocks));
   return true;
 }
 
 bool NativeMtkUfs::start(IOService *provider)
 {
-  kprintf("NativeMtkUfs: ROTHKO-UNX1 start (unixnu layout; writes only to unixnu Data/Log)\n");
+  if (!RothkoMedia::approved.count) {
+    kprintf("NativeMtkUfs: no approved dedicated partition, controller untouched\n");
+    return false;
+  }
   if (secondaryWindow) {
     return IOService::start(provider);
   }
@@ -4266,6 +3918,7 @@ bool NativeMtkUfs::start(IOService *provider)
   }
   if (!gUtpGate) {
     gUtpGate = IOLockAlloc();
+    if (!gUtpGate) return false;
   }
 
   if (!mapRegisters()) {
@@ -4293,33 +3946,21 @@ bool NativeMtkUfs::start(IOService *provider)
   if (!readDescriptors()) {
     return false;
   }
-  if (!proveLbaZero()) {
+  if (deviceBlockSize != 4096 || !RothkoMedia::approved.fits(deviceCapacityBlocks)) return false;
+  osReads = {0, 1};
+  if (!proveLbaZero() || !selectUnixnuLayout() || !installBlockMediaDispatch()) {
+    clearLayout();
     return false;
   }
-  // [k70u unx1] OS/SystemOS/Data/Log from the unixnu manifest, or raw LU2.
-  const bool layout = selectUnixnuLayout();
-
-  // Stage 10: only after stage 9 succeeded is the media published.
-  if (!installBlockMediaDispatch()) {
-    return false;
-  }
+  native_mtkufs_sectors = mediaSectors;
   online = true;
   registerService();
-  if (layout) {
-    IOSleep(100);
-    setApfsMediaProperties();
-    kprintf("NativeMtkUfs: unixnu OS window registered for APFS\n");
-  }
+  IOSleep(100);
+  setApfsMediaProperties();
   native_mtkufs_stage = 10;
-  if (layout) {
-    thread_t snapshotThread = nullptr;
-    if (kernel_thread_start(mediaSnapshotThread, nullptr, &snapshotThread) == KERN_SUCCESS) {
-      thread_deallocate(snapshotThread);
-    }
-    thread_t logThread = nullptr;
-    if (kernel_thread_start(logWriterThread, this, &logThread) == KERN_SUCCESS) {
-      thread_deallocate(logThread);
-    }
+  thread_t snapshotThread = nullptr;
+  if (kernel_thread_start(mediaSnapshotThread, nullptr, &snapshotThread) == KERN_SUCCESS) {
+    thread_deallocate(snapshotThread);
   }
   kprintf("NativeMtkUfs: stage 10 media published: %llu 512-byte sectors, "
           "device block %u, read-only\n",
@@ -4332,9 +3973,22 @@ bool NativeMtkUfs::start(IOService *provider)
   return true;
 }
 
+void NativeMtkUfs::clearLayout()
+{
+  if (gUtpGate) utpGateLockTracked();
+  osReads = {};
+  systemReads = {};
+  mediaSectors = deviceBlocks = windowBaseLba = 0;
+  gUnixnuVerified = false;
+  native_mtkufs_sectors = 0;
+  kCryptexWindowBaseLba = kCryptexWindowBlocks = 0;
+  if (gUtpGate) utpGateUnlockTracked();
+}
+
 void NativeMtkUfs::stop(IOService *provider)
 {
   online = false;
+  if (!secondaryWindow) clearLayout();
   // TODO(spec §2.7): no link/clock/power-down sequence is performed on stop.
   // The boot chain and EL3 own the device power state; tearing the controller
   // down here could break a subsequent hand-off.  Release of the reference

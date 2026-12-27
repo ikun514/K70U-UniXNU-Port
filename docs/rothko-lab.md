@@ -877,3 +877,18 @@ python scripts/entry/service_inventory.py /local/core /local/f15/kernel.macho
 F15 到 F17 共用的预链接集合含 IOCryptoAcceleratorFamily 1.0.1。其扩展清单没有 IOClass 精确等于 IOAESAccelerator 的声明。该检查没有枚举子类或运行时动态注册，不能单独证明服务是否可用。F17 真机记录补充了实际等待证据。
 
 board.toml 选择 ArmDTPlatform、ArmCpu、XnuPrelink 和 DarwinBoot。[主线 988d8af 的组件目录](https://github.com/UniXNU/UniXNU/blob/988d8affbe863b62a4101cef5164b8acfd1e555e/components.toml#L234-L249)未在 SoftwareAES 的 os_abi 列出 ios-27.2.1-24B156。目录中列出的平板和桌面目标都没有在本机使用。后续验证要区分组件被选中、接口与 iPhone 目标匹配、实际发布服务及等待返回这四件事。当前实验不修改系统签名和设备密钥策略。
+
+### F17 之后的只读存储边界
+
+本次使用 Android A 的只读查询核对 rothko、2407FRK8EC、启动完成状态以及 userdata 所在的 sdc。LU2 容量 129155072 个 4096 字节逻辑块。主 GPT 可用范围为 34 至 129155063，条目从 LBA 2 开始，128 项，每项 128 字节。将 4 个块的条目直接通过内存传给主机测试程序，未落盘。92 项在用，没有 unixnu，旧参考范围 81964800 至 129150719 整段属于 userdata。未读取分区内容，未修改 GPT、A、B 或 LK。
+
+NativeMtkUfs 不再退回整盘，也没有 WRITE(10) 和整盘缓存同步命令。未指定专用区间时 start 在映射寄存器前返回失败。未来如有独立确认的分区，主 GPT 必须与该区间精确相符且没有其他分区与之重叠。发现阶段逐次限定可读元数据范围。沿用主 GPT 和清单的完整性检查。只接受主线 988d8af 的 scripts/unixnu/userdata.py 所定义的 SHNGROOT v1 双只读窗口子集，OS 和 SystemOS 的块设备扇区为 512 字节，内容必须是 4 KiB 块的 APFS 容器。以各自 NXSB 的块数限制读取。禁止额外对象、Data 和 Log。检查或注册失败时不报告可用扇区。SystemOS UUID 仅来自 diting 54b7cd5 的 iPhone 24B156 配置，尚未用实际卷确认。
+
+主机复现命令如下。
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror drivers/NativeMtkUfs/Test/read-window.cpp -o read-window
+./read-window
+```
+
+测试覆盖空授权、越界、重叠、重复或缺少条目、清单类型和块大小、镜像总长度、容器越界和末块读取。可选参数 `--stdin` 仅用于上述特定设备的 16384 字节主 GPT 条目流，预期拒绝历史区间。Windows Zig Clang 主机测试通过，边界头文件也单独编译为 ARM64 freestanding 目标文件。未编译完整 XNU UFS 驱动，未验证备用 GPT、控制器移植、DMA 所有权、实际卷或挂载。board.toml 仍未启用存储。此项工作不改变 F17 的 IOKit 等待。
