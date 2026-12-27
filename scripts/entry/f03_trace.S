@@ -12,6 +12,23 @@
   b \target
 1:
 #ifdef K70U_F14
+#ifdef K70U_F17
+  .ifc \label,CLASS!
+class_record:
+  .endif
+  .ifc \label,NAMES!
+name_record:
+  .endif
+  .ifc \label,RESRC!
+resource_record:
+  .endif
+  .ifc \label,WNAME!
+wait_record:
+  .endif
+  .ifc \label,TOPLST
+top_record:
+  .endif
+#endif
   .ifc \label,PANICK
 panic_record:
   .endif
@@ -103,7 +120,10 @@ emit_pc:
   strb w14, [x11]
   b record_done
 #ifdef K70U_F15
-#ifdef K70U_F16
+#ifdef K70U_F17
+panic_label: .ascii "K70U17P:"
+sync_label: .ascii "F17:S00:"
+#elif defined(K70U_F16)
 panic_label: .ascii "K70U16P:"
 sync_label: .ascii "F16:S00:"
 #else
@@ -335,6 +355,22 @@ checked_address:
   add x11, x9, x10
   add x11, x11, #12
 #ifdef K70U_F14
+#ifdef K70U_F17
+  // Observe the framework's public match inputs only during top-level
+  // publication. No object fields, register dumps or persistent storage.
+  adr x12, class_record
+  cmp x15, x12
+  b.eq match_input
+  adr x12, name_record
+  cmp x15, x12
+  b.eq match_input
+  adr x12, resource_record
+  cmp x15, x12
+  b.eq match_input
+  adr x12, wait_record
+  cmp x15, x12
+  b.eq match_input
+#endif
   adr x12, panic_record
   cmp x15, x12
   b.eq panic_pc
@@ -357,6 +393,77 @@ record_done:
   dsb sy
 skip:
   br x16
+#ifdef K70U_F17
+match_input:
+  cmp w10, #4052
+  b.hi skip
+  // Walk only complete records, backwards from the checked append point.
+  mov x12, x11
+  ldrb w11, [x15, #9]
+1:
+  add x14, x9, #28
+  cmp x12, x14
+  b.lo skip
+  sub x12, x12, #16
+  // The pmsg body starts at +12 and need not be 64-bit aligned.
+  adr x13, top_record
+  .irp offset,9,10,11,12,13,14,7,6,5,4,3,2,1,0,8,15
+    ldrb w14, [x12, #\offset]
+    ldrb w15, [x13, #\offset]
+    cmp w14, w15
+    b.ne 1b
+  .endr
+  mov w12, w11 // C, N, R or W
+  add x11, x9, x10
+  add x11, x11, #12
+  mov x13, x0
+  cmp w12, #'W'
+  b.ne 2f
+  add x14, sp, #0x70
+  cmp x1, x14
+  b.ne skip
+  add x13, x1, #9 // after Waiting_'
+2:
+  cbz x13, skip
+  strb w12, [x11], #1
+  mov w14, #'1'
+  strb w14, [x11], #1
+  mov w14, #'7'
+  strb w14, [x11], #1
+  mov w14, #':'
+  strb w14, [x11], #1
+  mov w15, #27
+3:
+  ldrb w12, [x13], #1
+  sub w14, w12, #'0'
+  cmp w14, #9
+  b.ls 4f
+  orr w14, w12, #32
+  sub w14, w14, #'a'
+  cmp w14, #25
+  b.ls 4f
+  cmp w12, #'_'
+  b.eq 4f
+  cmp w12, #'-'
+  b.eq 4f
+  cmp w12, #'.'
+  b.ne 5f
+4:
+  strb w12, [x11], #1
+  subs w15, w15, #1
+  b.ne 3b
+  b 6f
+5:
+  mov w12, #32
+  strb w12, [x11], #1
+  subs w15, w15, #1
+  b.ne 5b
+6:
+  mov w12, #10
+  strb w12, [x11]
+  add w10, w10, #16
+  b record_done
+#endif
 
 #if !defined(K70U_F05) && !defined(K70U_F06) && !defined(K70U_F07)
 // Before arm_vm_init (F03) or its TTBR switch (F04), remove our temporary

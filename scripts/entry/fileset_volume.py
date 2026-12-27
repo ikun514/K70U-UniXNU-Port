@@ -19,7 +19,7 @@ from strict_fileset import git, require, verify
 ROOT = Path(__file__).resolve().parents[2]
 MIB = 1 << 20
 BASE = "/EFI/UniXNU/"
-TAGS = tuple(f"F{n:02d}" for n in range(1, 17))
+TAGS = tuple(f"F{n:02d}" for n in range(1, 18))
 CONFIG = b"""version = 1
 [boot]
 timeout = 8
@@ -135,6 +135,8 @@ def main():
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
     mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--f17", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
+                      help="identify the service requested during top-level publication")
     mode.add_argument("--f16", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
                       help="observe top-level publication and IOKit resource waits")
     mode.add_argument("--f15", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
