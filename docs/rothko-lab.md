@@ -1238,3 +1238,19 @@ python drivers/NativeMtkUfs/Test/publish-pair.py --android SERIAL zig cc -x c++
 - 主表中 92 个在用分区按物理起点排序后，自第 8 块至最后可用块连续无空隙。userdata 位于 2963712 至 129150967，包含整个旧参考范围，之后仍有 4096 块的 flashinfo，直至 129155063。即使单看分区顺序也不满足上游要求。
 
 扩展 read-window.cpp 的实验机输入模式。主 GPT 条目从 LBA 2 读取 4 块，仅通过内存输入 read-window --lab-gpt，检测上述错位、包含关系、尾部分区和最大连续空隙。表头另行只读检查。测试通过表示识别出不兼容布局。未修改生产驱动的边界条件，未执行上游缩容、写表、修复或格式化操作。
+
+### F34 实机交接核对与 PID 1 执行位置
+
+[交接记录](handover-f27-f34.md)及实验源码见 92e3304。Android A 的 boot_b 头为 k70u.uefi=966c370:f34，机型 2407FRK8EC，pmsg-ramoops-0 长 1712 字节。sdc93 为 unixnu，按 sysfs 的 512 字节单位换算，起点是 123907840，长度为 5243128 个 4096 字节块。此前 92 分区的观察属于旧布局。没有再次写分区。本次实机日志的 SystemOS 设备名是 /dev/disk5s1，后续不应固定盘号。
+
+在同一份日志中依次看到 MOUNT_OK、ROOTAUTH code=80、ROOTAUTH_RO_ALLOW、SYS_MOUNT_OK、INIT_RET pid=1 /sbin/launchd code=0 和四次 UABORT。根卷认证失败后，F34 实验代码继续执行。PROC_SIG 返回成功只涉及进程签名，不证明根卷认证通过。不能将此镜像当成可信启动基线。未观测到 launchd 主循环或 SpringBoard。
+
+```sh
+python scripts/entry/exec_trace.py CORE DITING dev-f34.macho prelink/kernel.macho OS.dmg pmsg.bin
+```
+
+用文件集内 com.apple.kernel 的 __TEXT_EXEC 段对照原生内核，段位移为 0x3894000。两次返回地址 0xfffffff00b11bf70 均还原成 0xfffffff007887f70，即 _proc_exit+0x84。两份产物中的上一条指令均为从 _proc_exit+0x80 到 _proc_prepareexit 的直接调用。此处分支传入常量 0 和 TRUE。rv=0 不能证明用户态请求了 exit(0)。
+
+[XNU proc_exit](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/bsd/kern/kern_exit.c#L2299-L2326) 处理任务最后一个线程结束时的清理。[exec 的进程替换](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/bsd/kern/kern_exec.c#L5908-L5921)会转移 P_REF_SHADOW 和 initproc。首次尝试开发版 launchd 返回 ENOENT，后续 /sbin/launchd 执行成功。两次 EXIT_DET 的名称均为 init，与清理失败候选和被替换任务相符。缺少 proc_is_shadow 和 p == initproc 的直接记录，尚不能逐个确认进程身份。
+
+从卷 2913A3C9-CACD-44DB-A47E-90F19C3610A5 读取 SystemVersion.plist 和 /usr/lib/dyld。根据 LC_UNIXTHREAD 的 __dyld_start 0x59f0 与 EXEC_DONE.entry 推得基址 0x10101d000。四个 PC 按顺序对应 start、_mach_absolute_time、mach_o::UnsafeHeader::inDyldCache、mach_o::Image::makeFromDyldMapped+0x38。F34 仅记录前四次异常入口，未记录页处理返回结果。最后一行不能定位为崩溃点。此处没有证明共享缓存已映射。
