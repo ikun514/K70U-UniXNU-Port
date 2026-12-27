@@ -727,3 +727,9 @@ THREAD NUBCTR DTINIT DTDATA ARRAYS RESOLV DTLOCK DTMAPS DTROOT STACK! DTITER (CH
 KLDIN! FORMAT PRELNK SECTIN XMLIN! XMLOUT ADDKXT ADDALL LISTIN VMAPOK AUXKCH KCOMP! LOOKUP LOOKUP LOADCP LOOKUP LOADCP LOOKUP LOADCP LOOKUP LOOKUP LOOKUP LOADCP LOOKUP LOADCP LOOKUP LOADCP LOOKUP LOADCP LOOKUP LOOKUP LOOKUP LOOKUP EXTINI EXTCOP LOADXT LOADXT BUILTN GETSEC CATLOG CONFIG RETURN IONEXT SCREEN COMMPG
 
 补齐 AAPL,phandle 后，IRQMAP 从 16 次增至 20 次。启动扩展登记已返回，PE_init_iokit 及中断状态检查通过。COMMPG 位于 initialize_screen(NULL, kPEAcquireScreen) 返回后、vm_commpage_init 调用前。此处是本次最后一个记录点，不能据此判定复位位置。未验证面板刷新、驱动匹配、根挂载或用户空间。自编内核 0x432bc78 处加载的键为 AAPL,phandle。XNU 12377.121.6 的 iokit/Kernel/IODeviceTreeSupport.cpp 用它登记中断控制器。查不到父节点时，IODTMapOneInterrupt 仍向 IODTGetICellCounts 传入查找结果。下一步保留 phandle 并补齐同值的 AAPL,phandle。
+
+### F09 驱动匹配和 BSD 初始化
+
+F09 沿用 F08 的 GIC 句柄和 -v 参数。记录点覆盖 initialize_screen、启动扩展收尾、PE_lockdown_iokit、服务匹配、bsd_init、IOKitBSDInit、IOFindBSDRoot、vfs_mountroot 和 bsd_utaskbootstrap 的调用位置。BSD 帧中的 x28 会改变，记录器从保存槽读回父级映射。ROOTIN 只表明即将查找根设备，MOUNT! 只表明即将调用挂载函数。无 OS、SystemOS 和 Data 卷。
+
+check_f03.py 的 --f09 模式通过 49 处仿真，检查分支、寄存器和无效映射处理。压缩 Image 长 40046602，主体 40054784 字节，签名元数据偏移 40071168。

@@ -1,5 +1,5 @@
 // K70U 3af42b1 cold path only. No storage controller or firmware calls.
-// Trace calls take scratch x9-x17. x0-x8, x18-x30, SP and NZCV survive except F04-F07 x28 as noted.
+// Trace calls take scratch x9-x17. x0-x8, x18-x30, SP and NZCV survive except F04-F09 x28 as noted.
 // 128-byte slots, with the original branch destination filled by f03_trace.py.
 .text
 #if defined(K70U_F05) || defined(K70U_F06) || defined(K70U_F07)
@@ -24,6 +24,11 @@
 .endm
 #include "post_slots.inc"
 #ifdef K70U_F07
+#ifdef K70U_F09
+parent_bsd:
+  ldr x14, [sp, #0x90]
+  b checked_alias
+#endif
 parent_kext:
   ldr x14, [sp, #0x130]
   b checked_alias

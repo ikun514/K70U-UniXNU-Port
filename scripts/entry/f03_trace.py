@@ -1,4 +1,4 @@
-"""F03 to F08 early-boot diagnostics for the local K70U development kernel only."""
+"""F03 to F09 early-boot diagnostics for the local K70U development kernel only."""
 from pathlib import Path
 import struct
 import subprocess
@@ -205,12 +205,64 @@ PARENT.update(dict.fromkeys((s[2] for s in DT_SITES if 0x432bc2c <= s[0] <= 0x43
 PARENT.update(dict.fromkeys(("LISTIN", "GETSEG", "VMATTR", "VMAPOK"), "kext"))
 PARENT.update(dict.fromkeys(("EXTCOP", "LOADXT"), "ext"))
 PARENT.update(dict.fromkeys(("GETSEC", "PLSXML", "PLSARR", "ADDDRV"), "builtin"))
-STACK_OFFSETS = {"cpp": 0, "tree": 0xc0, "uuid": 0xb0, "kext": 0x130, "ext": 0x10, "builtin": 0x40}
+BSD_SITES = (
+    (0x3c042d0, 0x94073332, "THREAD"),
+    (0x4447514, 0x97fb90b6, "CONFIG"),
+    (0x3c047fc, 0x94077cc1, "RETURN"),
+    (0x3c0456c, 0x94077822, "INTENA"),
+    (0x3c04578, 0x940680e7, "SCREEN"),
+    (0x3c0457c, 0x9404ec34, "COMMPG"),
+    (0x3c04580, 0x9404ec18, "COMTXT"),
+    (0x3c045bc, 0x94211389, "MACINI"),
+    (0x3c045f8, 0x9413dac4, "VNGUAR"),
+    (0x3c04634, 0x9407fa39, "DTRACE"),
+    (0x3c04674, 0x9415786b, "TCRUN!"),
+    (0x3c04678, 0x94157ade, "TCLOAD"),
+    (0x3c04680, 0x94229ebd, "KSTART"),
+    (0x3c046bc, 0x941bd8d0, "KLDEND"),
+    (0x3c046c0, 0x9416439d, "MBUTAG"),
+    (0x3c046fc, 0x94077d35, "LOCKIN"),
+    (0x3c04700, 0x94017894, "LOCKOK"),
+    (0x3c04704, 0x94017898, "POSTIN"),
+    (0x3c0477c, 0x94210b7a, "PELOCK"),
+    (0x432b83c, 0x97e493f3, "START!"),
+    (0x432b84c, 0x9401f5ae, "MATCH!"),
+    (0x43a8f18, 0x97ff560a, "WKLOOP"),
+    (0x432b854, 0x97fe5a66, "MATCHD"),
+    (0x3c0478c, 0x9404447a, "VMLIM!"),
+    (0x3c04790, 0x9406572a, "KPERF!"),
+    (0x3c04794, 0x9413549b, "BSDINI"),
+    (0x40d9a50, 0x97f6da8d, "THROTT"),
+    (0x40d9b78, 0x94005705, "FDTINI"),
+    (0x40d9be4, 0x940dbe0d, "MACBSD"),
+    (0x40d9e84, 0x97f52332, "BUFFER"),
+    (0x40d9e88, 0x94094587, "IOTIME"),
+    (0x40d9e8c, 0x97f5b2fc, "VFSINI"),
+    (0x40d9ea4, 0x940dacae, "VFSOUT"),
+    (0x40d9fcc, 0x940406b9, "POLICY"),
+    (0x40d9fe8, 0x97ffdba2, "PTHINI"),
+    (0x40d9ffc, 0x9402f7f8, "SOCKET"),
+    (0x40da00c, 0x94045338, "SKYWAL"),
+    (0x40da040, 0x94021098, "SYSCTL"),
+    (0x40da050, 0x94074b30, "KMINIT"),
+    (0x40da088, 0x940cd82d, "IOBSD!"),
+    (0x40da08c, 0x97f4a4c1, "BSDOUT"),
+    (0x40da0c8, 0x94021cca, "INITOD"),
+    (0x40da11c, 0x940cdd9f, "ROOTIN"),
+    (0x40da16c, 0x97f5c9b9, "MOUNT!"),
+    (0x40da198, 0x97ec2656, "MNTERR"),
+    (0x40da1a8, 0x940ce283, "SECURE"),
+    (0x40da418, 0x97f6f21e, "DEVFS!"),
+    (0x40da424, 0x94000041, "UTASK!"),
+    (0x3c04798, 0x9413637c, "BSDEND"),
+)
+PARENT.update(dict.fromkeys((s[2] for s in BSD_SITES if 0x40d9a50 <= s[0] <= 0x40da424), "bsd"))
+STACK_OFFSETS = {"bsd": 0x90, "cpp": 0, "tree": 0xc0, "uuid": 0xb0, "kext": 0x130, "ext": 0x10, "builtin": 0x40}
 IO_MAP = 0x3de517c
 MAP_CALL = PAD + 0x8b0
 
 
-def validate_vm(kernel, native, boot, io, dt):
+def validate_vm(kernel, native, boot, io, dt, bsd):
     import capstone
     import re
 
@@ -234,7 +286,11 @@ def validate_vm(kernel, native, boot, io, dt):
         for pc, word in ((0x42ea8a0, 0xa9ba6ffc), (0x432bae0, 0xa90c6ffc), (0x43a6e84, 0xa90b6ffc)):
             matched(pc, 4)
             require(struct.unpack_from("<I", kernel, pc)[0] == word, "x28 save slot")
-    if dt:
+    if bsd:
+        ranges += ((0x4447564, 0x444758c), (0x432b814, 0x432b8dc), (0x43a8f04, 0x43a8f7c))
+        matched(0x40d9a08, 4)
+        require(struct.unpack_from("<I", kernel, 0x40d9a08)[0] == 0xa9096ffc, "BSD frame")
+    elif dt:
         ranges += ((0x44c0288, 0x44c0708), (0x42dc194, 0x42dc220), (0x44c0c4c, 0x44c0d80))
         for pc, word in ((0x42db8c4, 0xa9136ffc), (0x44c0d88, 0xa9016ffc), (0x44c10f8, 0xa9046ffc)):
             matched(pc, 4)
@@ -250,12 +306,15 @@ def validate_vm(kernel, native, boot, io, dt):
 def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_tag="F07"):
     validate(kernel, native)
     require(sum((boot, vm, io, dt)) <= 1, "choose one diagnostic mode")
-    require(dt_tag == "F07" or (dt and dt_tag == "F08"), "unexpected DT marker")
+    require(dt_tag == "F07" or (dt and dt_tag in ("F08", "F09")), "unexpected DT marker")
+    bsd = dt_tag == "F09"
     io = io or dt
-    sites = DT_SITES if dt else IO_SITES if io else BOOT_SITES if boot else VM_SITES if vm else SITES
+    sites = BSD_SITES if bsd else DT_SITES if dt else IO_SITES if io else BOOT_SITES if boot else VM_SITES if vm else SITES
     flags = ["-DK70U_F07"] if dt else ["-DK70U_F06"] if io else ["-DK70U_F05"] if boot else ["-DK70U_F04"] if vm else []
+    if bsd:
+        flags.append("-DK70U_F09")
     if vm or boot or io:
-        validate_vm(kernel, native, boot, io, dt)
+        validate_vm(kernel, native, boot, io, dt, bsd)
     with tempfile.TemporaryDirectory() as tmp:
         obj, raw = Path(tmp)/"f03.o", Path(tmp)/"f03.bin"
         if io or boot:
@@ -271,9 +330,9 @@ def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_t
                         Path(__file__).with_suffix(".S"), "-o", obj], check=True)
         subprocess.run([zig, "objcopy", "-O", "binary", "-j", ".text", obj, raw], check=True)
         code = raw.read_bytes()
-    if dt and dt_tag == "F08":
+    if dt and dt_tag != "F07":
         require(code.count(b"K70U-F07:") == len(sites), "DT trace labels")
-        code = code.replace(b"K70U-F07:", b"K70U-F08:")
+        code = code.replace(b"K70U-F07:", f"K70U-{dt_tag}:".encode())
     require(len(code) == 0xa00 and not any(kernel[PAD:PAD+len(code)]) and
             not any(native[NATIVE+PAD-ENTRY:NATIVE+PAD-ENTRY+len(code)]), "startup padding")
     out = bytearray(kernel)

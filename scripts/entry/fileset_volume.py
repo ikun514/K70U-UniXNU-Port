@@ -120,7 +120,7 @@ def pack(images, shim, fd, disk, *, tag="F01"):
     with (images / "boot.img").open("rb") as f:
         header = bytearray(f.read(4096))
     require(not any(header[44:]) and not any(header[12:16]), "unexpected Android v4 reference")
-    require(tag in ("F01", "F02", "F03", "F04", "F05", "F06", "F07", "F08"), "unknown build")
+    require(tag in ("F01", "F02", "F03", "F04", "F05", "F06", "F07", "F08", "F09"), "unknown build")
     token = ("k70u.uefi=3e0d77d:" + tag.lower()).encode()
     header[44:44+len(token)] = token
     struct.pack_into("<I", header, 8, len(payload))
@@ -134,6 +134,8 @@ def main():
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
     mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--f09", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
+                      help="trace IOKit matching, BSD and root device discovery")
     mode.add_argument("--f08", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
                       help="use the XNU GIC handle with the F07 trace sites")
     mode.add_argument("--f07", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
@@ -156,10 +158,10 @@ def main():
     verify(report, args.kernel)
     require(report["matcher_version"] == 14 and Path(report["output"]).resolve() == args.kernel.resolve(),
             "mismatched prelink report")
-    adt, trust = inputs(args.deps, args.dtb, args.manifest, xnu_handle=bool(args.f08))
+    adt, trust = inputs(args.deps, args.dtb, args.manifest, xnu_handle=bool(args.f08 or args.f09))
     kernel = args.kernel.read_bytes()
     config = CONFIG
-    tag = next((t for t in ("F02", "F03", "F04", "F05", "F06", "F07", "F08") if getattr(args, t.lower())), "F01")
+    tag = next((t for t in ("F02", "F03", "F04", "F05", "F06", "F07", "F08", "F09") if getattr(args, t.lower())), "F01")
     if tag != "F01":
         if tag == "F02":
             from f02_trace import trace
@@ -167,7 +169,7 @@ def main():
             from f03_trace import trace
         native, zig = getattr(args, tag.lower())
         options = {"F04": {"vm": True}, "F05": {"boot": True}, "F06": {"io": True}, "F07": {"dt": True},
-                   "F08": {"dt": True, "dt_tag": "F08"}}.get(tag, {})
+                   "F08": {"dt": True, "dt_tag": "F08"}, "F09": {"dt": True, "dt_tag": "F09"}}.get(tag, {})
         kernel = trace(kernel, native.read_bytes(), zig, **options)
         config = CONFIG.replace(b"F01", tag.encode()).replace(b"timeout = 8", b"timeout = 2")
     files = {"unixnu.toml": config, "Payloads/kernel.macho": kernel,
