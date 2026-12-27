@@ -817,3 +817,13 @@ SYNCH! 证实进入同步匹配。已调用 IOCatalogue::findDrivers 并到达 I
 沿用 F13 的同步调用，记录资源检查、平台启动、电源域和 CPU 登记。使用原有 panic 与 sleh_synchronous 中的函数调用作为观测点。仅在日志页已建立时记录，K70U14P 是 panic 调用者的指令偏移，K70U14S 是内核同步异常现场的 PC 偏移。两者只输出自编内核 __TEXT_EXEC 范围内的 fileset 偏移，范围外只记标签。不会输出内存数据、物理地址或用户态位置。保留原有异常处理。
 
 check_f03.py 的 --f14 模式仿真 41 个位置和两类合成记录。压缩 Image 长 40046652，主体 40054784 字节。
+
+### F14 真机结果
+
+[4ba2aea](https://github.com/ikun514/K70U-UniXNU-Port/commit/4ba2aea92046db319326aeb556fca29a248ce1ef)，固件 3e0d77d，K70U-F14/boot.lab.bin。沿用配套 init_boot_b 和完整 vbmeta_b，仅写 boot_b，硬件 Fastboot 确认 A 成功可启动、B 活跃且有六次尝试。未写 A 槽分区或 LK。
+
+251 秒后 Android A 启动完成，uid 0、SELinux Enforcing。boot_b 标记 k70u.uefi=3e0d77d:f14，压缩长度 40046652。1600 字节 pmsg-ramoops-0 中有 14 条 K70U-F14 记录，console-ramoops-0 没有项目记录。
+
+THREAD MATCH! SYNCH! SEARCH PROBES STARTD NUBRES DRVRES RESOK! PLATIN MAPPER BUSCLK RANGES PLATPM
+
+上述 14 条为阶段记录。另有同步异常和 panic 的内核相对偏移。PLATPM 后依次为 K70U14S:4316f10、K70U14P:44b5600、K70U14S:3bb1864。较早的同步异常后仍有正常执行记录，不能把每个异常都视为停机原因。已进入 IOPlatformExpert::start，未见 PMROOT 或 CPUSET。需将异常上下文与本次内核集合的实际调用位置对应。
