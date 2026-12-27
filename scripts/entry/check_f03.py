@@ -1,4 +1,4 @@
-"""Run cold startup and isolated F03 to F06 marker paths, modeling system registers."""
+"""Run cold startup and isolated F03 to F07 marker paths, modeling system registers."""
 import argparse
 from pathlib import Path
 import struct
@@ -8,7 +8,7 @@ from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE
 import unicorn.arm64_const as ac
 
 from check_f02 import BASE, ARGS, RING, STOP
-from f03_trace import ENTRY, SITES, VM_SITES, BOOT_SITES, IO_SITES, PARENT, STACK_OFFSETS, IO_MAP, PAD, trace
+from f03_trace import ENTRY, SITES, VM_SITES, BOOT_SITES, IO_SITES, DT_SITES, PARENT, STACK_OFFSETS, IO_MAP, PAD, trace
 from strict_fileset import require
 
 ROOT = BASE + 0xdf7000
@@ -31,10 +31,11 @@ def tables(mapped):
     return expected
 
 
-def run(image, vm=False, boot=False, iokit=False):
+def run(image, vm=False, boot=False, iokit=False, dt=False):
+    iokit = iokit or dt
     boot = boot or iokit
-    sites = IO_SITES if iokit else BOOT_SITES if boot else VM_SITES if vm else SITES
-    tag = "F06" if iokit else "F05" if boot else "F04" if vm else "F03"
+    sites = DT_SITES if dt else IO_SITES if iokit else BOOT_SITES if boot else VM_SITES if vm else SITES
+    tag = "F07" if dt else "F06" if iokit else "F05" if boot else "F04" if vm else "F03"
     vm = vm or boot
     u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
     u.mem_map(BASE, 0x10000000)
@@ -153,6 +154,7 @@ if __name__ == "__main__":
     mode.add_argument("--f04", action="store_true")
     mode.add_argument("--f05", action="store_true")
     mode.add_argument("--f06", action="store_true")
+    mode.add_argument("--f07", action="store_true")
     a = cli.parse_args()
-    image = trace(a.kernel.read_bytes(), a.native.read_bytes(), a.zig, vm=a.f04, boot=a.f05, io=a.f06)
-    run(image, vm=a.f04, boot=a.f05, iokit=a.f06)
+    image = trace(a.kernel.read_bytes(), a.native.read_bytes(), a.zig, vm=a.f04, boot=a.f05, io=a.f06, dt=a.f07)
+    run(image, vm=a.f04, boot=a.f05, iokit=a.f06, dt=a.f07)

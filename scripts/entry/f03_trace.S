@@ -1,8 +1,8 @@
 // K70U 3af42b1 cold path only. No storage controller or firmware calls.
-// Trace calls take scratch x9-x17. x0-x8, x18-x30, SP and NZCV survive except F04-F06 x28 as noted.
+// Trace calls take scratch x9-x17. x0-x8, x18-x30, SP and NZCV survive except F04-F07 x28 as noted.
 // 128-byte slots, with the original branch destination filled by f03_trace.py.
 .text
-#if defined(K70U_F05) || defined(K70U_F06)
+#if defined(K70U_F05) || defined(K70U_F06) || defined(K70U_F07)
 // New mapping at entry to each non-returning context. Neither can
 // assume that the prior context's x28 persists across load_context.
 .macro boot_point label, target=mapped_kernel
@@ -11,7 +11,9 @@
   adr x16, 2f
   b \target
 1:
-#ifdef K70U_F06
+#ifdef K70U_F07
+  .ascii "K70U-F07:\label\n"
+#elif defined(K70U_F06)
   .ascii "K70U-F06:\label\n"
 #else
   .ascii "K70U-F05:\label\n"
@@ -21,8 +23,19 @@
   .long 0x14000000
 .endm
 #include "post_slots.inc"
-#ifdef K70U_F06
-// Three nested routines use x28. Recover the parent's mapping from the
+#ifdef K70U_F07
+parent_kext:
+  ldr x14, [sp, #0x130]
+  b checked_alias
+parent_ext:
+  ldr x14, [sp, #0x10]
+  b checked_alias
+parent_builtin:
+  ldr x14, [sp, #0x40]
+  b checked_alias
+#endif
+#if defined(K70U_F06) || defined(K70U_F07)
+// Nested routines use x28. Recover the parent's mapping from the
 // saved register slot and check its physical translation before use.
 parent_cpp:
   ldr x14, [sp]
@@ -230,7 +243,7 @@ checked_address:
 skip:
   br x16
 
-#ifndef K70U_F05
+#if !defined(K70U_F05) && !defined(K70U_F06) && !defined(K70U_F07)
 // Before arm_vm_init (F03) or its TTBR switch (F04), remove our temporary
 // entry from the same bootstrap root. Access the tables via their high VA.
 remove_page:
@@ -269,7 +282,7 @@ finish:
 .balign 8
 root_delta: .quad (0x3ddf500 - 0xdf7000)
 #endif
-#if defined(K70U_F04) || defined(K70U_F05) || defined(K70U_F06)
+#if defined(K70U_F04) || defined(K70U_F05) || defined(K70U_F06) || defined(K70U_F07)
 // XNU ml_io_map runs only after arm_vm_init. Keep its one-page IO
 // mapping for the rest of this diagnostic boot, as io_map requires.
 .org 0x880, 0

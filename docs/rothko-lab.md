@@ -691,3 +691,9 @@ NUBNEW NUBCTR DTINIT PLANE! DTDATA
 ```
 
 IOLibInit 和 C++ 运行时初始化已返回。创建 IOPlatformExpertDevice 时进入 IODeviceTreeAlloc，DTDATA 位于 0x432bc2c 调用 OSData::withBytesNoCopy 之前。未读到 NUBPAN、CONFIG、RETURN 或 SCREEN。尚不能确认设备树有误，CONFIG 前还包括节点遍历、中断映射及启动扩展登记。
+
+### F07 设备树与启动扩展
+
+fileset_volume.py 的 `--f07 NATIVE ZIG` 覆盖 50 个调用点，沿 IODeviceTreeAlloc、KLDBootstrap、ConfigureIOKit 追踪。THREAD 申请日志映射，嵌套函数从保存 x28 的栈槽读取地址，写入前核对物理页。子节点和扩展遍历可多次经过同一调用点。首个 4096 字节日志页空间用尽时不再追加，判断末条记录时需结合日志长度。
+
+`python scripts/entry/check_f03.py FILESET NATIVE ZIG --f07` 验证了 50 个调用点的跳转、参数、返回地址、日志和映射失败分支。未在仿真中运行设备树或扩展初始化。F07 主体 40050688 字节，压缩 Image 40046549 字节。使用既有 b17201 完整实验链时必须单独核对设备上的父元数据和 init_boot，离线工具生成的 boot-parent.lab.bin 不能部署。
