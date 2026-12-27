@@ -24,6 +24,7 @@
 // "U" unknown, "B" blocker.  Every value not directly given by the spec is a
 // clearly marked TODO rather than an invented constant.
 #include "RothkoMedia.h"
+#include "RothkoUfs.h"
 #include <IOKit/IOLib.h>
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOBufferMemoryDescriptor.h>
@@ -172,13 +173,13 @@ static_assert(dmaSpanFits(0x100000000ULL, 4096, true), "64-bit DMA page");
 static_assert(!dmaSpanFits(~uint64_t(0) - 4095, 4097, true), "64-bit DMA wrap");
 
 // Standard UFSHCI registers (spec §4.1).
-constexpr unsigned kCcap = 0x00;
+using RothkoUfs::kCap;
 constexpr unsigned kVersion = 0x08;
 constexpr unsigned kAhit = 0x18;
 constexpr unsigned kIs = 0x20;
 constexpr unsigned kIe = 0x24;
 constexpr unsigned kHcs = 0x30;
-constexpr unsigned kHce = 0x34;
+using RothkoUfs::kHce;
 constexpr unsigned kUecpa = 0x38;
 constexpr unsigned kUecdl = 0x3C;
 constexpr unsigned kUecn = 0x40;
@@ -186,11 +187,11 @@ constexpr unsigned kUect = 0x44;
 constexpr unsigned kUecdme = 0x48;
 constexpr unsigned kUtrlBaseLo = 0x50;
 constexpr unsigned kUtrlBaseHi = 0x54;
-constexpr unsigned kUtrlDoorbell = 0x58;
-constexpr unsigned kUtrlRunStop = 0x60;
+using RothkoUfs::kUtrlDoorbell;
+using RothkoUfs::kUtrlRunStop;
 constexpr unsigned kUtmrBaseLo = 0x70;
 constexpr unsigned kUtmrBaseHi = 0x74;
-constexpr unsigned kUtmrRunStop = 0x80;
+using RothkoUfs::kUtmrRunStop;
 constexpr unsigned kUicCmd = 0x90;
 constexpr unsigned kUicArg1 = 0x94;
 constexpr unsigned kUicArg2 = 0x98;
@@ -200,11 +201,6 @@ constexpr unsigned kUicArg3 = 0x9C;
 constexpr unsigned kXoufsCtrl = 0x140;
 constexpr unsigned kRefClkCtrl = 0x144;
 constexpr unsigned kMtkHwVer = 0x2240;
-
-// CCAP fields (spec §1.8).
-constexpr uint32_t kCcapNutrs = 0x1FU;
-constexpr uint32_t kCcapNutmrs = 0x7U;
-constexpr uint32_t kCcapDma64 = 1U << 24;
 
 // HCS fields (spec §4.1).
 constexpr uint32_t kHcsDevicePresent = 1U << 0;
@@ -590,6 +586,7 @@ class NativeMtkUfs : public IOBlockStorageDevice {
 
   bool mapRegisters();
   void readCapabilities();
+  bool queuesIdle(bool requireEnabled) const;
   bool enableClocks();
   bool requestReferenceClock();
   bool resetDeviceAndHost();
@@ -972,9 +969,20 @@ bool NativeMtkUfs::mapRegisters()
   return true;
 }
 
+bool NativeMtkUfs::queuesIdle(bool requireEnabled) const
+{
+  auto state = RothkoUfs::inspect(native_mtkufs_hcap, requireEnabled,
+                                 [this](unsigned reg) { return readUfs(reg); });
+  if (state == RothkoUfs::State::idle) return true;
+  IOLog("NativeMtkUfs: single-doorbell queue refused at %s, state=%u CAP=0x%08x\n",
+        requireEnabled ? "list setup" : "handoff", static_cast<unsigned>(state),
+        static_cast<unsigned>(native_mtkufs_hcap));
+  return false;
+}
+
 void NativeMtkUfs::readCapabilities()
 {
-  const uint32_t cap = readUfs(kCcap);
+  const uint32_t cap = readUfs(kCap);
   const uint32_t version = readUfs(kVersion);
   const uint32_t hcs = readUfs(kHcs);
   const uint32_t hwVersion = readUfs(kMtkHwVer);
@@ -982,14 +990,14 @@ void NativeMtkUfs::readCapabilities()
   native_mtkufs_hcap = cap;
   native_mtkufs_version = version;
   native_mtkufs_hcs = hcs;
-  nutrs = (cap & kCcapNutrs) + 1U;
-  nutmrs = ((cap >> 16) & kCcapNutmrs) + 1U;
+  nutrs = RothkoUfs::transferSlots(cap);
+  nutmrs = RothkoUfs::taskSlots(cap);
 
-  IOLog("NativeMtkUfs: UFSHCI version=0x%04x CCAP=0x%08x HCS=0x%08x MTK_HW_VER=0x%08x "
+  IOLog("NativeMtkUfs: UFSHCI version=0x%04x CAP=0x%08x HCS=0x%08x MTK_HW_VER=0x%08x "
           "nutrs=%u nutmrs=%u dma64=%u\n",
           version, cap, hcs, hwVersion, nutrs, nutmrs,
-          (cap & kCcapDma64) ? 1U : 0U);
-  // TODO(bring-up): CCAP, REG_UFS_VERSION and REG_UFS_MTK_HW_VER are all "U" in
+          (cap & RothkoUfs::kDma64) ? 1U : 0U);
+  // TODO(bring-up): CAP, REG_UFS_VERSION and REG_UFS_MTK_HW_VER are all "U" in
   // the spec (§1.8, §6 #1); only the values above are authoritative.  The debug
   // mux writes at 0x22C0/0x22D0..0x22DC (spec §3.10) are intentionally omitted:
   // they are diagnostic only and not needed to reach stage 9.
@@ -1163,7 +1171,7 @@ bool NativeMtkUfs::allocateHostMemory()
             static_cast<unsigned long long>(dataLength));
     return false;
   }
-  const bool wide = (native_mtkufs_hcap & kCcapDma64) != 0;
+  const bool wide = (native_mtkufs_hcap & RothkoUfs::kDma64) != 0;
   if (!dmaSpanFits(hostPhysical, hostBytes, wide) ||
       !dmaSpanFits(dataPhysical, kDataBytes, wide)) {
     IOLog("NativeMtkUfs: DMA buffers exceed controller address width\n");
@@ -1565,7 +1573,8 @@ bool NativeMtkUfs::makeOperational()
 {
   // TODO(spec §3.9): HS gear-up (PA_PWRMODE 0x11, PA_TXHSADAPTTYPE, the
   // PA_PWRMODEUSERDATA0..5 and DME timeout attributes) is not implemented.
-  // The link stays at the default PWM-G1 rate; reads are correct but slow.
+  // Keep the initial link mode until transport qualification.
+  if (!queuesIdle(true)) return false;
   const uint64_t utmrPhysical = hostPhysical + kUtmrOffset;
   writeUfs(kUtrlBaseLo, static_cast<uint32_t>(hostPhysical));
   writeUfs(kUtrlBaseHi, static_cast<uint32_t>(hostPhysical >> 32));
@@ -1632,9 +1641,7 @@ bool NativeMtkUfs::linkStartup()
       if (!makeOperational()) {
         return false;
       }
-      // Link is up at PWM: try HS before the descriptors and the first UTP
-      // read, so every later transfer runs at the higher gear.
-      // MT6989 first qualification retains PWM mode.
+      // No high-speed transition during initial qualification.
       native_mtkufs_stage = 7;  // stage 7: link startup + UIC command complete
       IOLog("NativeMtkUfs: stage 7 link up, DEVICE_PRESENT set\n");
       return true;
@@ -2883,9 +2890,10 @@ bool NativeMtkUfs::start(IOService *provider)
   if (!requestReferenceClock()) {
     return false;
   }
-  // The vendor reads CCAP/REG_UFS_VERSION in ufshcd_init(), after the clock and
+  // The vendor reads CAP/REG_UFS_VERSION in ufshcd_init(), after the clock and
   // reference-clock blocks (ufshcd_hba_init) have completed.  Keep that order.
   readCapabilities();
+  if (!queuesIdle(false)) return false;
 
   if (!resetDeviceAndHost()) {
     return false;

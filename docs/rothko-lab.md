@@ -995,3 +995,11 @@ comm -23 "$OUT/remaining" "$OUT/family-def"
 ```
 
 197 个导入中，独立内核定义 190 个同名符号。剩余 7 个均为 IOBlockStorageDevice 的成员、元类和虚表，公开源码目标文件含有这些定义。最后的差集为空。原始 24B156 内核集合中 IOStorageFamily 子映像的 LC_SYMTAB 符号数为零，不能据此确认原版二进制接口。未完成驱动链接、设备枚举、DMA 或只读 I/O 验证。专用分区范围保持空，直接 DMA 保持禁用。
+
+### 24B156 目标机 UFS 队列模式
+
+在 Android A，内核 6.1.162-android14-11-gddab21e1a7ae，从 /proc/ufs_debug 只取控制器摘要。CAP 为 0x55c7051f，MCQ 支持且已启用，8 个硬件队列，nutrs 和设备队列深度均为 64。112b0000.ufshci 的 device_descriptor/specification_version 为 0x0400。/proc/pl_lk 只读启动日志显示 LU2 为 129155072 个 4096 字节块，出现固定格式 sense 70 00 06、ASC 29、ASCQ 02。没有获取交接时的队列模式、地址转换或所有权信息。
+
+按 [Linux UFSHCI 定义](https://github.com/torvalds/linux/blob/master/include/ufs/ufshci.h)、[能力判定](https://github.com/torvalds/linux/blob/master/drivers/ufs/core/ufshcd.c)和 [MCQ 模式选择](https://github.com/torvalds/linux/blob/master/drivers/ufs/core/ufs-mcq.c)，本机 CAP 声明支持 64 位寻址且保留单门铃接口。单门铃布局取低 5 位加一，得到 32 个传输槽和独立的 8 个任务槽。沿用单门铃轮询实现，不套用 Android 多队列的深度。复位前及写入请求列表基址前，拒绝 CAP 改变、单门铃不可用、选中 MCQ 或队列仍运行和门铃未清的情况。没有切换模式。检查不能代替 DMA 验证。
+
+Zig 0.13.0 的 zig c++ -target aarch64-freestanding-none -ffreestanding -nostdinc++ -std=c++17 -Wall -Wextra -Werror -c drivers/NativeMtkUfs/Test/transport.cpp -o /tmp/transport.o 使用模拟寄存器做编译期判定。存储仍未接入启动镜像。
