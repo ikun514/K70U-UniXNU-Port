@@ -1352,3 +1352,21 @@ UFSIN! APPHDR CLASOK HOFOK! RSTOK! LNKOK! DSCOK! GPTOK! MANOK! VRLOAD VRHEAD
 F37 沿用 966c370 稀疏卷、既有签名角色和独立 unixnu 策略。打包使用 `--f37`，要求同时存在 G1 和签名读取标记。启动记录以 F37 的 UFSIN! 为界，PRE 为切换前模式，REJ 为拒绝的属性，PMC 为本地请求的完成状态，TMO 为超时前收集到的事件位。BLK 和 USE 必须成对出现才计算吞吐量，计时含策略分配和读取。主机模拟的 1024 块、1000000 微秒样例解析为 4.00 MiB/s。
 
 Zig 0.13 主机编译 `drivers/RothkoRamMedia/Test/link-g1.cpp`，覆盖命令先完成、模式先完成和同时完成。队列忙、属性被拒、两个单事件超时、UIC 错误、完成状态不符、命令结果异常和模式未变均被拒绝。没有用主机结果推断硬件档位。
+
+### F37 真机结果
+
+内核 [2801c8d](https://github.com/ikun514/K70U-UniXNU-Port/commit/2801c8de1ce3b222221898aa24c108229c8fc119)，打包 [088debe](https://github.com/ikun514/K70U-UniXNU-Port/commit/088debee42c0d1d7a9758611add2260ad0616ac9)，固件 966c370。原生内核 23827448 字节，严格预链接产物 93519872 字节，未解析引用和存根均为 0。LZ4 为 49778107 字节，主体 49782784 字节。K70U-F37/boot.lab.bin 与现有完整 B 槽签名描述匹配，沿用 F36 的 unixnu 数据。硬件 Fastboot 只刷写 boot_b，重入确认 A 成功可启动，B 可启动、未标记成功、剩余 6 次。
+
+从启动到 ADB 上线约 238 秒。手机自动回退到 Android A，已完成启动，KernelSU uid 0，SELinux Enforcing。boot_b 头为 k70u.uefi=966c370:f37。pmsg 为 1648 字节。
+
+```text
+UFSIN! APPHDR CLASOK HOFOK! RSTOK! LNKOK! DSCOK! GPTOK! MANOK! G1REQ! G1GOOD
+VRLOAD VRHEAD VRHALF VRREAD VROK!! CNTOK! APPSUB SYSSUB OSSUB! SUBMIT
+PRE=0x55 PMC=0x1
+blocks=32    us=64822
+blocks=1024  us=100575
+blocks=16384 us=641557
+blocks=32241 us=1200391
+```
+
+HS-G1 模式、收发档位、通道数和系列回读通过。策略装载共 132059136 字节，含末块填充，计入分配的平均速度为 104.92 MiB/s。计时结束点为最后一次读取返回，未计入后续签名认证。VROK!! 说明两个签名策略均已被 VerifiedRoot 打开。三个 registerService 调用已返回。未观察到 APPR01、SYSR01、OSR001、读取错误、OSUUID、ROOT、AUTH 或 INIT。只证明发布请求已提交，尚不能确认服务匹配、上层回调执行、APFS 认证或用户态启动。下一项测量为签名认证耗时、服务匹配、首次请求参数检查及数据交付。
