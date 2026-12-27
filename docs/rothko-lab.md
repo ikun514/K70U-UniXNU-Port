@@ -210,3 +210,19 @@ adb exec-out su -c 'cat /sys/firmware/fdt' | python scripts/check-live-map.py ..
 Windows 设备到达记录显示 MediaTek USB Port 在相对时间 0、57、115、172 秒出现，分别停留约 5、5、5、4 秒。该窗口没有新的 Android Bootloader Interface 连接记录。普通 Fastboot 无法通过这种短暂的串口执行恢复。未向串口写入数据。端口出现不能证明到达 XNU 或判定具体复位原因。
 
 恢复目标为原先核对过的同版本 Android `boot.img` 和当前设备的 `boot_a`，保留 KernelSU 所用的 `init_boot_a`。恢复完成后先核对 A 槽启动状态及上一次启动的 pstore 标记。禁用整包恢复和任何可能改写 LK 的流程。
+
+### A 槽恢复与故障定位
+
+机主通过实体按键进入硬件 Fastboot 后，核对型号 rothko、当前槽 A、boot_a 64 MiB，仅写回此前与在用内核及头部匹配的配套 Android boot.img。重启后 sys.boot_completed 为 1，槽位为 _a，内核为 6.1.162-android14-11-gddab21e1a7ae。KernelSU 仍返回 uid 0，SELinux 为 Enforcing。没有改写 init_boot_a、LK、vbmeta 或 B 槽。
+
+恢复后读取厂商启动记录，发现六处 boot_a 的 vbmeta 头无效错误和六处 g_boot_info.hdr_loaded 断言失败。正常启动记录则加载了三个启动头部，随后解压并跳转 Linux。此前测试输出只有 Android v4 主体，缺少配套镜像尾部的 GKI 证书区与 AVB 元数据。失败发生在加载阶段的解释与现有记录一致。记录没有测试版本标记，不能逐一归因。pstore 中也没有读到 c94ea7 的返回标记，不能声称执行了 XNU。
+
+### 离线检查启动镜像
+
+```sh
+python scripts/entry/boot_layout.py /path/to/boot.img /path/to/vbmeta.img
+```
+
+仅用于本次配套的 64 MiB K70U Android 镜像。v4 签名长度字段为 0，按页对齐的 Android 主体在 16,650,240 字节处结束。接下来 16,384 字节包含 boot 与 generic_kernel 两份证书。外层元数据位于 16,666,624，长度 1,728 字节。AVB 页脚位于分区末尾。上级元数据中的 boot 链公钥字段与配套镜像一致。
+
+实测使用内存中读取的 vbmeta_a 进行结构对照，原镜像通过。32,014,336 字节的撤回样本、将它补零到分区长度的内存样本及 42,287,104 字节的旧 UEFI 离线样本均未通过。检查器只读格式和长度，不验证签名有效性，也不赋予刷入许可。任何更新后的启动镜像都需要由配套 ROM 的正常签名流程重新生成并验证。原镜像的证书不能直接用于修改后的载体。参考 [AOSP AVB](https://android.googlesource.com/platform/external/avb/+/master/README.md)。

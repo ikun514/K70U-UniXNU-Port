@@ -6,11 +6,11 @@
 > **已在 Linux 上编译并链接 arm64e XNU，尚无可刷镜像。** 本次跳过系统预链接，未运行 iOS 或验证真机启动。上游早期测试曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
 
 > [!CAUTION]
-> **请勿刷入 842a7f6 的入口测试样本。** 实验机写入后未在等待期内返回 Android 或 Fastboot，尚无 XNU 入口执行证据。详见[本次测试记录](docs/rothko-lab.md#入口样本首次上机)。
+> **请勿刷入 842a7f6 的入口测试样本。** 失败记录显示 boot_a 元数据头无效。已恢复配套 boot_a，Android A 槽和 Root 正常，尚无 XNU 入口执行证据。详见[本次测试记录](docs/rothko-lab.md#入口样本首次上机)。
 
 ## 当前进度
 
-[实验机记录](docs/rothko-lab.md)已确认本机使用 FocalTech 触控和 N12 36 面板。引导加载程序拒绝一次性启动命令。[40 MiB FAT32 测试卷](docs/rothko-lab.md)已完成菜单与文件布局验证，不能直接刷入。
+[实验机记录](docs/rothko-lab.md)已确认本机使用 FocalTech 触控和 N12 36 面板。引导加载程序拒绝一次性启动命令。[启动镜像结构检查](scripts/entry/boot_layout.py)识别配套 ROM 的 GKI 证书区和 AVB 链。[40 MiB FAT32 测试卷](docs/rothko-lab.md)已完成菜单与文件布局验证，不能直接刷入。
 
 | 范围 | 状态 |
 | --- | --- |

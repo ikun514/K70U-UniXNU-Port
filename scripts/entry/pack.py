@@ -7,6 +7,8 @@ import struct
 
 import lz4.block
 
+from boot_layout import inspect
+
 BASE, STUB, XNU = 0x40000000, 0x42400000, 0x42404000
 VM = 0xfffffff007004000
 PC, START, EXIT = 0x54a490, 0x54c05c, 0x54c08c
@@ -76,6 +78,7 @@ def stage(kernel):
 
 def pack(boot, shim, kernel, adt, tag):
     require(re.fullmatch("[0-9a-f]{6}", tag), "six hex digits required")
+    inspect(boot)
     require(len(boot) == 64 << 20 and boot[:8] == b"ANDROID!" and
             struct.unpack_from("<4I", boot, 8) == (16645057, 0, 0, 1584) and
             struct.unpack_from("<I", boot, 40)[0] == 4 and not any(boot[44:4096]),
@@ -120,6 +123,7 @@ def pack(boot, shim, kernel, adt, tag):
     result = header + compressed + bytes(-len(compressed) % 4096)
     require(len(result) < len(boot), "transport overflow")
     print(f"Image {len(raw):#x}, boot {len(result)}, entry {XNU+PC:#x}, return {LINUX_PC:#x}")
+    print("Offline payload only. Missing release GKI certificates and boot AVB footer. Do not flash.")
     return result
 
 
