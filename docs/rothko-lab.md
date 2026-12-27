@@ -1214,3 +1214,17 @@ python drivers/NativeMtkUfs/Test/replay-apfs.py --android SERIAL --directory --b
 仅在实验机的 Android A 非特权 shell 里运行临时 AArch64 读取程序。使用 NativeMtkUfs 的实际块回调和文件模拟的底层传输，主机端 diting 54b7cd5 读取器解析 APFS。Windows adb 1.0.40 的 shell -T 会改变二进制换行，首次在偏移零发现差异。Android 模式改为定长十六进制回传，保留传输结果与原始输入的逐字节比较。临时目录及其中的测试输入、可执行文件用后清理。
 
 结果为 33 个匹配的块请求、20 个根目录条目。SystemVersion.plist 的 ProductName 为 iPhone OS，版本 27.2.1，构建 24B156，ReleaseType 为 Restore。读取并确认 /sbin/launchd 是 639568 字节的 arm64e MH_EXECUTE，/usr/lib/dyld 是 1446480 字节的 arm64e MH_DYLINKER。两者均未执行。没有启动恢复流程、挂载根卷、改分区或使用 XNU 直接控制 UFS。--boot-files 同样支持 OS，拒绝将 Restore 标识认作正常 OS。
+
+### 只读提交 OS 和 SystemOS
+
+核对到 NativeMtkUfs 原先只在 start 中提交 OS。第二个服务依赖没有调用方的 yunluo_publish_cryptex，而且会先注册固定主设备号的 /dev/cryptex。现将两个服务的准备放进同一次 start。保留同一把 UTP 锁和主实例的读缓冲区，SystemOS 作为主实例的子服务。准备全部完成后，先向 IOKit 提交 SystemOS，再提交 OS。阶段 10 只表示两次提交已发出，匹配过程是异步的。移除旧的裸块设备、按 UUID 全局轮询的线程和另一机型的进程追踪依赖。
+
+[上游 SHNGROOT 布局](https://github.com/UniXNU/UniXNU/blob/988d8affbe863b62a4101cef5164b8acfd1e555e/scripts/unixnu/userdata.py)按 1 MiB 对齐。[diting 参考尺寸](https://github.com/dddqmmx/UniXNU-diting/blob/54b7cd546edd1124323e92cfff363812d05beaa9/migration/ios27/target.toml#L37-L46)给出 OS 10580131840 字节、SystemOS 6322913280 字节。按此估算，两者从分区内第 256 和 2583296 个 4 KiB 块开始，双卷加头部共 16904093696 字节，约 15.74 GiB。实际卷尺寸仍需从可挂载的原始卷读取。
+
+Android A 上只读查询 lpdump 的两个槽位。super 共 9663676416 字节，A 的 10 段线性映射结束于 512 字节扇区边界 12780112，B 无已分配范围。即使计入整个尾部也只有 3120259072 字节。当前手机没有独立 unixnu 分区。Android 文件系统的空余容量不能直接当成空闲物理块。保留分区表、A 槽与共享数据分区，继续禁用 UFS 控制器和直接 DMA。
+
+```sh
+python drivers/NativeMtkUfs/Test/publish-pair.py --android SERIAL zig cc -x c++
+```
+
+在 K70U 的 Android A 普通 shell 中运行 AArch64 测试程序，输入是 4096 字节的几何样本。使用驱动原有 diskWindows 和新增 publishReadOnlyPair 方法，模拟 IOKit 的服务和引用计数。正常路径依次提交 SystemOS 和 OS，拒绝重复提交。未完成布局验证、容量少一块，以及分配实例、初始化、分配锁、设置属性、attach、start 六处失败，均未单独提交 OS。测试结束后清理临时文件。本次未编译完整 XNU、未测试硬件 UFS、未挂载文件系统。

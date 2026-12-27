@@ -18,7 +18,7 @@
 //   2 MMIO mapped                 7 link startup + UIC 0x16 completed
 //   3 clocks checked              8 device/geometry/unit descriptors read
 //   4 reference clock inherited   9 UTP read of LBA 0 succeeded
-//   5 device + host reset done   10 media published
+//   5 device + host reset done   10 both read-only services submitted
 //
 // Evidence/unknown markers use the same grades as the spec: "S" source-confirmed,
 // "U" unknown, "B" blocker.  Every value not directly given by the spec is a
@@ -39,75 +39,6 @@
 #include <libkern/libkern.h>
 #include <kern/clock.h>
 #include <kern/task.h>
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-volatile"
-#pragma clang diagnostic ignored "-Wignored-attributes"
-#pragma clang diagnostic ignored "-Wextern-c-compat"
-extern "C" {
-#define BSD_KERNEL_PRIVATE 1
-#include <sys/proc_internal.h>
-#include <sys/user.h>
-#include <sys/attr.h>
-#include <sys/vnode.h>
-#include <sys/conf.h>
-#include <sys/buf.h>
-#include <sys/disk.h>
-#include <miscfs/devfs/devfs.h>
-#undef BSD_KERNEL_PRIVATE
-}
-#pragma clang diagnostic pop
-
-/* yunluo bring-up: pid 1 syscall trace exported from bsd/dev/arm/systemcalls.c. */
-extern "C" {
-extern volatile uint32_t yunluo_sc_enter;extern volatile uint32_t yunluo_sc_return;
-extern volatile uint32_t yunluo_sc_code;
-extern volatile uint64_t yunluo_sc_arg0;
-extern volatile uint64_t yunluo_sc_arg1;
-extern volatile uint64_t yunluo_sc_arg2;
-extern volatile uint64_t yunluo_sc_arg3;
-extern volatile uint64_t yunluo_sc_arg4;
-extern volatile uint64_t yunluo_sc_arg5;
-extern volatile char yunluo_write_first[128];
-extern volatile char yunluo_write_last[128];
-extern volatile char yunluo_write_ring[16][192];
-extern volatile uint32_t yunluo_write_ridx;
-extern volatile char yunluo_sysctl_str[64];
-// Written by this driver once the Cryptex1,SystemOS volume is attached: the
-// BSD device name ("disk2s1") the kernel mounts before exec'ing launchd.
-char yunluo_cryptex_dev[32];
-volatile int yunluo_cryptex_dev_ready;
-// Bumped by the secondary (cryptex) instance's bdevsw entry points.  They stay
-// zero if APFS never probed the volume at all, which is a different failure
-// from probing and rejecting it.
-extern volatile uint32_t yunluo_cryptex_opens;
-extern volatile uint32_t yunluo_cryptex_ioctls;
-extern volatile uint32_t yunluo_cryptex_reads;
-extern volatile uint32_t yunluo_cryptex_badcmd;
-extern volatile int yunluo_preboot_status;
-extern volatile int yunluo_exec_stage;
-extern volatile int yunluo_exec_errno;
-extern volatile int yunluo_bind_err;
-extern volatile int yunluo_cache_visible;
-extern char yunluo_cache_magic[17];
-extern volatile int yunluo_cache_read_err;
-extern char yunluo_preboot_log[192];
-extern volatile uint32_t yunluo_sysctl_idx;
-extern volatile int32_t yunluo_sysctl_kind[16];
-extern volatile int32_t yunluo_sysctl_n[16][4];
-extern volatile uint32_t yunluo_sysctl_len[16];
-extern volatile int32_t yunluo_sysctl_error[16];
-extern volatile char yunluo_sysctl_path[16][48];
-extern volatile uint32_t yunluo_write_count;
-extern volatile int32_t yunluo_sysctl_name[4];
-extern volatile uint32_t yunluo_sysctl_count;
-extern volatile uint32_t yunluo_trace_idx;
-extern volatile uint32_t yunluo_trace_code[48];
-extern volatile uint64_t yunluo_trace_a0[48];
-extern volatile uint64_t yunluo_trace_a1[48];
-extern volatile uint64_t yunluo_trace_a2[48];
-extern const char *volatile yunluo_trace_name[48];
-extern volatile char yunluo_arg_str[80];
-}
 
 extern "C" {
 // Exported for the boot-page / post-mortem inspector.  native_mtkufs_sectors is
@@ -123,11 +54,6 @@ volatile uint32_t native_mtkufs_uic_opcode = 0;
 volatile uint32_t native_mtkufs_uic_status = 0;
 volatile uint32_t native_mtkufs_pwr_step = 0;   /* bit0 host power ok, bit1 device power ok */
 volatile uint32_t native_mtkufs_refclk_ctrl = 0;
-volatile uint32_t native_mtkufs_snap_media = 0;
-volatile uint32_t native_mtkufs_snap_uuid = 0;
-volatile uint32_t native_mtkufs_snap_guid = 0;
-volatile uint32_t native_mtkufs_snap_apfs = 0;
-volatile uint32_t native_mtkufs_snap_flags = 0;
 volatile uint32_t native_mtkufs_utp_errors = 0;
 volatile uint32_t native_mtkufs_reads = 0;
 volatile uint32_t native_mtkufs_writes = 0;
@@ -135,8 +61,6 @@ volatile uint32_t native_mtkufs_write_errors = 0;
 volatile uint32_t native_mtkufs_write_refused = 0;
 volatile uint32_t native_mtkufs_syncs = 0;
 volatile uint32_t native_mtkufs_hs_rejected = 0;
-// Outcome of yunluo_panic_flush(); see the marker struct for the values.
-volatile uint32_t yunluo_panic_flush_state = 0;
 volatile uint64_t native_mtkufs_sectors = 0;
 volatile uint32_t native_mtkufs_version = 0;
 volatile uint32_t native_mtkufs_hcs = 0;
@@ -227,14 +151,6 @@ constexpr uint64_t kMtkSipFunction = 0xC2000276ULL;
 constexpr uint64_t kSipDeviceReset = 1ULL << 1;             // 0x02
 [[maybe_unused]] constexpr uint64_t kSipHostPwrCtrl = 1ULL << 5;             // 0x20
 [[maybe_unused]] constexpr uint64_t kSipDevicePwrCtrl = 1ULL << 7;           // 0x80
-// Only the two APFS regions of a dedicated partition may be published.
-uint64_t kCryptexWindowBaseLba = 0;
-uint64_t kCryptexWindowBlocks = 0;
-
-bool gUnixnuVerified = false;
-// Profile target only. Publication still requires verification of the actual volume.
-constexpr char kCryptexVolumeUUID[] = "C78313FC-73C7-461D-A8A7-D3273E1B2B7B";
-
 // UPIU / UTP constants (spec §4.2..§4.4, §4.8).
 constexpr uint32_t kUpiuCommand = 0x01;
 constexpr uint32_t kUpiuNopOut = 0x00;
@@ -554,7 +470,7 @@ class NativeMtkUfs : public IOBlockStorageDevice {
   RothkoMedia::Window systemReads = {};
   uint64_t windowBaseLba = 0;
   bool secondaryWindow = false;
-  IOService *ufsProvider = nullptr;
+  bool layoutVerified = false;
   uint32_t hwMajor = 2;
   bool utpReady = false;
   bool listsStarted = false;
@@ -564,6 +480,7 @@ class NativeMtkUfs : public IOBlockStorageDevice {
   bool online = false;
   uint8_t lastScsiSenseKey = 0xFF;
   bool setBlockDeviceType();
+  bool publishReadOnlyPair();
   uint32_t readUfs(unsigned offset) const;
   void writeUfs(unsigned offset, uint32_t value);
   uint32_t readClock(unsigned offset) const;
@@ -617,8 +534,6 @@ public:
   bool start(IOService *provider) override;
   void stop(IOService *provider) override;
   void free() override;
-  bool readWindowBlock(uint64_t lba, void *out) { return readDeviceBlocks(lba, 1, out); }
-  bool publishSecondaryWindow();
   IOReturn doEjectMedia() override { return kIOReturnUnsupported; }
   IOReturn doFormatMedia(UInt64) override { return kIOReturnNotWritable; }
   UInt32 doGetFormatCapacities(UInt64 *, UInt32) const override { return 0; }
@@ -690,8 +605,6 @@ OSDefineMetaClassAndStructors(NativeMtkUfs, IOBlockStorageDevice)
 namespace {
 
 NativeMtkUfs *gBlockMedia;
-NativeMtkUfs *gCryptexMedia;
-bool gCryptexPublished = false;
 // Both published windows share one UTP tag and one bounce buffer, so all
 // device reads are serialized through this lock.
 IOLock *gUtpGate = nullptr;
@@ -699,100 +612,6 @@ IOLock *gUtpGate = nullptr;
 static bool gControllerClaimed = false;
 
 uint8_t gGptEntries[65536];
-
-#define NATIVE_PROC_ALLPROCLIST (1U << 0)
-
-extern "C" {
-// Does the mounted root actually carry this path?  The dyld failure ("no such
-// file" for /usr/lib/libSystem.B.dylib) may mean the root volume is missing
-// the system tree, or that the shared cache is absent; both are vnode lookups.
-}
-
-// Report what the IOKit registry actually holds for the cryptex window.  The
-// counters alone cannot tell "the media was never matched" apart from "APFS
-// looked and refused", and those need completely different fixes.
-void probeCryptexMediaRegistry(unsigned round);
-
-[[maybe_unused]] void mediaSnapshotThread(void *, wait_result_t)
-{
-  // One compact line per round: no probes, no IOKit matching, no device I/O.
-  // Those take VFS/registry locks and have wedged the system during mount.
-  for (unsigned round = 1; round <= 60; ++round) {
-    IOSleep(5000);
-    IOLog("NativeMtkUfs: r=%u preboot=%d exec=%d/%d bind=%d vis=%d "
-            "reads=%u errs=%u breq=%u\n",
-            round, yunluo_preboot_status, yunluo_exec_stage, yunluo_exec_errno,
-            yunluo_bind_err, yunluo_cache_visible,
-            native_mtkufs_reads, native_mtkufs_utp_errors,
-            native_mtkufs_block_requests);
-    // Did APFS ever reach the cryptex window?  opens/ioctls/reads are bumped
-    // only by the secondary instance's own bdevsw entry points, so a row of
-    // zeros means the volume was never probed, not that probing failed.
-    IOLog("NativeMtkUfs: r=%u cryptex open=%u ioctl=%u read=%u badcmd=%u dev='%s'\n",
-            round, yunluo_cryptex_opens, yunluo_cryptex_ioctls,
-            yunluo_cryptex_reads, yunluo_cryptex_badcmd, yunluo_cryptex_dev);
-    // Inspect only the media created for the SystemOS instance.
-    if (round <= 6) {
-      probeCryptexMediaRegistry(round);
-    }
-  }
-}
-
-// Read-only diagnostic. A size or content hint alone cannot identify a disk.
-void probeCryptexMediaRegistry(unsigned round)
-{
-  if (!gCryptexPublished || !gCryptexMedia || !kCryptexWindowBlocks) return;
-  const uint64_t wantSize = kCryptexWindowBlocks * 4096ULL;
-  OSDictionary *m = IOService::serviceMatching("IOMedia");
-  if (!m) {
-    return;
-  }
-  OSIterator *it = IOService::getMatchingServices(m);
-  m->release();
-  if (!it) {
-    return;
-  }
-  unsigned sizeMatch = 0, hintMatch = 0, clientMatch = 0;
-  char clientName[40] = "";
-  while (OSObject *o = it->getNextObject()) {
-    IOService *media = OSDynamicCast(IOService, o);
-    if (!media) {
-      continue;
-    }
-    IOService *driver = media->getProvider();
-    if (!driver || driver->getProvider() != gCryptexMedia) continue;
-    OSNumber *size = OSDynamicCast(OSNumber, media->getProperty("Size"));
-    if (!size || size->unsigned64BitValue() != wantSize) {
-      continue;
-    }
-    sizeMatch++;
-    OSString *hint = OSDynamicCast(OSString, media->getProperty("Content Hint"));
-    if (hint && strcmp(hint->getCStringNoCopy(),
-                       "7C3457EF-0000-11AA-AA11-00306543ECAC") == 0) {
-      hintMatch++;
-    }
-    const OSSymbol *cat = OSSymbol::withCString("IOStorage");
-    if (cat) {
-      IOService *holder = media->copyClientWithCategory(cat);
-      if (holder) {
-        clientMatch++;
-        if (!clientName[0] && holder->getMetaClass()) {
-          const char *cn = holder->getMetaClass()->getClassName();
-          unsigned k = 0;
-          for (; cn && cn[k] && k < sizeof(clientName) - 1; ++k) {
-            clientName[k] = cn[k];
-          }
-          clientName[k] = 0;
-        }
-        holder->release();
-      }
-      cat->release();
-    }
-  }
-  it->release();
-  IOLog("NativeMtkUfs: r=%u cryptex registry size=%u hint=%u client=%u '%s'\n",
-          round, sizeMatch, hintMatch, clientMatch, clientName);
-}
 
 }  // namespace
 
@@ -2106,352 +1925,54 @@ bool NativeMtkUfs::setBlockDeviceType()
   return true;
 }
 
-// The 24B156 whole-disk APFS personality matches the IOMedia created
-// by IOBlockStorageDriver. Do not terminate clients, mutate media
-// properties, or force a second registration.
-extern "C" {
-extern int nblkdev;
-volatile uint32_t yunluo_cryptex_opens;
-volatile uint32_t yunluo_cryptex_ioctls;
-volatile uint32_t yunluo_cryptex_reads;
-volatile uint32_t yunluo_cryptex_badcmd;
-}
-
-extern "C" bool yunluo_publish_cryptex(void)
+// Prepare both services before exposing either to IOBlockStorageDriver.
+// The controller and its shared request buffer belong to the OS instance.
+bool NativeMtkUfs::publishReadOnlyPair()
 {
-  return gBlockMedia ? gBlockMedia->publishSecondaryWindow() : false;
-}
-
-[[maybe_unused]] static void cryptexNameThread(void *, wait_result_t)
-{
-  for (int i = 0; i < 160 && !yunluo_cryptex_dev[0] && yunluo_preboot_status < 100; ++i) {
-    OSDictionary *m = IOService::serviceMatching("AppleAPFSVolume");
-    if (m) {
-      OSIterator *it = IOService::getMatchingServices(m);
-      m->release();
-      if (it) {
-        while (OSObject *o = it->getNextObject()) {
-          IOService *vol = OSDynamicCast(IOService, o);
-          if (!vol) {
-            continue;
-          }
-          OSString *u = OSDynamicCast(OSString, vol->getProperty("UUID"));
-          OSString *b = OSDynamicCast(OSString, vol->getProperty("BSD Name"));
-          if (u && b && strcmp(u->getCStringNoCopy(), kCryptexVolumeUUID) == 0) {
-            const char *n = b->getCStringNoCopy();
-            unsigned k = 0;
-            for (; n && n[k] && k < sizeof(yunluo_cryptex_dev) - 1; ++k) {
-              yunluo_cryptex_dev[k] = n[k];
-            }
-            yunluo_cryptex_dev[k] = 0;
-            __atomic_store_n(&yunluo_cryptex_dev_ready, 1, __ATOMIC_RELEASE);
-            IOLog("NativeMtkUfs: cryptex volume /dev/%s\n", yunluo_cryptex_dev);
-            break;
-          }
-        }
-        it->release();
-      }
-    }
-    if (!yunluo_cryptex_dev[0]) {
-      IOSleep(250);
-    }
-  }
-  if (!yunluo_cryptex_dev[0]) {
-    IOLog("NativeMtkUfs: cryptex volume never attached\n");
-  }
-}
-
-namespace {
-
-int gCryptexMajor = -1;
-void *gCryptexDevNode = nullptr;
-uint32_t gCryptexBlockSize = 4096;   /* negotiated through DKIOCSETBLOCKSIZE */
-uint8_t gCryptexBounce[4096];
-IOLock *gCryptexBounceLock = nullptr;
-
-int cryptexOpen(dev_t, int, int, proc_t)
-{
-  __atomic_fetch_add(&yunluo_cryptex_opens, 1, __ATOMIC_RELAXED);
-  return gCryptexMajor >= 0 ? 0 : ENXIO;
-}
-int cryptexClose(dev_t, int, int, proc_t) { return 0; }
-int cryptexDump(void) { return ENXIO; }
-/* d_psize is the device block size in bytes, not a sector count. */
-int cryptexPsize(dev_t) { return 4096; }
-
-// One request at a time; the UTP path is polled, so the copy happens inline.
-// Cluster/UPL buffers have no b_data: take the kernel mapping with buf_map().
-void cryptexStrategy(buf_t bp)
-{
-  const uint32_t seq = __atomic_fetch_add(&yunluo_cryptex_reads, 1, __ATOMIC_RELAXED) + 1;
-  const uint32_t bsize = gCryptexBlockSize ? gCryptexBlockSize : 4096;
-  const uint32_t want = buf_count(bp);
-  buf_setresid(bp, want);
-
-  if (!(buf_flags(bp) & B_READ)) {
-    buf_seterror(bp, EROFS);
-    buf_biodone(bp);
-    return;
-  }
-  if (!gBlockMedia) {
-    buf_seterror(bp, ENXIO);
-    buf_biodone(bp);
-    return;
-  }
-
-  const uint64_t total = kCryptexWindowBlocks * 4096ULL;
-  uint64_t off = static_cast<uint64_t>(buf_blkno(bp)) * bsize;
-  if (off >= total) {
-    buf_seterror(bp, EINVAL);
-    buf_biodone(bp);
-    return;
-  }
-
-  caddr_t base = nullptr;
-  if (buf_map(bp, &base) != 0) {
-    buf_seterror(bp, EIO);
-    buf_biodone(bp);
-    return;
-  }
-
-  if (gCryptexBounceLock) {
-    IOLockLock(gCryptexBounceLock);
-  }
-  uint8_t *dst = reinterpret_cast<uint8_t *>(base);
-  uint32_t left = want;
-  uint32_t copied = 0;
-  int error = 0;
-  while (left) {
-    const uint64_t lba = kCryptexWindowBaseLba + off / 4096ULL;
-    const uint32_t inblk = static_cast<uint32_t>(off % 4096ULL);
-    uint32_t chunk = 4096 - inblk;
-    if (chunk > left) {
-      chunk = left;
-    }
-    if (off + chunk > total) {
-      break;   /* short read at the end of the window; resid reports it */
-    }
-    if (!gBlockMedia->readWindowBlock(lba, gCryptexBounce)) {
-      error = EIO;
-      break;
-    }
-    if (seq <= 2) {
-      IOLog("NativeMtkUfs: cryptex read#%u blkno=%llu bsize=%u off=%llu "
-              "srcmagic=%c%c%c%c\n",
-              seq, (unsigned long long)buf_blkno(bp), bsize,
-              (unsigned long long)off,
-              gCryptexBounce[0x20] ? gCryptexBounce[0x20] : '.',
-              gCryptexBounce[0x21] ? gCryptexBounce[0x21] : '.',
-              gCryptexBounce[0x22] ? gCryptexBounce[0x22] : '.',
-              gCryptexBounce[0x23] ? gCryptexBounce[0x23] : '.');
-    }
-    memcpy(dst, gCryptexBounce + inblk, chunk);
-    dst += chunk;
-    off += chunk;
-    left -= chunk;
-    copied += chunk;
-  }
-  if (gCryptexBounceLock) {
-    IOLockUnlock(gCryptexBounceLock);
-  }
-  buf_unmap(bp);
-  if (error) {
-    buf_seterror(bp, error);
-  } else {
-    buf_setresid(bp, want - copied);
-  }
-  buf_biodone(bp);
-}
-
-int cryptexIoctl(dev_t, u_long cmd, caddr_t data, int, proc_t)
-{
-  __atomic_fetch_add(&yunluo_cryptex_ioctls, 1, __ATOMIC_RELAXED);
-  const uint64_t total = kCryptexWindowBlocks * 4096ULL;
-  switch (cmd) {
-  case DKIOCSETBLOCKSIZE: {
-    /* spec_open() probes 512 first, apfs then sets 4096 (0x80046418). */
-    const uint32_t size = *reinterpret_cast<uint32_t *>(data);
-    if (size < 512 || size > 4096 || (size & (size - 1)) != 0 || (total % size) != 0) {
-      return EINVAL;
-    }
-    gCryptexBlockSize = size;
-    return 0;
-  }
-  case DKIOCGETBLOCKSIZE:
-    *reinterpret_cast<uint32_t *>(data) = gCryptexBlockSize;
-    return 0;
-  case DKIOCGETPHYSICALBLOCKSIZE:
-    *reinterpret_cast<uint32_t *>(data) = 4096;
-    return 0;
-  case DKIOCGETBLOCKCOUNT:
-    *reinterpret_cast<uint64_t *>(data) = total / (gCryptexBlockSize ? gCryptexBlockSize : 4096);
-    return 0;
-  case DKIOCGETMAXBLOCKCOUNTREAD:
-    *reinterpret_cast<uint64_t *>(data) = 256;
-    return 0;
-  case DKIOCGETMAXBLOCKCOUNTWRITE:
-    *reinterpret_cast<uint64_t *>(data) = 0;
-    return 0;
-  case DKIOCGETMAXBYTECOUNTREAD:
-    *reinterpret_cast<uint64_t *>(data) = 256ULL * 4096ULL;
-    return 0;
-  case DKIOCGETMAXBYTECOUNTWRITE:
-    *reinterpret_cast<uint64_t *>(data) = 0;
-    return 0;
-  case DKIOCGETMAXSEGMENTCOUNTREAD:
-    *reinterpret_cast<uint64_t *>(data) = 32;
-    return 0;
-  case DKIOCGETMAXSEGMENTCOUNTWRITE:
-    *reinterpret_cast<uint64_t *>(data) = 0;
-    return 0;
-  case DKIOCGETMAXSEGMENTBYTECOUNTREAD:
-    *reinterpret_cast<uint64_t *>(data) = 256ULL * 4096ULL;
-    return 0;
-  case DKIOCGETMAXSEGMENTBYTECOUNTWRITE:
-    *reinterpret_cast<uint64_t *>(data) = 0;
-    return 0;
-  case DKIOCGETMINSEGMENTALIGNMENTBYTECOUNT:
-    *reinterpret_cast<uint64_t *>(data) = 4096;
-    return 0;
-  case DKIOCGETMAXSEGMENTADDRESSABLEBITCOUNT:
-    *reinterpret_cast<uint64_t *>(data) = 64;
-    return 0;
-  case DKIOCGETFEATURES:
-    *reinterpret_cast<uint32_t *>(data) = 0;
-    return 0;
-  case DKIOCISWRITABLE:
-  case DKIOCISFORMATTED:
-    *reinterpret_cast<uint32_t *>(data) = 0;
-    return 0;
-  case DKIOCISVIRTUAL:
-    *reinterpret_cast<uint32_t *>(data) = 0;
-    return 0;
-  case DKIOCISSOLIDSTATE:
-    *reinterpret_cast<uint32_t *>(data) = 1;
-    return 0;
-  case DKIOCGETCOMMANDPOOLSIZE:
-    *reinterpret_cast<uint32_t *>(data) = 32;
-    return 0;
-  case DKIOCGETBSDUNIT:
-    *reinterpret_cast<uint32_t *>(data) = 0;
-    return 0;
-  case DKIOCGETLOCATION:
-  case DKIOCGETBASE:
-  case DKIOCGETTHROTTLEMASK:
-    *reinterpret_cast<uint64_t *>(data) = 0;
-    return 0;
-  case DKIOCGETENCRYPTIONTYPE:
-    *reinterpret_cast<uint32_t *>(data) = 0;
-    return 0;
-  default:
-    yunluo_cryptex_badcmd = static_cast<uint32_t>(cmd);
-    IOLog("NativeMtkUfs: cryptex unknown ioctl 0x%x\n", static_cast<unsigned>(cmd));
-    return ENOTTY;
-  }
-}
-
-struct bdevsw gCryptexBdevsw = {
-  cryptexOpen, cryptexClose, cryptexStrategy, cryptexIoctl, cryptexDump, cryptexPsize, D_DISK,
-};
-
-bool publishCryptexBlockDev()
-{
-  if (gCryptexMajor >= 0) {
-    return true;
-  }
-  if (!gCryptexBounceLock) {
-    gCryptexBounceLock = IOLockAlloc();
-  }
-  /* Major 8 is the first slot outside Apple's reserved 0..7 range. */
-  const int maj = bdevsw_add(8, &gCryptexBdevsw);
-  if (maj < 0) {
-    IOLog("NativeMtkUfs: bdevsw_add failed\n");
+  if (!layoutVerified || secondaryWindow || online || !utpReady || !gate || !gUtpGate ||
+      deviceBlockSize != 4096 || !osReads.fits(deviceCapacityBlocks) ||
+      !systemReads.fits(deviceCapacityBlocks)) {
     return false;
   }
-  gCryptexDevNode = devfs_make_node(makedev(maj, 0), DEVFS_BLOCK, 0, 0, 0600, "cryptex");
-  if (!gCryptexDevNode) {
-    IOLog("NativeMtkUfs: devfs_make_node failed\n");
-    (void)bdevsw_remove(maj, &gCryptexBdevsw);
-    return false;
-  }
-  gCryptexMajor = maj;
-  IOLog("NativeMtkUfs: /dev/cryptex major=%d nblkdev=%d blocks=%llu\n", maj, nblkdev,
-          static_cast<unsigned long long>(kCryptexWindowBlocks));
-  return true;
-}
-
-}  // namespace
-
-bool NativeMtkUfs::publishSecondaryWindow()
-{
-  if (!gUnixnuVerified || kCryptexWindowBlocks == 0) {
-    return false; // No verified SystemOS region in unixnu.
-  }
-  if (!online || !systemReads.count ||
-      secondaryWindow || gCryptexPublished || !utpReady || !deviceBlockSize ||
-      !deviceCapacityBlocks) {
-    return false;
-  }
-  if (kCryptexWindowBaseLba + kCryptexWindowBlocks > deviceCapacityBlocks) {
-    IOLog("NativeMtkUfs: cryptex window outside the LUN cap=%llu\n",
-            static_cast<unsigned long long>(deviceCapacityBlocks));
-    return false;
-  }
-  // Two exposures of the same window:
-  //  - /dev/cryptex (bdevsw): a plain container device, deterministic, used as
-  //    a fallback and proven to read the container correctly;
-  //  - an IOKit IOMedia: lets the apfs kext build the volume device (diskNs1),
-  //    which is what mount_apfs itself mounts.
-  if (!publishCryptexBlockDev()) {
-    IOLog("NativeMtkUfs: bdev cryptex unavailable\n");
-  }
-
   NativeMtkUfs *second = new NativeMtkUfs;
-  if (!second) {
-    return false;
-  }
+  if (!second) return false;
   if (!second->init(nullptr)) {
     second->release();
     return false;
   }
   second->secondaryWindow = true;
-  second->windowBaseLba = kCryptexWindowBaseLba;
+  second->windowBaseLba = systemReads.first;
   second->deviceBlockSize = deviceBlockSize;
   second->deviceCapacityBlocks = deviceCapacityBlocks;
-  second->deviceBlocks = kCryptexWindowBlocks;
-  second->mediaSectors = (kCryptexWindowBlocks * deviceBlockSize) / 512ULL;
+  second->deviceBlocks = systemReads.count;
+  second->mediaSectors = systemReads.count * 8;
   second->hwMajor = hwMajor;
   second->utpReady = true;
-  second->online = true;
-  // The primary holds the shared DMA buffer until copy-out is complete.
   second->gate = IOLockAlloc();
-  if (!second->gate) {
+  if (!second->gate || !second->setBlockDeviceType() || !second->attach(this)) {
     second->release();
     return false;
   }
-  IOService *parent = ufsProvider ? ufsProvider : this;
-  if (!second->attach(parent)) {
-    IOLog("NativeMtkUfs: cryptex media attach failed\n");
+  if (!second->start(this)) {
+    second->detach(this);
     second->release();
     return false;
   }
-  if (!second->setBlockDeviceType() || !second->start(parent)) {
-    second->detach(parent);
-    second->release();
-    return false;
-  }
+
+  IOLockLock(gUtpGate);
+  gBlockMedia = this;
+  online = second->online = true;
+  IOLockUnlock(gUtpGate);
+  // Matching can start on submission. Submit SystemOS before the OS root
+  // candidate. Stage 10 records submission only, never an APFS match or mount.
   second->registerService();
-  gCryptexMedia = second;
-  gCryptexPublished = true;
-  IOLog("NativeMtkUfs: cryptex media published lba=%llu blocks=%llu\n",
-          static_cast<unsigned long long>(kCryptexWindowBaseLba),
-          static_cast<unsigned long long>(kCryptexWindowBlocks));
-  {
-    thread_t t = nullptr;
-    if (kernel_thread_start(cryptexNameThread, second, &t) == KERN_SUCCESS) {
-      thread_deallocate(t);
-    }
-  }
+  second->release();  // The service plane retains the attached child.
+  registerService();
+  native_mtkufs_sectors = mediaSectors;
+  native_mtkufs_stage = 10;
+  IOLog("NativeMtkUfs: submitted read-only SystemOS and OS, blocks=%llu/%llu\n",
+        static_cast<unsigned long long>(systemReads.count),
+        static_cast<unsigned long long>(osReads.count));
   return true;
 }
 
@@ -2551,7 +2072,7 @@ uint8_t gUnixnuProbe[4096];
 
 bool NativeMtkUfs::selectUnixnuLayout()
 {
-  gUnixnuVerified = false;
+  layoutVerified = false;
   if (deviceBlockSize != 4096 || !RothkoMedia::approved.fits(deviceCapacityBlocks)) {
     IOLog("NativeMtkUfs: unixnu: unexpected LU2 geometry block=%u blocks=%llu, media refused\n",
             deviceBlockSize, static_cast<unsigned long long>(deviceCapacityBlocks));
@@ -2639,9 +2160,7 @@ bool NativeMtkUfs::selectUnixnuLayout()
   windowBaseLba = osReads.first;
   deviceBlocks = osReads.count;
   mediaSectors = deviceBlocks * 8;
-  kCryptexWindowBaseLba = systemReads.first;
-  kCryptexWindowBlocks = systemReads.count;
-  gUnixnuVerified = true;
+  layoutVerified = true;
   return true;
 }
 
@@ -2660,7 +2179,6 @@ bool NativeMtkUfs::start(IOService *provider)
   }
   if (__atomic_exchange_n(&gControllerClaimed, true, __ATOMIC_ACQUIRE)) return false;
   ownsController = true;
-  ufsProvider = provider;
   if (!IOBlockStorageDevice::start(provider)) {
     return false;
   }
@@ -2697,25 +2215,11 @@ bool NativeMtkUfs::start(IOService *provider)
   }
   if (deviceBlockSize != 4096 || !RothkoMedia::approved.fits(deviceCapacityBlocks)) return false;
   osReads = {0, 1};
-  if (!proveLbaZero() || !selectUnixnuLayout() || !setBlockDeviceType()) {
+  if (!proveLbaZero() || !selectUnixnuLayout() || !setBlockDeviceType() ||
+      !publishReadOnlyPair()) {
     clearLayout();
     return false;
   }
-  IOLockLock(gUtpGate);
-  gBlockMedia = this;
-  IOLockUnlock(gUtpGate);
-  native_mtkufs_sectors = mediaSectors;
-  online = true;
-  registerService();
-  native_mtkufs_stage = 10;
-  thread_t snapshotThread = nullptr;
-  if (kernel_thread_start(mediaSnapshotThread, nullptr, &snapshotThread) == KERN_SUCCESS) {
-    thread_deallocate(snapshotThread);
-  }
-  IOLog("NativeMtkUfs: stage 10 media published: %llu 512-byte sectors, "
-          "device block %u, read-only\n",
-          static_cast<unsigned long long>(mediaSectors), deviceBlockSize);
-  // The secondary window requires a separate publication request.
   return true;
 }
 
@@ -2726,9 +2230,8 @@ void NativeMtkUfs::clearLayout()
   osReads = {};
   systemReads = {};
   mediaSectors = deviceBlocks = windowBaseLba = 0;
-  gUnixnuVerified = false;
+  layoutVerified = false;
   native_mtkufs_sectors = 0;
-  kCryptexWindowBaseLba = kCryptexWindowBlocks = 0;
   if (gUtpGate) IOLockUnlock(gUtpGate);
 }
 
