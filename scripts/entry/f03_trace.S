@@ -120,7 +120,10 @@ emit_pc:
   strb w14, [x11]
   b record_done
 #ifdef K70U_F15
-#ifdef K70U_F17
+#ifdef K70U_F18
+panic_label: .ascii "K70U18P:"
+sync_label: .ascii "F18:S00:"
+#elif defined(K70U_F17)
 panic_label: .ascii "K70U17P:"
 sync_label: .ascii "F17:S00:"
 #elif defined(K70U_F16)

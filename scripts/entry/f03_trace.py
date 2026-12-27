@@ -1,4 +1,4 @@
-"""F03 to F17 early-boot diagnostics for the local K70U development kernel only."""
+"""F03 to F18 early-boot diagnostics for the local K70U development kernel only."""
 from pathlib import Path
 import struct
 import subprocess
@@ -482,11 +482,36 @@ WAIT_SITES = tuple(site for site in PUBLISH_SITES if site[2] in (
     (0x43536a0, 0x97fe73a6, "RESRC!"),
     (0x4352bf4, 0x97e338bb, "WNAME!"),
 )
+# The F15 typed notification fix has never run with the default asynchronous
+# registerService option. Observe the worker pool and bootstrap independently.
+WORKER_SITES = tuple(site for site in NOTIFY_SITES if site[2] in (
+    "THREAD", "MATCH!", "STARTD", "PLATIN", "NTDONE", "DTNVRM", "DTFAIL",
+    "DTNUBS", "PLATOK", "CPUINI", "CPUSET", "CPUREG", "CPUDRN", "MATCHD",
+    "CPUSLP", "CPUGOT", "BSDINI", "ROOTIN", "PANICK", "SYNCEX",
+)) + tuple(site for site in PUBLISH_SITES if site[2] in (
+    "TOPLST", "MATCHW", "SUBSCR", "TIMED!", "SLEEP!", "UNLOCK",
+)) + (
+    (0x433ead8, 0x940000e0, "SYNCH!"),
+    (0x433ee00, 0x940005b9, "PINGCF"),
+    (0x43406b8, 0x9400397e, "CONFIG"),
+    (0x434ed78, 0x97e34028, "NEWTHR"),
+    (0x434ee0c, 0x97e34835, "THRNAM"),
+    (0x434ee50, 0x97ea539b, "WKRUN!"),
+    (0x434eeec, 0x97e2d9fd, "JOBSLP"),
+    (0x434eef4, 0x97e1f7d4, "JOBAWK"),
+    (0x434f0bc, 0x97ffbf67, "DOJOB!"),
+    (0x3de3350, 0x97f839da, "CPUWAK"),
+    (0x3d9a458, 0x940123ca, "MAXCPU"),
+    (0x3d9a478, 0x941aac49, "PERFOK"),
+    (0x40d9e88, 0x94094581, "IOTIME"),
+    (0x40d9e8c, 0x97f5b2fc, "VFSINI"),
+    (0x40da088, 0x940cd827, "IOBSD!"),
+)
 DT_MODES = {
     "F07": DT_SITES, "F08": DT_SITES, "F09": BSD_SITES,
     "F10": FINAL_SITES, "F11": FINAL_SITES, "F12": CPU_SITES,
     "F13": SYNC_SITES, "F14": DRIVER_SITES, "F15": NOTIFY_SITES,
-    "F16": PUBLISH_SITES, "F17": WAIT_SITES,
+    "F16": PUBLISH_SITES, "F17": WAIT_SITES, "F18": WORKER_SITES,
 }
 ALIAS_CELL = 0x474d380
 
@@ -570,25 +595,27 @@ def validate_vm(kernel, native, boot, io, dt, bsd, final, notify):
 
 
 def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_tag="F07"):
-    validate(kernel, native, notify=dt_tag in ("F15", "F16", "F17"))
+    validate(kernel, native, notify=dt_tag in ("F15", "F16", "F17", "F18"))
     require(sum((boot, vm, io, dt)) <= 1, "choose one diagnostic mode")
     require(dt_tag in DT_MODES and (dt or dt_tag == "F07"), "unexpected DT marker")
     final = dt_tag in ("F10", "F11")
     bsd = final or dt_tag == "F09"
     io = io or dt
-    cpu = dt_tag in ("F12", "F13", "F14", "F15", "F16", "F17")
+    cpu = dt_tag in ("F12", "F13", "F14", "F15", "F16", "F17", "F18")
     sites = DT_MODES[dt_tag] if dt else IO_SITES if io else BOOT_SITES if boot else VM_SITES if vm else SITES
     flags = ["-DK70U_F07"] if dt else ["-DK70U_F06"] if io else ["-DK70U_F05"] if boot else ["-DK70U_F04"] if vm else []
     if cpu:
         check_alias_cell(kernel, native)
         flags.append("-DK70U_F12")
-        if dt_tag in ("F15", "F16", "F17"):
+        if dt_tag in ("F15", "F16", "F17", "F18"):
             flags.extend(["-DK70U_F14", "-DK70U_F15"])
             if dt_tag == "F17":
                 flags.append("-DK70U_F17")
                 require(kernel[0x2be75d:0x2be76a] == b"Waiting_'%s'\0" and
                         kernel[0x4352bec:0x4352bf4] == bytes.fromhex("e1c30191e00314aa"),
                         "expected development wait name on stack")
+            if dt_tag == "F18":
+                flags.append("-DK70U_F18")
             if dt_tag == "F16":
                 flags.append("-DK70U_F16")
             require(kernel[0x3ddc010:0x3ddc030] == bytes.fromhex(
@@ -605,7 +632,7 @@ def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_t
     if final:
         flags.append("-DK70U_F10")
     if vm or boot or io:
-        validate_vm(kernel, native, boot, io, dt, bsd, final, dt_tag in ("F15", "F16", "F17"))
+        validate_vm(kernel, native, boot, io, dt, bsd, final, dt_tag in ("F15", "F16", "F17", "F18"))
     with tempfile.TemporaryDirectory() as tmp:
         obj, raw = Path(tmp)/"f03.o", Path(tmp)/"f03.bin"
         if io or boot:
@@ -627,15 +654,16 @@ def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_t
     require(len(code) == 0xa00 and not any(kernel[PAD:PAD+len(code)]) and
             not any(native[NATIVE+PAD-ENTRY:NATIVE+PAD-ENTRY+len(code)]), "startup padding")
     out = bytearray(kernel)
-    if dt_tag in ("F13", "F14", "F15", "F16", "F17"):
+    if dt_tag in ("F13", "F14", "F15", "F16", "F17", "F18"):
         # IOPlatformExpertDevice::startIOServiceMatching in the locally
-        # compiled kernel. Use registerService(kIOServiceSynchronous).
-        start = NOTIFY_REGISTER if dt_tag in ("F15", "F16", "F17") else 0x43a8f4c
+        # compiled kernel. Only F13-F17 force kIOServiceSynchronous.
+        start = NOTIFY_REGISTER if dt_tag in ("F15", "F16", "F17", "F18") else 0x43a8f4c
         orig = bytes.fromhex("08820a91095241f9e00314aa01008052f10308aa31abeff231093fd7")
         ref = NATIVE + start - ENTRY
         require(kernel[start:start+len(orig)] == native[ref:ref+len(orig)] == orig,
                 "platform registerService call")
-        struct.pack_into("<I", out, start+12, 0x52800041)  # mov w1, #2
+        if dt_tag != "F18":
+            struct.pack_into("<I", out, start+12, 0x52800041)  # mov w1, #2
     out[PAD:PAD+len(code)] = code
     if vm or boot or io:
         require(struct.unpack_from("<I", out, MAP_CALL)[0] == 0x94000000, "map call")

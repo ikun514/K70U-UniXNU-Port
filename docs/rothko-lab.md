@@ -900,3 +900,11 @@ c++ -std=c++17 -Wall -Wextra -Werror drivers/NativeMtkUfs/Test/read-window.cpp -
 同芯片公开资料仅用于交叉核对。[OnePlus MT6989 TOPCKGEN](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/e7320c9131c8fa539dc0e3899e7c81eba901da21/kernel/kernel_device_modules-6.1/drivers/clk/mediatek/clk-mt6989.c#L3053-L3064) 使用 CLK_CFG_11，偏移 0xc0 和 0xc8。原有偏移相符，修正变量名。[UFSCFG 资源](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/e7320c9131c8fa539dc0e3899e7c81eba901da21/kernel/kernel_device_modules-6.1/drivers/clk/mediatek/clk-mt6989-peri.c#L349-L407) 给出的门位与现有 AO 和 PDN 掩码相符。没有执行寄存器读写，也没有在本机验证这些时钟操作。
 
 Android 的 UFS 节点未列出 iommus 属性，平台设备目录也未看到 iommu 或 iommu_group 链接。无法据此确认 UEFI 交接后 UFS 可以直接访问 XNU 分配的物理地址。新增独立的 DMA 启动条件，未确认时在映射寄存器前停止。抽取源码中的地址范围常量和 DMA 函数，用 Zig Clang 编译为 AArch64 freestanding 对象。32 位最后一页、越界一字节、64 位高地址和地址回绕的编译期断言通过。完整驱动和硬件 DMA 仍未验证。
+
+### F18 默认平台注册与配置线程
+
+F12 使用旧通知回调，F13 至 F17 强制同步匹配，F15 起修正通知回调。本次让带修正的内核首次按 XNU 默认参数进行平台注册。内核 283db29 和固件 3e0d77d 保持不变。没有改动服务条件、等待时限、驱动选择和存储策略。目标是分清启动线程和配置工作线程各自能走到哪里。
+
+PINGCF、CONFIG、NEWTHR 分别在提交任务、配置线程和启动内核线程前。THRNAM 在命名工作线程前。WKRUN! 位于配置线程入口，JOBSLP、JOBAWK、DOJOB! 分别在信号量等待、获取任务锁和执行匹配前。不同线程的记录可以交错，缺少某一标记不单独作为失败依据。CPUGOT 和 PERFOK 关注启动核计数等待返回，BSDINI、IOTIME、VFSINI、IOBSD! 和 ROOTIN 观察 BSD 初始化。既有服务等待仍保留。
+
+check_f03.py --f18 检查了默认注册参数 0、启动页表、映射失败以及 41 个独立记录点的参数和调用目标。主机仿真不运行调度器。K70U-F18/boot.lab.bin 的主体 40054784 字节，压缩 Image 40046980 字节。

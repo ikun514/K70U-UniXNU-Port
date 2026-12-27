@@ -1,4 +1,4 @@
-"""Run cold startup and isolated F03 to F17 marker paths, modeling system registers."""
+"""Run cold startup and isolated F03 to F18 marker paths, modeling system registers."""
 import argparse
 from pathlib import Path
 import struct
@@ -34,7 +34,7 @@ def tables(mapped):
 def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
     iokit = iokit or dt
     boot = boot or iokit
-    cpu = dt_tag in ("F12", "F13", "F14", "F15", "F16", "F17")
+    cpu = dt_tag in ("F12", "F13", "F14", "F15", "F16", "F17", "F18")
     sites = DT_MODES[dt_tag] if dt else IO_SITES if iokit else BOOT_SITES if boot else VM_SITES if vm else SITES
     tag = dt_tag if dt else "F06" if iokit else "F05" if boot else "F04" if vm else "F03"
     vm = vm or boot
@@ -111,7 +111,7 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
         if name == "PANICK":
             u.reg_write(ac.UC_ARM64_REG_X6, alias+0x43a98e8)
         if name == "SYNCEX":
-            if tag in ("F15", "F16", "F17"):
+            if tag in ("F15", "F16", "F17", "F18"):
                 u.reg_write(ac.UC_ARM64_REG_X1, (0x25 << 26) | 0x12345)
             ctx = alias+0x5917000
             u.reg_write(ac.UC_ARM64_REG_X19, ctx)
@@ -140,11 +140,11 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
         if saved:
             u.reg_write(ac.UC_ARM64_REG_X28, io)
 
-    if tag in ("F13", "F14", "F15", "F16", "F17"):
+    if tag in ("F13", "F14", "F15", "F16", "F17", "F18"):
         u.reg_write(ac.UC_ARM64_REG_X20, 0x1234)
-        call = NOTIFY_REGISTER if tag in ("F15", "F16", "F17") else 0x43a8f4c
+        call = NOTIFY_REGISTER if tag in ("F15", "F16", "F17", "F18") else 0x43a8f4c
         u.emu_start(alias+call+8, alias+call+24, count=4)
-        require(u.reg_read(ac.UC_ARM64_REG_X0) == 0x1234 and u.reg_read(ac.UC_ARM64_REG_X1) == 2,
+        require(u.reg_read(ac.UC_ARM64_REG_X0) == 0x1234 and u.reg_read(ac.UC_ARM64_REG_X1) == (0 if tag == "F18" else 2),
                 "unexpected root service registration arguments")
     before = u.mem_read(RING, 4096)
     for result in (() if boot else (1, RING+4096)):
@@ -171,7 +171,7 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
     if tag == "F14":
         content = content.replace(b"K70U-F14:PANICK\n", b"K70U14P:43a98e4\n")
         content = content.replace(b"K70U-F14:SYNCEX\n", b"K70U14S:43a390c\n")
-    if tag in ("F15", "F16", "F17"):
+    if tag in ("F15", "F16", "F17", "F18"):
         content = content.replace(f"K70U-{tag}:PANICK\n".encode(), f"K70U{tag[1:]}P:43a98e4\n".encode())
         content = content.replace(f"K70U-{tag}:SYNCEX\n".encode(), f"{tag}:S25:43a390c\n".encode())
     if tag == "F17":
