@@ -610,3 +610,16 @@ check_f02.py 使用 0x4b004000 的模拟物理基址，将启动参数从早期�
 fileset_volume.py 增加互斥选项 `--f03 NATIVE ZIG`。沿用 F01 预链接输入，诊断代码限定于匹配的 3af42b1 自编启动代码。首次建立页表后，核对启动核、页表用量、空闲页和目标槽。临时在 TTBR0 下映射 pmsg 首个 4 KiB 页，EL1 读写、不可执行、非全局、普通非缓存内存。仅对未回绕且首个页面可容纳记录的缓冲区追加。开启 MMU 后先确认根表并通过 AT S1E1W 核对物理地址。进入 arm_vm_init 前匹配并撤销临时映射，后续代码不再依赖此页。
 
 `python scripts/entry/check_f03.py FILESET NATIVE ZIG` 仿真至 TCR_EL1 写入前并比较完整的 34 页。后半段用独立别名和模拟系统寄存器逐个运行记录点，检查 14 条标记、参数和目标地址、两种转换失败及移除映射。未执行平台函数或实际开启 MMU。记录点列表在 [f03_trace.py](../scripts/entry/f03_trace.py)，调用前的记录只能证明到达该位置，不能证明被调函数返回。F03 主体 40050688 字节，压缩 Image 40046162 字节。
+
+### F03 真机结果
+
+[97e8d22](https://github.com/ikun514/K70U-UniXNU-Port/commit/97e8d2275c8fb344b9a9e56b984161d5c0ecb2f1)，固件 3e0d77d，K70U-F03/boot.lab.bin。核对物理分区、B 槽原有 F02 标记、父描述和配套 init_boot_b 后仅写 boot_b。硬件 Fastboot 新会话确认 B 有六次尝试，A 保持成功可启动。未写 A 或 LK。
+
+自动回到 A 后确认 Android 启动完成，uid 0、SELinux Enforcing，B 尝试归零。boot_b 头为 k70u.uefi=3e0d77d:f03，expdb 有三条 kernel_sz=0x02630e52。320 字节 pmsg-ramoops-0 中按顺序读到下列 14 条 K70U-F03 记录，省略公共前缀。console-ramoops-0 未见实验标记。
+
+```text
+MAPPED MMU-ON HIGHVA HEADER SIGNIN KCDONE PEINIT PEDONE
+TOPOIN CPUSET CLOCKD CPUINI CPUDON VMINIT
+```
+
+MMU-ON 和 HIGHVA 确认开启地址转换并进入高地址 arm_init。PEDONE、CLOCKD 和 CPUDON 分别在首次 PE_init_platform、rtclock_early_init、cpu_init 返回之后。VMINIT 发生在撤销临时映射和调用 arm_vm_init 之前。不能据此定位复位点或声称虚拟内存初始化完成。下一版在正式内核映射可用时采集新记录。
