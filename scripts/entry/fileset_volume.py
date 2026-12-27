@@ -99,7 +99,7 @@ def volume(path, files):
     return raw
 
 
-def pack(images, shim, fd, disk):
+def pack(images, shim, fd, disk, *, f02=False):
     helper = runpy.run_path(str(ROOT / "scripts/build-uefi-lab.py"))
     helper["reference"](images)
     require(len(shim) == 4096 and shim[56:60] == b"ARMd" and
@@ -118,7 +118,7 @@ def pack(images, shim, fd, disk):
     with (images / "boot.img").open("rb") as f:
         header = bytearray(f.read(4096))
     require(not any(header[44:]) and not any(header[12:16]), "unexpected Android v4 reference")
-    token = b"k70u.uefi=3e0d77d:f01"
+    token = b"k70u.uefi=3e0d77d:f02" if f02 else b"k70u.uefi=3e0d77d:f01"
     header[44:44+len(token)] = token
     struct.pack_into("<I", header, 8, len(payload))
     body = header + payload + bytes(-len(payload) % 4096)
@@ -130,6 +130,8 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
+    cli.add_argument("--f02", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
+                     help="trace two pre-MMU checkpoints on this lab device only")
     args = cli.parse_args()
     require(not args.output.resolve().is_relative_to(ROOT) and args.output.name.endswith(".offline.bin"),
             "use an external *.offline.bin")
@@ -139,14 +141,22 @@ def main():
     require(report["matcher_version"] == 14 and Path(report["output"]).resolve() == args.kernel.resolve(),
             "mismatched prelink report")
     adt, trust = inputs(args.deps, args.dtb, args.manifest)
-    files = {"unixnu.toml": CONFIG, "Payloads/kernel.macho": args.kernel.read_bytes(),
+    kernel = args.kernel.read_bytes()
+    config = CONFIG
+    if args.f02:
+        from f02_trace import trace
+        native, zig = args.f02
+        kernel = trace(kernel, native.read_bytes(), zig)
+        config = CONFIG.replace(b"F01", b"F02").replace(b"timeout = 8", b"timeout = 2")
+    files = {"unixnu.toml": config, "Payloads/kernel.macho": kernel,
              "Payloads/kernel.macho.adt": adt, "Payloads/kernel.macho.trustcache": trust}
     with tempfile.TemporaryDirectory() as temp:
         disk = volume(Path(temp) / "fileset.fat", files)
-        body = pack(args.images, args.shim.read_bytes(), args.fd.read_bytes(), disk)
+        body = pack(args.images, args.shim.read_bytes(), args.fd.read_bytes(), disk, f02=bool(args.f02))
     with args.output.open("xb") as f:
         f.write(body)
-    print(f"F01 body {len(body)}, LZ4 {struct.unpack_from('<I', body, 8)[0]}, "
+    tag = "F02" if args.f02 else "F01"
+    print(f"{tag} body {len(body)}, LZ4 {struct.unpack_from('<I', body, 8)[0]}, "
           f"ADT {len(adt)}, trust caches {len(trust)}. No OS or Data volume.")
 
 

@@ -560,3 +560,11 @@ K70U-F01/boot.lab.bin 仅用于当前实验机已有的 B 父描述。v4 主体 
 机主提供的真机照片显示 UniXNU 0.1.0、K70U F01、配置路径 `\EFI\UniXNU\unixnu.toml`、默认 xnu 条目及 24B156 倒计时。画面上叠加了独立的 `DARWINBOOT: ARM64` 和 `DARWINBOOT: video` 输出。可辨认的窗口为 0x10000000，屏幕为 1220 × 2712、每行 4992 字节、32 位。按 [DarwinBoot 的调用顺序](https://github.com/UniXNU/DarwinBoot/blob/e27fa7b0708023282b7bc9850e2b913efe96b51c/DarwinBootPkg/Driver/DarwinBoot.c#L1220-L1370)，此时加载器已复制内核段、构造参数并获取内存映射。保留的倒计时文字不能用于判断菜单是否卡住。未拍到退出启动服务的结果，也没有 F01 内核代码执行回执。照片只用于本次判读。
 
 设备自行回到 Android A，启动完成，KernelSU uid 0，SELinux Enforcing。A 标记成功，B 剩余尝试为零。回读 boot_b 的 40050688 字节与 F01 主体相同，expdb 中有三条 kernel_sz=0x02630b5e。console-ramoops-0 和 pmsg-ramoops-0 分别有 259060 和 96 字节，未找到 F01 的引导日志。SiliciumPkg.dsc.inc 在 RELEASE 下选用 BaseSerialPortLibNull 和 BaseDebugLibNull。需要单独记录 ExitBootServices 后的实际入口执行。
+
+### F02 内核记录
+
+在与 F01 相同的预链接输入上，为项目自行构建的开发内核增加两个临时诊断点。fileset_volume.py 的可选参数 `--f02 NATIVE ZIG` 传入 3af42b1 的本地内核及 Zig 0.13.0 路径。默认仍生成 F01。F02 的倒计时为两秒。f02_trace.py 核对入口、原始启动指令和五条 ADRP 重定位，限定改动范围为自编内核的两条分支和 512 字节空白。未改动原厂扩展及信任缓存。
+
+在 EL1 关闭 MMU 和数据缓存时，代码仅向已识别且有连续空间的 pmsg 环形缓冲区追加 16 字节。第一个标记 `K70U-F02:STACK!` 位于启动栈设置之后，第二个 `K70U-F02:TABLES` 在完成两套引导页表并执行屏障之后、配置 TCR_EL1 之前。两处均返回后续代码。仅适用于本机 FDT 与 3e0d77d 描述符核对通过的布局。未见标记时无法区分执行未到达、缓冲区不适用或跨重启丢失。
+
+`python scripts/entry/check_f02.py KERNEL_FILESET NATIVE ZIG` 在 Unicorn 中运行主核冷启动到 TCR_EL1 写入前，验证已有内容保留、两个标记有序追加及四种无写入情形。真实 A 槽 FDT 有 57 个固定保留区，pmsg 范围为 [0x480f0000, 0x48170000)。F02 主体 40050688 字节，压缩 Image 40045621 字节。不得把工具生成的简化父描述写入设备。
