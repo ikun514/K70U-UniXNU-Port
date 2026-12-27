@@ -87,6 +87,7 @@ findings = ["b17208 host run with live FDT produced matching XNU boot artwork on
 completion = ["Demonstrate sustained updates at native resolution."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
 next_action = ["Validate stride, format, flush and the iPhone compositor interface."]
+evidence = [{kind = "host", reference = "docs/rothko-lab.md", command = "python scripts/entry/table_probe.py b17208.offline.bin clean-native.macho < live.dtb", revision = "d6e442e4c9bd14dd87409272fab6bac5c3d0ca3b", result = "Both boot layers match expected pixels on the host. Invalid SecureDT bounds prevent any display writes."}]
 
 [[area]]
 id = "input"
@@ -109,7 +110,7 @@ paths = ["scripts/entry/boot_logo.*", "drivers/NativeMobileDisplay/**", "dts/rot
 inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["No native GPU driver selected."]
 procedure = ["Document GPU firmware, address translation and driver requirements."]
-findings = ["No native GPU driver selected."]
+findings = ["b17208 boot_logo.c uses CPU stores to boot display RAM only. It does not start the GPU or use the compositor. No native GPU driver selected."]
 completion = ["Verify a rendered frame with independent completion evidence."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
 next_action = ["Document GPU firmware, address translation and driver requirements."]
