@@ -530,3 +530,11 @@ python scripts/build-uefi-lab.py --builtin-menu /local/images /local/rothko-shim
 设备仓库 6903f2f21b0a39ba433518d9bd9af687202d6d71，固件 68e275f1858886268703cbc23c3fdeaac8a2ad6f，产物 K70U-uefi-68e275f/boot.lab.bin。检查 b17201 配套父描述、内存盘和实际分区路径后，仅写 boot_b。Fastboot 报告发送与写入均成功，切到 B 并重新进入硬件 Fastboot，B 剩余六次尝试，A 标记成功且可启动。没有写入 A 或 LK。
 
 机主看到 UEFI 界面。这是首次确认此版固件在这台 K70U 上有可见输出。尚不能识别具体菜单，也没有证据说明 DarwinBoot 已收到内核。当前镜像未带 XNU、外部菜单卷或 iOS 系统卷。下一步要验证 UniXNU 是否实际选中内存卷上的配置，并让 DarwinBoot 读取配套载荷。
+
+随后手机自动回到 A。启动完成、KernelSU uid 0、SELinux Enforcing，A 标记成功，B 无剩余尝试。回读 boot_b 的 344064 字节与菜单主体一致。expdb 中有三条 kernel_sz=0x000529c5 记录。两份 ramoops 没有可识别的 UEFI、UniXNU 或 DarwinBoot 文本。
+
+### 96 MiB 只读卷
+
+固件 [3e0d77d](https://github.com/ikun514/Silicium-Rothko/commit/3e0d77d62667c730785db3692c39c295efa38396) 支持将卷放在解压 Image 的最后 96 MiB，起点 0x41800000。启动日志显示 mb_kernel 位于 0x40000000，长度 0x7c80000。扩展 Image 结束于 0x47800000，距 DTB 还有 0x480000。check-live-map.py 检查整个解压区域，最新 57 个固定保留区均无交集。AndroidHarness 在实验机的进程私有映射中通过末扇区读取、拒绝写入、越界读取、错误标记及错误卷长度检查。
+
+Ubuntu 24.04 已构建 SILICIUM_UEFI-3e0d77d-release.fd，共 2097152 字节，报告含 54 个模块，仍无 UFS 和 SCSI。使用 ROTHKO_FILESET 引导页仿真时，SEC 为 0x40402404，保存的 DTB 在 HOB 0x40681718，ArmGicDxe 首次读取 GICD_TYPER 时 PC 为 0x40ae8dbc。该仿真只映射引导页和 FD，未加载 FAT 内容。尚无实机扩展 Image 交接证据。

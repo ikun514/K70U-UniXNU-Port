@@ -101,6 +101,21 @@ def audit(blob, source, read_fdt):
     require({"UEFI FD", "UEFI Stack", "DXE Heap", "BootShim Source"} <=
             {name for a, b, name in writable}, "missing bootstrap region")
     errors = []
+    if "Fileset FAT" in desc:
+        low, high = desc["Fileset FAT"]
+        require((low, high) == (0x41800000, 0x47800000) and
+                "Fileset FAT" not in {name for _, _, name in writable},
+                "unexpected fileset reservation")
+        require(desc["DXE Heap"][1] <= low < high <= desc["LK DTB"][0],
+                "fileset outside handoff gap")
+        # LK writes the complete decompressed Image before DXE marks FAT reserved.
+        start = desc["BootShim Source"][0]
+        require(start == 0x40000000 and any(a <= start and high <= b for a, b in dram),
+                "extended Image not in a single DRAM range")
+        for x, y, owner in blocked:
+            if x < high and start < y:
+                errors.append(f"extended Image intersects {owner}")
+        print(f"extended Image [{start:#x}, {high:#x}), read-only FAT at {low:#x}")
     for a, b, name in writable:
         for x, y, owner in blocked:
             if x < b and a < y:
