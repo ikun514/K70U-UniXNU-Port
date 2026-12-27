@@ -1,6 +1,6 @@
 # K70U 实验机记录 · 2026-12-27
 
-本次测试覆盖 Android 用户空间和引导加载程序的命令接口。尚无 iPhone 系统、UEFI 或 XNU 的实际启动记录。实验机使用 A 槽，测试后已回到原 Android 系统，未刷写分区、切换槽位或清除数据。
+早期测试覆盖 Android 用户空间和引导加载程序的命令接口。尚无 iPhone 系统、UEFI 或 XNU 的实际启动记录。实验机使用 A 槽，最初未刷写分区。后续已在 init_boot_a 安装 KernelSU，见运行时内存表。
 
 ## 一次性启动在命令阶段被拒绝
 
@@ -170,3 +170,23 @@ python scripts/build-uefi-lab.py "$IMAGES" "$SHIM" "$FD" "$FAT" ../K70U-48c5c0c.
 仿真从引导页开始，读取配套 vendor_boot 的基础设备树。七种无效输入在第一次写入前停止。有效输入保留 x0，完成固件搬移和清栈，到达 SecEntry 0x40402404。按非安全 AArch64 EL1 状态初始化后，固件启用了 MMU，并在 0x40681688 建立记录设备树地址的 HOB。ArmGicDxe 执行至 0x40AEADBC，读取 0x0C400004 的 GICD_TYPER 时因缺少硬件模型停止。没有模拟寄存器返回值，也没有执行 XNU。
 
 实机 Android 的 `/proc/interrupts` 显示 GICv3 上的 arch_timer 为 27、SPI6 为 303、ufshcd 包含 313，触控走 mtk-eint 4。观察到的最大 GICv3 编号为 982，不能由此推定完整的 GICD_TYPER 值。设备仍在 Android A 槽。
+
+## 运行时内存表
+
+在 12 GiB 实验机上用机主提供的 KernelSU v3.3.1 和同版本 Android 的 init_boot 生成 LKM 镜像，写入 `init_boot_a` 后 A 槽正常启动。Root 读取实时 FDT，SELinux 仍为 Enforcing。未改动 LK。读取 B 槽发现 boot、init_boot、vendor_boot、dtbo 有相应头部，逻辑分区为空的结论不变。
+
+```sh
+adb exec-out su -c 'cat /sys/firmware/fdt' | python scripts/check-live-map.py ../UniXNU ../Silicium-Rothko/Platforms/Xiaomi/rothkoPkg/Library/MemoryMapLib/MemoryMapLib.c
+```
+
+命令需要保留二进制管道。设备树为 544,513 字节，DRAM 范围为 [0x40000000, 0x340000000)。本次 initrd 范围为 [0x66F00000, 0x6A73EBBC)，显示缓冲区为 [0xFD91F000, 0xFFFFF000)。Linux 报告 GICv3 有 960 个 SPI、224 个扩展 SPI，CPU0 至 CPU7 的重分发器从 0x0C440000 起，步长 0x20000。
+
+**禁止刷入 db63110 FD 和基于它的旧样本。** 实测固定保留区与旧分配表存在以下交集。
+
+| 旧范围 | 使用者 | 冲突区间，右端不含 |
+| --- | --- | --- |
+| Free 05 | ADSP | 0x7C000000–0x7D000000 |
+| Free 14 | SSPM | 0x9BEF0000–0x9C000000 |
+| Free 15 | MET | 0x9F17F000–0x9FC6F000 |
+
+[固件修正 4dffe3f](https://github.com/ikun514/Silicium-Rothko/commit/4dffe3f422f856a3cfbe9d183fc0dc051ea57dd7)截短三个范围。对照本次开机的 57 个固定保留区和 FDT 保留表，26 个系统内存范围均无交集。检查不涵盖后续动态分配，其他固件或其他启动时的保留区可能变化。

@@ -15,7 +15,7 @@
 | 内核 | XNU 12377.121.6 应用 103 个补丁后完成[独立目录编译与链接](docs/linux-build.md)，无未解析符号 |
 | 加载器 | [DarwinBoot 解析测试](docs/rothko-lab.md)在 Android 进程中通过，原生内核和测试 ADT 的布局占 23.75 MiB，尚未跳转执行 XNU |
 | CPU 与设备树 | K70U ArmCpu 和 ArmDTPlatform 通过编译检查，八个核心均在 Android 下测得 13 MHz，固件和 [iPhone ADT 对照](scripts/check-iphone-adt.py)通过 CPU 与中断检查，XNU 多核启动待验证 |
-| UEFI 与存储 | [2 MiB RELEASE 固件](docs/rothko-lab.md#uefi-release-构建)已编译，[离线 v4 样本与仿真](docs/rothko-lab.md#v4-离线样本与-dxe-仿真)已到 ArmGicDxe。实机 UEFI 交接待验证，B 槽仍不可启动 |
+| UEFI 与存储 | [2 MiB RELEASE 固件](docs/rothko-lab.md#uefi-release-构建)已编译，[离线 v4 样本与仿真](docs/rothko-lab.md#v4-离线样本与-dxe-仿真)已到 ArmGicDxe。旧 FD 有三处保留区冲突，禁止刷入。已按[实测地址](docs/rothko-lab.md#运行时内存表)修正源码，待重建 |
 | 显示、触控与外设 | 本版本暂无真机验证结果 |
 
 [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目与路线](docs/mt6989.md) · [提交问题](https://github.com/ikun514/K70U-UniXNU-Port/issues)
