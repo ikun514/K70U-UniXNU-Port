@@ -9,3 +9,4 @@ build.local.toml
 *.ipsw
 *.dmg
 *.bin
+.reference-iphone.toml

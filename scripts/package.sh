@@ -1,20 +1,9 @@
 #!/usr/bin/env bash
-# Official device-repository wrapper. Board-specific values belong in board.toml.
+# The former workflow passes --os 17. Never fall back to its tablet image.
 set -euo pipefail
 DEVICE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-UNIXNU=${UNIXNU_BASE:-$(python3 - "$DEVICE/board.toml" <<'PY'
-import sys, tomllib
-package = tomllib.load(open(sys.argv[1], "rb")).get("package", {})
-if "unixnu" not in package:
-    raise SystemExit("board.toml needs [package] unixnu")
-print(package["unixnu"])
-PY
-)}
-case "$UNIXNU" in
-  /*) ROOT=$UNIXNU ;;
-  *) ROOT=$(cd "$DEVICE/$UNIXNU" && pwd) ;;
-esac
-if [[ -f "$DEVICE/build.local.toml" ]]; then
-  exec python3 "$ROOT/unixnu" release -D "$DEVICE" --config "$DEVICE/build.local.toml" "$@"
+if [[ $# == 1 && $1 == --check ]]; then
+  exec "${PYTHON:-python3}" "$DEVICE/scripts/verify-rothko.py"
 fi
-exec python3 "$ROOT/unixnu" release -D "$DEVICE" "$@"
+echo "iOS 27.2.1 packaging unavailable: MT6989 kernel, UEFI and storage validation pending." >&2
+exit 2

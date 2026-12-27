@@ -1,10 +1,16 @@
-# This file is intentionally small: the actual source pins are represented by
-# patches/xnu/series, feeds.toml and the copied driver snapshots.
 [format]
 version = 1
 [source."mt6989"]
 commit = "1e38ac7b45376680024d5da1217a9d6d7d463215"
-[xnu]
+
+[iphone_reference]
+repository = "https://github.com/dddqmmx/UniXNU-diting"
+revision = "54b7cd546edd1124323e92cfff363812d05beaa9"
+path = "os-profiles/ios-27.2.1-24B156/profile.toml"
+xnu_revision = "ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
+
+# Replay only. Not part of the current kernel input graph.
+[legacy_xnu]
 repository = "git@github.com:woaphone/xnu-mtk.git"
 branch = "rothko"
 base = "53bc420e5acda41c1689f6690a85841393a347cf"

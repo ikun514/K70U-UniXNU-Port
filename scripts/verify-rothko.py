@@ -30,13 +30,38 @@ def check_inputs():
         require(board[key] == record[key], f"Board / record mismatch: {key}")
     require((board["name"], board["soc"]) == ("rothko", "MT6989"), "Wrong target")
     lock = load("unixnu.lock")
-    xnu = lock["xnu"]
+    xnu = lock["legacy_xnu"]
     feeds = {item["name"]: item for item in load("feeds.toml")["source"]}
     soc = board["soc_source"]
     require(feeds[soc]["commit"] == lock["source"][soc]["commit"], "SoC pin mismatch")
-    require(feeds["xnu"]["ref"] == xnu["branch"], "XNU branch mismatch")
-    require(feeds["xnu"]["commit"] == xnu["final"], "XNU pin mismatch")
-    for revision in (xnu["base"], xnu["final"], feeds[soc]["commit"]):
+    cfg = load("board.toml")
+    ipsw = cfg["ipsw"]
+    profile = "ios-27.2.1-24B156"
+    require(board["os_profile"] == profile, "Expected iPhone iOS 27.2.1")
+    require((ipsw["product"], ipsw["version"], ipsw["build"], ipsw["device_class"],
+             ipsw["chip_id"], ipsw["board_id"]) ==
+            ("iPhone18,2", "27.2.1", "24B156", "v54ap", 0x8150, 14), "IPSW mismatch")
+    require(ipsw["url"].endswith("/iPhone18,2_27.2.1_24B156_Restore.ipsw"), "IPSW URL")
+    require(cfg["adt"]["root"]["string"]["model"] == ipsw["product"], "ADT model")
+    product = cfg["adt"]["product"]["string"]
+    require(product["artwork-device-idiom"] == "phone" and
+            product["app-macho-architecture"] == "arm64e", "Phone ABI mismatch")
+    require(cfg["package"]["defconfig"] == {profile: cfg["kernel"]["defconfig"]},
+            "Unexpected package profile")
+    require((ROOT / "configs" / cfg["kernel"]["defconfig"]).is_file(), "No defconfig")
+    require("os:configs/ios.config" in cfg["kernel"]["config_fragments"] and
+            "ipad" not in str(cfg).lower(), "Unexpected tablet configuration")
+    require("device:" + xnu["series"] not in cfg["kernel"]["patch_series"] and
+            "xnu" not in feeds, "Historical XNU source must stay separate")
+    require(lock["iphone_reference"]["path"] == f"os-profiles/{profile}/profile.toml",
+            "External profile path mismatch")
+    require(re.fullmatch("[0-9a-f]{40}", feeds[soc]["commit"]), "Bad SoC revision")
+    print(f"OK rothko MT6989 {profile} {ipsw['product']} (candidate only)", flush=True)
+
+
+def legacy_series():
+    xnu = load("unixnu.lock")["legacy_xnu"]
+    for revision in (xnu["base"], xnu["final"]):
         require(re.fullmatch("[0-9a-f]{40}", revision), "Expected a full commit ID")
     require(xnu["series"] == "patches/xnu/series", "Unexpected series path")
     series = ROOT / xnu["series"]
@@ -53,7 +78,7 @@ def check_inputs():
         require(header, f"Missing git format-patch header: {name}")
         patches.append((path, header[1].decode("ascii")))
     require(patches[-1][1] == xnu["final"], "Last patch differs from XNU pin")
-    print(f"OK rothko MT6989 {board['os_profile']} | {len(patches)} patches | "
+    print(f"Legacy replay only: {len(patches)} patches | "
           f"{xnu['base'][:8]} -> {xnu['final'][:8]}", flush=True)
     return xnu, patches
 
@@ -86,12 +111,27 @@ def replay(repo, xnu, patches):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--xnu", type=Path, help="Local xnu-mtk repository with rothko history")
+    parser.add_argument("--xnu", type=Path, help="Optional historical replay only (not iOS 27)")
+    parser.add_argument("--profile", type=Path, help="Compare an external iPhone profile.toml")
     args = parser.parse_args()
     try:
-        xnu, patches = check_inputs()
+        check_inputs()
+        if args.profile:
+            reference = load(args.profile.resolve())
+            cfg = load("board.toml")
+            for key, value in cfg["ipsw"].items():
+                require(reference["ipsw"].get(key) == value, f"External IPSW: {key}")
+            for section in ("root", "product"):
+                for key, value in cfg["adt"][section]["string"].items():
+                    require(reference["adt"][section]["string"].get(key) == value,
+                            f"External ADT: {key}")
+            require(reference["os"]["name"] == cfg["board"]["os_profile"] and
+                    reference["os"]["arch"] == "arm64e" and reference["os"]["xnu_revision"]
+                    == load("unixnu.lock")["iphone_reference"]["xnu_revision"],
+                    "External OS or kernel revision mismatch")
+            print("OK external iPhone identity and source revision")
         if args.xnu:
-            replay(args.xnu.resolve(), xnu, patches)
+            replay(args.xnu.resolve(), *legacy_series())
     except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
