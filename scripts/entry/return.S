@@ -2,6 +2,9 @@
 // Diagnostic return path for the K70U 4 KiB native-only arm64e kernel.
 // Runs in the decompressed Image. No stack, disk access, MMIO or reset.
 .section .text,"ax",%progbits
+#if defined(LAB_TABLES) && !defined(LAB_BANNER)
+#error LAB_TABLES requires LAB_BANNER
+#endif
 start:
   mov   x27, x0
   adr   x19, start
@@ -109,6 +112,20 @@ check_mmu:
   // x0 now points at boot_args. The native entry uses x20-x26.
   mrs   x17, daif
   mrs   x16, vbar_el1
+#ifdef LAB_TABLES
+  // Only the EL1h path uses these banked stack pointers.
+  cmp   x8, #4
+  b.ne  linux_return
+  mrs   x9, spsel
+  cbz   x9, linux_return
+  msr   daifset, #15
+  mov   x7, sp
+  mrs   x8, sp_el0
+  mrs   x9, tpidrro_el0
+  mrs   x10, tpidr_el0
+  add   x29, x19, #0x3000
+  stp   x9, x10, [x29]
+#endif
   add   x0, x19, #0x1000
 #ifdef LAB_BANNER
   mov   w10, #'J'
@@ -121,6 +138,14 @@ check_mmu:
 .org 0x200
 after_args:
   // Reached only via the diagnostic branch in the loaded XNU startup code.
+#ifdef LAB_TABLES
+  msr   spsel, #1
+  mov   sp, x7
+  msr   sp_el0, x8
+  ldp   x9, x10, [x29]
+  msr   tpidrro_el0, x9
+  msr   tpidr_el0, x10
+#endif
   msr   vbar_el1, x16
   isb
   msr   daif, x17
@@ -143,9 +168,14 @@ after_args:
   ldr   x9, [x8, #0x470]
   cmp   x26, x9
   b.ne  linux_return
+#ifdef LAB_TABLES
+  b     check_tables
+table_done:
+#else
   // Export the actual XNU ADRP result with CurrentEL in the low nibble.
   mrs   x9, CurrentEL
   orr   x9, x25, x9, lsr #2
+#endif
   adr   x10, digits
   mov   x11, #8
 hex_loop:
@@ -156,7 +186,11 @@ hex_loop:
   lsr   x9, x9, #4
   cbnz  x11, hex_loop
 #ifdef LAB_BANNER
+#ifdef LAB_TABLES
+  mov   w10, #'T'
+#else
   mov   w10, #'X'
+#endif
   sturb w10, [x28, #-2]
 #endif
   dc    cvac, x28
@@ -185,6 +219,52 @@ xnu_entry_branch:
   .long 0
 linux_entry_branch:
   .long 0
+#ifdef LAB_TABLES
+  .ascii "PT12"
+.org 0x340
+check_tables:
+  mov   w10, #'L'
+  sturb w10, [x28, #-2]
+  movz  x9, #0x7000
+  movk  x9, #0x425b, lsl #16
+  cmp   x25, x9
+  b.ne  linux_return
+  ldr   x10, [x25, #8]
+  add   x11, x25, #0x2000
+  add   x11, x11, #3
+  cmp   x10, x11
+  b.ne  linux_return
+  ldr   x10, [x25, #0x1600]
+  add   x11, x11, #0x1000
+  cmp   x10, x11
+  b.ne  linux_return
+  mov   w10, #'B'
+  sturb w10, [x28, #-2]
+  add   x10, x25, #0x2000
+  add   x10, x10, #0x90
+  add   x11, x25, #0x3000
+  add   x11, x11, #0x1c0
+  movz  x12, #0x601
+  movk  x12, #0x4240, lsl #16
+  movk  x12, #0x40, lsl #48
+  mov   x13, #12
+block_pair:
+  ldr   x14, [x10], #8
+  ldr   x9, [x11], #8
+  cmp   x14, x12
+  b.ne  linux_return
+  cmp   x9, x12
+  b.ne  linux_return
+  add   x12, x12, #0x200000
+  subs  x13, x13, #1
+  b.ne  block_pair
+  ldr   x12, [x10]
+  cbnz  x12, linux_return
+  ldr   x12, [x11]
+  cbnz  x12, linux_return
+  // Return the low 32 bits of the final high-half descriptor.
+  b     table_done
+#endif
 
 #ifndef LAB_BANNER
 .org 0x340

@@ -17,6 +17,9 @@ BLOCK = 8 << 20
 MAGIC = b"\x02\x21\x4c\x18"
 BANNER = 0x12dee81
 BANNER_TEMPLATE = b"K70U-XNU 000000:0:pending!  "
+TABLE_EXIT = 0x54c294
+TABLE_ROOT = 0x425b7000
+TABLE_WINDOW = 12 << 21
 
 
 def require(ok, reason):
@@ -44,7 +47,7 @@ def branch(src, dst):
     return struct.pack("<I", 0x14000000 | (diff >> 2 & 0x3ffffff))
 
 
-def stage(kernel):
+def stage(kernel, tables=False):
     magic, cpu, sub, kind, n, length = struct.unpack_from("<6I", kernel)
     require((magic, cpu, sub & 255, kind) == (0xfeedfacf, 0x100000c, 2, 2), "arm64e executable")
     image = bytearray()
@@ -73,8 +76,13 @@ def stage(kernel):
         0xd510109f, 0xd5034fdf, 0xaa0003f4, 0xd2800015, 0xf0ffffe0, 0x91000000,
         0xd518c000, 0xf9400696, 0xf9400a97, 0xf9400e98, 0xf0ffe339, 0xf9423a9a,
         0xd51bd07f), "startup sequence changed")
-    # One diagnostic branch at the next instruction, before clearing TPIDRRO_EL0.
-    image[EXIT:EXIT+4] = branch(XNU+EXIT, STUB+0x200)
+    stop = TABLE_EXIT if tables else EXIT
+    if tables:
+        require(struct.unpack_from("<II", image, stop-4) == (0xd5033b9f, 0x14000001)
+                and len(image) == 0x17b8000 and VM % (2 << 20) == XNU % (2 << 20)
+                and not any(image[TABLE_ROOT-XNU:TABLE_ROOT-XNU+34*4096]),
+                "unexpected page table bootstrap")
+    image[stop:stop+4] = branch(XNU+stop, STUB+0x200)
     return image
 
 
@@ -91,6 +99,8 @@ def pack(boot, shim, kernel, adt, tag):
             struct.unpack_from("<3Q", raw, 8) == (0, 0x22b0000, 10) and
             raw[4:8] == branch(BASE+4, LINUX_PC), "unexpected Linux Image")
     banner = shim[0x300:0x31c] == BANNER_TEMPLATE
+    tables = shim[0x328:0x32c] == b"PT12"
+    require(not tables or banner, "tables require the Linux banner")
     require(len(shim) == 4096 and shim[4:8] == struct.pack("<I", 0x10fffff3)
             and (banner or shim[0x300:0x318] == b"k70u.xnu=000000:pending!")
             and shim[0x320:0x328] == bytes(8), "wrong return shim")
@@ -110,16 +120,18 @@ def pack(boot, shim, kernel, adt, tag):
     code[0x320:0x324] = branch(STUB+0x320, XNU+PC)
     code[0x324:0x328] = branch(STUB+0x324, LINUX_PC)
     raw.extend(code)
-    image = stage(kernel)
+    image = stage(kernel, tables)
     used = len(image) + 0x4000
+    span = TABLE_WINDOW if tables else used
     args = bytearray(XNU-STUB-4096)
-    struct.pack_into("<HH4x4Q", args, 0, 2, 2, VM, XNU, used, XNU+used)
+    struct.pack_into("<HH4x4Q", args, 0, 2, 2, VM, XNU, span, XNU+used)
     struct.pack_into("<QI", args, 96, VM+len(image), len(adt))
-    struct.pack_into("<QQ", args, 0x470, 0, used)
+    struct.pack_into("<QQ", args, 0x470, 0, span)
     raw.extend(args)
     require(BASE+len(raw) == XNU, "placement")
     raw.extend(image)
     raw.extend(adt.ljust(0x4000, b"\0"))
+    raw.extend(bytes(span-used))
     require(len(raw) < 64 << 20 and BASE+len(raw) < 0x47c80000, "image overflow")
     struct.pack_into("<Q", raw, 16, len(raw))
     compressed = bytearray(MAGIC)

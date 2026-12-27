@@ -294,3 +294,11 @@ K70U-b17202/boot.lab.bin 长 67,108,864 字节，压缩内核 32,007,866 字节�
 ### b17202 真机确认
 
 [本轮证据与恢复记录](entry-b17202.md)包含镜像、Git 提交、读回的指令、脱敏控制台摘录及停点。B 槽的原生 XNU 执行到启动参数读取，返回阶段为 X，记录值 425b7001。设备自动恢复 A。
+
+### b17203 原生页表构建
+
+本次保持 c94ea72 的 4 KiB 内核和 b17201 配套的工程 init_boot、vbmeta。用 Zig 0.13 和 -DLAB_BANNER -DLAB_TABLES 汇编 return.S，使用 pack.py 的 b17203 标记。原生代码把 memSize 右移 21 位，原来的 0x17bc000 只生成 11 个完整块。将映像补齐到足够表示 12 个块，memSize 为 0x1800000，topOfKernelData 仍指向测试 ADT 后的第一个可用页。
+
+诊断分支从 0x4295008C 后移到 0x42950294。原生 XNU 执行完 dsb ish，在写 TCR_EL1 前返回。实验页只接受 EL1h。保存并还原两套栈指针、线程寄存器、VBAR_EL1 和 DAIF。物理映射与高地址映射的首级表位于 0x425b7000 和 0x425b8000。检查两个表指针、各 12 个块和紧随其后的空项，通过才把最后一个高地址块描述符的低 32 位写入版本行。
+
+主机检查命令为 python scripts/entry/table_probe.py /local/boot.lab.bin /local/clean-native.macho。Unicorn 预填 34 页非零数据，只开放表页、状态暂存页、版本行所在页写入。原生清零循环执行 17,408 次，两套映射各写入 12 个 2 MiB 块，表内容与独立计算结果一致。成功标记为 T:43a00601。人为破坏第六个高地址块时只出现 B:pending!。这一步没有打开 MMU。
