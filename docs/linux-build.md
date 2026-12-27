@@ -15,6 +15,20 @@ python3 scripts/build-iphone-linux.py ../deps ../with-reference --release-refere
 
 经 Linux 配置检查，五个 tooling 补丁均能在隔离副本应用。为保留 988d8af 已有的 sys 导入及 16 KiB 条件分支，脚本更新了两个补丁的上下文。当前仍采用 4 KiB。fileset-reference-role 只作用于对照内核。另两个钩子分别受 UNIXNU_KERNEL_LD 和 XNU_EXTRA_ARCHIVE_DEPENDENCIES 控制，默认不替换开发内核链接器或追加归档。
 
+### 2927be7 构建与严格预链接
+
+在 Ubuntu 24.04 使用 LLVM 58c46ba 的 Clang 和 libLTO。cctools-port 的分支已经移动，构建前将其独立副本检出到 3e694ee7393af2a4ce8bd6e7dae28fe37450aa87，并用 `--source` 指向该目录。arm64e LTO 目标文件测试通过。静态认证空指针仍为 UNQUALIFIED，未验证硬件 PAC。
+
+本次在相同的工作树分阶段运行，开发内核用 14 个作业，对照内核用 36 个作业。开发内核 23753920 字节，RELEASE LTO 对照内核 17278232 字节。第一次对照链接出现公开源码缺失的强制导出项。上游构建器在对照副本移除 67 项，重新链接成功。此处理只适用于对照构建。没有修改开发内核的导出列表。
+
+准备固定版本的 core、diting 和 core/kits/XnuPrelink，以及同一机型固件中取出的清单和解压后的 kernelcache。在仓库外选择新的输出目录。
+
+```sh
+python scripts/entry/strict_fileset.py ../deps/core ../deps/diting /local/BuildManifest.plist /local/kernelcache.decompressed /local/dev.macho /local/ref.macho /local/strict
+```
+
+脚本从 Git 取出 XnuPrelink 0ac4483，临时应用 diting 的版本 14 匹配器。保留显式页大小和拆分 __TEXT 的头部空间计算。24B156 原厂 XNU 与开发内核源码版本不同，禁用依靠函数顺序及相邻数据偏移的推断。仅接受无缺失、无存根且完成映射的 4 KiB MH_FILESET。工具不会刷机。原厂组件和预链接产物只留在本地。
+
 ## 2026-12-27 构建记录
 
 在 Ubuntu 24.04.5 x86_64 和 Python 3.12.3 下，以[设备提交 c94ea72](https://github.com/ikun514/K70U-UniXNU-Port/commit/c94ea7278c0257aaa2552c605efd46d8dc2d37ad)和已编译的工具链，从空的输出目录重新构建。使用下方环境变量后运行 `MAKEFLAGS=-j32 python3 scripts/build-iphone-linux.py ../deps ../full-b -j 48`。依赖版本见[源码检查记录](iphone-check.md)。

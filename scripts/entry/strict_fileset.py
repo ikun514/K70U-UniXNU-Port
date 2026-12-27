@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Strict offline K70U iPhone fileset prelink with the selected 24B156 inputs."""
+import argparse
+import json
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+import tomllib
+
+ROOT = Path(__file__).resolve().parents[2]
+KIT = "0ac4483f0ae82dda136c6fb831e43ddeb7924c30"
+
+
+def require(value, message):
+    if not value:
+        raise ValueError(message)
+
+
+def git(tree, *args):
+    return subprocess.check_output(["git", "-C", tree, *args])
+
+
+def matcher(kit, diting, revision, tmp):
+    # Isolate the reference matcher from the upstream checkout. Preserve
+    # upstream's explicit page size and split __TEXT header accounting.
+    for raw in git(kit, "ls-tree", "-r", "--name-only", "-z", KIT).split(b"\0"):
+        if not raw.endswith((b".py", b".json")):
+            continue
+        name = raw.decode()
+        path = tmp / name
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.write_bytes(git(kit, "show", f"{KIT}:{name}"))
+    diff = git(diting, "show", f"{revision}:patches/components-ios27/xnuprelink-conservative-reference.patch")
+    for before, after in (
+        (b"     args = parser.parse_args()\n@@ -343",
+         b"     parser.add_argument('--page-size', type=lambda value: int(value, 0), choices=(4096, 16384), default=None,\n@@ -343"),
+        (b"     image, report = emit(native_data, original_data, args.root, args.slide, initializers)\n",
+         b"     image, report = emit(native_data, original_data, args.root, args.slide, initializers,\n"
+         b"                          page_size=args.page_size or 4096)\n"),
+        (b"         self.data[self.fileoff+32:self.fileoff+32+oldsize] = commands + bytes(oldsize-len(commands))\n",
+         b"         write_len = max(oldsize, len(commands))\n"
+         b"         self.data[self.fileoff+32:self.fileoff+32+write_len] = commands + bytes(write_len-len(commands))\n"),
+    ):
+        require(diff.count(before) == 1, f"unexpected matcher context {before!r}")
+        diff = diff.replace(before, after)
+    subprocess.run(["git", "apply", "--recount", "--exclude=README.md", "-"],
+                   input=diff, cwd=tmp, check=True)
+    return tmp / "emit_prelink.py"
+
+
+def header(path, kind):
+    with path.open("rb") as stream:
+        magic, cpu, sub, filetype = struct.unpack("<4I", stream.read(16))
+    require((magic, cpu, sub & 255, filetype) == (0xfeedfacf, 0x100000c, 2, kind),
+            f"unexpected arm64e Mach-O type in {path.name}")
+
+
+def verify(report, output):
+    require(report.get("format") == "MH_FILESET" and report.get("mapping_complete") is True
+            and report.get("candidate_written") is True and report.get("allow_missing") is False
+            and report.get("page_size") == 4096, "incomplete or incompatible prelink")
+    for key in ("missing", "stubbed"):
+        require(isinstance(report.get(key), dict) and not any(report[key].values()), key)
+    header(output, 12)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for field in ("core", "diting", "manifest", "kernelcache", "native", "reference", "out"):
+        parser.add_argument(field, type=Path)
+    args = parser.parse_args()
+    out = args.out.resolve()
+    require(not out.is_relative_to(ROOT) and not out.exists(), "use a new external output directory")
+    pins = tomllib.loads((ROOT / "iphone-reference.toml").read_text("utf8"))["iphone_reference"]
+    profile = git(args.diting, "show", pins["revision"] + ":" + pins["path"])
+    spec = tomllib.loads(profile.decode())["kernel"]["prelink"]
+    header(args.native, 2)
+    header(args.reference, 2)
+    header(args.kernelcache, 12)
+    require(args.reference.resolve() != args.native.resolve(), "separate RELEASE reference required")
+    require(b"RELEASE_ARM64_BCM2837" in args.reference.read_bytes(), "expected a RELEASE build")
+    require(spec["extra_args"] == ["--fileset-reference",
+            "build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf",
+            "--fileset-no-reference-order"], "unexpected reference policy")
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        path = tmp / "profile.toml"
+        path.write_bytes(profile)
+        from fileset_inputs import check
+        check(args.core, path, args.manifest, args.kernelcache, args.native)
+        tool = matcher(args.core / "kits/XnuPrelink", args.diting, pins["revision"], tmp)
+        out.mkdir(parents=True)
+        output = out / "kernel.macho"
+        cmd = [sys.executable, "-u", tool, "--kernel", args.native, "--prelinked", args.kernelcache,
+               "--slide", spec["slide"], "--page-size", "4096", "--fileset-reference", args.reference,
+               "--fileset-no-reference-order", "--early-security-init", spec["early_security_init"]]
+        for root in spec["roots"]:
+            cmd.extend(["--root", root])
+        result = subprocess.run(cmd + ["--output", output])
+        report = output.with_suffix(".json")
+        if result.returncode:
+            raise SystemExit(f"strict prelink failed in {out}, inspect any diagnostic report")
+        verify(json.loads(report.read_text("utf8")), output)
+        print("Strict fileset produced. Runtime qualification and root volume still pending.")
+
+
+if __name__ == "__main__":
+    main()
