@@ -624,7 +624,6 @@ class NativeMtkUfs : public IOBlockStorageDevice {
   void clearLayout();
   bool readDeviceBlocks(uint64_t lba, uint32_t blocks, void *out);
   bool readDeviceBlocksLocked(uint64_t lba, uint32_t blocks, void *out);
-  IOReturn readSectors(uint64_t sector, uint32_t count, void *out);
 
   uint8_t *utrdAt(unsigned tag) const;
   uint8_t *ucdAt(unsigned tag) const;
@@ -716,30 +715,6 @@ bool gCryptexPublished = false;
 IOLock *gUtpGate = nullptr;
 // Keep the claim until free() has ruled out outstanding DMA.
 static bool gControllerClaimed = false;
-
-/* fb146 read insurance: every media chunk is re-read and compared; a block
- * that disagrees gets a third read and majority vote.  The observed failure
- * (fb145/expdbxnu21: ONE bad page-in of a shared framework -> dozens of
- * daemons crash-loop on the cached zero page; sampling 1/32 missed it) is
- * converted into a logged, corrected event.  yunluo-read-verify=0 disables. */
-static uint8_t gVerifyExpect[4096];
-static uint8_t gVerifyChunk[128 * 1024];
-static uint64_t gVerifyChecked = 0;
-static uint64_t gVerifyMismatch = 0;
-static uint64_t gVerifyFixed = 0;
-
-static bool readVerifyEnabled()
-{
-  static int cached = -1;
-  if (cached < 0) {
-    uint32_t value = 1;
-    if (!PE_parse_boot_argn("yunluo-read-verify", &value, sizeof(value)) || value > 1) {
-      value = 1;
-    }
-    cached = static_cast<int>(value);
-  }
-  return cached != 0;
-}
 
 uint8_t gGptEntries[65536];
 
@@ -2064,16 +2039,10 @@ bool NativeMtkUfs::readDescriptors()
 // ---------------------------------------------------------------------------
 bool NativeMtkUfs::readDeviceBlocks(uint64_t lba, uint32_t blocks, void *out)
 {
-  // The cryptex window has no host controller state of its own: it borrows the
-  // primary instance's UTRD/UCD and bounce buffers through this forward.
-  if (secondaryWindow && gBlockMedia && gBlockMedia != this) {
-    return gBlockMedia->readDeviceBlocks(lba, blocks, out);
-  }
-  if (!gUtpGate) {
-    return readDeviceBlocksLocked(lba, blocks, out);
-  }
+  if (!gUtpGate) return false;
   IOLockLock(gUtpGate);
-  const bool ok = readDeviceBlocksLocked(lba, blocks, out);
+  NativeMtkUfs *io = secondaryWindow ? gBlockMedia : this;
+  const bool ok = io && io->readDeviceBlocksLocked(lba, blocks, out);
   IOLockUnlock(gUtpGate);
   return ok;
 }
@@ -2214,63 +2183,6 @@ bool NativeMtkUfs::proveLbaZero()
           static_cast<unsigned>(first[0]), static_cast<unsigned>(first[1]),
           static_cast<unsigned>(first[2]), static_cast<unsigned>(first[3]));
   return true;
-}
-
-// 512-byte sector view on top of the device's logical block size.  Handles
-// unaligned requests by reading whole device blocks through the bounce buffer.
-IOReturn NativeMtkUfs::readSectors(uint64_t sector, uint32_t count, void *out)
-{
-  if (!utpReady || !deviceBlockSize || !out || count == 0) {
-    return kIOReturnNotReady;
-  }
-  if (sector >= mediaSectors || count > mediaSectors - sector) {
-    return kIOReturnBadArgument;
-  }
-
-  const uint64_t byteStart = sector * 512ULL;
-  const uint64_t byteEnd = byteStart + static_cast<uint64_t>(count) * 512ULL;
-  const uint32_t maxBlocks = kDataBytes / deviceBlockSize;
-  if (maxBlocks == 0) {
-    return kIOReturnBadArgument;
-  }
-
-  uint8_t *destination = static_cast<uint8_t *>(out);
-  uint64_t cursor = byteStart;
-  while (cursor < byteEnd) {
-    const uint64_t lba = windowBaseLba + cursor / deviceBlockSize;
-    const uint32_t inBlock = static_cast<uint32_t>(cursor % deviceBlockSize);
-    const uint64_t remaining = byteEnd - cursor;
-    const uint64_t needed =
-        (static_cast<uint64_t>(inBlock) + remaining + deviceBlockSize - 1) /
-        deviceBlockSize;
-    const uint32_t take =
-        (needed > maxBlocks) ? maxBlocks : static_cast<uint32_t>(needed);
-
-    const uint32_t available = take * deviceBlockSize - inBlock;
-    const uint32_t copyBytes =
-        (available > remaining) ? static_cast<uint32_t>(remaining) : available;
-    /* fb147: same shared-bounce race as doAsyncReadWrite -- the copy out of
-     * the bounce must not race another window's DMA, so read + copy happen
-     * in one UTP-gate hold via the locked variant. */
-    NativeMtkUfs *io = (secondaryWindow && gBlockMedia && gBlockMedia != this) ? gBlockMedia : this;
-    if (gUtpGate) {
-      IOLockLock(gUtpGate);
-    }
-    const bool ok = io->readDeviceBlocksLocked(lba, take, dataBytesPtr);
-    if (ok) {
-      memcpy(destination, dataBytesPtr + inBlock, copyBytes);
-    }
-    if (gUtpGate) {
-      IOLockUnlock(gUtpGate);
-    }
-    if (!ok) {
-      return kIOReturnIOError;
-    }
-    destination += copyBytes;
-    cursor += copyBytes;
-  }
-  // Return the bytes from the selected APFS container unchanged.
-  return kIOReturnSuccess;
 }
 
 // ---------------------------------------------------------------------------
@@ -2602,22 +2514,7 @@ bool NativeMtkUfs::publishSecondaryWindow()
   second->hwMajor = hwMajor;
   second->utpReady = true;
   second->online = true;
-  // Own bounce buffer: the primary's dataBytesPtr is DMA'd into under
-  // gUtpGate only, but this instance copies out after that lock is dropped.
-  second->dataMemory = IOBufferMemoryDescriptor::inTaskWithOptions(
-      kernel_task,
-      static_cast<IOOptionBits>(kIODirectionInOut) |
-          static_cast<IOOptionBits>(kIOMemoryPhysicallyContiguous),
-      kDataBytes, 4096);
-  if (second->dataMemory) {
-    second->dataPhysical = second->dataMemory->getPhysicalAddress();
-    second->dataBytesPtr = static_cast<uint8_t *>(second->dataMemory->getBytesNoCopy());
-  }
-  if (!second->dataBytesPtr) {
-    IOLog("NativeMtkUfs: cryptex bounce buffer allocation failed\n");
-    second->release();
-    return false;
-  }
+  // The primary holds the shared DMA buffer until copy-out is complete.
   second->gate = IOLockAlloc();
   if (!second->gate) {
     second->release();
@@ -2903,7 +2800,9 @@ bool NativeMtkUfs::start(IOService *provider)
     clearLayout();
     return false;
   }
+  IOLockLock(gUtpGate);
   gBlockMedia = this;
+  IOLockUnlock(gUtpGate);
   native_mtkufs_sectors = mediaSectors;
   online = true;
   registerService();
@@ -2922,6 +2821,7 @@ bool NativeMtkUfs::start(IOService *provider)
 void NativeMtkUfs::clearLayout()
 {
   if (gUtpGate) IOLockLock(gUtpGate);
+  if (gBlockMedia == this) gBlockMedia = nullptr;
   osReads = {};
   systemReads = {};
   mediaSectors = deviceBlocks = windowBaseLba = 0;
@@ -2936,7 +2836,6 @@ void NativeMtkUfs::stop(IOService *provider)
   online = false;
   if (!secondaryWindow) {
     clearLayout();
-    if (gBlockMedia == this) gBlockMedia = nullptr;
   }
   // TODO(spec §2.7): no link/clock/power-down sequence is performed on stop.
   // The boot chain and EL3 own the device power state; tearing the controller
@@ -3006,10 +2905,10 @@ IOReturn NativeMtkUfs::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block
   if (!buffer || !completion || !completion->action || count == 0) {
     return kIOReturnBadArgument;
   }
-  if (!online || !utpReady) {
+  if (!online || !utpReady || !gate || !gUtpGate) {
     return kIOReturnNotReady;
   }
-  if (!deviceBlockSize || block >= deviceBlocks || count > deviceBlocks - block ||
+  if (deviceBlockSize != 4096 || block >= deviceBlocks || count > deviceBlocks - block ||
       count > 0xFFFFFFFFULL / deviceBlockSize ||
       buffer->getLength() < count * deviceBlockSize) {
     return kIOReturnBadArgument;
@@ -3031,83 +2930,20 @@ IOReturn NativeMtkUfs::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block
                                 ? maxBlocks
                                 : static_cast<uint32_t>(remaining / deviceBlockSize);
     const uint32_t chunk = blocks * deviceBlockSize;
-    // Plan A: the published media is one window of LU2, so every media block
-    // maps to LU2 block windowBaseLba + block.
+    // The primary owns one DMA buffer shared by both disk windows. Keep it
+    // locked from provider selection through copy-out to the caller.
+    IOLockLock(gUtpGate);
+    NativeMtkUfs *io = secondaryWindow ? gBlockMedia : this;
     const uint64_t lba = windowBaseLba + block + done / deviceBlockSize;
-    /* fb147 ROOT FIX for the read-corruption storms (fb138-fb145): the old
-     * flow released the UTP gate inside readDeviceBlocks() and only THEN
-     * copied the shared DMA bounce out to the request.  A concurrent request
-     * on the other published window could take the gate and start its own
-     * DMA into the SAME bounce while this thread was still copying -- every
-     * command reports success, the data is a mix of two requests, roughly
-     * once per 500k requests under daemon-phase concurrency (single CPU:
-     * preemption between the unlock and the copy-out is enough).  Read,
-     * verify and copy-out now happen under ONE gate hold. */
-    NativeMtkUfs *io = (secondaryWindow && gBlockMedia && gBlockMedia != this) ? gBlockMedia : this;
-    const bool useGate = gUtpGate != nullptr;
-    if (useGate) {
-      IOLockLock(gUtpGate);
-    }
-    bool chunkOk = io->readDeviceBlocksLocked(lba, blocks, dataBytesPtr);
-    if (chunkOk && readVerifyEnabled()) {
-      if (io->readDeviceBlocksLocked(lba, blocks, gVerifyChunk)) {
-        gVerifyChecked++;
-        if (memcmp(dataBytesPtr, gVerifyChunk, chunk) != 0) {
-          for (uint32_t b = 0; b < blocks; ++b) {
-            uint8_t *first = dataBytesPtr + static_cast<uint64_t>(b) * 4096;
-            const uint8_t *second = gVerifyChunk + static_cast<uint64_t>(b) * 4096;
-            if (memcmp(first, second, 4096) == 0) {
-              continue;
-            }
-            gVerifyMismatch++;
-            /* Majority vote: the third read decides which copy to serve. */
-            if (!io->readDeviceBlocksLocked(lba + b, 1, gVerifyExpect)) {
-              IOLog("NativeMtkUfs: VERIFY MISMATCH lba=%llu block=%u (tiebreak read failed, keeping first)\n",
-                      static_cast<unsigned long long>(lba + b), b);
-              continue;
-            }
-            if (memcmp(gVerifyExpect, second, 4096) == 0) {
-              memcpy(first, second, 4096);
-              gVerifyFixed++;
-              IOLog("NativeMtkUfs: VERIFY FIXUP lba=%llu block=%u (first copy was bad, served re-read)\n",
-                      static_cast<unsigned long long>(lba + b), b);
-            } else {
-              IOLog("NativeMtkUfs: VERIFY MISMATCH lba=%llu block=%u (re-read was bad, kept first)\n",
-                      static_cast<unsigned long long>(lba + b), b);
-            }
-          }
-        } else if (gVerifyChecked % 4096 == 0) {
-          IOLog("NativeMtkUfs: verify checked=%llu mismatch=%llu fixed=%llu\n",
-                  static_cast<unsigned long long>(gVerifyChecked),
-                  static_cast<unsigned long long>(gVerifyMismatch),
-                  static_cast<unsigned long long>(gVerifyFixed));
-        }
-      } else {
-        gVerifyChecked++;
-      }
-    } else if (!chunkOk) {
-      /* fall through to the error path below */
-    } else {
-      gVerifyChecked++;
-    }
-    if (chunkOk && buffer->writeBytes(done, dataBytesPtr, chunk) != chunk) {
-      chunkOk = false;
+    const bool read = io && io->online && io->readDeviceBlocksLocked(lba, blocks, nullptr);
+    if (!read || buffer->writeBytes(done, io->dataBytesPtr, chunk) != chunk)
       result = kIOReturnIOError;
-    }
-    if (useGate) {
-      IOLockUnlock(gUtpGate);
-    }
-    if (!chunkOk) {
-      if (result == kIOReturnSuccess) {
-        result = kIOReturnError;
-      }
-      break;
-    }
+    IOLockUnlock(gUtpGate);
+    if (result != kIOReturnSuccess) break;
     done += chunk;
   }
   IOLockUnlock(gate);
 
-  completion->action(completion->target, completion->parameter, result, done);
   const uint32_t request = native_mtkufs_block_requests;
   if (request <= 32) {
     IOLog("NativeMtkUfs: io done req=%u block=%llu count=%llu result=0x%x "
@@ -3117,6 +2953,8 @@ IOReturn NativeMtkUfs::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block
             static_cast<unsigned long long>(done),
             static_cast<unsigned long long>(buffer->getLength()));
   }
+  // The callback may immediately release both the request and the device.
+  completion->action(completion->target, completion->parameter, result, done);
   return kIOReturnSuccess;
 }
 
