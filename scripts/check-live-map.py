@@ -22,6 +22,27 @@ def ranges(node):
         yield base, base + size
 
 
+def pmsg_range(args, blocked, desc):
+    # Only the observed K70U layout. In particular no ftrace or ECC allowance.
+    expected = {b"mem_address": 0x48090000, b"mem_size": 0xe0000,
+                b"pmsg_size": 0x80000, b"console_size": 0x40000}
+    seen = {}
+    for token in args.rstrip(b"\0").split():
+        if not token.startswith(b"ramoops."):
+            continue
+        key, _, value = token[8:].partition(b"=")
+        require(key in expected and key not in seen and re.fullmatch(rb"0x[0-9a-fA-F]+", value),
+                "unexpected ramoops parameter")
+        seen[key] = int(value, 16)
+    require(seen == expected, "ramoops boot arguments differ from K70U reference")
+    base = seen[b"mem_address"]
+    end = base + seen[b"mem_size"]
+    reserved = [(a, b) for a, b, name in blocked if name.endswith("-pstore")]
+    require(reserved == [(base, end)] and desc.get("Pstore") == (base, end),
+            "pstore reservation disagrees with firmware or boot arguments")
+    return end - seen[b"pmsg_size"], end
+
+
 def audit(blob, source, read_fdt):
     tree = read_fdt(blob)
     chosen, = [n for n in tree.children if n.name == "chosen"]
@@ -70,6 +91,10 @@ def audit(blob, source, read_fdt):
         else:
             require("MEM_RES," in line, f"unknown type for {name}")
     require(desc["Display Reserved"] == display, "display disagreement")
+    pmsg = pmsg_range(chosen.properties["bootargs"], blocked, desc)
+    require(desc["Pstore"] not in [(a, b) for a, b, name in writable],
+            "pstore must stay reserved")
+    print(f"expected pmsg [{pmsg[0]:#x}, {pmsg[1]:#x}), ring header untested")
     low, high = desc["Incoming Initrd"]
     require(low <= initrd[0] < initrd[1] <= high, "initrd outside envelope")
     require(desc["LK DTB"][1] - desc["LK DTB"][0] >= len(blob), "DTB too large")

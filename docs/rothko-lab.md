@@ -248,3 +248,7 @@ python scripts/entry/lab_sign.py /local/0a4875.offline.bin /local/lab-keys /loca
 保留的 console-ramoops-0 在 1.927092 秒处显示 init 退出，exitcode=0x00007f00，随即 panic。缺少槽位和实验版本标记，不能锁定到某一轮，也不能证明具体缺失的依赖。后续切槽需在单独的硬件 Fastboot 会话确认实际结果。不要直接启动空逻辑分区的 B 槽 Android。
 
 可选的 Linux 日志读取器 scripts/entry/init.c 只服务于返回路径。将 LAB_TAG 定义为六位十六进制字符串。Zig 0.13 以 aarch64-linux-musl、静态、无 libc 编译生成 2,224 字节 ELF。Unicorn 模拟系统调用分别注入同版本完成值、pending! 和其他版本，输出对应完成值、pending!、missing! 并请求 bootloader。未作为 PID 1 上机。只有 XNU 中发出的标记才能支持入口归因。
+
+### 对照上游原生入口日志
+
+本机 FDT 保留的 pstore 与 4dffe3f 固件表均为 [0x48090000, 0x48170000)。启动参数显示 console_size 为 0x40000，pmsg_size 为 0x80000。按该布局推算 pmsg 为 [0x480f0000, 0x48170000)。只读脚本 scripts/check-live-map.py 已接受真实 FDT，并拒绝内存中改小 pmsg 或移除 pstore 名称的两个样本。没有读写物理环形缓冲区。头部状态、跨重启保留及 24B156 入口记录仍需实测。详见[参考方案差异](mt6989.md#把可复现的步骤和实机记录分开)。
