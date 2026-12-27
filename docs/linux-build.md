@@ -23,7 +23,7 @@ python3 scripts/build-iphone-linux.py ../deps ../check-k70u --prepare-only
 
 ## 核对范围
 
-- 构建脚本只将目标设备配置、DTS 和选定的系统配置放入临时设备目录，防止历史脚本覆盖新版内核流程。原有设备驱动保留在仓库中，后续需逐个适配。
+- 构建脚本将目标设备配置、DTS、设备专用 ArmCpu 和选定的系统配置放入独立设备目录，防止历史脚本覆盖新版内核流程。主线 ArmCpu 引用了当前系统未提供的七个休眠和显示符号。隔离目录选用 K70U 的 ArmCpuStartupPolicy.h 并移除旧版屏幕调试调用。ArmDTPlatform 沿用主线子模块。
 - 默认 Linux 脚本含旧版 arm64 交叉编译设置。构建时在独立的 UniXNU 副本上应用 diting 项目的两项目标修正，选用 arm64e、iOS 27.2 部署目标和 24B156 的 SDK 标识。
 - `status.json` 保存解析结果。`checks/compiler-check.json` 记录编译器自测。以初始化后 `submodules.txt` 中的 Git 版本核对实际编译的驱动。
 - [页表配置](cpu-pages.md)保留 4 KiB。未验证 K70U 真机是否能在此版内核上完成 MMU 切换。

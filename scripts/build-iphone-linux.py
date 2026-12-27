@@ -61,6 +61,15 @@ def build(deps, work, jobs, prepare):
         shutil.copyfile(ROOT / item, device / item)
     for item in ("configs", "dts"):
         shutil.copytree(ROOT / item, device / item)
+    # K70U supplies its own GIC/IPI implementation. Match the isolated catalog
+    # to its startup header without importing other devices' display/sleep hooks.
+    shutil.copytree(ROOT / "drivers/ArmCpu", device / "drivers/ArmCpu")
+    catalog = core / "components.toml"
+    original = catalog.read_text(encoding="utf8")
+    shared = 'source_files = ["ArmCpu.cpp", "ArmCpuSleep.h"]'
+    local = 'source_files = ["ArmCpu.cpp", "ArmCpuStartupPolicy.h"]'
+    require(original.count(shared) == 1, "Unexpected ArmCpu component declaration")
+    catalog.write_text(original.replace(shared, local), encoding="utf8")
     for item in ("profile.toml", "configs/ios.config", "patches/xnu/series"):
         name = f"os-profiles/{PROFILE}/{item}"
         target = device / name
@@ -79,6 +88,9 @@ def build(deps, work, jobs, prepare):
     subprocess.run([*cli, "defconfig", "rothko_defconfig", *args], cwd=core, check=True)
     status = json.loads(subprocess.check_output([*cli, "status", "--json", *args], cwd=core))
     board = status["board"]
+    cpu = [m for m in status["modules"] if m["name"] == "ArmCpu" and m["kind"] == "driver"]
+    require(len(cpu) == 1 and Path(cpu[0]["path"]) == device / "drivers/ArmCpu",
+            "Expected the K70U CPU driver")
     xnu = [m["pin"] for m in status["modules"] if m["kind"] == "refer" and m["name"] == "xnu"]
     require(status["configured"] and board["os"]["name"] == PROFILE
             and board["arch"]["name"] == "arm64e" and board["ipsw"]["product"] == "iPhone18,2"

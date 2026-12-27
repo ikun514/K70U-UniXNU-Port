@@ -54,8 +54,6 @@ volatile int32_t armcpu_smp_psci_rc[8];
 #define ARMCPU_SMP_SLOTS 8
 static_assert(ARMCPU_SMP_SLOTS == armcpu_startup::Slots, "CPU evidence slot count");
 
-extern "C" void yunluo_paint_band (int band, unsigned int color);
-
 class ArmCpu : public IOCPU {
   OSDeclareDefaultStructors (ArmCpu)
   OSSharedPtr<IOMemoryMap> distributor;
@@ -418,7 +416,6 @@ void ArmCpu::enableGic (void)
 
 bool ArmCpu::start (IOService *provider)
 {
-  yunluo_paint_band (7, 0xFF0080FF);   /* gray: ArmCpu::start */
   unsigned skip = 0;
   PE_parse_boot_argn ("armcpu-skip-gic", &skip, sizeof (skip));
   skipGic = skip != 0;
@@ -455,7 +452,6 @@ bool ArmCpu::start (IOService *provider)
     __asm__ volatile ("mrs %0, mpidr_el1" : "=r" (bootMpidr));
     armcpu_boot_mpidr = static_cast<uint32_t> (bootMpidr);
     if ((!skipGic && !prepareGic ()) || !IOCPU::start (provider)) { return false; }
-    yunluo_paint_band (8, 0xFF008000);   /* gray: ArmCpu GIC ready (boot CPU) */
   }
   cpuName = OSSymbol::withCStringNoCopy ("ARM architectural boot CPU");
   if (cpuName == nullptr) { return false; }
@@ -671,7 +667,6 @@ void ArmCpu::dispatch (void *target, void *, void *, int)
 
 void ArmCpu::interrupt (void)
 {
-  yunluo_paint_band (10, 0xFFFFFF00);   /* gray: ArmCpu IRQ entry */
   unsigned drained=0;
   for (;;) {
     armcpu_irq_phase=1;
@@ -731,7 +726,6 @@ void ArmCpu::interrupt (void)
 
 void ArmCpu::signalCPU (IOCPU *target)
 {
-  yunluo_paint_band (9, 0xFF8000FF);   /* gray: ArmCpu::signalCPU */
   ArmCpu *peer = OSDynamicCast (ArmCpu, target);
   if (peer == nullptr || !armcpu_startup::signalTargetValid(peer->signalTarget ())) {
     panic ("ArmCpu: unsupported CPU signal target");
