@@ -204,3 +204,9 @@ adb exec-out su -c 'cat /sys/firmware/fdt' | python scripts/check-live-map.py ..
 **撤回实机使用。** [842a7f6](https://github.com/ikun514/K70U-UniXNU-Port/commit/842a7f6845c577320e87c4dadeca1376fc4059f8) 生成的 `xnu-return-02.img` 使用标记 c94ea7，文件大小 32,014,336 字节。内核区解压后大小 0x03BC0000。测试前确认 boot_a 的头部和原始压缩内核与本地配套 boot.img 一致。A 槽 Android 和 KernelSU 正常，未命中标记。
 
 硬件 Fastboot 对 boot_a 的写入与重启均返回 OKAY。观察窗口内没有检测到同一设备的 ADB 或 Fastboot 接口。没有取得预期的启动参数标记，尚不能判断内核是否解压、是否到达诊断页或 XNU 入口，也不能定位到具体指令。仿真只覆盖到交回 Linux 的第一条指令，未包含启动加载程序及后续 Linux 初始化。此次测试不含 UEFI。未写 LK、vbmeta、B 槽或分区表。
+
+#### 超时后的 USB 记录
+
+Windows 设备到达记录显示 MediaTek USB Port 在相对时间 0、57、115、172 秒出现，分别停留约 5、5、5、4 秒。该窗口没有新的 Android Bootloader Interface 连接记录。普通 Fastboot 无法通过这种短暂的串口执行恢复。未向串口写入数据。端口出现不能证明到达 XNU 或判定具体复位原因。
+
+恢复目标为原先核对过的同版本 Android `boot.img` 和当前设备的 `boot_a`，保留 KernelSU 所用的 `init_boot_a`。恢复完成后先核对 A 槽启动状态及上一次启动的 pstore 标记。禁用整包恢复和任何可能改写 LK 的流程。
