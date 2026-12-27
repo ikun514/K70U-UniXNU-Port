@@ -749,3 +749,13 @@ THREAD CONFIG RETURN INTENA SCREEN COMMPG COMTXT MACINI VNGUAR DTRACE TCRUN! TCL
 F10 保留 F08 的 GIC 句柄。38 个位置覆盖 arm_vm_prot_finalize 内的内存释放、段权限收尾、cpu_stack_alloc、arm64_replace_bootstack、延迟释放及后续服务匹配。MFPAN! 和 VMPAN! 分别只覆盖 ml_static_mfree 的 panic 分支与页表辅助函数中的栈检查失败分支。DEFER! 位于 vm_page_free_list 调用前。未更改系统保护或异常处理行为。
 
 check_f03.py 的 --f10 模式通过 38 处调用仿真。压缩 Image 长 40046402，主体 40050688 字节，签名元数据偏移 40067072。
+
+### F10 真机结果
+
+[9bd1d07](https://github.com/ikun514/K70U-UniXNU-Port/commit/9bd1d072d8d0c69a5dad4a6119ce0a6af43d2596)，固件 3e0d77d，K70U-F10/boot.lab.bin。沿用配套 init_boot_b 和完整 vbmeta_b，仅写 boot_b，硬件 Fastboot 确认 A 成功可启动、B 活跃且有六次尝试。未写 A 槽分区或 LK。
+
+251 秒后 Android A 启动完成，uid 0、SELinux Enforcing。boot_b 标记 k70u.uefi=3e0d77d:f10，压缩长度 40046402。224 字节 pmsg-ramoops-0 中有 8 条 K70U-F10 记录，console-ramoops-0 没有项目记录。
+
+THREAD COMMPG KLDEND LOCKIN VMFNL! PHYSKV LOWMEM PLKTXT
+
+PLKTXT 是 arm_vm_prot_finalize 更新 __PRELINK_TEXT 映射前的调用位置。未见 PLKDAT，尚未进入本轮的启动栈分配记录点。未捕获具体断言。
