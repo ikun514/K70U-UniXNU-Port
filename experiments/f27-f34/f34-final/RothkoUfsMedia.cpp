@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// F34 24B156 read-only UFS (OS + SystemOS) and RAM (AppOS) IOBlockStorageDevices.
+#include <IOKit/IOLib.h>
+#include <IOKit/IOMemoryDescriptor.h>
+#include <IOKit/storage/IOBlockStorageDevice.h>
+#include <libkern/c++/OSString.h>
+#include "LabLog.h"
+#include "RothkoUfsEngine.h"
+
+static_assert(sizeof(IOBlockStorageDevice) == 144, "24B156 storage class size");
+static constexpr UInt64 kBlockBytes = 4096;
+static unsigned gOsReads, gSysReads, gAppReads;
+static unsigned gOsErrLogged, gSysErrLogged;
+
+class RothkoRamMedia final : public IOBlockStorageDevice {
+    OSDeclareDefaultStructors(RothkoRamMedia)
+    const unsigned char *ramBytes = nullptr;
+    UInt64 blocks = 0;
+    int ufsIndex = -1; // -1 = RAM AppOS, 0 = UFS OS, 1 = UFS SystemOS
+    const char *product = "ReadOnly";
+    // Per-device scratch page bounce for direct copy-out (no huge stack frame)
+    unsigned char *bounce = nullptr;
+    IOLock *ioLock = nullptr;
+
+public:
+    bool configureRam(const unsigned char *data, UInt64 count) {
+        ramBytes = data; blocks = count; ufsIndex = -1; product = "AppOS RAM";
+        return setProperty(kIOBlockStorageDeviceTypeKey, kIOBlockStorageDeviceTypeGeneric);
+    }
+    bool configureUfs(int idx, UInt64 count, const char *name) {
+        ufsIndex = idx; blocks = count; product = name;
+        ioLock = IOLockAlloc();
+        bounce = static_cast<unsigned char *>(IOMalloc(128 * 1024));
+        if (!ioLock || !bounce) return false;
+        return setProperty(kIOBlockStorageDeviceTypeKey, kIOBlockStorageDeviceTypeGeneric);
+    }
+    void free() override {
+        if (bounce) { IOFree(bounce, 128 * 1024); bounce = nullptr; }
+        if (ioLock) { IOLockFree(ioLock); ioLock = nullptr; }
+        IOBlockStorageDevice::free();
+    }
+    char *getVendorString() override { return const_cast<char *>("Rothko"); }
+    char *getProductString() override { return const_cast<char *>(product); }
+    char *getRevisionString() override { return const_cast<char *>("1"); }
+    char *getAdditionalDeviceInfoString() override { return const_cast<char *>("Read-only"); }
+    IOReturn doEjectMedia() override { return kIOReturnUnsupported; }
+    IOReturn doFormatMedia(UInt64) override { return kIOReturnNotWritable; }
+    UInt32 doGetFormatCapacities(UInt64 *, UInt32) const override { return 0; }
+    IOReturn reportBlockSize(UInt64 *size) override { *size = kBlockBytes; return kIOReturnSuccess; }
+    IOReturn reportMaxValidBlock(UInt64 *last) override {
+        if (!blocks) return kIOReturnNotReady;
+        *last = blocks - 1;
+        return kIOReturnSuccess;
+    }
+    IOReturn reportEjectability(bool *value) override { *value = false; return kIOReturnSuccess; }
+    IOReturn reportRemovability(bool *value) override { *value = false; return kIOReturnSuccess; }
+    IOReturn reportWriteProtection(bool *value) override { *value = true; return kIOReturnSuccess; }
+    IOReturn reportMediaState(bool *present, bool *changed) override {
+        *present = (ufsIndex >= 0 || ramBytes != nullptr) && blocks > 0;
+        if (changed) *changed = false;
+        return kIOReturnSuccess;
+    }
+    IOReturn doSynchronize(UInt64, UInt64, IOStorageSynchronizeOptions) override { return kIOReturnSuccess; }
+    IOReturn doUnmap(IOBlockStorageDeviceExtent *, UInt32, IOStorageUnmapOptions) override { return kIOReturnNotWritable; }
+    IOReturn doAsyncReadWrite(IOMemoryDescriptor *, UInt64, UInt64, IOStorageAttributes *,
+                              IOStorageCompletion *) override;
+};
+OSDefineMetaClassAndStructors(RothkoRamMedia, IOBlockStorageDevice)
+
+IOReturn RothkoRamMedia::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block, UInt64 count,
+                                          IOStorageAttributes *, IOStorageCompletion *completion)
+{
+    if (!buffer || !completion || !completion->action || !count ||
+        block >= blocks || count > blocks - block ||
+        count > 0xFFFFFFFFULL / kBlockBytes ||
+        buffer->getLength() < count * kBlockBytes)
+        return kIOReturnBadArgument;
+    if (buffer->getDirection() != kIODirectionIn) return kIOReturnNotWritable;
+
+    const UInt64 length = count * kBlockBytes;
+    IOReturn status = kIOReturnSuccess;
+    UInt64 done = 0;
+
+    if (ufsIndex < 0) {
+        if (!ramBytes) return kIOReturnNotReady;
+        done = buffer->writeBytes(0, ramBytes + block * kBlockBytes, length);
+        status = (done == length) ? kIOReturnSuccess : kIOReturnIOError;
+        if (status == kIOReturnSuccess && !__atomic_exchange_n(&gAppReads, 1u, __ATOMIC_RELAXED))
+            ROTHKO_MARK("APPR01");
+    } else {
+        if (!ioLock || !bounce) return kIOReturnNotReady;
+        IOLockLock(ioLock);
+        while (done < length) {
+            const uint32_t remBlocks = static_cast<uint32_t>((length - done) / kBlockBytes);
+            const uint32_t chunkBlocks = (remBlocks > 32U) ? 32U : remBlocks;
+            const uint32_t chunkBytes = chunkBlocks * static_cast<uint32_t>(kBlockBytes);
+            const uint64_t rel = block + done / kBlockBytes;
+            if (!rothkoUfsRead(static_cast<unsigned>(ufsIndex), rel, chunkBlocks, bounce) ||
+                buffer->writeBytes(done, bounce, chunkBytes) != chunkBytes) {
+                status = kIOReturnIOError;
+                if (ufsIndex == 0 && !__atomic_exchange_n(&gOsErrLogged, 1u, __ATOMIC_RELAXED)) {
+                    ROTHKO_MARK("OSERR!");
+                    rothkoHex32("OEL", static_cast<uint32_t>(rel));
+                } else if (ufsIndex == 1 && !__atomic_exchange_n(&gSysErrLogged, 1u, __ATOMIC_RELAXED)) {
+                    ROTHKO_MARK("SYSERR");
+                    rothkoHex32("SEL", static_cast<uint32_t>(rel));
+                }
+                break;
+            }
+            done += chunkBytes;
+        }
+        IOLockUnlock(ioLock);
+        if (status == kIOReturnSuccess) {
+            if (ufsIndex == 0) {
+                const unsigned n = __atomic_add_fetch(&gOsReads, 1u, __ATOMIC_RELAXED);
+                if (n == 1) ROTHKO_MARK("OSR001");
+                else if (n == 16) ROTHKO_MARK("OSR016");
+                else if (n == 64) ROTHKO_MARK("OSR064");
+                else if (n == 128) ROTHKO_MARK("OSR128");
+                else if (n == 256) ROTHKO_MARK("OSR256");
+                else if (n == 512) ROTHKO_MARK("OSR512");
+                else if (n == 2048) ROTHKO_MARK("OSR02K");
+                else if (n == 8192) ROTHKO_MARK("OSR08K");
+            } else {
+                const unsigned n = __atomic_add_fetch(&gSysReads, 1u, __ATOMIC_RELAXED);
+                if (n == 1) ROTHKO_MARK("SYSR01");
+                else if (n == 8) ROTHKO_MARK("SYSR08");
+                else if (n == 32) ROTHKO_MARK("SYSR32");
+                else if (n == 64) ROTHKO_MARK("SYSR64");
+                else if (n == 512) ROTHKO_MARK("SYS512");
+                else if (n == 2048) ROTHKO_MARK("SYS02K");
+            }
+        }
+    }
+    completion->action(completion->target, completion->parameter, status, done);
+    return kIOReturnSuccess;
+}
+
+static char gSysDevPath[64];
+static unsigned gSysDevReady;
+extern "C" const char *rothkoSystemOsDev(void)
+{
+    if (__atomic_load_n(&gSysDevReady, __ATOMIC_ACQUIRE)) return gSysDevPath;
+    // Live IORegistry lookup for SystemOS IOMedia once IOMediaBSDClient has set BSD Name.
+    OSString *target = OSString::withCString("C78313FC-73C7-461D-A8A7-D3273E1B2B7B");
+    OSDictionary *match = target ? IOService::propertyMatching(OSSymbol::withCString("UUID"), target) : nullptr;
+    if (target) target->release();
+    if (match) {
+        OSIterator *it = IOService::getMatchingServices(match);
+        match->release();
+        if (it) {
+            OSObject *obj = nullptr;
+            while ((obj = it->getNextObject())) {
+                auto *svc = OSDynamicCast(IOService, obj);
+                if (!svc) continue;
+                auto *bn = OSDynamicCast(OSString, svc->getProperty("BSD Name"));
+                if (bn && bn->getCStringNoCopy() && bn->getCStringNoCopy()[0]) {
+                    const char *s = bn->getCStringNoCopy();
+                    char full[64] = "/dev/";
+                    unsigned i = 5;
+                    while (*s && i < sizeof(full) - 1) full[i++] = *s++;
+                    full[i] = 0;
+                    memcpy(gSysDevPath, full, i + 1);
+                    __atomic_store_n(&gSysDevReady, 1u, __ATOMIC_RELEASE);
+                    rothkoPmsgStage("SYS_DEV_LIVE", gSysDevPath);
+                    break;
+                }
+            }
+            it->release();
+        }
+    }
+    return __atomic_load_n(&gSysDevReady, __ATOMIC_ACQUIRE) ? gSysDevPath : nullptr;
+}
+
+static bool bsdClientPublished(void *, void *, IOService *service, IONotifier *)
+{
+    IOService *media = service ? service->getProvider() : nullptr;
+    if (!media) return true;
+    auto *uuid = OSDynamicCast(OSString, media->getProperty("UUID"));
+    if (!uuid) return true;
+    if (uuid->isEqualTo("C78313FC-73C7-461D-A8A7-D3273E1B2B7B")) {
+        auto *bn = OSDynamicCast(OSString, media->getProperty("BSD Name"));
+        if (!bn) bn = OSDynamicCast(OSString, service->getProperty("BSD Name"));
+        if (bn && bn->getCStringNoCopy() && bn->getCStringNoCopy()[0] && !__atomic_load_n(&gSysDevReady, __ATOMIC_ACQUIRE)) {
+            const char *s = bn->getCStringNoCopy();
+            char full[64] = "/dev/";
+            unsigned i = 5;
+            while (*s && i < sizeof(full) - 1) full[i++] = *s++;
+            full[i] = 0;
+            memcpy(gSysDevPath, full, i + 1);
+            __atomic_store_n(&gSysDevReady, 1u, __ATOMIC_RELEASE);
+            rothkoPmsgStage("SYS_BSD_CB", gSysDevPath);
+        }
+    }
+    return true;
+}
+
+static void recordBsd(const char *tag, IOService *service, bool saveSys)
+{
+    auto *bn = OSDynamicCast(OSString, service->getProperty("BSD Name"));
+    if (!bn) { rothkoPmsgStage(tag, "(no-bsd)"); return; }
+    const char *s = bn->getCStringNoCopy();
+    if (!s || !s[0]) return;
+    char full[64] = "/dev/";
+    unsigned i = 5;
+    while (*s && i < sizeof(full) - 1) full[i++] = *s++;
+    full[i] = 0;
+    rothkoPmsgStage(tag, full);
+    if (saveSys && !__atomic_load_n(&gSysDevReady, __ATOMIC_ACQUIRE)) {
+        memcpy(gSysDevPath, full, i + 1);
+        __atomic_store_n(&gSysDevReady, 1u, __ATOMIC_RELEASE);
+    }
+}
+
+static bool mediaPublished(void *, void *, IOService *service, IONotifier *)
+{
+    auto *uuid = OSDynamicCast(OSString, service->getProperty("UUID"));
+    if (uuid) {
+        if (uuid->isEqualTo("2913A3C9-CACD-44DB-A47E-90F19C3610A5")) {
+            ROTHKO_MARK("OSUUID");
+            recordBsd("OS_DEV", service, false);
+        } else if (uuid->isEqualTo("C78313FC-73C7-461D-A8A7-D3273E1B2B7B")) {
+            ROTHKO_MARK("SYSUUI");
+            recordBsd("SYS_DEV", service, true);
+        } else if (uuid->isEqualTo("3A8063C9-676F-44A3-B140-FE3C61DD90AE")) {
+            ROTHKO_MARK("APPUUI");
+            recordBsd("APP_DEV", service, false);
+        }
+    }
+    return true;
+}
+
+bool rothkoPublishUfsAndApp(const unsigned char *appBytes, const RothkoUfsLayout &layout)
+{
+    auto *parent = IOService::getResourceService();
+    if (!parent || !layout.valid) return false;
+
+    OSDictionary *match = IOService::serviceMatching("IOMedia");
+    if (match) IOService::addMatchingNotification(gIOPublishNotification, match, mediaPublished, nullptr);
+    OSDictionary *bmatch = IOService::serviceMatching("IOMediaBSDClient");
+    if (bmatch) IOService::addMatchingNotification(gIOPublishNotification, bmatch, bsdClientPublished, nullptr);
+
+    auto *sysDev = new RothkoRamMedia;
+    auto *osDev  = new RothkoRamMedia;
+    if (!sysDev || !osDev) {
+        if (sysDev) sysDev->release();
+        if (osDev) osDev->release();
+        return false;
+    }
+    bool okSys = sysDev->init(nullptr) && sysDev->configureUfs(1, layout.systemOs.blockCount, "UFS SystemOS RO") &&
+                 sysDev->attach(parent) && sysDev->start(parent);
+    if (!okSys) {
+        sysDev->detach(parent); sysDev->release(); osDev->release();
+        ROTHKO_MARK("SYSFL!"); return false;
+    }
+    bool okOs = osDev->init(nullptr) && osDev->configureUfs(0, layout.os.blockCount, "UFS OS RO") &&
+                osDev->attach(parent) && osDev->start(parent);
+    if (!okOs) {
+        osDev->detach(parent); osDev->release();
+        sysDev->detach(parent); sysDev->release();
+        ROTHKO_MARK("OSFL!!"); return false;
+    }
+
+    // Optional AppOS RAM disk (already validated by Runtime.cpp)
+    if (appBytes) {
+        auto *appDev = new RothkoRamMedia;
+        if (appDev && appDev->init(nullptr) && appDev->configureRam(appBytes, 4096) &&
+            appDev->attach(parent) && appDev->start(parent)) {
+            appDev->registerService();
+            ROTHKO_MARK("APPSUB");
+        }
+        if (appDev) appDev->release();
+    }
+
+    // Publish SystemOS before OS root candidate.
+    sysDev->registerService();
+    ROTHKO_MARK("SYSSUB");
+    sysDev->release();
+    osDev->registerService();
+    ROTHKO_MARK("OSSUB!");
+    osDev->release();
+    return true;
+}

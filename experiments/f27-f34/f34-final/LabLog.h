@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#pragma once
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void rothkoMapLabLog(void);
+void rothkoAppendLabRecord(const char *record);
+void rothkoHex32(const char tag3[3], uint32_t value);
+void rothkoPmsgPutc(char c);
+void rothkoPmsgStr(const char *s);
+void rothkoPmsgStage(const char *tag, const char *detail);
+void rothkoPmsgProc(const char *tag, int pid, const char *name, int code);
+void rothkoPmsgPanicPutc(char c);
+
+#ifdef __cplusplus
+}
+#endif
+
+#define ROTHKO_MARK(label) do { \
+    static_assert(sizeof(label) == 7, "expected a six-character stage"); \
+    rothkoAppendLabRecord("K70U-F34:" label "\n"); \
+} while (0)
