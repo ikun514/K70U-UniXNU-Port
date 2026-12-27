@@ -1370,3 +1370,9 @@ blocks=32241 us=1200391
 ```
 
 HS-G1 模式、收发档位、通道数和系列回读通过。策略装载共 132059136 字节，含末块填充，计入分配的平均速度为 104.92 MiB/s。计时结束点为最后一次读取返回，未计入后续签名认证。VROK!! 说明两个签名策略均已被 VerifiedRoot 打开。三个 registerService 调用已返回。未观察到 APPR01、SYSR01、OSR001、读取错误、OSUUID、ROOT、AUTH 或 INIT。只证明发布请求已提交，尚不能确认服务匹配、上层回调执行、APFS 认证或用户态启动。下一项测量为签名认证耗时、服务匹配、首次请求参数检查及数据交付。
+
+### F38 发布前诊断
+
+`--probe-media PUBLIC_ANCHOR` 和 `fileset_volume.py --f38` 复用 F37 的 HS-G1 及 F36 签名包。在 VRREAD 与 VROK!! 之间增加第二个完成时间点。首次发布前调用真实传输接口，依次对两卷的第一个块执行只读、逐块认证和 NXSB 几何检查。仅在两次探测成功时才注册服务。PRIO!! 表示没有收到数据，PRBAD! 表示收到数据后认证或几何检查未通过。OSPASS 与 SYPASS 不等于挂载成功。
+
+MSTATE 表示进入设备状态回调，MEDPUB 表示观察到 IOMedia 发布事件，单独不能归因于某个卷。OSCALL、SYCALL、APCALL 记录三类设备各自的首次 IOStorage 请求入口，ARGOK!、LOCKIN、IODONE 分别表示参数检查通过、取得读锁、准备回调。IODONE 本身不能证明读盘成功。主机使用现有签名包和两份原始卷测试发布前的读取，正常路径通过，篡改内存数据及模拟读取失败分别得到 PRBAD! 和 PRIO!!。

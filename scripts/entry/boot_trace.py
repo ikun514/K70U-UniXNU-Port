@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decode F35 through F37 pmsg records without printing unrelated console or userspace data."""
+"""Decode F35 through F38 pmsg records without printing unrelated console or userspace data."""
 import argparse
 from pathlib import Path
 import re
@@ -12,14 +12,14 @@ FIELDS = {
     "RESUME": "syscall error", "FAULT": "pc esr far", "RESULT": "fault result",
     "FAIL": "pc result far", "BREAK": "pc esr",
 }
-START = re.compile(rb"K70U-(F35|F36|F37):UFSIN!\n")
+START = re.compile(rb"K70U-(F35|F36|F37|F38):UFSIN!\n")
 EVENT = re.compile(rb"\[S\]([A-Z]+): ((?:0x[0-9a-f]{1,16} ){3}0x[0-9a-f]{1,16})\r?\n")
 
 
 def decode(log):
     starts = list(START.finditer(log))
     if not starts:
-        raise ValueError("no F35 through F37 UFS start marker")
+        raise ValueError("no F35 through F38 UFS start marker")
     latest = starts[-1]
     tag = latest[1]
     log = log[latest.start():]
@@ -27,11 +27,19 @@ def decode(log):
         raise ValueError("mixed image markers after last start")
     pattern = rb"K70U-" + tag + rb":([A-Z0-9!]{6})\n"
     yield tag.decode() + " media " + " ".join(m.decode() for m in re.findall(pattern, log))
-    if tag == b"F37":
-        for key, raw in re.findall(rb"F37:(PRE|REJ|BAD|GOT|PMC|ERR|TMO)([0-9a-f]{8})\n", log):
+    if tag in (b"F37", b"F38"):
+        for key, raw in re.findall(tag + rb":(PRE|REJ|BAD|GOT|PMC|ERR|TMO)([0-9a-f]{8})\n", log):
             yield f"link {key.decode()}={int(raw, 16):#x}"
-        for blocks, usecs in re.findall(rb"F37:BLK([0-9a-f]{8})\nF37:USE([0-9a-f]{8})\n", log):
+        timings = tag + rb":BLK([0-9a-f]{8})\n" + tag + rb":USE([0-9a-f]{8})\n"
+        end = None
+        for blocks, usecs in re.findall(timings, log):
             count, us = int(blocks, 16), int(usecs, 16)
+            if count == 32241:
+                if end is not None:
+                    if tag == b"F38" and us >= end:
+                        yield f"policy authentication us={us-end}"
+                    continue
+                end = us
             if 0 < count <= 32241 and us:
                 yield f"policy blocks={count} us={us} cumulative={count * 1e6 / 256 / us:.2f} MiB/s"
     pending = {"CALL": {}, "FAULT": {}}

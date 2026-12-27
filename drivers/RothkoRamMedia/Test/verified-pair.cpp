@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Host replay. Link with VerifiedRoot and the OpenSSL test provider.
-#include "../VerifiedPair.h"
+#include "MediaProbe.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
 
 extern "C" const vr_crypto *host_provider(void);
+static const char *lastMarker;
+extern "C" void rothkoAppendLabRecord(const char *value) { lastMarker = value; }
 static FILE *images[2];
 static unsigned calls;
 static bool damage;
@@ -86,9 +88,15 @@ int main(int argc, char **argv) {
         assert(!io(i,0,32));
         damage=false;
         for (auto byte:dest.bytes) assert(byte == 0xa5);
-        fclose(images[i]);
+
     }
     assert(calls==6 && dest.writes==4);
+    assert(Rothko::probeMedia(pair, readWindow, scratch) && strstr(lastMarker,"SYPASS"));
+    damage=true;
+    assert(!Rothko::probeMedia(pair, readWindow, scratch) && strstr(lastMarker,"PRBAD!"));
+    auto failedRead = [](unsigned, uint64_t, uint32_t, void *) { return false; };
+    assert(!Rothko::probeMedia(pair, failedRead, scratch) && strstr(lastMarker,"PRIO!!"));
+    for (auto file:images) fclose(file);
     free(b);
     puts("Verified both signed windows. Ordered pair, generation, signature, range and copy-out checks passed.");
     return 0;

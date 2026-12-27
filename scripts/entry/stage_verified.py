@@ -12,7 +12,7 @@ def replace(path, old, new):
     path.write_text(text.replace(old, new))
 
 
-def stage(media, anchor, g1=False):
+def stage(media, anchor, g1=False, probe_io=False):
     key = anchor.read_bytes()
     if len(key) != 395 or key[:8] != b"VROOTKEY" or key[-3:] != b"\x01\x00\x01":
         raise ValueError("use a 395-byte independent VerifiedRoot public anchor")
@@ -67,3 +67,36 @@ struct PolicyAllocation {
         replace(media / "PolicyWindow.h", "        done += n;", """        done += n;
         if (done <= 128 || !(done % 1024) || done == policyBlocks)
             engine.policyProgress(done);""")
+
+    if probe_io:
+        shutil.copyfile(ROOT / "drivers/RothkoRamMedia/MediaProbe.h", media / "MediaProbe.h")
+        replace(media / "LabLog.h", "K70U-F37:", "K70U-F38:")
+        replace(media / "LabLog.cpp", "'F','3','7',':'", "'F','3','8',':'")
+        replace(builder, "(F37 signed HS-G1 UFS and AppOS RAM)", "(F38 signed media probe)")
+        replace(media / "PolicyWindow.h", '    ROTHKO_MARK("VROK!!");', """    engine.policyProgress(policyBlocks);
+    ROTHKO_MARK("VROK!!");""")
+        replace(engine, '#include "LinkG1.h"', '#include "LinkG1.h"\n#include "MediaProbe.h"')
+        replace(engine, "    if (!gEngine.start()) return false;", """    if (!gEngine.start()) return false;
+    static uint8_t privatePage[VR_BLOCK_BYTES];
+    if (!Rothko::probeMedia(rothkoMediaPolicy, rothkoUfsRead, privatePage)) return false;""")
+        replace(io, "        *present = (ufsIndex", """        static unsigned seenState;
+        if (!__atomic_exchange_n(&seenState, 1u, __ATOMIC_RELAXED)) ROTHKO_MARK("MSTATE");
+        *present = (ufsIndex""")
+        replace(io, "    if (!buffer || !completion", """    static unsigned entered[3];
+    const unsigned slot = ufsIndex == 0 ? 0 : ufsIndex == 1 ? 1 : 2;
+    const bool first = !__atomic_exchange_n(&entered[slot], 1u, __ATOMIC_RELAXED);
+    if (first) {
+        if (slot == 0) ROTHKO_MARK("OSCALL");
+        else if (slot == 1) ROTHKO_MARK("SYCALL");
+        else ROTHKO_MARK("APCALL");
+    }
+    if (!buffer || !completion""")
+        replace(io, "    const UInt64 length = count", """    if (first) ROTHKO_MARK("ARGOK!");
+    const UInt64 length = count""")
+        replace(io, "        IOLockLock(ioLock);", """        IOLockLock(ioLock);
+        if (first) ROTHKO_MARK("LOCKIN");""")
+        replace(io, "    completion->action(", """    if (first) ROTHKO_MARK("IODONE");
+    completion->action(""")
+        replace(io, "    auto *uuid = OSDynamicCast(OSString, service->getProperty(", """    static unsigned observed;
+    if (!__atomic_exchange_n(&observed, 1u, __ATOMIC_RELAXED)) ROTHKO_MARK("MEDPUB");
+    auto *uuid = OSDynamicCast(OSString, service->getProperty(""")

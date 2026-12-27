@@ -31,6 +31,11 @@ def replay(bundle, public, images, zig, sdk, discovery=False):
             subprocess.run([*common, "-std=c11", "-c", source, "-o", obj], check=True)
             objects.append(obj)
         fixture = ROOT / "experiments/f27-f34/f34-final"
+        if not discovery:
+            (d / "MediaProbe.h").write_bytes((HERE.parent / "MediaProbe.h").read_bytes())
+            (d / "VerifiedPair.h").write_bytes((HERE.parent / "VerifiedPair.h").read_bytes())
+            log = (fixture / "LabLog.h").read_text().replace("K70U-F34:", "K70U-F38:")
+            (d / "LabLog.h").write_text(log)
         if discovery:
             for name in ("PolicyWindow.h", "VerifiedPair.h"):
                 (d / name).write_bytes((HERE.parent / name).read_bytes())
