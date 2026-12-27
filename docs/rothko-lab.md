@@ -1102,3 +1102,9 @@ THREAD PLATOK BSDINI UNLOCK VFSOUT IOBPUB BSDOUT ROOTIN IOBWAI TIMED! UNLOCK RDA
 6515998 的测试脚本和 61c275d 的驱动，IOStorageFamily 7edb88f，Linux Clang 24，ld64-956.6。独立 24B156 XNU 构建完成。NativeMtkUfs.o 为 383640 字节，193 项导入，公开基类参与部分链接后 UfsHostLinkTest.o 为 76360 字节，202 项导入，基类未解析项从 7 降为 0。符号表仍包含 checkHandoff、allocateHostMemory、runUtp、readDeviceBlocksLocked 等函数。
 
 按前文 llvm-nm 方法与独立 XNU 比较，并从设备所用 93503488 字节 MH_FILESET 的 com.apple.kernel 子映像读取 LC_SYMTAB，收集非调试且外部已定义的 24522 个名称。两个目标的差集相同。驱动单独缺 7 个基类名称，部分链接后差集为空。原集合的 IOStorageFamily 子映像仍没有符号表。这只证明链接测试的名称覆盖，不证明私有 ABI、加载、运行时注册或存储访问成立。
+
+### 按 F23 保留固件已打开的时钟
+
+驱动只接受门控和电源检查通过、CAP 和版本正确、HCE 全零、REFCLK=3、XOUFS=0x102、IP 原始值 0x01450000 的交接状态。取消原有的门控写入、RTFF 电源切换和参考时钟请求及通知。遇到不同状态时不执行冷启动流程。既不推测固件已授权接管，也不把应答等同于 DMA 可用。后续复位与链路代码仍未实测，专用分区和 DMA 条件继续阻止驱动启用。
+
+AArch64 C++17 编译期样本核对 6 次读取成功及各项异常的停止位置，包括缺少参考时钟请求或应答、异常高位、XOUFS bit 7 已置位、不同 IP 版本。

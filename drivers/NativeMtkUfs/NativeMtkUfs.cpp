@@ -16,8 +16,8 @@
 // Stage map (native_mtkufs_stage names the last completed stage):
 //   1 provider matched            6 HCE + UIC interrupts enabled
 //   2 MMIO mapped                 7 link startup + UIC 0x16 completed
-//   3 clocks enabled              8 device/geometry/unit descriptors read
-//   4 reference clock requested   9 UTP read of LBA 0 succeeded
+//   3 clocks checked              8 device/geometry/unit descriptors read
+//   4 reference clock inherited   9 UTP read of LBA 0 succeeded
 //   5 device + host reset done   10 media published
 //
 // Evidence/unknown markers use the same grades as the spec: "S" source-confirmed,
@@ -190,9 +190,9 @@ constexpr unsigned kUicArg2 = 0x98;
 constexpr unsigned kUicArg3 = 0x9C;
 
 // MediaTek vendor registers (spec §1.3, §7).
-constexpr unsigned kXoufsCtrl = 0x140;
-constexpr unsigned kRefClkCtrl = 0x144;
-constexpr unsigned kMtkHwVer = 0x2240;
+constexpr unsigned kXoufsCtrl = RothkoUfs::kXoufs;
+constexpr unsigned kMtkHwVer = RothkoUfs::kIpVersion;
+static_assert(kMtkHwVer + sizeof(uint32_t) <= kUfsWindow, "MT6989 IP register range");
 
 // HCS fields (spec §4.1).
 constexpr uint32_t kHcsDevicePresent = 1U << 0;
@@ -215,22 +215,16 @@ constexpr uint32_t kIsUicEventBits = kIsUicError | (1U << 4) | (1U << 5) |
                                      (1U << 6) | kIsUicComplete;
 constexpr uint32_t kUicMask = 0x470;  // UFSHCD_UIC_MASK (spec §4.5)
 
-// XOUFS_CTRL and REFCLK_CTRL bits (spec §1.3).
+// XOUFS_CTRL bit (spec §1.3).
 constexpr uint32_t kXoufsCtrlHcePre = 1U << 7;
-constexpr uint32_t kRefClkRequest = 1U << 0;
-constexpr uint32_t kRefClkAck = 1U << 1;
-
 // TOPCKGEN offsets relative to 0x10000000 (spec §2.3).
-constexpr unsigned kTopCfgUpdate1 = 0x0008;
 constexpr unsigned kTopCfg11 = 0x00C0;
-constexpr unsigned kTopCfg11Clr = 0x00C8;
-static_assert(kTopCfg11Clr + sizeof(uint32_t) <= kClockWindow, "TOPCKGEN range");
+static_assert(kTopCfg11 + sizeof(uint32_t) <= kClockWindow, "TOPCKGEN range");
 
 // MediaTek SiP / SMCCC (spec §5.2).  a0 = function ID, a1 = command bitmask,
 // arguments start at a2.
 constexpr uint64_t kMtkSipFunction = 0xC2000276ULL;
 constexpr uint64_t kSipDeviceReset = 1ULL << 1;             // 0x02
-constexpr uint64_t kSipRefClkNotification = 1ULL << 3;      // 0x08
 [[maybe_unused]] constexpr uint64_t kSipHostPwrCtrl = 1ULL << 5;             // 0x20
 [[maybe_unused]] constexpr uint64_t kSipDevicePwrCtrl = 1ULL << 7;           // 0x80
 // Only the two APFS regions of a dedicated partition may be published.
@@ -569,19 +563,14 @@ class NativeMtkUfs : public IOBlockStorageDevice {
   uint32_t readUfs(unsigned offset) const;
   void writeUfs(unsigned offset, uint32_t value);
   uint32_t readClock(unsigned offset) const;
-  void writeClock(unsigned offset, uint32_t value);
 
   bool waitUfsMask(unsigned offset, uint32_t mask, uint32_t value,
                    uint32_t timeoutUs, uint32_t stepUs);
-  bool waitClockMask(unsigned offset, uint32_t mask, uint32_t value,
-                     uint32_t timeoutUs, uint32_t stepUs);
 
   bool mapRegisters();
   void readCapabilities();
   bool queuesIdle(bool requireEnabled) const;
   bool checkHandoff() const;
-  bool enableClocks();
-  bool requestReferenceClock();
   bool resetDeviceAndHost();
   bool allocateHostMemory();
   bool enableHostController();
@@ -822,33 +811,12 @@ uint32_t NativeMtkUfs::readClock(unsigned offset) const
   return readRegister(clock, offset);
 }
 
-void NativeMtkUfs::writeClock(unsigned offset, uint32_t value)
-{
-  writeRegister(clock, offset, value);
-  dmaBarrier();
-}
-
 bool NativeMtkUfs::waitUfsMask(unsigned offset, uint32_t mask, uint32_t value,
                                uint32_t timeoutUs, uint32_t stepUs)
 {
   const uint64_t deadline = deadlineAfterUs(timeoutUs);
   for (;;) {
     if ((readUfs(offset) & mask) == value) {
-      return true;
-    }
-    if (mach_absolute_time() >= deadline) {
-      return false;
-    }
-    IODelay(stepUs);
-  }
-}
-
-bool NativeMtkUfs::waitClockMask(unsigned offset, uint32_t mask, uint32_t value,
-                                 uint32_t timeoutUs, uint32_t stepUs)
-{
-  const uint64_t deadline = deadlineAfterUs(timeoutUs);
-  for (;;) {
-    if ((readClock(offset) & mask) == value) {
       return true;
     }
     if (mach_absolute_time() >= deadline) {
@@ -972,8 +940,7 @@ void NativeMtkUfs::readCapabilities()
           "nutrs=%u nutmrs=%u dma64=%u\n",
           version, cap, hcs, hwVersion, nutrs, nutmrs,
           (cap & RothkoUfs::kDma64) ? 1U : 0U);
-  // TODO(bring-up): CAP, REG_UFS_VERSION and REG_UFS_MTK_HW_VER are all "U" in
-  // the spec (§1.8, §6 #1); only the values above are authoritative.  The debug
+  // F22 and F23 captured CAP, VERSION and raw IP before XNU. The debug
   // mux writes at 0x22C0/0x22D0..0x22DC (spec §3.10) are intentionally omitted:
   // they are diagnostic only and not needed to reach stage 9.
 }
@@ -993,83 +960,15 @@ bool NativeMtkUfs::checkHandoff() const
           static_cast<unsigned>(access));
     return false;
   }
+  native_mtkufs_stage = 3;
   if (!RothkoUfs::coldEntry([this](unsigned reg) { return readUfs(reg); })) {
-    IOLog("NativeMtkUfs: not the F22 disabled-host handoff, refusing cold reset\n");
+    IOLog("NativeMtkUfs: unexpected host, reference clock or IP at handoff\n");
     return false;
   }
-  return true;
-}
-
-bool NativeMtkUfs::enableClocks()
-{
-  const uint32_t configuration = readClock(kTopCfg11);
-  const auto plan = RothkoUfs::clockPlan(configuration);
-  if (!plan.known()) {
-    IOLog("NativeMtkUfs: unknown clock source ufs=%u fde=%u\n", plan.ufs, plan.fde);
-    return false;
-  }
-  if (plan.clear) {
-    writeClock(kTopCfg11Clr, plan.clear);
-    writeClock(kTopCfgUpdate1, plan.update);
-    if (!waitClockMask(kTopCfg11, plan.clear, 0, 10000, 10)) return false;
-  }
-  const auto current = RothkoUfs::clockPlan(readClock(kTopCfg11));
-  if (current.clear || current.ufs != plan.ufs || current.fde != plan.fde) return false;
-
-  // MT6989 UFSAO/PDN: SET=8, CLR=c, STA=4. Never clear unrelated bits.
-  auto ensureOpen = [](uintptr_t base, uint32_t mask) {
-    const uint32_t gated = readRegister(base, 4) & mask;
-    if (!gated) return true;
-    writeRegister(base, 0xc, gated);
-    dmaBarrier();
-    return !(readRegister(base, 4) & mask);
-  };
-  if (!ensureOpen(ao, 0x30f) || !ensureOpen(pdn, 0x2b)) {
-    IOLog("NativeMtkUfs: MT6989 clock gates failed\n");
-    return false;
-  }
-  IOLog("NativeMtkUfs: stage 3 ufs=%u fde=%u original=0x%08x cleared=0x%08x\n",
-        plan.ufs, plan.fde, configuration, plan.clear);
-  native_mtkufs_stage = 3;  // stage 3: clocks enabled
-  return true;
-}
-
-// ---------------------------------------------------------------------------
-// Stage 4: reference clock request (SiP notify + REFCLK_CTRL handshake)
-// ---------------------------------------------------------------------------
-bool NativeMtkUfs::requestReferenceClock()
-{
-  // mphy-ver=1 skips legacy PHY MMIO. RTFF requires restore then power-on.
-  const uint64_t off = mtkSip(1ULL << 9, 0, 0);
-  const uint64_t on = mtkSip(1ULL << 9, 1, 0);
-  IOLog("NativeMtkUfs: RTFF MTCMOS off=%llx on=%llx\n", off, on);
-  if (off || on) return false;
-  const uint64_t smcResult = mtkSip(kSipRefClkNotification, 1, 0);
-  if (smcResult != 0) {
-    // TODO(spec §5.2, §6 #4): the EL3 implementation of 0xC2000276 is not in the
-    // tree.  The kernel side of the vendor driver does not check this return
-    // value either; the ACK handshake below is the real gate.
-    IOLog("NativeMtkUfs: REF_CLK_NOTIFICATION SMC returned 0x%llx (EL3 support unknown)\n",
-            static_cast<unsigned long long>(smcResult));
-  }
-
-  writeUfs(kRefClkCtrl, readUfs(kRefClkCtrl) | kRefClkRequest);
-  if (!waitUfsMask(kRefClkCtrl, kRefClkRequest | kRefClkAck,
-                   kRefClkRequest | kRefClkAck, 3000, 100)) {
-    IOLog("NativeMtkUfs: stage 4 reference clock ACK timeout REFCLK_CTRL=0x%08x\n",
-            readUfs(kRefClkCtrl));
-    return false;
-  }
-  // TODO(spec §3.10): ref_clk_ungating_wait_us is selected by the device vendor
-  // quirk and is not in this tree.  Use zero until measured on hardware.
-  IODelay(32);
-  const uint64_t post = mtkSip(kSipRefClkNotification, 1, 1);
-  IOLog("NativeMtkUfs: REFCLK POST=%llx\n", post);
-  if (post) return false;
-  native_mtkufs_refclk_ctrl = readUfs(kRefClkCtrl);
-  native_mtkufs_stage = 4;  // stage 4: reference clock requested
-  IOLog("NativeMtkUfs: stage 4 reference clock requested/acked (SMC=0x%llx ctrl=0x%08x)\n",
-          static_cast<unsigned long long>(smcResult), readUfs(kRefClkCtrl));
+  // F23 inherits both request and ACK. No RTFF cycling, clock writes or
+  // firmware notifications. This does not establish DMA ownership.
+  native_mtkufs_refclk_ctrl = RothkoUfs::kInheritedRef;
+  native_mtkufs_stage = 4;
   return true;
 }
 
@@ -1078,7 +977,6 @@ bool NativeMtkUfs::requestReferenceClock()
 // ---------------------------------------------------------------------------
 bool NativeMtkUfs::resetDeviceAndHost()
 {
-  // MT6989 RTFF handled before refclk; no old HOST_PWR/device-LPM calls.
   // Stop the host first (spec §3.5 step 1).
   writeUfs(kHce, 0);
   if (!waitUfsMask(kHce, 1, 0, 100000, 100)) {
@@ -2778,17 +2676,6 @@ bool NativeMtkUfs::start(IOService *provider)
   if (!mapRegisters() || !checkHandoff()) {
     return false;
   }
-  if (!enableClocks()) {
-    return false;
-  }
-  if (!requestReferenceClock()) {
-    return false;
-  }
-  // The vendor reads CAP/REG_UFS_VERSION in ufshcd_init(), after the clock and
-  // reference-clock blocks (ufshcd_hba_init) have completed.  Keep that order.
-  // Re-check after firmware clock operations. The host must not have
-  // started while the driver was waiting for the reference clock.
-  if (!checkHandoff()) return false;
   readCapabilities();
   if (!queuesIdle(false)) return false;
 
@@ -2847,10 +2734,7 @@ void NativeMtkUfs::stop(IOService *provider)
   if (!secondaryWindow) {
     clearLayout();
   }
-  // TODO(spec §2.7): no link/clock/power-down sequence is performed on stop.
-  // The boot chain and EL3 own the device power state; tearing the controller
-  // down here could break a subsequent hand-off.  Release of the reference
-  // clock (REFCLK_CTRL bit 0 -> 0 plus REF_CLK_NOTIFICATION(off)) is a later step.
+  // Reference clock and power were inherited and remain firmware-owned.
   IOBlockStorageDevice::stop(provider);
 }
 

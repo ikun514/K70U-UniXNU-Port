@@ -101,12 +101,18 @@ constexpr ClockPlan clockPlan(uint32_t cfg)
 // F22 samples only powered devices. Repeat the checks at driver entry,
 // since the earlier snapshot cannot establish the current hardware state.
 constexpr uint32_t kRothkoCap = 0x55c7051f;
-// F22 is the qualified entry shape. Never apply the cold reset sequence to
-// an enabled controller, even if its legacy lists happen to be stopped.
+// F23 recorded these raw values before the MMU. Accept only that handoff.
+// Do not request a clock, cycle power or reset an already enabled host.
+constexpr unsigned kRefClock = 0x144;
+constexpr unsigned kXoufs = 0x140;
+constexpr unsigned kIpVersion = 0x2240;
+constexpr uint32_t kInheritedRef = 3; // request + acknowledge
 template <typename Read>
 constexpr bool coldEntry(Read read)
 {
-  return read(kCap) == kRothkoCap && read(kVersion) == 0x400 && read(kHce) == 0;
+  return read(kCap) == kRothkoCap && read(kVersion) == 0x400 && read(kHce) == 0 &&
+         read(kRefClock) == kInheritedRef && read(kXoufs) == 0x102 &&
+         read(kIpVersion) == 0x01450000;
 }
 
 constexpr unsigned kPower = 0xe14;
