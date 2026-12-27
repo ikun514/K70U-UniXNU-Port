@@ -238,3 +238,13 @@ python scripts/entry/lab_sign.py /local/0a4875.offline.bin /local/lab-keys /loca
 生成的 boot.lab.bin 为 67,108,864 字节。主体长 32,014,336 字节，两份工程证书共 4,736 字节，补齐到 16 KiB 后在 32,030,720 处写入 1,408 字节的外层元数据。工程镜像只声明实验标记，不继承系统构建指纹。boot-parent.lab.bin 只含 boot 的链描述符，索引为 3，供主机检查。两份文件均不可直接刷写。没有发布私钥、系统镜像或设备原始日志。
 
 本次只检查结构与公钥字段。两槽现有 boot 链公钥字段均不同于工程密钥。启动参数记录为 unlocked 和 orange，与先前硬件 Fastboot 的解锁状态一致。Android 属性显示 locked 和 green。B 槽 vendor_boot v4 的第二个片段为 14,593,882 字节的 recovery。该片段的存在不能证明 recovery 能独立启动。没有切槽或写入分区。
+
+### B 槽原镜像与切槽读数
+
+本轮没有下载或写入任何手机分区镜像。B 槽原 boot 的压缩内核为 16,645,194 字节，完整 v4 主体为 16,650,240 字节。vendor_boot 含 41,094,836 字节 type 1 和 14,593,882 字节 type 2。与 init_boot 的内容合并检查，找到 238 个内核模块、recovery、adbd、fastbootd 和 shell。仅凭这些文件不能确认 recovery 可以启动。
+
+硬件 Fastboot 对选择 B 返回 OKAY，当前会话仍显示 A、B 不可启动、0 次重试。脚本误把旧读数当成已恢复 A，执行了普通重启。重新连接硬件 Fastboot 后实际显示 B、B 可启动、剩余 2 次。没有验证 fastbootd。已明确选择 A，重启回硬件 Fastboot 重新读取到 A 可启动，再正常重启。A 槽 sys.boot_completed 为 1，KernelSU 返回 uid 0，SELinux 为 Enforcing。A 已标记成功，B 优先级较低且未标记成功。未刷写 LK 或任何启动分区。
+
+保留的 console-ramoops-0 在 1.927092 秒处显示 init 退出，exitcode=0x00007f00，随即 panic。缺少槽位和实验版本标记，不能锁定到某一轮，也不能证明具体缺失的依赖。后续切槽需在单独的硬件 Fastboot 会话确认实际结果。不要直接启动空逻辑分区的 B 槽 Android。
+
+可选的 Linux 日志读取器 scripts/entry/init.c 只服务于返回路径。将 LAB_TAG 定义为六位十六进制字符串。Zig 0.13 以 aarch64-linux-musl、静态、无 libc 编译生成 2,224 字节 ELF。Unicorn 模拟系统调用分别注入同版本完成值、pending! 和其他版本，输出对应完成值、pending!、missing! 并请求 bootloader。未作为 PID 1 上机。只有 XNU 中发出的标记才能支持入口归因。
