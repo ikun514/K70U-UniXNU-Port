@@ -226,3 +226,15 @@ python scripts/entry/boot_layout.py /path/to/boot.img /path/to/vbmeta.img
 仅用于本次配套的 64 MiB K70U Android 镜像。v4 签名长度字段为 0，按页对齐的 Android 主体在 16,650,240 字节处结束。接下来 16,384 字节包含 boot 与 generic_kernel 两份证书。外层元数据位于 16,666,624，长度 1,728 字节。AVB 页脚位于分区末尾。上级元数据中的 boot 链公钥字段与配套镜像一致。
 
 实测使用内存中读取的 vbmeta_a 进行结构对照，原镜像通过。32,014,336 字节的撤回样本、将它补零到分区长度的内存样本及 42,287,104 字节的旧 UEFI 离线样本均未通过。检查器只读格式和长度，不验证签名有效性，也不赋予刷入许可。任何更新后的启动镜像都需要由配套 ROM 的正常签名流程重新生成并验证。原镜像的证书不能直接用于修改后的载体。参考 [AOSP AVB](https://android.googlesource.com/platform/external/avb/+/master/README.md)。
+
+### 独立工程签名样本 0a4875
+
+保留已恢复的 A 槽。实验使用 c94ea72 原生内核、0a4875b 的入口打包器和新标记 0a4875。三把独立私钥存放在仓库外的受限目录。文件名为 boot.pem、gki.pem 和 root.pem，分别使用 RSA 2048、4096、4096 位。需要 AOSP avbtool 1.3.0 和 PATH 中的 OpenSSL。输出目录必须尚不存在。
+
+```sh
+python scripts/entry/lab_sign.py /local/0a4875.offline.bin /local/lab-keys /local/avbtool.py /local/rothko-0a4875-offline
+```
+
+生成的 boot.lab.bin 为 67,108,864 字节。主体长 32,014,336 字节，两份工程证书共 4,736 字节，补齐到 16 KiB 后在 32,030,720 处写入 1,408 字节的外层元数据。工程镜像只声明实验标记，不继承系统构建指纹。boot-parent.lab.bin 只含 boot 的链描述符，索引为 3，供主机检查。两份文件均不可直接刷写。没有发布私钥、系统镜像或设备原始日志。
+
+本次只检查结构与公钥字段。两槽现有 boot 链公钥字段均不同于工程密钥。启动参数记录为 unlocked 和 orange，与先前硬件 Fastboot 的解锁状态一致。Android 属性显示 locked 和 green。B 槽 vendor_boot v4 的第二个片段为 14,593,882 字节的 recovery。该片段的存在不能证明 recovery 能独立启动。没有切槽或写入分区。
