@@ -697,3 +697,15 @@ IOLibInit 和 C++ 运行时初始化已返回。创建 IOPlatformExpertDevice �
 fileset_volume.py 的 `--f07 NATIVE ZIG` 覆盖 50 个调用点，沿 IODeviceTreeAlloc、KLDBootstrap、ConfigureIOKit 追踪。THREAD 申请日志映射，嵌套函数从保存 x28 的栈槽读取地址，写入前核对物理页。子节点和扩展遍历可多次经过同一调用点。首个 4096 字节日志页空间用尽时不再追加，判断末条记录时需结合日志长度。
 
 `python scripts/entry/check_f03.py FILESET NATIVE ZIG --f07` 验证了 50 个调用点的跳转、参数、返回地址、日志和映射失败分支。未在仿真中运行设备树或扩展初始化。F07 主体 40050688 字节，压缩 Image 40046549 字节。使用既有 b17201 完整实验链时必须单独核对设备上的父元数据和 init_boot，离线工具生成的 boot-parent.lab.bin 不能部署。
+
+### F07 真机结果
+
+[58d8399](https://github.com/ikun514/K70U-UniXNU-Port/commit/58d83995424452d4465ffd2c46e9945812ac2e5b)，固件 3e0d77d，K70U-F07/boot.lab.bin。沿用配套 init_boot_b 和完整 vbmeta_b，仅写 boot_b，硬件 Fastboot 确认 A 成功可启动、B 活跃且有六次尝试。未写 A 槽分区或 LK。
+
+251 秒后 Android A 启动完成，uid 0、SELinux Enforcing。boot_b 标记 k70u.uefi=3e0d77d:f07，压缩长度 40046549。1280 字节 pmsg-ramoops-0 中有 68 条 K70U-F07 记录，console-ramoops-0 没有项目记录。下列括号表示重复次数。
+
+THREAD NUBCTR DTINIT DTDATA ARRAYS RESOLV DTLOCK DTMAPS DTROOT STACK! DTITER (CHILD! ENTER!) × 19 ATTACH INTRS! ITERAT (IRQMAP) × 16
+
+按 [UniXNU 内核入口检查表](https://unixnu.com/porting/bring-up) 复查卷内 ADT，20 个节点，含 cpus、arm-io、defaults、options 和 chosen 下的 8192 字节 NVRAM 代理。IRQMAP 在 IODTMapInterruptsSharing 调用前记录。按树的先序遍历，第 16 个节点是 /arm-io/intc，也是唯一带 interrupts 的节点。未观测到 KLDIN! 或 CONFIG，尚无 panic 堆栈。
+
+该节点有 phandle 和 interrupt-parent，二者均为 1。缺少 AAPL,phandle。自编内核 0x432bc78 处加载的键为 AAPL,phandle。XNU 12377.121.6 的 iokit/Kernel/IODeviceTreeSupport.cpp 用它登记中断控制器。查不到父节点时，IODTMapOneInterrupt 仍向 IODTGetICellCounts 传入查找结果。下一步保留 phandle 并补齐同值的 AAPL,phandle。
