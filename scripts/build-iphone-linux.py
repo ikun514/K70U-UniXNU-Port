@@ -87,7 +87,22 @@ def release_reference(core, args, jobs):
     print(f"RELEASE comparison kernel for offline prelink: {ref}")
 
 
-def build(deps, work, jobs, prepare, reference):
+def enable_appos_media(core):
+    """Compile the optional provider after the bootstrap pass has produced IOKit flags."""
+    script = core / "scripts/build-xnu-4k-baseline.sh"
+    source = script.read_text()
+    flags = 'EXTRA_CFLAGS="$EXTRA_CFLAGS -DXNU_NATIVE_PAN=$NATIVE_PAN"'
+    link = '  KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES ${XNU_EXTRA_LD_ARCHIVES:-}"'
+    require(source.count(flags) == source.count(link) == 1, "Unexpected XNU build hooks")
+    source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_APPOS_MEDIA=1"')
+    script.write_text(source.replace(link, '''  MEDIA="$ROOT/build/rothko-media/libRothkoRamMedia.a"
+  python3 "$ROTHKO_MEDIA_BUILDER" "$ROOT" "$ROOT/refer/IOStorageFamily" "$MEDIA"
+  KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES -Wl,-force_load,$MEDIA"
+  KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $MEDIA"
+''' + link))
+
+
+def build(deps, work, jobs, prepare, reference, appos_media=False):
     pins = tomllib.loads((ROOT / "iphone-reference.toml").read_text(encoding="utf8"))
     revision = pins["iphone_reference"]["revision"]
     soc_revision = pins["source"]["mt6989"]["commit"]
@@ -123,6 +138,9 @@ def build(deps, work, jobs, prepare, reference):
     subprocess.run([sys.executable, ROOT / "scripts/verify-rothko.py", "--profile",
                     device / pins["iphone_reference"]["path"]], check=True)
     patch_tools(core, deps / "diting", revision)
+    if appos_media:
+        os.environ["ROTHKO_MEDIA_BUILDER"] = str(ROOT / "drivers/RothkoRamMedia/build.py")
+        enable_appos_media(core)
     args = ["-D", device, "--local-module", f"soc:mt6989={work / 'soc'}", "--out", work / "out"]
     cli = [sys.executable, core / "unixnu"]
     subprocess.run([*cli, "defconfig", "rothko_defconfig", *args], cwd=core, check=True)
@@ -137,9 +155,10 @@ def build(deps, work, jobs, prepare, reference):
     require(status["configured"] and board["os"]["name"] == PROFILE
             and board["arch"]["name"] == "arm64e" and board["ipsw"]["product"] == "iPhone18,2"
             and xnu == [pins["iphone_reference"]["xnu_revision"]]
-            and len(status["patch_order"]) == 105 and
-            Path(status["patch_order"][-1]) == device / "patches/xnu/ios27/0002-typed-notification-handler.patch"
-            and Path(status["patch_order"][-2]) == device / "patches/xnu/ios27/0001-guarded-stack-alignment.patch",
+            and len(status["patch_order"]) == 106 and
+            Path(status["patch_order"][-1]) == device / "patches/xnu/ios27/0003-optional-appos-media.patch"
+            and Path(status["patch_order"][-2]) == device / "patches/xnu/ios27/0002-typed-notification-handler.patch"
+            and Path(status["patch_order"][-3]) == device / "patches/xnu/ios27/0001-guarded-stack-alignment.patch",
             "Unexpected target or patch selection")
     (work / "status.json").write_text(json.dumps(status, indent=2), encoding="utf8")
     if prepare:
@@ -158,6 +177,12 @@ def build(deps, work, jobs, prepare, reference):
     subprocess.run([*cli, "kernel", *args, "-j", str(jobs), "--skip-prelink"], cwd=core, check=True)
     (work / "submodules.txt").write_bytes(git(core, "submodule", "status"))
     verify_native(Path(status["output"]))
+    if appos_media:
+        image = Path(status["output"]) / "kernel/kernel.macho"
+        names = subprocess.check_output(["llvm-nm", "-j", image], text=True).splitlines()
+        require(any("rothkoStartRamMedia" in name for name in names) and
+                any("RothkoRamMedia16doAsyncReadWrite" in name for name in names),
+                "Missing read-only memory transport in linked kernel")
     if reference:
         release_reference(core, args, jobs)
 
@@ -167,6 +192,8 @@ if __name__ == "__main__":
     parser.add_argument("deps", type=Path, help="Directory containing core, soc and diting Git checkouts")
     parser.add_argument("work", type=Path, help="New output directory outside the device repository")
     parser.add_argument("-j", type=int, default=min(os.cpu_count() or 4, 16))
+    parser.add_argument("--appos-media", action="store_true",
+                        help="build the optional DEVELOPMENT-only 24B156 read-only memory transport")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--prepare-only", action="store_true")
     mode.add_argument("--release-reference", action="store_true",
@@ -180,4 +207,5 @@ if __name__ == "__main__":
         require(linker and Path(linker).is_absolute() and Path(linker).is_file()
                 and os.access(linker, os.X_OK), "set UNIXNU_LTO_LD to an absolute LTO-enabled ld64 path")
         os.environ["UNIXNU_LTO_LD"] = linker
-    build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference)
+    build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
+          args.appos_media)

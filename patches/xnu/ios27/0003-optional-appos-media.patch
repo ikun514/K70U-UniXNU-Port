@@ -1,0 +1,22 @@
+diff --git a/iokit/bsddev/IOKitBSDInit.cpp b/iokit/bsddev/IOKitBSDInit.cpp
+--- a/iokit/bsddev/IOKitBSDInit.cpp
++++ b/iokit/bsddev/IOKitBSDInit.cpp
+@@ -791,8 +791,13 @@
+ #endif /* __LP64__ */
+-				(void)mdevadd(-1, ml_static_ptovirt(ramdParms[0]) >> 12, (unsigned int) (ramdParms[1] >> 12), 0);        /* Initialize it and pass back the device number */
+-			}
+-			regEntry->release();                                                            /* Toss the entry */
+-		}
+-	}
++#if defined(ROTHKO_APPOS_MEDIA) && ROTHKO_APPOS_MEDIA && DEVELOPMENT
++				extern void rothkoStartRamMedia(uintptr_t, uintptr_t);
++				rothkoStartRamMedia(ml_static_ptovirt(ramdParms[0]), ramdParms[1]);
++#else
++				(void)mdevadd(-1, ml_static_ptovirt(ramdParms[0]) >> 12, (unsigned int) (ramdParms[1] >> 12), 0);        /* Initialize it and pass back the device number */
++#endif
++			}
++			regEntry->release();                                                            /* Toss the entry */
++		}
++	}
+
+ //

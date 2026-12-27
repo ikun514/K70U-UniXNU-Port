@@ -1170,3 +1170,11 @@ SCHEME MDGOOD RDWAIT
 `python scripts/entry/service_inventory.py CORE FILESET --compare-storage ORIGINAL_KC` 从原始 24B156 解压集合和 F25 所用 f15/kernel.macho 中分别定位 IOStorageFamily。按 arm64e 的 64 字节 kalloc_type_view 记录，取 zone_view 中的名称和 kt_size。两边 IOBlockStorageDevice、IOBlockStorageDriver、IOMedia、IOMediaBSDClient 的分配大小依次为 144、344、208、176 字节。仅在主机进程内将开发集合的基类大小模拟为 152 后，读回值偏离原始集合，未修改镜像文件。
 
 NativeMtkUfs 新增编译期 sizeof 检查，基类须为 144 字节。尚未在 Linux 重新编译此断言。对照仅覆盖静态分配大小，不能证明虚表、字段位置、运行时元类或只读介质可用。驱动仍禁用。
+
+### F26 只读 AppOS 传输驱动
+
+`scripts/build-iphone-linux.py DEPS WORK --appos-media -j 30` 只在开发内核启用附加驱动。默认关闭，补丁顺序共 106 项。启用时 IOFindBSDRoot 的 didRam 分支将现有内存盘交给 RothkoRamMedia，不再同时创建可写的 BSD 设备。验证 16 MiB 长度、4 KiB 对齐、NXSB 几何和容器 UUID 9C3669B5-6DE7-43AC-8B4A-034966B4E557。拒绝其他容器，不覆盖 OS 根匹配。
+
+参照 [diting 54b7cd5](https://github.com/dddqmmx/UniXNU-diting/blob/54b7cd546edd1124323e92cfff363812d05beaa9/scripts/build-diting-ios27-drivers.py#L735-L752) 的延迟注册方式，以本机型自己的 RothkoBlockBase 跨接公开的 IOBlockStorageDevice 源码与系统元类。先按系统接口请求 IOStorageFamily，验证基类大小 144、postModLoad 返回值及两级父类关系。通过后才尝试在 IOResources 下注册 Generic 类型的只读块设备。Ubuntu 24.04 自带 llvm-objcopy 不支持参考脚本的 Mach-O 操作，构建器只在新编译的两个源文件的汇编中移除各自唯一的自动初始化入口，导出对应构造函数，检查三个目标文件均无提前初始化。没有修改系统扩展，未启用 UFS 或 DMA。
+
+在 Ubuntu 24.04 的 iPhone arm64e 配置上，基线内核 23771504 字节，NativeMtkUfs.o 374296 字节，144 字节断言通过。libRothkoRamMedia.a 单独编译成功。Windows 上运行 `python drivers/RothkoRamMedia/test-read.py APPOS zig cc -x c++`，使用真实 141-08824-252.dmg 及模拟 IOMemoryDescriptor 验证完整读取、尾块、越界与溢出、短目标、拒绝写入、短拷贝和回调次数。尚未验证真机运行、子介质发布或 APFS 挂载。
