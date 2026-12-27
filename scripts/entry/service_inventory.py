@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the F17 service wait with board, component and fileset metadata."""
+"""Check service and storage matching metadata for the K70U development fileset."""
 import argparse
 import plistlib
 from pathlib import Path
@@ -11,6 +11,37 @@ SERVICE = "IOAESAccelerator"
 FAMILY = "com.apple.iokit.IOCryptoAcceleratorFamily"
 
 
+def media_inventory(bundles):
+    """Check the specific 24B156 storage chain on unpartitioned APFS containers."""
+    def personality(identifier, name):
+        candidates = [b for b in bundles if b.get("CFBundleIdentifier") == identifier]
+        if len(candidates) != 1:
+            return {}
+        return candidates[0].get("IOKitPersonalities", {}).get(name, {})
+
+    family = "com.apple.iokit.IOStorageFamily"
+    apfs = "com.apple.filesystems.apfs"
+    block = personality(family, "IOBlockStorageDriver")
+    disk = personality(apfs, "AppleAPFSContainerSchemeWholeDisk")
+    volume = personality(apfs, "AppleAPFSVolumeBSDClient")
+    return {
+        "Generic IOBlockStorageDevice match": (
+            block.get("IOClass") == "IOBlockStorageDriver"
+            and block.get("IOProviderClass") == "IOBlockStorageDevice"
+            and block.get("IOPropertyMatch") == {"device-type": "Generic"}),
+        "whole IOMedia APFS scheme match": (
+            disk.get("IOClass") == "AppleAPFSContainerScheme"
+            and disk.get("IOProviderClass") == "IOMedia"
+            and disk.get("IOMatchCategory") == "IOStorage"
+            and disk.get("IOPropertyMatch") == [{"Whole": True}]
+            and disk["IOPropertyMatch"][0]["Whole"] is True),
+        "APFS volume BSD client on IOBSD": (
+            volume.get("IOClass") == "AppleAPFSVolumeBSDClient"
+            and volume.get("IOProviderClass") == "AppleAPFSVolume"
+            and volume.get("IOResourceMatch") == "IOBSD"),
+    }
+
+
 def inventory(board, catalog, bundles):
     profile = board["board"]["os_profile"]
     selected = board["components"]["include"]
@@ -20,6 +51,7 @@ def inventory(board, catalog, bundles):
                       if value.get("IOClass") == SERVICE})
     return {
         "target profile": profile,
+        **media_inventory(bundles),
         "accelerator family present": any(b.get("CFBundleIdentifier") == FAMILY for b in bundles),
         "exact IOClass declarations": classes,
         "SoftwareAES in board includes": component["id"] in selected,

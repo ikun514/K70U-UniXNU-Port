@@ -582,14 +582,6 @@ class NativeMtkUfs : public IOService {
   bool online = false;
   uint8_t lastScsiSenseKey = 0xFF;
   bool installBlockMediaDispatch();
-  bool prepareApfsCompatibility();
-  unsigned setApfsMediaProperties();
-  uint64_t windowBytes() const {
-    return mediaSectors * 512ULL;
-  }
-
-  void patchMediaSectors(uint64_t sector, uint32_t count, void *out) const;
-
   uint32_t readUfs(unsigned offset) const;
   void writeUfs(unsigned offset, uint32_t value);
   uint32_t readClock(unsigned offset) const;
@@ -649,11 +641,8 @@ public:
   bool start(IOService *provider) override;
   void stop(IOService *provider) override;
   void free() override;
-  unsigned retryApfsMatch() { return setApfsMediaProperties(); }
-  void kickApfsMatch();
   bool readWindowBlock(uint64_t lba, void *out) { return readDeviceBlocks(lba, 1, out); }
   bool publishSecondaryWindow();
-  void dumpGptEntries();
   // expdb console log window, bounded to [kLogWindowFirstLba, kLogWindowLastLba].
   // Public because the native_ufs_log_* C entry points drive them from outside
   // the class.
@@ -728,7 +717,7 @@ OSDefineMetaClassAndStructors(NativeMtkUfs, IOService)
 namespace {
 
 NativeMtkUfs *gBlockMedia;
-[[maybe_unused]] NativeMtkUfs *gCryptexMedia;
+NativeMtkUfs *gCryptexMedia;
 bool gCryptexPublished = false;
 // Both published windows share one UTP tag and one bounce buffer, so all
 // device reads are serialized through this lock.
@@ -832,17 +821,7 @@ volatile uint32_t native_mtkufs_log_writes = 0;
 volatile uint32_t native_mtkufs_log_errors = 0;
 const OSMetaClass *gBlockMediaMeta;
 uintptr_t gBlockMediaDispatch[190];
-uint8_t gGptHeader[4096];
 uint8_t gGptEntries[65536];
-uint64_t gGptEntriesLba;
-uint32_t gGptEntriesBytes;
-uint32_t gGptEntriesBlocks;
-bool gGptCompatReady;
-
-constexpr uint8_t kAppleApfsType[16] = {
-  0xEF, 0x57, 0x34, 0x7C, 0x00, 0x00, 0xAA, 0x11,
-  0xAA, 0x11, 0x00, 0x30, 0x65, 0x43, 0xEC, 0xAC
-};
 
 // Two instances share this dispatch table, so every call must use the device
 // I/O Kit passed in (the provider of the storage driver), not a global.
@@ -943,26 +922,18 @@ void probeCryptexMediaRegistry(unsigned round);
     kprintf("NativeMtkUfs: r=%u cryptex open=%u ioctl=%u read=%u badcmd=%u dev='%s'\n",
             round, yunluo_cryptex_opens, yunluo_cryptex_ioctls,
             yunluo_cryptex_reads, yunluo_cryptex_badcmd, yunluo_cryptex_dev);
-    // The decisive one while cryptex does not attach: what does the registry
-    // actually hold for that window?  Counts every IOMedia whose Size matches
-    // the secondary window, how many carry the APFS content hint, and how many
-    // have an AppleAPFS* client attached.
+    // Inspect only the media created for the SystemOS instance.
     if (round <= 6) {
       probeCryptexMediaRegistry(round);
     }
   }
 }
 
-// Walk every IOMedia and report the ones that could be the cryptex container.
-// Prints one line per round: how many media have the cryptex window's Size, how
-// many of those carry the APFS content hint, and how many have an AppleAPFS*
-// client attached.  That separates the two failure modes:
-//   size=1 hint=0 -> our property patch never stuck, so APFS has no reason to
-//                    look (fix: setApfsMediaProperties / kickApfsMatch)
-//   size=1 hint=1 client=0 -> APFS looked and did not attach (fix: apfs side)
+// Read-only diagnostic. A size or content hint alone cannot identify a disk.
 void probeCryptexMediaRegistry(unsigned round)
 {
-  const uint64_t wantSize = (kCryptexWindowBlocks * 4096ULL);
+  if (!gCryptexPublished || !gCryptexMedia || !kCryptexWindowBlocks) return;
+  const uint64_t wantSize = kCryptexWindowBlocks * 4096ULL;
   OSDictionary *m = IOService::serviceMatching("IOMedia");
   if (!m) {
     return;
@@ -979,6 +950,8 @@ void probeCryptexMediaRegistry(unsigned round)
     if (!media) {
       continue;
     }
+    IOService *driver = media->getProvider();
+    if (!driver || driver->getProvider() != gCryptexMedia) continue;
     OSNumber *size = OSDynamicCast(OSNumber, media->getProperty("Size"));
     if (!size || size->unsigned64BitValue() != wantSize) {
       continue;
@@ -2472,163 +2445,6 @@ IOReturn NativeMtkUfs::readSectors(uint64_t sector, uint32_t count, void *out)
 // ---------------------------------------------------------------------------
 // Start / stop / free
 // ---------------------------------------------------------------------------
-// Dump the device GPT: what partitions exist besides `super`, and which of
-// them start with an APFS container superblock (the SystemOS cryptex would).
-void NativeMtkUfs::dumpGptEntries()
-{
-  static uint8_t hdr[4096];
-  static uint8_t entries[128 * 128];
-  static uint8_t probe[4096];
-
-  if (!readDeviceBlocks(1, 1, hdr) || memcmp(hdr, "EFI PART", 8) != 0) {
-    kprintf("NativeMtkUfs: gpt header unreadable\n");
-    return;
-  }
-  const uint32_t count = getLe32(hdr + 80);
-  const uint32_t esz = getLe32(hdr + 84);
-  const uint64_t entriesLba = getLe64(hdr + 72);
-  if (count == 0 || count > 128 || esz < 128 || esz > 512) {
-    kprintf("NativeMtkUfs: gpt geometry bad count=%u esz=%u\n", count, esz);
-    return;
-  }
-  const uint32_t bytes = count * esz;
-  const uint32_t blocks = (bytes + deviceBlockSize - 1) / deviceBlockSize;
-  if (blocks * deviceBlockSize > sizeof(entries) ||
-      !readDeviceBlocks(entriesLba, blocks, entries)) {
-    kprintf("NativeMtkUfs: gpt entries unreadable lba=%llu blocks=%u\n",
-            static_cast<unsigned long long>(entriesLba), blocks);
-    return;
-  }
-  for (uint32_t i = 0; i < count; ++i) {
-    const uint8_t *e = entries + i * esz;
-    const uint64_t first = getLe64(e + 32);
-    const uint64_t last = getLe64(e + 40);
-    if (first == 0 || last < first) {
-      continue;
-    }
-    char name[37];
-    unsigned n = 0;
-    for (unsigned k = 0; k < 36 && e[56 + 2 * k] != 0; ++k) {
-      name[n++] = static_cast<char>(e[56 + 2 * k]);
-    }
-    name[n] = 0;
-    bool apfs = false;
-    if (readDeviceBlocks(first, 1, probe)) {
-      apfs = memcmp(probe + 0x20, "NXSB", 4) == 0;
-    }
-    kprintf("NativeMtkUfs: gpt[%u] %s first=%llu last=%llu mib=%llu apfs=%d\n",
-            i + 1, name,
-            static_cast<unsigned long long>(first),
-            static_cast<unsigned long long>(last),
-            static_cast<unsigned long long>(((last - first + 1) * deviceBlockSize) >> 20),
-            apfs ? 1 : 0);
-  }
-}
-
-bool NativeMtkUfs::prepareApfsCompatibility()
-{
-  if (!readDeviceBlocks(0, 1, gGptHeader) ||
-      gGptHeader[510] != 0x55 || gGptHeader[511] != 0xAA) {
-    kprintf("NativeMtkUfs: APFS shim: protective MBR unavailable\n");
-    return false;
-  }
-  if (!readDeviceBlocks(1, 1, gGptHeader) ||
-      memcmp(gGptHeader, "EFI PART", 8) != 0) {
-    kprintf("NativeMtkUfs: APFS shim: primary GPT header unavailable\n");
-    return false;
-  }
-
-  const uint32_t headerBytes = getLe32(gGptHeader + 12);
-  const uint64_t entriesLba = getLe64(gGptHeader + 72);
-  const uint32_t entriesCount = getLe32(gGptHeader + 80);
-  const uint32_t entryBytes = getLe32(gGptHeader + 84);
-  const uint32_t entriesCrc = getLe32(gGptHeader + 88);
-  if (headerBytes < 92 || headerBytes > sizeof(gGptHeader) ||
-      entriesCount == 0 || entryBytes < 128 || entryBytes > 4096 ||
-      entriesCount > sizeof(gGptEntries) / entryBytes) {
-    kprintf("NativeMtkUfs: APFS shim: invalid GPT geometry hdr=%u count=%u entry=%u\n",
-            headerBytes, entriesCount, entryBytes);
-    return false;
-  }
-  const uint32_t entriesBytes = entriesCount * entryBytes;
-
-  const uint32_t blocks = (entriesBytes + deviceBlockSize - 1) / deviceBlockSize;
-  if (!readDeviceBlocks(entriesLba, blocks, dataBytesPtr) ||
-      gptCrc32(dataBytesPtr, entriesBytes) != entriesCrc) {
-    kprintf("NativeMtkUfs: APFS shim: GPT entries read/CRC failed lba=%llu blocks=%u\n",
-            static_cast<unsigned long long>(entriesLba), blocks);
-    return false;
-  }
-  memcpy(gGptEntries, dataBytesPtr, entriesBytes);
-
-  bool found = false;
-  for (uint32_t offset = 0; offset + entryBytes <= entriesBytes; offset += entryBytes) {
-    const uint8_t *name = gGptEntries + offset + 56;
-    const bool isSuper = name[1] == 0 && name[3] == 0 && name[5] == 0 &&
-                         name[7] == 0 && name[9] == 0 &&
-                         (name[0] == 's' || name[0] == 'S') &&
-                         (name[2] == 'u' || name[2] == 'U') &&
-                         (name[4] == 'p' || name[4] == 'P') &&
-                         (name[6] == 'e' || name[6] == 'E') &&
-                         (name[8] == 'r' || name[8] == 'R');
-    if (!isSuper) {
-      continue;
-    }
-    memcpy(gGptEntries + offset, kAppleApfsType, sizeof(kAppleApfsType));
-    found = true;
-    kprintf("NativeMtkUfs: APFS shim: super entry=%u start=%llu end=%llu\n",
-            offset / entryBytes + 1,
-            static_cast<unsigned long long>(getLe64(gGptEntries + offset + 32)),
-            static_cast<unsigned long long>(getLe64(gGptEntries + offset + 40)));
-    break;
-  }
-  if (!found) {
-    kprintf("NativeMtkUfs: APFS shim: no super partition in GPT\n");
-    return false;
-  }
-
-  putLe32(gGptHeader + 88, gptCrc32(gGptEntries, entriesBytes));
-  putLe32(gGptHeader + 16, 0);
-  putLe32(gGptHeader + 16, gptCrc32(gGptHeader, headerBytes));
-  gGptEntriesLba = entriesLba;
-  gGptEntriesBytes = entriesBytes;
-  gGptEntriesBlocks = blocks;
-  gGptCompatReady = true;
-  kprintf("NativeMtkUfs: APFS shim ready, GPT exposed with super as Apple APFS\n");
-  return true;
-}
-
-void NativeMtkUfs::patchMediaSectors(uint64_t sector, uint32_t count, void *out) const
-{
-  (void)sector; (void)count; (void)out;
-  return;  // Plan A: the media is the APFS window; the GPT shim is not presented.
-  if (!gGptCompatReady || !out || count == 0) {
-    return;
-  }
-  if (sector == 0) {
-    // Present a canonical protective MBR to IOGUIDPartitionScheme. Some
-    // Android GPT layouts do not put the 0xEE entry where Darwin expects it.
-    uint8_t *block = static_cast<uint8_t *>(out);
-    bzero(block + 446, 64);
-    block[446 + 4] = 0xEE;
-    block[510] = 0x55;
-    block[511] = 0xAA;
-  }
-  const uint64_t end = sector + count;
-  if (sector <= 1 && end > 1) {
-    memcpy(static_cast<uint8_t *>(out) + (1 - sector) * deviceBlockSize,
-           gGptHeader, sizeof(gGptHeader));
-  }
-  const uint64_t entriesEnd = gGptEntriesLba + gGptEntriesBlocks;
-  if (end > gGptEntriesLba && sector < entriesEnd) {
-    const uint64_t first = sector > gGptEntriesLba ? sector : gGptEntriesLba;
-    const uint64_t last = end < entriesEnd ? end : entriesEnd;
-    memcpy(static_cast<uint8_t *>(out) + (first - sector) * deviceBlockSize,
-           gGptEntries + (first - gGptEntriesLba) * deviceBlockSize,
-           (last - first) * deviceBlockSize);
-  }
-}
-
 bool NativeMtkUfs::installBlockMediaDispatch()
 {
   auto name = OSSymbol::withCStringNoCopy("IOBlockStorageDevice");
@@ -2683,150 +2499,9 @@ bool NativeMtkUfs::installBlockMediaDispatch()
   return true;
 }
 
-// The media object itself is owned by IOBlockStorageDriver, so it is created
-// without the properties an APFS container provider matches on. Add them and
-// re-run matching: registerService() -> startMatching() wakes the APFS waiter,
-// which then re-checks the media's current properties.
-IOService *gPatchedMedia[8];
-unsigned gPatchedMediaCount = 0;
-
-unsigned NativeMtkUfs::setApfsMediaProperties()
-{
-  if (!gUnixnuVerified) {
-    return 0;
-  }
-  const uint64_t windowSize = windowBytes();
-  OSDictionary *matching = IOService::serviceMatching("IOMedia");
-  if (!matching) {
-    return 0;
-  }
-  OSIterator *iterator = IOService::getMatchingServices(matching);
-  matching->release();
-  if (!iterator) {
-    return 0;
-  }
-  unsigned patched = 0;
-  while (OSObject *object = iterator->getNextObject()) {
-    IOService *media = OSDynamicCast(IOService, object);
-    if (!media) {
-      continue;
-    }
-    // Only this instance's media: IOMedia -> IOBlockStorageDriver -> device.
-    // Unknown chains are left to the size check below (legacy behaviour).
-    {
-      IOService *drv = media->getProvider();
-      IOService *dev = drv ? drv->getProvider() : nullptr;
-      if (dev && dev->getMetaClass() == &gMetaClass && dev != this) {
-        continue;
-      }
-    }
-    OSNumber *size = OSDynamicCast(OSNumber, media->getProperty("Size"));
-    if (!size || size->unsigned64BitValue() != windowSize) {
-      continue;
-    }
-    // Never touch the same media twice: terminating the IOStorage client or
-    // re-registering it while apfs is mounting corrupts its busy count.
-    bool seen = false;
-    for (unsigned i = 0; i < gPatchedMediaCount; ++i) {
-      if (gPatchedMedia[i] == media) {
-        seen = true;
-        break;
-      }
-    }
-    if (seen) {
-      continue;
-    }
-    // Already carrying our APFS mark - remember it and leave it alone.
-    OSString *hintNow = OSDynamicCast(OSString, media->getProperty("Content Hint"));
-    if (hintNow && strcmp(hintNow->getCStringNoCopy(),
-        "7C3457EF-0000-11AA-AA11-00306543ECAC") == 0) {
-      if (gPatchedMediaCount < 8) {
-        gPatchedMedia[gPatchedMediaCount++] = media;
-      }
-      continue;
-    }
-    // A driver already attached in the IOStorage match category keeps every
-    // later personality (AppleAPFSContainerScheme) out of the category. Drop
-    // the idle partition-scheme client first, then rematch.
-    const OSSymbol *storageCategory = OSSymbol::withCString("IOStorage");
-    if (storageCategory) {
-      IOService *holder = media->copyClientWithCategory(storageCategory);
-      if (holder) {
-        const char *holderClass = holder->getMetaClass() ?
-            holder->getMetaClass()->getClassName() : "";
-        // apfs already owns this media: leaving it alone is the whole point.
-        if (holderClass && strncmp(holderClass, "AppleAPFS", 9) == 0) {
-          kprintf("NativeMtkUfs: media already held by %s, not touching it\n", holderClass);
-          if (gPatchedMediaCount < 8) {
-            gPatchedMedia[gPatchedMediaCount++] = media;
-          }
-          holder->release();
-          storageCategory->release();
-          continue;
-        }
-        kprintf("NativeMtkUfs: IOStorage held by %s, terminating\n", holderClass);
-        holder->terminate(kIOServiceSynchronous);
-        holder->release();
-      }
-      storageCategory->release();
-    }
-    // Present a partition-media shape: whole disks belong to the GPT
-    // partition schemes (IOMatchCategory IOStorage), and whichever one
-    // probes first would keep AppleAPFSContainerScheme out of the category.
-    media->setProperty("Whole", kOSBooleanFalse);
-    media->setProperty("Leaf", kOSBooleanTrue);
-    media->setProperty("Content", "Apple_APFS_Container");
-    media->setProperty("Content Hint", "7C3457EF-0000-11AA-AA11-00306543ECAC");
-    media->registerService();
-    if (gPatchedMediaCount < 8) {
-      gPatchedMedia[gPatchedMediaCount++] = media;
-    }
-    ++patched;
-  }
-  iterator->release();
-  kprintf("NativeMtkUfs: APFS media properties patched=%u\n", patched);
-  return patched;
-}
-
-// Re-register media that already carry our APFS mark. No property change and no
-// client termination: this only gives the apfs matcher another chance when its
-// first probe lost the race against the media being published.
-[[maybe_unused]] void NativeMtkUfs::kickApfsMatch()
-{
-  const uint64_t windowSize = windowBytes();
-  OSDictionary *matching = IOService::serviceMatching("IOMedia");
-  if (!matching) {
-    return;
-  }
-  OSIterator *iterator = IOService::getMatchingServices(matching);
-  matching->release();
-  if (!iterator) {
-    return;
-  }
-  while (OSObject *object = iterator->getNextObject()) {
-    IOService *media = OSDynamicCast(IOService, object);
-    if (!media) {
-      continue;
-    }
-    {
-      IOService *drv = media->getProvider();
-      IOService *dev = drv ? drv->getProvider() : nullptr;
-      if (dev && dev->getMetaClass() == &gMetaClass && dev != this) {
-        continue;
-      }
-    }
-    OSNumber *size = OSDynamicCast(OSNumber, media->getProperty("Size"));
-    OSString *hint = OSDynamicCast(OSString, media->getProperty("Content Hint"));
-    if (!size || size->unsigned64BitValue() != windowSize || !hint) {
-      continue;
-    }
-    if (strcmp(hint->getCStringNoCopy(), "7C3457EF-0000-11AA-AA11-00306543ECAC") == 0) {
-      media->registerService();
-    }
-  }
-  iterator->release();
-}
-
+// The 24B156 whole-disk APFS personality matches the IOMedia created
+// by IOBlockStorageDriver. Do not terminate clients, mutate media
+// properties, or force a second registration.
 // ---------------------------------------------------------------------------
 // Console log writer: serial_console.c ring -> expdb
 // ---------------------------------------------------------------------------
@@ -3111,25 +2786,6 @@ extern "C" void yunluo_panic_flush(void)
               static_cast<unsigned long long>(rounds),
               static_cast<unsigned long long>(written));
     }
-  }
-}
-
-// APFS only probes a new media once its properties match, and the snapshot
-// thread only retries every 5 s - too late for launchd's exec. This thread
-// retries immediately so the cryptex volume is attached before init runs.
-[[maybe_unused]] static void cryptexAttachThread(void *, wait_result_t)
-{
-  bool marked = false;
-  for (int i = 0; i < 120 && !yunluo_cryptex_dev[0]; ++i) {
-    if (gCryptexMedia) {
-      if (!marked && gCryptexMedia->retryApfsMatch() > 0) {
-        marked = true;
-        kprintf("NativeMtkUfs: cryptex media marked for apfs, kicking matcher\n");
-      } else if (marked) {
-        gCryptexMedia->kickApfsMatch();
-      }
-    }
-    IOSleep(250);
   }
 }
 
@@ -3673,11 +3329,11 @@ bool NativeMtkUfs::publishSecondaryWindow()
     second->release();
     return false;
   }
-  if (!second->installBlockMediaDispatch()) {
+  if (!second->installBlockMediaDispatch() || !second->start(parent)) {
+    second->detach(parent);
     second->release();
     return false;
   }
-  (void)second->start(parent);
   second->registerService();
   gCryptexMedia = second;
   gCryptexPublished = true;
@@ -3686,10 +3342,6 @@ bool NativeMtkUfs::publishSecondaryWindow()
           static_cast<unsigned long long>(kCryptexWindowBlocks));
   {
     thread_t t = nullptr;
-    if (kernel_thread_start(cryptexAttachThread, second, &t) == KERN_SUCCESS) {
-      thread_deallocate(t);
-    }
-    t = nullptr;
     if (kernel_thread_start(cryptexNameThread, second, &t) == KERN_SUCCESS) {
       thread_deallocate(t);
     }
@@ -3951,8 +3603,6 @@ bool NativeMtkUfs::start(IOService *provider)
   native_mtkufs_sectors = mediaSectors;
   online = true;
   registerService();
-  IOSleep(100);
-  setApfsMediaProperties();
   native_mtkufs_stage = 10;
   thread_t snapshotThread = nullptr;
   if (kernel_thread_start(mediaSnapshotThread, nullptr, &snapshotThread) == KERN_SUCCESS) {
@@ -4127,7 +3777,6 @@ IOReturn NativeMtkUfs::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block
       }
       break;
     }
-    patchMediaSectors(lba, blocks, dataBytesPtr);
     done += chunk;
   }
   IOLockUnlock(gate);

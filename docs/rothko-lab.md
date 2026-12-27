@@ -924,3 +924,9 @@ THREAD MATCH! MATCHD MAXCPU CPUSLP STARTD PLATIN NTDONE DTNVRM TOPLST DTNUBS PLA
 沿用 F18 默认注册。去掉配置工作线程和同步异常的高频记录，保留 panic 及 TOPLST 后的公开服务名称。VFSOPV、VNODE! 和 NSPACE 位于 vfsinit 内。VFSOUT 在 vfsinit 返回后。PTHINI、DOMAIN 和 KMINIT 分别在 pthread_init、domaininit 和 kminit 调用前。IOBPUB 是 IOKitBSDInit 内的发布调用，BSDOUT 是其返回后的调用。ROOTIN、IOBWAI、RDARGS、RDWAIT、NOROOT 和 ROOTOK 依次关注 IOFindBSDRoot、IOBSD 资源等待、准备启动参数空间、根服务等待、缺失根设备提示及设置根设备。MOUNT! 位于调用 vfs_mountroot 前。各标记只证明其所在分支被执行。此版本没有指定根卷或改变任何等待条件。
 
 check_f03.py --f19 通过 33 个位置的仿真，含 4 种合成服务名称及默认注册参数。K70U-F19/boot.lab.bin 主体 40054784 字节，压缩 Image 40047257 字节。
+
+### 24B156 的整盘 APFS 匹配
+
+使用 service_inventory.py 读取 F15 至 F19 共用的 kernel.macho。IOStorageFamily 2.1 的 IOBlockStorageDriver 匹配 device-type 为 Generic 的 IOBlockStorageDevice。APFS 3288.42.1 的 AppleAPFSContainerSchemeWholeDisk 匹配 Whole 为真的 IOMedia。AppleAPFSVolumeBSDClient 匹配 AppleAPFSVolume，要求 IOBSD 资源。将 Whole 改为假、移除存储家族、改变资源名的内存负样本分别返回假。
+
+每个已验证的 APFS 容器应独立呈现为只读整盘。删除从 Android GPT 合成分区的遗留代码、按容量改写 IOMedia 属性、终止存量客户端和强制重新匹配的路径。SystemOS 诊断只统计设备提供者属于该实例的介质。未启用 UFS。现有旧版派发表不构成可用的 24B156 存储驱动，仍需匹配的原生 IOBlockStorageDevice 接口、经验证的 DMA 和实际卷。此处只验证了匹配声明，未证明介质已发布、APFS 已加载或挂载。
