@@ -767,3 +767,13 @@ F11 沿用 F10 的 38 个位置和 F08 的 ADT。启动参数为 `-v use_contigu
 本机 fileset 的外层 __PRELINK_TEXT 从基址偏移 0x8000 到 0xde0000，包含内核 __TEXT 的 0x184000 至 0x320000。外层段在启动初期和最终都不请求连续页提示，内层 __TEXT 的早期映射允许该提示。按当前虚拟基址 0xfffffff007004000 计算，第一个 2 MiB 区间内存在 7 组重叠的完整 64 KiB 区域。XNU 在 arm_vm_page_granular_helper 中要求活动映射保持该位一致。这里只改变性能提示，保持段权限、断言、签名策略和大小页配置不变。尚未捕获具体异常或断言。
 
 压缩 Image 40046461 字节，主体 40050688 字节。
+
+### F11 真机结果
+
+[3029c49](https://github.com/ikun514/K70U-UniXNU-Port/commit/3029c4975e4b45090a674621cffaf4f20adfbe65)，固件 3e0d77d，K70U-F11/boot.lab.bin。沿用配套 init_boot_b 和完整 vbmeta_b，仅写 boot_b，硬件 Fastboot 确认 A 成功可启动、B 活跃且有六次尝试。未写 A 槽分区或 LK。
+
+251 秒后 Android A 启动完成，uid 0、SELinux Enforcing。boot_b 标记 k70u.uefi=3e0d77d:f11，压缩长度 40046461。640 字节 pmsg-ramoops-0 中有 25 条 K70U-F11 记录，console-ramoops-0 没有项目记录。
+
+THREAD COMMPG KLDEND LOCKIN VMFNL! PHYSKV LOWMEM PLKTXT PLKDAT STKALL ALLOC1 ALLOC2 SWSTK! NEWSTK FREEDT RODATA DEFER! LOCKOK POSTIN PELOCK START! MATCH! WKLOOP MATCHD VMLIM!
+
+F11 通过了 F10 的 PLKTXT 区间，完成栈切换和 machine_lockdown。启动 IOKit 服务匹配的调用返回成功，尚未确认平台驱动和 CPU 驱动实际启动。VMLIM! 和 BSDINI 之间有 vm_set_restrictions 和 kperf_init_early，后者调用 ml_wait_max_cpus。需要区分 CPU 资源等待和平台匹配失败。
