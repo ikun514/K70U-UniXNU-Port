@@ -1035,3 +1035,11 @@ python scripts/entry/check_f21.py FILESET NATIVE ZIG 在 Unicorn 中启动至 TC
 ### MT6989 时钟源和门控
 
 同 SoC 的[时钟源表和更新位](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/e7320c9131c8fa539dc0e3899e7c81eba901da21/kernel/kernel_device_modules-6.1/drivers/clk/mediatek/clk-mt6989.c)中，ufs_sel 有 8 个输入，编号 7 对应 univpll_d5，aes_ufsfde_sel 只有 6 个输入。旧驱动错误地将两者的 7 都标成保留，还忽略了后者的 6。现在对于未知选择值在写入前退出。保留固件选择的时钟源，只请求清除被关闭的门位并更新对应字段。回读若发现源变化或仍有门控则停止。同样按[UFSAO 和 UFSPDN 表](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/e7320c9131c8fa539dc0e3899e7c81eba901da21/kernel/kernel_device_modules-6.1/drivers/clk/mediatek/clk-mt6989-peri.c)保留已打开的门位。AArch64 编译期测试覆盖时钟源边界与独立更新位，未在设备执行门控写入。
+
+### F21 真机结果
+
+[a530be0](https://github.com/ikun514/K70U-UniXNU-Port/commit/a530be010bf694746aaf3044a67c503979e3dd2f)，K70U-F21/boot.lab.bin，内核 283db29，固件 3e0d77d。硬件 Fastboot 只写 boot_b，重新进入后确认 B 剩余 6 次，A 成功可启动。253 秒时 Android A 完成启动，uid 0、SELinux Enforcing。回读启动头与目标一致，pmsg 为 400 字节。
+
+F21:TOP07050202 F21:AO_00000000 THREAD PLATOK BSDINI UNLOCK VFSOUT IOBPUB BSDOUT ROOTIN IOBWAI TIMED! UNLOCK RDARGS CHOSEN RDXML! RDCAST RDWAIT TIMED!
+
+首次直接观察到 XNU 入口的两个顶层门位均已打开，ufs_sel 为 7，aes_ufsfde_sel 为 5。UFSCFG_AO 状态为零，掩码 0x30f 内的 6 个门位均打开。这与修正后的时钟表相符，不能推断频率、供电、PDN 门控、控制器运行模式或 DMA 所有权。未写时钟、UFS 或其他控制寄存器。仍在匹配根服务，未见 ROOTOK 或 MOUNT!。
