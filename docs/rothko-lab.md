@@ -1,0 +1,38 @@
+# K70U 实验机记录 · 2026-12-27
+
+本次测试覆盖 Android 用户空间和引导加载程序的命令接口。尚无 iPhone 系统、UEFI 或 XNU 的实际启动记录。实验机使用 A 槽，测试后已回到原 Android 系统，未刷写分区、切换槽位或清除数据。
+
+## 一次性启动在命令阶段被拒绝
+
+Android 属性显示 locked。重启到引导加载程序后，fastboot 直接报告 `product=rothko`、`unlocked=yes`、`is-userspace=no`。boot A/B 各 64 MiB。两种环境的锁状态报告不一致，没有执行解锁操作。
+
+测试对象为 [BootShimEntryProbe.S](https://github.com/ChallengeThePeak/Silicium-Rothko/blob/1042eec40697720087cd0955090766112b243cd0/BootShim/BootShimEntryProbe.S)，用 Zig 0.13.0 交叉汇编，关闭 pstore 和立即复位，延时 15 秒。使用 [v4 打包工具](../scripts/build-entry-probe.py)生成 8192 字节的 `test.ram-only.img`。它只用于临时加载，**禁止刷入任何分区**，持久启动可能陷入复位循环。
+
+fastboot 28.0.1 传输成功，设备在执行 `boot` 命令时返回 `FAILED (remote: 'unknown command')`。探针没有执行。发送正常重启命令后约 33 秒确认 Android 启动完成。相同环境不再重试这个命令，换内核也无法验证被拒绝的入口。
+
+下一步先确认这台设备上可用的非 LK 引导和恢复路径。上游 [高内存驱动](https://github.com/ChallengeThePeak/Silicium-Rothko/blob/1042eec40697720087cd0955090766112b243cd0/Platforms/Xiaomi/rothkoPkg/Drivers/RothkoHighMemDxe/RothkoHighMemDxe.c#L33-L38) 使用固定的大内存布局。本机 Android 可用内存约 10.9 GiB，无法照搬该布局。普通 shell 不能读取保留区和显示缓冲区的地址。未核实地址前，不运行依赖这些地址的早期写入代码。
+
+## Android 硬件基线
+
+| 观测对象 | 本机结果 | 对适配的影响 |
+| --- | --- | --- |
+| 显示 | 1220 × 2712，DSI0 的 panel2@1 绑定 n12_36_02_0b_dsc_cmd | 以该面板为本机候选。还需核实缓冲区基址、跨度及刷新接口 |
+| 触控 | SPI6.0 绑定 focaltech_ts，10 个槽位，X 为 0–121999，Y 为 0–271199 | 旧 Goodix 初始化不适用。Android 轴范围不能直接当作 SPI 报文格式 |
+| UFS | 平台驱动绑定 112b0000.ufshci | 只证明控制器地址，继续停用 XNU 存储 |
+| CPU | 八个在线，频率策略分为 4+3+1。CPU0–6 实测 CNTFRQ 为 13 MHz 且计数递增，CPU7 未成功绑定 | CPU7 尚无计时实测。未验证 XNU 中断投递 |
+| 用户空间 | Android 页大小为 4096，内核公布 PACA 和 PACG | 未验证新 XNU 的 MMU 交接和指针认证 |
+
+Android 的 CPU 节点名称依次为 `0,1,2,3,100,101,102,200`，公共 DTS 的 reg 序列为 `0,100,200,300,400,500,600,700`（十六进制）。节点名与 reg 是不同信息。当前无法读取实机 reg，保留公开 DTS，待取得有效属性后再决定是否调整。
+
+[计时程序](../scripts/android-cpu-check.c)用 `zig cc -target aarch64-linux-musl -O2 -static -s -Wall -Werror scripts/android-cpu-check.c -o ../cpu-check` 编译。该程序只变更自己的线程亲和性，退出状态非零表示没有覆盖全部八个核心。报告的结果仅代表这一台手机。
+
+## 离线 ADT
+
+准备[固定依赖](iphone-check.md)后即可单独从公开 DTS 生成并回读测试 ADT。
+
+```sh
+dtc -i ../deps/soc/dts -I dts -O dtb -o ../rothko.dtb dts/rothko.dts
+python3 scripts/check-iphone-adt.py ../deps ../rothko.dtb
+```
+
+本轮生成 13,960 字节、20 个节点，识别为 iPhone18,2、phone、arm64e。核对了 GIC 地址转换、PSCI、八个 CPU、256 字节随机种子与空的启动内存映射。板级覆盖项移除参考配置的根卷匹配请求，保留系统构建元数据。测试采用合成标识和公开 DTS 的 7 GiB 窗口，禁止部署。
