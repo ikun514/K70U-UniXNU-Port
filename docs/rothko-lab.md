@@ -419,3 +419,18 @@ XNU 在写入原生向量基址前的 0x42950348 主动返回。这里确认的�
 #### 后续主机观察
 
 只在模拟器内将 0x43023c90 还原为原指令 0x97e4cc05，继续运行并跟踪后续调用。ml_parse_cpu_topology 和 ml_get_boot_cpu_number 均返回。跟踪进入 cpu_init 后从 kern_timeout_try_panic 到达 panic，诊断为 preemption disable timeout exceeded，一次记录为 26.961 ms 对 9.230 ms。逐指令跟踪会影响耗时，尚无设备端同类故障证据。下一处真机停点选在 0x43023d68，读取已解析的 CPU、簇和启动核编号，先于这段计时路径。
+
+### b17208 启动画面实验
+
+设备树的 videolfb 和独立保留区给出 [0xfd91f000, 0xfffff000)，面板为 n12_36_02_0b_dsc_cmd。A 上的 mtk_ovl_replace_bootup_mva 记录 0xfd91f000 与 0xfe612000，相差 0xcf3000，和启动日志的单帧分配大小相同。结合 1220×2712 可见分辨率，推定每行 1248 像素、每帧 2720 行、每像素 4 字节。命令模式面板的实际刷新需要另行观察。
+
+本地取 xnu-12377.121.6 的 pexpert/pexpert/AppleBoot.h 作为输入。仓库不分发该图。编译 return.S 使用 LAB_BANNER、LAB_TABLES、LAB_TRANSLATE、LAB_LOGO。辅助程序使用 Zig 0.13，进入 scripts/entry 后执行以下命令，输出留在仓库外。
+
+```sh
+zig cc -target aarch64-freestanding-none -mgeneral-regs-only -mstrict-align -ffreestanding -fno-stack-protector -O2 -nostdlib -Wl,-e,render -T boot_logo.ld boot_logo.c -o /local/logo.elf
+zig objcopy -O binary -j .text /local/logo.elf /local/logo.bin
+python pack.py /local/boot.img /local/return.bin /local/clean-native.macho /local/rothko.test.adt /local/b17208.offline.bin --tag b17208 --logo /local/logo.bin --apple-boot /local/AppleBoot.h
+adb exec-out su -c 'cat /sys/firmware/fdt' | python table_probe.py /local/b17208.offline.bin /local/clean-native.macho
+```
+
+沿用 b17207 的原生平台回执条件，加入 Boot_Video 参数。成功返回物理地址后，辅助程序再次检查该副本、FDT 中的面板和显存保留区，向前两层写入黑底白色启动图，按 3 倍步长采样回读，等待约 3 秒。无面板寄存器操作。L 记录两个缓冲区采到的非黑像素总数。F 表示参数或保留区检查失败。该回执无法证明屏幕亮起。主机模拟只省略最后的延时，使用真机 FDT 后逐像素验证两层均符合预期，L:00002d02。注入 SecureDT 末尾错误后得到 D:087bc000，未修改显示缓冲区。

@@ -135,7 +135,16 @@ def stage(kernel, tables=False, translate=False, native=False, platform=False):
     return image
 
 
-def pack(boot, shim, kernel, adt, tag):
+def boot_picture(header):
+    match = re.search(rb"gAppleBootPict\[\]\s*=\s*\{([^}]*)\}", header)
+    require(match, "missing gAppleBootPict in local XNU AppleBoot.h")
+    samples = [int(v, 16) for v in re.findall(rb"0x([0-9a-fA-F]{2})", match[1])]
+    require(len(samples) == 128*128 and min(samples) == 1 and samples.count(80) == 5309
+            and samples.count(1) == 10623, "unknown boot picture")
+    return bytes(min(255, ((v-1)*255+39)//79) for v in samples)
+
+
+def pack(boot, shim, kernel, adt, tag, logo=None, picture=None):
     require(re.fullmatch("[0-9a-f]{6}", tag), "six hex digits required")
     inspect(boot)
     require(len(boot) == 64 << 20 and boot[:8] == b"ANDROID!" and
@@ -170,13 +179,17 @@ def pack(boot, shim, kernel, adt, tag):
     code[0x320:0x324] = branch(STUB+0x320, XNU+PC)
     code[0x324:0x328] = branch(STUB+0x324, LINUX_PC)
     raw.extend(code)
-    platform = shim[0x330:0x334] == b"PE01"
+    display = shim[0x330:0x334] == b"LOG1"
+    require(display == (logo is not None) == (picture is not None), "logo arguments")
+    platform = display or shim[0x330:0x334] == b"PE01"
     image = stage(kernel, tables, translate, platform or shim[0x330:0x334] == b"NAT1", platform)
     used = len(image) + 0x4000
     span = TABLE_WINDOW if tables else used
     args = bytearray(XNU-STUB-4096)
     struct.pack_into("<HH4x4Q", args, 0, 2, 2, VM, XNU, span, XNU+used)
     struct.pack_into("<QI", args, 96, VM+len(image), len(adt))
+    if display:
+        struct.pack_into("<6Q", args, 40, 0xfd91f000, 1, 4992, 1220, 2712, 32)
     struct.pack_into("<QQ", args, 0x470, 0, span)
     if platform:
         starts = adapt(kernel, image, VM, STUB+STARTS-XNU)
@@ -186,6 +199,11 @@ def pack(boot, shim, kernel, adt, tag):
     raw.extend(image)
     raw.extend(adt.ljust(0x4000, b"\0"))
     raw.extend(bytes(span-used))
+    if display:
+        require(XNU+used <= 0x43bd0000 and 0 < len(logo) < 65536
+                and len(picture) == 16384 and BASE+len(raw) >= 0x43be4000, "display layout")
+        raw[0x3bd0000:0x3bd0000+len(logo)] = logo
+        raw[0x3be0000:0x3be4000] = picture
     require(len(raw) < 64 << 20 and BASE+len(raw) < 0x47c80000, "image overflow")
     struct.pack_into("<Q", raw, 16, len(raw))
     compressed = bytearray(MAGIC)
@@ -208,10 +226,14 @@ if __name__ == "__main__":
     for key in ["boot", "shim", "kernel", "adt", "out"]:
         p.add_argument(key, type=Path)
     p.add_argument("--tag", required=True)
+    p.add_argument("--logo", type=Path, help="flat boot_logo helper")
+    p.add_argument("--apple-boot", type=Path, help="local AppleBoot.h from XNU 12377.121.6")
     a = p.parse_args()
     require(not a.out.resolve().is_relative_to(Path(__file__).resolve().parents[2]),
             "keep all artifacts outside the source tree")
     require(a.out.name.endswith(".offline.bin"), "withdrawn hardware test, use *.offline.bin")
-    data = pack(*(path.read_bytes() for path in (a.boot, a.shim, a.kernel, a.adt)), a.tag)
+    data = pack(*(path.read_bytes() for path in (a.boot, a.shim, a.kernel, a.adt)), a.tag,
+                a.logo.read_bytes() if a.logo else None,
+                boot_picture(a.apple_boot.read_bytes()) if a.apple_boot else None)
     with a.out.open("xb") as stream:
         stream.write(data)

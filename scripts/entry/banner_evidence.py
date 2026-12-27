@@ -17,7 +17,17 @@ def table_evidence(body, kernel, console):
     tag = label[9:15]
     n, = struct.unpack_from("<I", body, 8)
     stop = exit_point(raw)
-    if stop == PLATFORM_EXIT:
+    if stop == PLATFORM_EXIT and tag == b"b17208":
+        require(n == 32013767 and raw[STUB-BASE+0x330:STUB-BASE+0x334] == b"LOG1",
+                "different display carrier")
+        require(struct.unpack_from("<6Q", raw, STUB-BASE+4096+40) ==
+                (0xfd91f000, 1, 4992, 1220, 2712, 32), "video settings")
+        require(struct.unpack_from("<I", raw, 0x3bd04b8)[0] == 0xd53be00a, "display helper")
+        pic = raw[0x3be0000:0x3be4000]
+        require(pic.count(0) == 10623, "different picture")
+        stage_code = b"L"
+        value = 2*(len(pic)-pic.count(0))
+    elif stop == PLATFORM_EXIT:
         require(tag == b"b17207" and n == 32010997, "different platform carrier")
         require(struct.unpack_from("<2I", raw, STUB-BASE+0x740) ==
                 (0xaa0b0129, 0x52800a06), "platform marker")

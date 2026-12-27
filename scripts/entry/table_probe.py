@@ -15,7 +15,7 @@ SIZE = 34 * 4096
 
 
 def exit_point(raw):
-    if raw[STUB-BASE+0x32c:STUB-BASE+0x334] == b"MMU1PE01":
+    if raw[STUB-BASE+0x32c:STUB-BASE+0x334] in (b"MMU1PE01", b"MMU1LOG1"):
         return PLATFORM_EXIT
     if raw[STUB-BASE+0x32c:STUB-BASE+0x334] == b"MMU1NAT1":
         return FRAME_EXIT
@@ -68,10 +68,11 @@ def payload(image, kernel):
     return raw, label
 
 
-def simulate(raw, corrupt=False):
+def simulate(raw, corrupt=False, fdt=None):
     stop = exit_point(raw)
     vector = raw[STUB-BASE+0x330:STUB-BASE+0x334] == b"SVC1"
     platform = stop == PLATFORM_EXIT
+    logo = raw[STUB-BASE+0x330:STUB-BASE+0x334] == b"LOG1"
     frame = stop == FRAME_EXIT or platform
     cpu = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
     cpu.ctl_set_cpu_model(ac.UC_CPU_ARM64_MAX)
@@ -92,6 +93,17 @@ def simulate(raw, corrupt=False):
     for addr, size in ((BASE+(BANNER & ~4095), 4096), (STUB+0x3000, 4096), (TABLE_ROOT, SIZE)):
         cpu.mem_protect(addr, size, 3)
     cpu.mem_write(TABLE_ROOT, b"\xa5"*SIZE)
+    if logo:
+        require(fdt and 40 <= len(fdt) <= 0x400000, "need live FDT on stdin")
+        cpu.mem_map(DT, 0x400000, 1)
+        cpu.mem_write(DT, fdt)
+        cpu.mem_map(0xfd91f000, 2*0xcf3000, 3)
+
+        def omit_delay(cpu, pc, size, arg):
+            # Model a zero timer frequency only after both readbacks.
+            cpu.reg_write(ac.UC_ARM64_REG_X10, 0)
+
+        cpu.hook_add(UC_HOOK_CODE, omit_delay, begin=0x43bd04bc, end=0x43bd04bc)
     if platform:
         cpu.mem_protect(0x425a0000, 0x130000, 3)
         cpu.mem_protect(0x43030000, 0x234000, 3)
@@ -175,7 +187,7 @@ def simulate(raw, corrupt=False):
                 cpu.reg_write(ac.UC_ARM64_REG_PC, base+0x200)
 
             cpu.hook_add(UC_HOOK_INTR, enter)
-    cpu.emu_start(BASE, LINUX_PC, count=12000000 if platform else 100000)
+    cpu.emu_start(BASE, LINUX_PC, count=32000000 if logo else 12000000 if platform else 100000)
     require(cpu.reg_read(ac.UC_ARM64_REG_PC) == LINUX_PC, "no return")
     require(cpu.reg_read(ac.UC_ARM64_REG_SP) == 0x84000
             and cpu.reg_read(ac.UC_ARM64_REG_PSTATE) & 0x3cf == 0x3c5, "EL1 stack or DAIF")
@@ -189,6 +201,20 @@ def simulate(raw, corrupt=False):
         require(cpu.mem_read(TABLE_ROOT, SIZE) == expected_tables(), "table contents")
     if platform:
         require(translated == milestones, f"platform milestones {translated}")
+        if logo:
+            expected = bytearray(0xcf3000)
+            if not corrupt:
+                expected[:] = b"\x00\x00\x00\xff" * (1248*2720)
+                pic = raw[0x3be0000:0x3be4000]
+                for y in range(384):
+                    pos = ((1194+y)*1248+418)*4
+                    expected[pos:pos+384*4] = b"".join(
+                        bytes((v, v, v, 255))*3 for v in pic[(y//3)*128:(y//3+1)*128])
+            require(result == (b"D:087bc000" if corrupt else b"L:00002d02"), f"display {result}")
+            for base in (0xfd91f000, 0xfe612000):
+                require(cpu.mem_read(base, len(expected)) == expected, "display layer pixels")
+            print(f"{result.decode()} both boot layers match, Linux ABI restored")
+            return
         require(result == (b"D:087bc000" if corrupt else b"P:087bc001"), f"platform result {result}")
         print(f"arm_init, static_if, boot args, PE_init_platform, SecureDTInit, {result.decode()}, Linux ABI restored")
         return
@@ -221,5 +247,7 @@ if __name__ == "__main__":
     parser.add_argument("kernel", type=Path)
     args = parser.parse_args()
     data, _ = payload(args.boot.read_bytes(), args.kernel.read_bytes())
-    simulate(data)
-    simulate(data, corrupt=True)
+    import sys
+    fdt = sys.stdin.buffer.read(0x400001) if data[STUB-BASE+0x330:STUB-BASE+0x334] == b"LOG1" else None
+    simulate(data, fdt=fdt)
+    simulate(data, corrupt=True, fdt=fdt)

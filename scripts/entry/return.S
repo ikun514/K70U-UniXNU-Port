@@ -3,6 +3,9 @@
 // Runs in the decompressed Image. No stack, disk access, MMIO or reset.
 // LAB_NATIVE executes the kernel's own stack-using prologue and vector.
 .section .text,"ax",%progbits
+#ifdef LAB_LOGO
+#define LAB_PLATFORM 1
+#endif
 #ifdef LAB_PLATFORM
 #define LAB_NATIVE 1
 #endif
@@ -281,7 +284,11 @@ linux_entry_branch:
   .ascii "MMU1"
 #ifdef LAB_NATIVE
 #ifdef LAB_PLATFORM
+#ifdef LAB_LOGO
+  .ascii "LOG1"
+#else
   .ascii "PE01"
+#endif
 #else
   .ascii "NAT1"
 #endif
@@ -598,6 +605,24 @@ native_low:
   msr   sctlr_el1, x4
   isb
   msr   spsel, #1
+#ifdef LAB_LOGO
+  // Only a successful native platform return can enter the RAM renderer.
+  cmp   w6, #'P'
+  b.ne  skip_logo
+  add   sp, x29, #0x1000
+  ldr   x0, [x29, #80]
+  movz  x1, #0x5338
+  movk  x1, #0x425b, lsl #16
+  mov   x2, #0x43be0000
+  mov   x12, #0x43bd0000
+  blr   x12
+  mov   w9, w0
+  cmp   w0, #3
+  mov   w6, #'F'
+  b.lo  skip_logo
+  mov   w6, #'L'
+skip_logo:
+#endif
   ldp   x7, x8, [x29, #48]
   mov   sp, x7
   msr   sp_el0, x8
