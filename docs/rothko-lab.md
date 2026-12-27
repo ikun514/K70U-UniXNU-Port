@@ -655,3 +655,19 @@ F04 回到 A 后只读核对 FDT 与 /proc/iomem。物理内存总区间 [0x4000
 fileset_volume.py 使用 `--f05 NATIVE ZIG` 时，启动页表保持原样。在自编内核的 kernel_bootstrap、vm_mem_bootstrap 和 kernel_bootstrap_thread 选择 50 处调用前记录点。检查原始调用、局部填充和 x28 使用情况。两段不返回的启动上下文各自调用一次 ml_io_map，避免假定线程切换保留该寄存器。每次追加前验证地址转换指向 pmsg 首个物理页。该配置不包含 F03 和 F04 的早期标记。
 
 `python scripts/entry/check_f03.py FILESET NATIVE ZIG --f05` 对比未修改的启动页表，模拟 IO 映射、错误返回和线程切换时 x28 丢失，执行 50 个记录点，核对参数保留和各自的调用目标。并未在仿真中运行调度器或启动 IOKit。F05 主体 40050688 字节，压缩 Image 40046521 字节。
+
+### F05 真机结果
+
+[26c1db6](https://github.com/ikun514/K70U-UniXNU-Port/commit/26c1db68cdffe464fc327308889791c4a646b3b6)，固件 3e0d77d，K70U-F05/boot.lab.bin。沿用配套 init_boot_b 和完整 vbmeta_b，仅写 boot_b，硬件 Fastboot 确认 A 成功可启动、B 活跃且有六次尝试。未写 A 槽分区或 LK。
+
+手机自行回到 Android A，启动完成，uid 0、SELinux Enforcing，B 尝试归零。boot_b 标记 k70u.uefi=3e0d77d:f05，expdb 中三条 kernel_sz=0x02630fb9。752 字节 pmsg-ramoops-0 中有 41 条 K70U-F05 记录，无 console-ramoops-0。
+
+```text
+KBEGIN SCALE! MEMINI VMPAGE ZONEIN OBJECT RETIRE MAPINI KMEMIN
+KMSUB! FAULT! VMSUB! MEMEND OSLOG! CONSIN SHOTIN MACINI IPCINI
+MAPPRM MCHINI THRTPL CLOCK! GROUP! CSINIT TASKIN THRINI WORKQ!
+PAGEWK EXCEPT CREATE THROK! CONTXT THREAD IDLETH SCHED! DAEMON
+THRCAL ADJUST CLKSVC SYSCTL IOKIT!
+```
+
+MEMEND 证实 vm_mem_bootstrap 返回，THROK! 在 kernel_thread_create 成功分支，THREAD 在 kernel_bootstrap_thread 内。IOKIT! 位于 PE_init_iokit 调用前。下一条 IONEXT 位于 PE_init_iokit 返回并检查中断状态后，没有读到。PE_init_iokit 包含 InitIOKit 和 ConfigureIOKit，需单独定位。也没有 SCREEN 和 COMMPG。当前启动参数只有 -v，显示驱动关闭，控制台和 UniXNU 上的图标不能用作 XNU 显示成功的证据。
