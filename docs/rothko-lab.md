@@ -1069,3 +1069,9 @@ THREAD PLATOK BSDINI UNLOCK VFSOUT IOBPUB BSDOUT ROOTIN IOBWAI TIMED! UNLOCK RDA
 ### 限定为 F22 观测到的冷启动状态
 
 驱动在改动时钟与供电之前、在参考时钟操作之后分别确认当前供电和门控可读，并要求 CAP 0x55c7051f、VER 0x400、HCE 全零。即使请求列表空闲，也不对已启用的主机执行冷复位。参考时钟与供电流程仍须根据本机固件验证。[MT6989 同 SoC 的 Linux 实现](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/e7320c9131c8fa539dc0e3899e7c81eba901da21/kernel/kernel_device_modules-6.1/drivers/ufs/ufs-mediatek.c)只能作为顺序参考。AArch64 测试用 F22 捕获值、不同控制器版本、异常 CAP 和两种非零 HCE 检查是否允许进入冷启动及实际读取次数。实机未启用驱动或重新编译完整 iPhone 目标。
+
+### F23 观察 MT6989 参考时钟
+
+F22 已证实 HCE 为零。现在在前六项门控、供电、CAP 检查之后，再要求 VER 等于 0x400 且 HCE 整字为零。此时读取 REFCLK_CTRL、XOUFS_CTRL、MTK_IP_VER。三个偏移 0x144、0x140、0x2240 均落在本机 112b0000.ufshci 设备树的 0x2a00 窗口内，见[同 SoC 寄存器表](https://raw.githubusercontent.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/e7320c9131c8fa539dc0e3899e7c81eba901da21/kernel/kernel_device_modules-6.1/drivers/ufs/ufs-mediatek.h)。跳过队列和主机操作，不调用固件或写寄存器。保留 F20 根匹配逻辑。未加入 UFS 驱动和系统卷。
+
+python scripts/entry/check_f21.py FILESET NATIVE ZIG --f23 覆盖 12 个样本，检查 TCR 前启动参数、读取边界、零 MMIO 写和精确 pmsg 内容。LZ4 为 40047244 字节。与设备已有 b17201 完整父描述及 init_boot 配合，禁止刷入离线生成的简化父描述。

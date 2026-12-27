@@ -1,4 +1,4 @@
-"""Emulate the K70U-F21/F22 development kernel before it enables translation."""
+"""Emulate the K70U-F21/F22/F23 development kernel before it enables translation."""
 import argparse
 from pathlib import Path
 import struct
@@ -67,12 +67,37 @@ def power_cases(image):
     print("F22 reached TCR, 11 cases with exact read boundaries, no MMIO writes")
 
 
+def reference_cases(image):
+    # First eight values captured on F22. Last three are synthetic.
+    fields = ("TOP", "AO_", "PWR", "PHY", "PDN", "CAP", "VER", "HCE", "REF", "XOU", "IPV")
+    normal = {TOP: 0x07050202, AO: 0, 0x1c001e14: 0xe2f3000d, 0x1c001e18: 0xe2f3000d,
+              0x112bb004: 0, 0x112b0000: 0x55c7051f, 0x112b0008: 0x400,
+              0x112b0034: 0, 0x112b0144: 3, 0x112b0140: 0x80, 0x112b2240: 0x12345678}
+    good = 0x43474244
+    cases = ((11, None), (1, 1<<31), (1, 1<<23), (2, 0x100), (3, 0x80000000),
+             (4, 0x40000000), (5, 8), (6, 0xffffffff), (7, 0x300), (8, 1), (8, 2))
+    for count, value in cases:
+        regs = normal.copy()
+        if value is not None:
+            regs[list(normal)[count-1]] = value
+        expected = "".join(f"F23:{key}{v:08x}\n" for key, v in
+                           list(zip(fields, regs.values()))[:count]).encode()
+        exercise(image, regs, 3, 3, good, expected)
+    exercise(image, normal, 0x7ff00, 0x7ff00, good, b"")
+    print("F23 reached TCR, 12 cases with exact read boundaries, no MMIO writes")
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("kernel", "native", "zig"):
         p.add_argument(name, type=Path)
-    p.add_argument("--f22", action="store_true")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--f22", action="store_true")
+    mode.add_argument("--f23", action="store_true")
     a = p.parse_args()
+    if a.f23:
+        reference_cases(trace(a.kernel.read_bytes(), a.native.read_bytes(), a.zig, power=True, refclk=True))
+        raise SystemExit(0)
     if a.f22:
         power_cases(trace(a.kernel.read_bytes(), a.native.read_bytes(), a.zig, power=True))
         raise SystemExit(0)

@@ -9,7 +9,11 @@
   adr x2, 1f
   b emit
 1:
+#ifdef K70U_F23
+  .ascii "F23:\name"
+#else
   .ascii "F22:\name"
+#endif
   .if (. - 1b) != 7
     .error "bad clock marker"
   .endif
@@ -63,6 +67,15 @@
   cmp w1, w12             // require exact Android CAP before mode-specific reads
   b.ne done
   sample VER, 0x112b0008
+#ifdef K70U_F23
+  cmp w1, #0x400
+  b.ne done
+  sample HCE, 0x112b0034
+  cbnz w1, done            // only the disabled F22 controller
+  sample REF, 0x112b0144   // MTK reference clock request and acknowledge
+  sample XOU, 0x112b0140   // MTK bit 7 used before HCE
+  sample IPV, 0x112b2240   // MTK IP version, inside 0x2a00 DT aperture
+#else
   sample HCE, 0x112b0034
   tbz w1, #0, done
   sample HCS, 0x112b0030
@@ -72,6 +85,7 @@
   sample TDB, 0x112b0058
   sample TMR, 0x112b0080
   sample MDB, 0x112b0078
+#endif
   b done
 
 emit:
