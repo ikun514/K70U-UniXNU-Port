@@ -446,3 +446,9 @@ adb exec-out su -c 'cat /sys/firmware/fdt' | python table_probe.py /local/b17208
 继续使用已实测的 K70U-b17208/boot.lab.bin。原生平台返回和显存回读完成后，由最小 Linux PID 1 读取 /proc/version，仅在匹配 b17208:L:00002d02 时请求模块。使用配套 vendor_boot 的 modules.dep 和显示相关加载顺序，限定 96 个模组，排除存储模块。程序不挂载持久分区，不运行 Android 服务。子进程请求 DSI 1220×2712 模式，按驱动给出的行距绘制同一张图，使用 DRM SETCRTC 请求刷新，随后通过 GETCRTC 读取当前帧。PID 1 限时等待后重启。显示驱动运行在 Linux 返回阶段，此测试不能证明 XNU 原生显示驱动工作。
 
 display_inputs.py 从本地配套 vendor_boot.img 和 b17208 提取生成 display_inputs.h，留在仓库外。Zig 0.13 以 aarch64-linux-musl、静态、无 libc、-Oz 编译 display_init.c，使用 Zig 附带的 Linux UAPI 头。得到 24928 字节 ELF。主机模拟系统调用，成功标记引出 96 次模块请求，pending 状态下为零。lab_set.py --reuse-b17208 读取原实验父描述符，使用同一工程签名，仅生成 init_boot.img 和 vbmeta.img，保留 boot 链和 35 项无关描述符。
+
+### b17208-d01 真机结果与 d02 修正
+
+[源码 2721d92](https://github.com/ikun514/K70U-UniXNU-Port/commit/2721d92f5466f7ef875ff758e516b07ea991cb25)。仅更新 init_boot_b、vbmeta_b，未改 boot_b。机主记录黑屏重启。42456 字节控制台中仍有 b17208:L:00002d02，随后 0.294969 秒出现 `K70U-DRM d01 gate 0`，未请求模块，0.796573 秒请求重启。B 重试耗尽，A 已正常完成启动，Root 正常，SELinux Enforcing。
+
+解包发现 0x12dee72 的版本横幅与 0x21b3af3 的 UTS 版本副本不同。原先在 /proc/version 中查找早期横幅的假设错误。d02 改用非阻塞只读 kmsg，在同一条记录中匹配内核版本和完成标记，分别记录内存盘、横幅和最终条件。主机模拟读取正确记录触发 96 次模块请求，pending 记录没有触发。没有放宽回执要求。

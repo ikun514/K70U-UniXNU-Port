@@ -9,7 +9,6 @@
 #undef _start
 
 static long logfd;
-static const char prefix[]="k70u.xnu=" LAB_TAG ":";
 static long open_file(const char *name, int flags) {
     return call(56, AT_FDCWD,(long)name,flags,0,0);
 }
@@ -18,7 +17,7 @@ static void delay(long ms) {
     call(101,(long)ts,0,0,0,0);
 }
 static void log_result(const char *key, long result) {
-    char buf[124]="<2>K70U-DRM d01 ";
+    char buf[124]="<2>K70U-DRM d02 ";
     int i=16;
     for (;*key && i<95;key++) buf[i++]=*key;
     buf[i++]=' ';
@@ -31,17 +30,33 @@ static void log_result(const char *key, long result) {
     buf[i++]='\n';
     call(64,logfd,(long)buf,i,0,0);
 }
-static int ready(void) {
-    long fd=open_file("/proc/version",0);
-    long n=call(63,fd,(long)data,sizeof(data),0,0);
-    call(57,fd,0,0,0,0);
-    static const char expected[]="K70U-XNU b17208:L:00002d02";
-    for (long i=0;i+(long)sizeof(expected)-1<=n;i++) {
+static int contains(long n, const char *expected, unsigned length) {
+    for (long i=0;i+length<=n;i++) {
         unsigned j=0;
-        while (j<sizeof(expected)-1 && data[i+j]==expected[j]) j++;
-        if (j==sizeof(expected)-1) return 1;
+        while (j<length && data[i+j]==expected[j]) j++;
+        if (j==length) return 1;
     }
     return 0;
+}
+static int ready(void) {
+    // /proc/version is based on the separate, unmodified UTS version.
+    // Inspect the current boot's actual Linux banner via a private kmsg reader.
+    long fd=open_file("/lab-kmsg",04000);
+    if (fd<0) { log_result("reader",fd); return 0; }
+    int ok=0;
+    static const char banner[]="Linux version 6.1.162-android14-11-gddab21e1a7ae ";
+    static const char expected[]="SMP PREEMPT K70U-XNU b17208:L:00002d02";
+    for (int i=0;i<4096;i++) {
+        long n=call(63,fd,(long)data,sizeof(data),0,0);
+        if (n<0) { log_result("read",n); break; }
+        if (contains(n,banner,sizeof(banner)-1)) {
+            ok=contains(n,expected,sizeof(expected)-1);
+            log_result("banner",ok);
+            break;
+        }
+    }
+    call(57,fd,0,0,0,0);
+    return ok;
 }
 static long dc(long fd, unsigned long op, void *p) {
     return call(29,fd,op,(long)p,0,0);
@@ -150,7 +165,9 @@ void _start(void) {
     call(40,(long)"sysfs",(long)"/sys",(long)"sysfs",14,0);
     call(33,AT_FDCWD,(long)"/lab-kmsg",0020600,0x10b,0);
     logfd=open_file("/lab-kmsg",1);
-    int ok=ready() && read_marker("/k70u-entry") && prefix[0]=='k';
+    int mailbox=read_marker("/k70u-entry");
+    log_result("mailbox",mailbox);
+    int ok=ready() && mailbox;
     log_result("gate",ok);
     if (ok) {
         long child=call(220,17,0,0,0,0);
