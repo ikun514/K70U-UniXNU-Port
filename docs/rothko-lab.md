@@ -841,3 +841,7 @@ NOTIFY 对应 IOSystemStateNotification::initialize 的调用。ITEM01 到 ITEM0
 THREAD MATCH! STARTD PLATIN PLATPM NOTIFY ITEM01 INVOKE INIMPL ITEMOK INVOKE INIMPL INVOKE INIMPL ITEM04 INVOKE INIMPL NTDONE PMROOT PMINIT PMSYMS STARTD PMDONE SERIAL DTNVRM NVRMOK CPUCHK STARTD CPUINI GICMAP INTCNW CPUSET CPUREG CPUDRN CPUCHK CPUCHK CPUCHK CPUCHK CPUCHK CPUCHK CPUCHK STARTD
 
 末段有四组 INVOKE 和 INIMPL，平台通知注册已返回。PMDONE 在 PMInstantiatePowerDomains 返回之后。NVRMOK 表明结构和 NVRAM 代理检查通过。CPUDRN 位于启动核 ml_processor_register 成功、initCPU 和 registerService 之后，证实启动核登记成功。八次 CPUCHK 只代表八次 probe。当前未启用次级核。偏移 0x44bbe80 和 0x44bbea8 在 _bzero 中，早于 ITEMOK。未见 F15 的 panic 标记。最终 STARTD 只表明有另一个候选驱动进入启动流程。还需确认 IODTPlatformExpert::configure 返回、DTNUBS、PLATOK 和 BSDINI。
+
+### F16 顶层设备和 IOKit 等待
+
+沿用 F15 的严格预链接内核与同步平台注册设置。删除已经验证的通知创建跟踪，补充 processTopLevel、createNubs、startCandidate 和资源等待调用。TOPLST 出现在 CPU 节点发布后，NEWNUB 是创建顶层或 CPU 设备的分配调用。NUBRES 和 DRVRES 表示将检查资源，RESOK! 是执行完检查或不需要检查后共用的路径。DRVYES 位于驱动 start 成功返回后。SLEEP! 和 TIMED! 分别是无限等待和有截止时间的等待，UNLOCK 是匹配处理完成后的解锁位置。RTCNOW 是缺少 RTC 节点时发布 IORTC 的调用。仅记录诊断标签，无设备数据。主机 --f16 仿真通过 40 处，压缩 Image 长 40046954。

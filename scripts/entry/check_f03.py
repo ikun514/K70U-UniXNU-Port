@@ -1,4 +1,4 @@
-"""Run cold startup and isolated F03 to F15 marker paths, modeling system registers."""
+"""Run cold startup and isolated F03 to F16 marker paths, modeling system registers."""
 import argparse
 from pathlib import Path
 import struct
@@ -8,7 +8,7 @@ from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE
 import unicorn.arm64_const as ac
 
 from check_f02 import BASE, RING, STOP
-from f03_trace import ENTRY, SITES, VM_SITES, BOOT_SITES, IO_SITES, DT_SITES, BSD_SITES, FINAL_SITES, CPU_SITES, SYNC_SITES, DRIVER_SITES, NOTIFY_SITES, NOTIFY_REGISTER, ALIAS_CELL, PARENT, STACK_OFFSETS, IO_MAP, PAD, trace
+from f03_trace import ENTRY, SITES, VM_SITES, BOOT_SITES, IO_SITES, DT_MODES, NOTIFY_REGISTER, ALIAS_CELL, PARENT, STACK_OFFSETS, IO_MAP, PAD, trace
 from strict_fileset import require
 
 ROOT = BASE + 0xdf7000
@@ -34,8 +34,8 @@ def tables(mapped):
 def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
     iokit = iokit or dt
     boot = boot or iokit
-    cpu = dt_tag in ("F12", "F13", "F14", "F15")
-    sites = NOTIFY_SITES if dt_tag == "F15" else DRIVER_SITES if dt_tag == "F14" else SYNC_SITES if dt_tag == "F13" else CPU_SITES if cpu else FINAL_SITES if dt_tag in ("F10", "F11") else BSD_SITES if dt_tag == "F09" else DT_SITES if dt else IO_SITES if iokit else BOOT_SITES if boot else VM_SITES if vm else SITES
+    cpu = dt_tag in ("F12", "F13", "F14", "F15", "F16")
+    sites = DT_MODES[dt_tag] if dt else IO_SITES if iokit else BOOT_SITES if boot else VM_SITES if vm else SITES
     tag = dt_tag if dt else "F06" if iokit else "F05" if boot else "F04" if vm else "F03"
     vm = vm or boot
     u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
@@ -103,7 +103,7 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
         if name == "PANICK":
             u.reg_write(ac.UC_ARM64_REG_X6, alias+0x43a98e8)
         if name == "SYNCEX":
-            if tag == "F15":
+            if tag in ("F15", "F16"):
                 u.reg_write(ac.UC_ARM64_REG_X1, (0x25 << 26) | 0x12345)
             ctx = alias+0x5917000
             u.reg_write(ac.UC_ARM64_REG_X19, ctx)
@@ -132,9 +132,9 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
         if saved:
             u.reg_write(ac.UC_ARM64_REG_X28, io)
 
-    if tag in ("F13", "F14", "F15"):
+    if tag in ("F13", "F14", "F15", "F16"):
         u.reg_write(ac.UC_ARM64_REG_X20, 0x1234)
-        call = NOTIFY_REGISTER if tag == "F15" else 0x43a8f4c
+        call = NOTIFY_REGISTER if tag in ("F15", "F16") else 0x43a8f4c
         u.emu_start(alias+call+8, alias+call+24, count=4)
         require(u.reg_read(ac.UC_ARM64_REG_X0) == 0x1234 and u.reg_read(ac.UC_ARM64_REG_X1) == 2,
                 "unexpected root service registration arguments")
@@ -163,9 +163,9 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
     if tag == "F14":
         content = content.replace(b"K70U-F14:PANICK\n", b"K70U14P:43a98e4\n")
         content = content.replace(b"K70U-F14:SYNCEX\n", b"K70U14S:43a390c\n")
-    if tag == "F15":
-        content = content.replace(b"K70U-F15:PANICK\n", b"K70U15P:43a98e4\n")
-        content = content.replace(b"K70U-F15:SYNCEX\n", b"F15:S25:43a390c\n")
+    if tag in ("F15", "F16"):
+        content = content.replace(f"K70U-{tag}:PANICK\n".encode(), f"K70U{tag[1:]}P:43a98e4\n".encode())
+        content = content.replace(f"K70U-{tag}:SYNCEX\n".encode(), f"{tag}:S25:43a390c\n".encode())
     expected = struct.pack("<III", 0x43474244, len(content), len(content))+content
     require(u.mem_read(io if vm else RING, 4096) == expected.ljust(4096, b"\0"), "bad pmsg output")
     require(u.mem_read(alias+0xdf7000, 34*4096) == tables(False), "temporary mapping retained")
@@ -180,7 +180,7 @@ if __name__ == "__main__":
     mode.add_argument("--f04", action="store_true")
     mode.add_argument("--f05", action="store_true")
     mode.add_argument("--f06", action="store_true")
-    for tag in ("F07", "F08", "F09", "F10", "F11", "F12", "F13", "F14", "F15"):
+    for tag in DT_MODES:
         mode.add_argument("--" + tag.lower(), dest="dt_tag", action="store_const", const=tag)
     a = cli.parse_args()
     opts = dict(dt=bool(a.dt_tag), dt_tag=a.dt_tag or "F07")
