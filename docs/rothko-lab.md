@@ -908,3 +908,13 @@ F12 使用旧通知回调，F13 至 F17 强制同步匹配，F15 起修正通知
 PINGCF、CONFIG、NEWTHR 分别在提交任务、配置线程和启动内核线程前。THRNAM 在命名工作线程前。WKRUN! 位于配置线程入口，JOBSLP、JOBAWK、DOJOB! 分别在信号量等待、获取任务锁和执行匹配前。不同线程的记录可以交错，缺少某一标记不单独作为失败依据。CPUGOT 和 PERFOK 关注启动核计数等待返回，BSDINI、IOTIME、VFSINI、IOBSD! 和 ROOTIN 观察 BSD 初始化。既有服务等待仍保留。
 
 check_f03.py --f18 检查了默认注册参数 0、启动页表、映射失败以及 41 个独立记录点的参数和调用目标。主机仿真不运行调度器。K70U-F18/boot.lab.bin 的主体 40054784 字节，压缩 Image 40046980 字节。
+
+### F18 真机结果
+
+[7083ad3](https://github.com/ikun514/K70U-UniXNU-Port/commit/7083ad36cf1debe671590d8d18b1d68151904832)，K70U-F18/boot.lab.bin，压缩 Image 40046980 字节。仅写 boot_b，重新进入硬件 Fastboot 后 B 活跃且有六次机会。A 成功可启动，未写 A 或 LK。253 秒后回到 Android A，uid 0、SELinux Enforcing。核对了 B 镜像头。pmsg 长 4080 字节，含 249 条完整的 F18 记录，已耗尽本次记录空间。
+
+筛掉重复的线程调度及异常记录后，关键顺序如下。
+
+THREAD MATCH! MATCHD MAXCPU CPUSLP STARTD PLATIN NTDONE DTNVRM TOPLST DTNUBS PLATOK STARTD STARTD CPUINI CPUSET CPUWAK CPUGOT PERFOK BSDINI IOTIME MATCHW UNLOCK VFSINI
+
+有 9 组配置线程进入匹配。默认注册允许配置线程和启动线程独立运行。CPU 数量等待已返回，首次确认到达 bsd_init、IOKitInitializeTime 及 vfsinit 的调用位置。尚不能由这次 UNLOCK 判断 F17 所需服务是否已发布，IOKitInitializeTime 自身也会等 IORTC。VFSINI 后还有一组配置线程创建记录。不能从日志截断推断 vfsinit 停滞。下一次不再记录高频调度和同步异常。
