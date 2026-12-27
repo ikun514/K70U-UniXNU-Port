@@ -3,7 +3,7 @@
 为 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）适配 iPhone 版 iOS。当前候选为 **iOS 27.2.1（24B156）**，参考固件为 `iPhone18,2`（V54AP），目标界面类型为 `phone`。
 
 > [!WARNING]
-> **[K70U F25 真机结果](docs/rothko-lab.md#f25-真机结果)。** XNU 已读取候选 OS 卷的匹配配置，正在等待根设备。尚未启动 iOS 用户空间，无可供刷入的完整系统。早期 K70U 参考项目曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
+> **[K70U F26 真机结果](docs/rothko-lab.md#f26-真机结果)。** XNU 已通过只读内存驱动识别 AppCryptex 卷的 UUID。OS 和 SystemOS 仍缺可挂载的卷。尚未启动 iOS 用户空间，无可供刷入的完整系统。早期 K70U 参考项目曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
 
 > [!CAUTION]
 > **请勿刷入 842a7f6 的入口测试样本。** 失败记录显示 boot_a 元数据头无效。已恢复配套 boot_a，Android A 槽和 Root 正常。该旧样本没有执行证据。详见[本次测试记录](docs/rothko-lab.md#入口样本首次上机)。
@@ -18,6 +18,7 @@
 
 | B 槽真机实验 | 实测结果 | 边界 |
 | --- | --- | --- |
+| [F26](docs/rothko-lab.md#f26-真机结果) | 只读介质发布成功，XNU 读到 AppCryptex 卷 UUID | 仅 AppOS，未挂载系统根卷，A 已恢复 |
 | [F25](docs/rothko-lab.md#f25-真机结果) | IOStorageFamily 和 APFS 都开始注册类，内存盘创建成功 | 等待 OS 根服务，A 已恢复 |
 | [F24](docs/rothko-lab.md#f24-真机结果) | XNU 注册 AppOS 内存盘并读到 APFS 容器头 MDNXSB | RDWAIT，未挂载 OS，A 已恢复 |
 | [F23](docs/rothko-lab.md#f23-真机结果) | 实测 REFCLK=3、XOUFS=0x102、IP 版本 0x01450000 | 等待根设备，A 已恢复 |

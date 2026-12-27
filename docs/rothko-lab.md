@@ -1184,3 +1184,21 @@ NativeMtkUfs 新增编译期 sizeof 检查，基类须为 144 字节。尚未在
 [69349dd](https://github.com/ikun514/K70U-UniXNU-Port/commit/69349dd81e8d099b81debdc799e75bb045495606) 的 106 个补丁通过本地重放。云端的 IOKitBSDInit.cpo 以 C 链接名引用入口，驱动已改用相同的 _rothkoStartRamMedia。四个目标文件组成的驱动归档没有提前初始化节。fileset_volume.py --f26 要求内核集合含本版本驱动标识和固定日志标记，不使用旧版调用地址。沿用 966c370、真实 AppOS 和 OS 选择器。
 
 只向本机预留 pmsg 首页追加固定 16 字节标记。主机用模拟页和空屏障替代硬件映射与 dsb，核对签名不符、首尾不一致、最后一个可容纳记录和页满四种情形。并发记录可能丢弃。RAMIN! 为入口，APPHDR 为容器头和几何通过，FAMILY 为加载请求成功，BASEOK 为元类大小一致，CTOROK 为两个构造函数返回，CLASOK 为类注册和父类链检查通过。LISTEN 为通知安装成功，SUBMIT 为提交注册，FAILED 为设备创建或启动失败。READOK 为首次完整读请求。WHOLER 和 APPUUI 仅对该设备的后代 IOMedia 记录，分别表示 Whole 且只读、UUID 与 AppCryptex 卷相同。均不代表 OS 挂载或启动用户空间。
+
+### F26 链接和镜像
+
+[356faa9](https://github.com/ikun514/K70U-UniXNU-Port/commit/356faa9d1799e1870215eca70a07c1500f51c7eb)，Ubuntu 24.04，Clang 58c46ba。启用了 --appos-media，使用 106 项补丁和 IOKit 的 arm64e 编译参数。编译期间更新了外部驱动源文件，最终归档包含 LabLog.cpp 与修正后的 C 链接入口。开发内核为 23787464 字节，包含 12 种本版标记。严格预链接使用 24B156 原始 kernelcache 与 2927be7 的 RELEASE 对照，选择 15 个根扩展、31 个可执行成员和 7 个 KPI，未解析闭包引用及存根均为 0。最终 MH_FILESET 大小 93503488 字节。
+
+F26 使用 [966c370](https://github.com/ikun514/Silicium-Rothko/commit/966c370097752f48c89a81fddd03138c43918fe6) 的稀疏内存卷。实占 98934784 字节，ADT 14352 字节，原厂信任缓存 97432 字节，LZ4 49752964 字节，boot 主体 49758208 字节。机上沿用 b17201 完整父描述及 init_boot，独立工具生成的简化父描述不用于上机。
+
+### F26 真机结果
+
+[356faa9](https://github.com/ikun514/K70U-UniXNU-Port/commit/356faa9d1799e1870215eca70a07c1500f51c7eb)，K70U-F26/boot.lab.bin，固件 966c370。Android A 上读取 b17201 配套的完整 vbmeta_b 和 init_boot_b 以及 F25 启动头。硬件 Fastboot 只写 boot_b，激活 B 后重入确认 A 成功且可启动、B 未标记成功且剩余 6 次。236 秒 ADB 上线，251 秒 Android A 完成启动，机型、槽位、uid 0、SELinux Enforcing 和 F26 启动头均符合预期。pmsg 共 288 字节，12 条本版本记录。
+
+```text
+RAMIN! APPHDR FAMILY BASEOK CTOROK CLASOK LISTEN SUBMIT WHOLER READOK WHOLER APPUUI
+```
+
+本次在 K70U 上确认系统 IOStorageFamily 加载请求成功，IOBlockStorageDevice 的运行时类大小与编译期 144 字节一致，两个延迟构造函数返回，类注册和两级父类关系通过。IOKit 发布了驱动下游的只读整盘介质，至少一次读请求完整传输。随后在本驱动下游 IOMedia 的 UUID 属性中匹配到 3A8063C9-676F-44A3-B140-FE3C61DD90AE。该值是主机先前读到的 AppCryptex 卷 UUID。驱动只在通知中比较此属性，未向介质设置 UUID。两条 WHOLER 不足以区分具体的介质实例或重复发布。
+
+这次启动用的仍是内存中的 16 MiB AppOS，未接入 UFS。OS 选择器仍为 2913A3C9-CACD-44DB-A47E-90F19C3610A5。F26 仅记录此次传输层和介质发布过程，不含 F25 的根等待标记。不能从 APPUUI 推断卷已挂载、根服务已匹配或已进入 iOS。下一步需取得与目标身份匹配、可挂载的 OS 和 SystemOS，核实实际卷 UUID 与容量，并安排独立的只读存储。下载的两个 AEA1 容器仍无法直接交给该驱动。
