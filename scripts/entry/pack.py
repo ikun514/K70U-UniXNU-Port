@@ -18,6 +18,7 @@ MAGIC = b"\x02\x21\x4c\x18"
 BANNER = 0x12dee81
 BANNER_TEMPLATE = b"K70U-XNU 000000:0:pending!  "
 TABLE_EXIT = 0x54c294
+TRANSLATE_EXIT = 0x54c348
 TABLE_ROOT = 0x425b7000
 TABLE_WINDOW = 12 << 21
 
@@ -47,7 +48,7 @@ def branch(src, dst):
     return struct.pack("<I", 0x14000000 | (diff >> 2 & 0x3ffffff))
 
 
-def stage(kernel, tables=False):
+def stage(kernel, tables=False, translate=False):
     magic, cpu, sub, kind, n, length = struct.unpack_from("<6I", kernel)
     require((magic, cpu, sub & 255, kind) == (0xfeedfacf, 0x100000c, 2, 2), "arm64e executable")
     image = bytearray()
@@ -82,6 +83,11 @@ def stage(kernel, tables=False):
                 and len(image) == 0x17b8000 and VM % (2 << 20) == XNU % (2 << 20)
                 and not any(image[TABLE_ROOT-XNU:TABLE_ROOT-XNU+34*4096]),
                 "unexpected page table bootstrap")
+    if translate:
+        stop = TRANSLATE_EXIT
+        require(tables and struct.unpack_from("<I", image, stop)[0] == 0xd518c000
+                and struct.unpack_from("<4I", image, 0x551c80) == (
+                    0xd5033b9f, 0xd5182000, 0xd5033fdf, 0xd65f03c0), "unexpected TTBR path")
     image[stop:stop+4] = branch(XNU+stop, STUB+0x200)
     return image
 
@@ -100,6 +106,7 @@ def pack(boot, shim, kernel, adt, tag):
             raw[4:8] == branch(BASE+4, LINUX_PC), "unexpected Linux Image")
     banner = shim[0x300:0x31c] == BANNER_TEMPLATE
     tables = shim[0x328:0x32c] == b"PT12"
+    translate = shim[0x32c:0x330] == b"MMU1"
     require(not tables or banner, "tables require the Linux banner")
     require(len(shim) == 4096 and shim[4:8] == struct.pack("<I", 0x10fffff3)
             and (banner or shim[0x300:0x318] == b"k70u.xnu=000000:pending!")
@@ -120,7 +127,7 @@ def pack(boot, shim, kernel, adt, tag):
     code[0x320:0x324] = branch(STUB+0x320, XNU+PC)
     code[0x324:0x328] = branch(STUB+0x324, LINUX_PC)
     raw.extend(code)
-    image = stage(kernel, tables)
+    image = stage(kernel, tables, translate)
     used = len(image) + 0x4000
     span = TABLE_WINDOW if tables else used
     args = bytearray(XNU-STUB-4096)

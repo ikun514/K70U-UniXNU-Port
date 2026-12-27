@@ -5,6 +5,9 @@
 #if defined(LAB_TABLES) && !defined(LAB_BANNER)
 #error LAB_TABLES requires LAB_BANNER
 #endif
+#if defined(LAB_TRANSLATE) && !defined(LAB_TABLES)
+#error LAB_TRANSLATE requires LAB_TABLES
+#endif
 start:
   mov   x27, x0
   adr   x19, start
@@ -116,6 +119,11 @@ check_mmu:
   // Only the EL1h path uses these banked stack pointers.
   cmp   x8, #4
   b.ne  linux_return
+#ifdef LAB_TRANSLATE
+  // This short trial only changes SCTLR.M. No data cache or WXN changes.
+  tbnz  x9, #2, linux_return
+  tbnz  x9, #19, linux_return
+#endif
   mrs   x9, spsel
   cbz   x9, linux_return
   msr   daifset, #15
@@ -125,6 +133,14 @@ check_mmu:
   mrs   x10, tpidr_el0
   add   x29, x19, #0x3000
   stp   x9, x10, [x29]
+#ifdef LAB_TRANSLATE
+  mrs   x9, tcr_el1
+  mrs   x10, mair_el1
+  stp   x9, x10, [x29, #16]
+  mrs   x9, ttbr0_el1
+  mrs   x10, ttbr1_el1
+  stp   x9, x10, [x29, #32]
+#endif
 #endif
   add   x0, x19, #0x1000
 #ifdef LAB_BANNER
@@ -138,6 +154,9 @@ check_mmu:
 .org 0x200
 after_args:
   // Reached only via the diagnostic branch in the loaded XNU startup code.
+#ifdef LAB_TRANSLATE
+  adr   x19, start
+#endif
 #ifdef LAB_TABLES
   msr   spsel, #1
   mov   sp, x7
@@ -148,26 +167,28 @@ after_args:
 #endif
   msr   vbar_el1, x16
   isb
+#ifndef LAB_TRANSLATE
   msr   daif, x17
+#endif
 #ifdef LAB_BANNER
   mov   w10, #'R'
   sturb w10, [x28, #-2]
 #endif
   add   x8, x19, #0x1000
   cmp   x20, x8
-  b.ne  linux_return
-  cbnz  x21, linux_return
+  b.ne  failed_check
+  cbnz  x21, failed_check
   ldp   x9, x10, [x8, #8]
   cmp   x22, x9
-  b.ne  linux_return
+  b.ne  failed_check
   cmp   x23, x10
-  b.ne  linux_return
+  b.ne  failed_check
   ldr   x9, [x8, #24]
   cmp   x24, x9
-  b.ne  linux_return
+  b.ne  failed_check
   ldr   x9, [x8, #0x470]
   cmp   x26, x9
-  b.ne  linux_return
+  b.ne  failed_check
 #ifdef LAB_TABLES
   b     check_tables
 table_done:
@@ -186,7 +207,9 @@ hex_loop:
   lsr   x9, x9, #4
   cbnz  x11, hex_loop
 #ifdef LAB_BANNER
-#ifdef LAB_TABLES
+#ifdef LAB_TRANSLATE
+  mov   w10, w6
+#elif defined(LAB_TABLES)
   mov   w10, #'T'
 #else
   mov   w10, #'X'
@@ -197,6 +220,13 @@ hex_loop:
   add   x9, x28, #7
   dc    cvac, x9
   dsb   sy
+#ifdef LAB_TRANSLATE
+  b     linux_return
+failed_check:
+  b     restore_failed
+#else
+failed_check:
+#endif
 linux_return:
   mov   x0, x27
   mov   x1, xzr
@@ -221,6 +251,9 @@ linux_entry_branch:
   .long 0
 #ifdef LAB_TABLES
   .ascii "PT12"
+#ifdef LAB_TRANSLATE
+  .ascii "MMU1"
+#endif
 .org 0x340
 check_tables:
   mov   w10, #'L'
@@ -228,16 +261,16 @@ check_tables:
   movz  x9, #0x7000
   movk  x9, #0x425b, lsl #16
   cmp   x25, x9
-  b.ne  linux_return
+  b.ne  failed_check
   ldr   x10, [x25, #8]
   add   x11, x25, #0x2000
   add   x11, x11, #3
   cmp   x10, x11
-  b.ne  linux_return
+  b.ne  failed_check
   ldr   x10, [x25, #0x1600]
   add   x11, x11, #0x1000
   cmp   x10, x11
-  b.ne  linux_return
+  b.ne  failed_check
   mov   w10, #'B'
   sturb w10, [x28, #-2]
   add   x10, x25, #0x2000
@@ -252,18 +285,112 @@ block_pair:
   ldr   x14, [x10], #8
   ldr   x9, [x11], #8
   cmp   x14, x12
-  b.ne  linux_return
+  b.ne  failed_check
   cmp   x9, x12
-  b.ne  linux_return
+  b.ne  failed_check
   add   x12, x12, #0x200000
   subs  x13, x13, #1
   b.ne  block_pair
   ldr   x12, [x10]
-  cbnz  x12, linux_return
+  cbnz  x12, failed_check
   ldr   x12, [x11]
-  cbnz  x12, linux_return
+  cbnz  x12, failed_check
+#ifdef LAB_TRANSLATE
+  b     translate
+#else
   // Return the low 32 bits of the final high-half descriptor.
   b     table_done
+#endif
+#ifdef LAB_TRANSLATE
+.org 0x480
+translate:
+  mov   w10, #'C'
+  sturb w10, [x28, #-2]
+  dsb   sy
+  isb
+  mrs   x10, ttbr0_el1
+  cmp   x10, x25
+  b.ne  restore_failed
+  mrs   x10, ttbr1_el1
+  add   x11, x25, #0x1000
+  cmp   x10, x11
+  b.ne  restore_failed
+  mrs   x10, tcr_el1
+  movz  w11, #0x251a
+  movk  w11, #0xa51a, lsl #16
+  cmp   w10, w11
+  b.ne  restore_failed
+  mrs   x10, mair_el1
+  and   x10, x10, #0xff
+  cmp   x10, #0xff
+  b.ne  restore_failed
+  mov   w10, #'V'
+  sturb w10, [x28, #-2]
+  adr   x11, vectors
+  msr   vbar_el1, x11
+  isb
+  mrs   x4, sctlr_el1
+  adr   x5, low_pc
+  adr   x14, high_pc
+  sub   x14, x14, x23
+  add   x14, x14, x22
+  mov   x6, #0
+  orr   x10, x4, #1
+  dsb   sy
+  msr   sctlr_el1, x10
+  isb
+  br    x14
+low_pc:
+  dsb   sy
+  msr   sctlr_el1, x4
+  isb
+  cmp   x6, #'H'
+  b.ne  restore_result
+  cmp   x9, x14
+  b.ne  restore_failed
+  tbz   x10, #0, restore_failed
+  ldr   w11, [x23]
+  cmp   w11, w12
+  b.ne  restore_failed
+  and   x10, x10, #1
+  orr   x9, x9, x10
+  b     restore_result
+sync_fault:
+  mrs   x9, esr_el1
+  mov   w6, #'F'
+  b     low_pc
+restore_failed:
+  mov   x6, #0
+restore_result:
+  dsb   sy
+  ldp   x10, x11, [x29, #32]
+  msr   ttbr0_el1, x10
+  msr   ttbr1_el1, x11
+  ldp   x10, x11, [x29, #16]
+  msr   tcr_el1, x10
+  msr   mair_el1, x11
+  msr   vbar_el1, x16
+  isb
+  tlbi  vmalle1
+  dsb   sy
+  isb
+  msr   daif, x17
+  cbz   x6, linux_return
+  b     table_done
+.org 0x680
+high_pc:
+  adr   x9, high_pc
+  mrs   x10, sctlr_el1
+  ldr   w12, [x22]
+  mov   w6, #'H'
+  br    x5
+.org 0x800
+vectors:
+  .rept 16
+  b     sync_fault
+  .space 124
+  .endr
+#endif
 #endif
 
 #ifndef LAB_BANNER
