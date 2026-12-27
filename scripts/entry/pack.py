@@ -19,6 +19,9 @@ BANNER = 0x12dee81
 BANNER_TEMPLATE = b"K70U-XNU 000000:0:pending!  "
 TABLE_EXIT = 0x54c294
 TRANSLATE_EXIT = 0x54c348
+ARM_INIT = 0xc1f608
+FRAME_EXIT = ARM_INIT + 19*4
+SYNC_EXIT = 0x5460e8
 TABLE_ROOT = 0x425b7000
 TABLE_WINDOW = 12 << 21
 
@@ -48,13 +51,33 @@ def branch(src, dst):
     return struct.pack("<I", 0x14000000 | (diff >> 2 & 0x3ffffff))
 
 
-def stage(kernel, tables=False, translate=False):
+def native_returns(image):
+    require(struct.unpack_from("<3I", image, 0x54c418) ==
+            (0xd5181000, 0xd5033fdf, 0xf2e00001) and
+            struct.unpack_from("<3I", image, 0x54c448) ==
+            (0x8b160280, 0xcb170000, 0xd65f03c0), "native SCTLR or return")
+    require(struct.unpack_from("<20I", image, ARM_INIT) == (
+        0xd503237f, 0xd10343ff, 0xa9076ffc, 0xa90867fa, 0xa9095ff8,
+        0xa90a57f6, 0xa90b4ff4, 0xa90c7bfd, 0x910303fd, 0xaa0003f3,
+        0xd00008c8, 0x910ac108, 0xf9400108, 0xf81a83a8, 0xa903ffff,
+        0xb90037ff, 0xb0ff9f16, 0x910002d6, 0xb9401ac8, 0x37f808a8), "arm_init frame")
+    require(image[0x545000:0x545004] == branch(0x545000, 0x546000)
+            and struct.unpack_from("<3I", image, 0x546000) ==
+            (0xa9bf07e0, 0xd5385201, 0x36f806e1)
+            and struct.unpack_from("<2I", image, SYNC_EXIT-4) == (0xa8c107e0, 0xd50040bf),
+            "EL1t synchronous vector")
+    for src, dst in ((FRAME_EXIT, 0x680), (SYNC_EXIT, 0x800)):
+        image[src:src+4] = branch(XNU+src, STUB+dst)
+
+
+def stage(kernel, tables=False, translate=False, native=False):
     magic, cpu, sub, kind, n, length = struct.unpack_from("<6I", kernel)
     require((magic, cpu, sub & 255, kind) == (0xfeedfacf, 0x100000c, 2, 2), "arm64e executable")
     image = bytearray()
     off = 32
     entries = []
     segments = 0
+    symbols = []
     for _ in range(n):
         cmd, size = struct.unpack_from("<II", kernel, off)
         require(8 <= size <= len(kernel)-off, "load command bounds")
@@ -66,6 +89,15 @@ def stage(kernel, tables=False, translate=False):
                 image.extend(kernel[start:start+count])
                 image.extend(bytes(mem-count))
                 segments += 1
+        if native and cmd == 2:
+            sym, count, strings, length_str = struct.unpack_from("<4I", kernel, off+8)
+            require(sym+16*count <= len(kernel) and strings+length_str <= len(kernel),
+                    "symbol table bounds")
+            for pos in range(sym, sym+16*count, 16):
+                name, kind, _, _, addr = struct.unpack_from("<IBBHQ", kernel, pos)
+                if (kind & 0xe) == 0xe and name+10 <= length_str and kernel.startswith(
+                        b"_arm_init\0", strings+name):
+                    symbols.append(addr)
         if cmd == 5:
             require(struct.unpack_from("<II", kernel, off+8) == (6, 68), "thread state")
             entries.append(struct.unpack_from("<Q", kernel, off+272)[0])
@@ -88,7 +120,11 @@ def stage(kernel, tables=False, translate=False):
         require(tables and struct.unpack_from("<I", image, stop)[0] == 0xd518c000
                 and struct.unpack_from("<4I", image, 0x551c80) == (
                     0xd5033b9f, 0xd5182000, 0xd5033fdf, 0xd65f03c0), "unexpected TTBR path")
-    image[stop:stop+4] = branch(XNU+stop, STUB+0x200)
+    if native:
+        require(translate and symbols == [VM+ARM_INIT], "expected _arm_init symbol")
+        native_returns(image)
+    else:
+        image[stop:stop+4] = branch(XNU+stop, STUB+0x200)
     return image
 
 
@@ -127,7 +163,7 @@ def pack(boot, shim, kernel, adt, tag):
     code[0x320:0x324] = branch(STUB+0x320, XNU+PC)
     code[0x324:0x328] = branch(STUB+0x324, LINUX_PC)
     raw.extend(code)
-    image = stage(kernel, tables, translate)
+    image = stage(kernel, tables, translate, shim[0x330:0x334] == b"NAT1")
     used = len(image) + 0x4000
     span = TABLE_WINDOW if tables else used
     args = bytearray(XNU-STUB-4096)

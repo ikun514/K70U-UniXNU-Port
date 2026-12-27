@@ -7,13 +7,16 @@ import struct
 from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_INTR
 import unicorn.arm64_const as ac
 from pack import (BASE, BANNER, BANNER_TEMPLATE, STUB, XNU, PC, START, TABLE_EXIT, TRANSLATE_EXIT,
-                  LINUX_PC, TABLE_ROOT, TABLE_WINDOW, VM, decode, require, branch, stage)
+                  LINUX_PC, TABLE_ROOT, TABLE_WINDOW, VM, decode, require, branch, stage,
+                  ARM_INIT, FRAME_EXIT, SYNC_EXIT)
 
 DT = 0x47c80000
 SIZE = 34 * 4096
 
 
 def exit_point(raw):
+    if raw[STUB-BASE+0x32c:STUB-BASE+0x334] == b"MMU1NAT1":
+        return FRAME_EXIT
     if raw[STUB-BASE+0x32c:STUB-BASE+0x330] == b"MMU1":
         return TRANSLATE_EXIT
     return TABLE_EXIT
@@ -41,11 +44,14 @@ def payload(image, kernel):
             and label[:16]+b"T:" not in raw, "expected an unexecuted marker")
     require(raw[STUB-BASE+0x328:STUB-BASE+0x32c] == b"PT12", "probe mode")
     stop = exit_point(raw)
-    native = stage(kernel, tables=True, translate=stop == TRANSLATE_EXIT)
-    require(raw[XNU-BASE+START:XNU-BASE+stop] == native[START:stop],
-            "unexpected native bootstrap instructions")
+    native = stage(kernel, tables=True, translate=stop != TABLE_EXIT, native=stop == FRAME_EXIT)
+    require(raw[XNU-BASE:XNU-BASE+len(native)] == native, "unexpected staged kernel")
+    if stop == FRAME_EXIT:
+        require(raw[XNU-BASE+SYNC_EXIT:XNU-BASE+SYNC_EXIT+4] == branch(XNU+SYNC_EXIT, STUB+0x800),
+                "vector return")
     for src, dst in ((BASE+4, STUB), (STUB+0x320, XNU+PC), (XNU+PC, XNU+START),
-                     (XNU+stop, STUB+0x200), (STUB+0x324, LINUX_PC)):
+                     (XNU+stop, STUB+(0x680 if stop == FRAME_EXIT else 0x200)),
+                     (STUB+0x324, LINUX_PC)):
         require(raw[src-BASE:src-BASE+4] == branch(src, dst), "control transfer")
     return raw, label
 
@@ -53,11 +59,12 @@ def payload(image, kernel):
 def simulate(raw, corrupt=False):
     stop = exit_point(raw)
     vector = raw[STUB-BASE+0x330:STUB-BASE+0x334] == b"SVC1"
+    frame = stop == FRAME_EXIT
     cpu = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
     cpu.ctl_set_cpu_model(ac.UC_CPU_ARM64_MAX)
     # Match the AArch64 non-secure EL1 context in the original entry emulator.
-    cpu.cpr_write(3, 6, 1, 1, 0, 0x401)
-    cpu.cpr_write(3, 4, 1, 1, 0, 0x80000000)
+    cpu.cpr_write(3, 6, 1, 1, 0, 0x401 | (3 << 16 if frame else 0))
+    cpu.cpr_write(3, 4, 1, 1, 0, 0x80000000 | (3 << 40 if frame else 0))
     cpu.reg_write(ac.UC_ARM64_REG_PSTATE, 0x3c5)
     cpu.reg_write(ac.UC_ARM64_REG_SP, 0x84000)
     saved = {(3, 0, 12, 0, 0): 0x4000, (3, 0, 4, 1, 0): 0x45000,
@@ -72,16 +79,49 @@ def simulate(raw, corrupt=False):
     for addr, size in ((BASE+(BANNER & ~4095), 4096), (STUB+0x3000, 4096), (TABLE_ROOT, SIZE)):
         cpu.mem_protect(addr, size, 3)
     cpu.mem_write(TABLE_ROOT, b"\xa5"*SIZE)
+    if frame:
+        for addr in (0x43044000, 0x43253000, 0x4325b000):
+            cpu.mem_protect(addr, 4096, 3)
+        for key in ((3, 0, 1, 0, 2), (3, 0, 13, 0, 4)):
+            saved[key] = cpu.cpr_read(*key)
     cpu.reg_write(ac.UC_ARM64_REG_X0, DT)
     hits = []
     translated = []
+    exception_sp = []
 
     def trace(cpu, pc, size, arg):
         hits.append(pc)
-        if corrupt and pc == XNU+stop:
+        if frame and pc == 0x429500bc:
+            exception_sp.append(cpu.reg_read(ac.UC_ARM64_REG_SP))
+        if corrupt and not frame and pc == XNU+stop:
             cpu.mem_write(TABLE_ROOT+0x31c0+40, bytes(8))
 
     cpu.hook_add(UC_HOOK_CODE, trace, begin=XNU+PC, end=XNU+stop+4)
+    if frame:
+        high = VM - (XNU-STUB)
+
+        def step(cpu, pc, size, arg):
+            require(cpu.cpr_read(3, 0, 1, 0, 0) & 5 == 5, "native MMU and data cache")
+            translated.append(pc)
+
+        def enter_native(cpu, event, arg):
+            resume = cpu.reg_read(ac.UC_ARM64_REG_PC)
+            base = cpu.cpr_read(3, 0, 12, 0, 0)
+            state = cpu.reg_read(ac.UC_ARM64_REG_PSTATE)
+            require(event == 2 and resume == high+0x704 and base == VM+0x545000
+                    and state & 15 == 4, f"unexpected interrupt {event} at {resume:#x}")
+            cpu.cpr_write(3, 0, 5, 2, 0, 0x56007206 ^ int(corrupt))
+            cpu.cpr_write(3, 0, 4, 0, 1, resume)
+            cpu.cpr_write(3, 0, 4, 0, 0, state)
+            # Unicorn's direct PSTATE write does not bank the active SP.
+            user_sp = cpu.reg_read(ac.UC_ARM64_REG_SP)
+            cpu.reg_write(ac.UC_ARM64_REG_PSTATE, 0x3c5)
+            cpu.cpr_write(3, 0, 4, 1, 0, user_sp)
+            cpu.reg_write(ac.UC_ARM64_REG_SP, exception_sp[0])
+            cpu.reg_write(ac.UC_ARM64_REG_PC, base)
+
+        cpu.hook_add(UC_HOOK_CODE, step, begin=high, end=VM+FRAME_EXIT)
+        cpu.hook_add(UC_HOOK_INTR, enter_native)
     if stop == TRANSLATE_EXIT:
         high = VM - (XNU-STUB) + 0x680
 
@@ -112,12 +152,20 @@ def simulate(raw, corrupt=False):
             and cpu.reg_read(ac.UC_ARM64_REG_PSTATE) & 0x3cf == 0x3c5, "EL1 stack or DAIF")
     require(all(cpu.cpr_read(*key) == value for key, value in saved.items()), "banked state")
     require([cpu.reg_read(ac.UC_ARM64_REG_X0+i) for i in range(4)] == [DT, 0, 0, 0], "Linux ABI")
-    require(hits[0] == XNU+PC and hits[-1] == XNU+stop
+    require(hits[0] == XNU+PC and hits[-1] == (0x42950450 if frame else XNU+stop)
             and hits.count(0x429500e4) == SIZE//8
             and hits.count(0x429501c4) == hits.count(0x42950260) == 12, "native table loops")
     result = bytes(cpu.mem_read(BASE+BANNER+16, 10))
-    if not corrupt:
+    if not corrupt or frame:
         require(cpu.mem_read(TABLE_ROOT, SIZE) == expected_tables(), "table contents")
+    if frame:
+        seq = list(range(VM+ARM_INIT, VM+FRAME_EXIT+4, 4)) + list(range(high+0x680, high+0x704, 4))
+        seq += [VM+off for off in (0x545000, 0x546000, 0x546004, 0x546008, SYNC_EXIT-4, SYNC_EXIT)]
+        seq += list(range(high+0x800, high+0x838, 4)) + [high+0x704]
+        require(translated[:len(seq)] == seq, "arm_init, synchronous vector or ERET")
+        require(result == (b"F:56007207" if corrupt else b"N:07e53ff1"), f"frame result {result}")
+        print(f"arm_init, EL1t vector, diagnostic ERET, {result.decode()}, Linux ABI restored")
+        return
     if stop == TRANSLATE_EXIT:
         if vector and not corrupt:
             require(translated[:9] == [*range(high, high+32, 4), high+0x380]

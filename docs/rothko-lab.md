@@ -367,3 +367,11 @@ adb exec-out su -c 'cat /sys/fs/pstore/console-ramoops-0' | python scripts/entry
 ```
 
 XNU 在写入原生向量基址前的 0x42950348 主动返回。这里确认的是诊断页的同步异常处理，没有执行 XNU 自身的异常处理程序和虚拟地址 C 入口。未观察到异常中断试验流程。Linux 仍报告内存盘解码警告和旧 b17201 的 pending!。设备请求重启至 bootloader 后没有枚举 Fastboot，B 重试耗尽后回到 A，sys.boot_completed 为 1，A 标记成功，B 优先级与剩余重试均为 0，KernelSU 返回 uid 0，SELinux Enforcing。B 上仍为本实验版本。
+
+### b17206 原生启动和同步异常探针
+
+沿用 b17205 的引导载体、4 KiB 页表和合成 ADT。编译 return.S 时使用 LAB_BANNER、LAB_TABLES、LAB_TRANSLATE 和 LAB_NATIVE，去掉 LAB_VECTOR。打包时核对 c94ea72 的 Mach-O 符号表、原生指令和两个诊断分支。原生代码在 0x42950348 设置 VBAR_EL1，在 0x42950418 设置 SCTLR_EL1，随后进入 0xfffffff007c23608 的 `_arm_init`。
+
+在函数前 19 条指令完成、读取 Mach-O flags 后，0xfffffff007c23654 转到探针。探针检查 boot_args、内核头、帧指针、栈和向量基址，发出 SVC 0x7206。EL1t 同步异常入口 0xfffffff007549000 转入原生保存、读取 ESR、分支和恢复寄存器的路径。0xfffffff00754a0e8 在切换栈之前转入诊断处理程序，核对 ELR、SPSR 和异常栈指针后执行 ERET。恢复点检查 ESR，再取 x29 低 32 位和 SCTLR.M 的按位或。C 表示前置条件未满足，F 表示异常路径失败。
+
+`table_probe.py` 在主机上运行实际指令，仅由模型提供 SVC 异常进入时的寄存器切换。正常输出 N:07e53ff1，注入错误异常编号后输出 F:56007207。两条路径均回到 Linux 入口，检查了传参、两套栈、翻译寄存器、线程指针、CPACR 和中断屏蔽状态。此实验不覆盖完整 XNU 异常处理和后续平台初始化。

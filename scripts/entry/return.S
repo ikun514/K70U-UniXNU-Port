@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Diagnostic return path for the K70U 4 KiB native-only arm64e kernel.
 // Runs in the decompressed Image. No stack, disk access, MMIO or reset.
+// LAB_NATIVE executes the kernel's own stack-using prologue and vector.
 .section .text,"ax",%progbits
 #if defined(LAB_TABLES) && !defined(LAB_BANNER)
 #error LAB_TABLES requires LAB_BANNER
@@ -10,6 +11,9 @@
 #endif
 #if defined(LAB_VECTOR) && !defined(LAB_TRANSLATE)
 #error LAB_VECTOR requires LAB_TRANSLATE
+#endif
+#if defined(LAB_NATIVE) && (!defined(LAB_TRANSLATE) || defined(LAB_VECTOR))
+#error LAB_NATIVE requires translation and the native vector
 #endif
 start:
   mov   x27, x0
@@ -123,7 +127,7 @@ check_mmu:
   cmp   x8, #4
   b.ne  linux_return
 #ifdef LAB_TRANSLATE
-  // This short trial only changes SCTLR.M. No data cache or WXN changes.
+  // Enter from an uncached, identity-addressable context.
   tbnz  x9, #2, linux_return
   tbnz  x9, #19, linux_return
 #endif
@@ -143,6 +147,16 @@ check_mmu:
   mrs   x9, ttbr0_el1
   mrs   x10, ttbr1_el1
   stp   x9, x10, [x29, #32]
+#ifdef LAB_NATIVE
+  stp   x7, x8, [x29, #48]
+  stp   x16, x17, [x29, #64]
+  stp   x27, x28, [x29, #80]
+  mrs   x9, sctlr_el1
+  mrs   x10, cpacr_el1
+  stp   x9, x10, [x29, #96]
+  mrs   x9, tpidr_el1
+  str   x9, [x29, #112]
+#endif
 #endif
 #endif
   add   x0, x19, #0x1000
@@ -155,6 +169,7 @@ check_mmu:
   b     xnu_entry_branch
 
 .org 0x200
+#ifndef LAB_NATIVE
 after_args:
   // Reached only via the diagnostic branch in the loaded XNU startup code.
 #ifdef LAB_TRANSLATE
@@ -194,6 +209,9 @@ after_args:
   b.ne  failed_check
 #ifdef LAB_TABLES
   b     check_tables
+#endif
+#endif
+#ifdef LAB_TABLES
 table_done:
 #else
   // Export the actual XNU ADRP result with CurrentEL in the low nibble.
@@ -225,8 +243,10 @@ hex_loop:
   dsb   sy
 #ifdef LAB_TRANSLATE
   b     linux_return
+#ifndef LAB_NATIVE
 failed_check:
   b     restore_failed
+#endif
 #else
 failed_check:
 #endif
@@ -256,11 +276,15 @@ linux_entry_branch:
   .ascii "PT12"
 #ifdef LAB_TRANSLATE
   .ascii "MMU1"
+#ifdef LAB_NATIVE
+  .ascii "NAT1"
+#endif
 #ifdef LAB_VECTOR
   .ascii "SVC1"
 #endif
 #endif
 .org 0x340
+#ifndef LAB_NATIVE
 check_tables:
   mov   w10, #'L'
   sturb w10, [x28, #-2]
@@ -384,6 +408,9 @@ sync_fault:
 #endif
 restore_failed:
   mov   x6, #0
+#endif
+#endif
+#ifdef LAB_TRANSLATE
 restore_result:
   dsb   sy
   ldp   x10, x11, [x29, #32]
@@ -401,6 +428,112 @@ restore_result:
   cbz   x6, linux_return
   b     table_done
 .org 0x680
+#ifdef LAB_NATIVE
+// Enter after arm_init loads _mh_execute_header.flags, with SP_EL0 active.
+native_frame:
+  mov   w6, #'C'
+  mov   x9, x29
+  adr   x11, start
+  tbz   x11, #63, native_out
+  add   x12, x11, #0x1000
+  cmp   x19, x12
+  b.ne  native_out
+  ldr   x12, [x19, #16]
+  movz  x14, #0x4000
+  movk  x14, #0x4240, lsl #16
+  cmp   x12, x14
+  b.ne  native_out
+  add   x12, x11, #0x4000
+  cmp   x22, x12
+  b.ne  native_out
+  ldr   w12, [x22, #24]
+  cmp   w8, w12
+  b.ne  native_out
+  add   x12, x11, #0xe54, lsl #12
+  sub   x12, x12, #16
+  cmp   x29, x12
+  b.ne  native_out
+  add   x12, sp, #0xc0
+  cmp   x29, x12
+  b.ne  native_out
+  mrs   x12, spsel
+  cbnz  x12, native_out
+  mrs   x12, vbar_el1
+  add   x14, x11, #0x549, lsl #12
+  cmp   x12, x14
+  b.ne  native_out
+  mov   x13, #0
+  svc   #0x7206
+resume_native:
+  movz  w11, #0x7206
+  movk  w11, #0x5600, lsl #16
+  cmp   w13, w11
+  b.ne  native_fault
+  mrs   x12, sctlr_el1
+  and   x12, x12, #1
+  orr   x9, x29, x12
+  mov   w6, #'N'
+  b     native_out
+.org 0x800
+// XNU has already restored x0/x1 on the EL1t synchronous vector path.
+native_sync:
+  mrs   x13, esr_el1
+  mrs   x1, elr_el1
+  adr   x2, resume_native
+  cmp   x1, x2
+  b.ne  native_fault
+  mrs   x1, spsr_el1
+  and   x1, x1, #15
+  cmp   x1, #4
+  b.ne  native_fault
+  adr   x2, start
+  add   x2, x2, #0xe5c, lsl #12
+  cmp   sp, x2
+  b.ne  native_fault
+  eret
+native_fault:
+  mov   w6, #'F'
+  mrs   x9, esr_el1
+native_out:
+  // Only the C frame and exception pair were written with caches enabled.
+  adr   x15, start
+  add   x10, x15, #0xe54, lsl #12
+  sub   x11, x10, #0xd0
+1:
+  dc    civac, x11
+  add   x11, x11, #16
+  cmp   x11, x10
+  b.lo  1b
+  add   x10, x10, #0x8000
+  sub   x10, x10, #16
+  dc    civac, x10
+  dsb   sy
+  add   x15, x15, #0x3000
+  ldr   x4, [x15, #96]
+  adr   x5, native_low
+  sub   x5, x5, x15
+  mov   x29, #0x42400000
+  add   x29, x29, #0x3000
+  add   x5, x5, x29
+  br    x5
+native_low:
+  dsb   sy
+  msr   sctlr_el1, x4
+  isb
+  msr   spsel, #1
+  ldp   x7, x8, [x29, #48]
+  mov   sp, x7
+  msr   sp_el0, x8
+  ldp   x16, x17, [x29, #64]
+  ldp   x27, x28, [x29, #80]
+  ldp   x10, x11, [x29]
+  msr   tpidrro_el0, x10
+  msr   tpidr_el0, x11
+  ldp   x10, x11, [x29, #104]
+  msr   cpacr_el1, x10
+  msr   tpidr_el1, x11
+  b     restore_result
+#else
 high_pc:
   adr   x9, high_pc
   mrs   x10, sctlr_el1
@@ -457,6 +590,7 @@ vectors:
   b     sync_fault
   .space 124
   .endr
+#endif
 #endif
 #endif
 
