@@ -1288,3 +1288,9 @@ AUTH apfs_errno=80 owner_authorized=0 rootdev=0x1000006
 ```
 
 vfs_mountroot 成功。FSIOC_KERNEL_ROOTAUTH 在该根卷返回 EAUTH，未获其他受信策略授权，符合上游走认证失败分支的条件。记录在 AUTH 处结束，无 ACCEPT 或 INIT。只看到 SystemOS 读请求，本轮没有 SystemOS 联合挂载的证据。不能从本次日志推断用户态是否可用。
+
+### F35 之后的只读存储容量测量
+
+`scripts/entry/root_budget.py` 从标准输入读取一块 4096 字节的 SHNGROOT v1 清单。Android A 上只读核对 unixnu 指向 sdc93、分区容量及清单中的两个范围。按 UniXNU 的 `scripts/build-sheng-source-storage.py` 与 `scripts/unixnu/root_policies.py` 格式估算，OS 块表 82657280 字节，SystemOS 块表 49397760 字节，VROOTB01 含两个签名头的目录 1152 字节，合并为 132056192 字节。该长度大于当前 96 MiB 稀疏载荷区。分区内清单声明范围之后有 4571758592 字节，其用途未知。本次未写分区。重复卷条目被测试工具拒绝。
+
+这里只计算容量。SHNGROOT 布局检查不能代替签名策略和实际挂载设备绑定。现有 F35 介质驱动未接入 VerifiedRoot。原始 iPhone 配置的 root 节只列两卷 UUID。尚缺与这些卷对应的可信策略及内核的验证路径。
