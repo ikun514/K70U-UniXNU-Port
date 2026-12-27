@@ -27,6 +27,10 @@ LK 的路径。
   仅清理本项目的工作副本。不得误删未提交或未推送的成果、未跟踪文件、
   用户原有资料、私有仓库或要交付的产物。主代理和子代理均遵守本规则。
 
+从 Google Cloud 下载大型 ROM 时，优先使用 [WLAN 并发下载工具](docs/linux-build.md)
+直连目标云机，默认八路 SSH。只允许对该实例公网 IP 临时添加主机路由，
+保留其他路由、VPN 和全局代理。普通权限下指定每个 SSH 套接字使用 WLAN。
+
 Read the official UniXNU guides before changing this repository:
 
 - `Port a device`

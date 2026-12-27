@@ -60,3 +60,23 @@ python3 scripts/check-rothko-dts.py ../deps/soc
 - `status.json` 保存解析结果。`checks/compiler-check.json` 记录编译器自测。以初始化后 `submodules.txt` 中的 Git 版本核对实际编译的驱动。
 - [页表配置](cpu-pages.md)保留 4 KiB。未验证 K70U 真机是否能在此版内核上完成 MMU 切换。
 - 主线引导编译阶段会先获取编译记录和头文件，可能暂缺归档。核对最终阶段时使用输出目录下的 `logs/kernel.log`、`kernel/kernel.json` 和 `kernel/kernel.macho`。即使文件校验通过，仍需独立验证预链接和实机启动。
+
+## Windows 通过 WLAN 并发取回云端产物
+
+仅下载已经写完的普通文件。先准备这台云机的 SSH 私钥和已信任的 OpenSSH 主机记录。参数依次指定实例公网 IPv4、登录用户名、Linux 绝对路径和新的本地文件。默认八路，可用 `--jobs` 调整。以下 PowerShell 示例使用已有的本地变量。
+
+```powershell
+python scripts/download-cloud-rom.py $ip $login $remoteFile $outputFile --key $keyFile --known-hosts $knownHosts
+```
+
+脚本通过 Windows IP_UNICAST_IF 为每个 SSH 套接字指定物理 WLAN 接口。不会关闭 VPN、修改代理、改变默认路由或退回其他网卡。若网卡名称不同，用 `--interface` 指定。仅适用于可以直连实例 TCP 22 的 Windows 主机，远端需要 GNU stat 和 dd。
+
+如需为本机到该实例的所有连接添加临时 /32 路由，在管理员 PowerShell 中使用以下入口。
+
+```powershell
+./scripts/Get-CloudRom.ps1 -InstanceIP $ip -Login $login -RemoteFile $remoteFile -OutputFile $outputFile -KeyFile $keyFile -KnownHosts $knownHosts
+```
+
+该入口仅在没有同目标主机路由时新增 ActiveStore 路由，核对系统实际选中的出站接口，退出时在 finally 中移除本次创建的路由。已有主机路由会保留。强制终止 PowerShell 进程可能使清理代码来不及执行。
+
+各路按连续字节区间直接写入同一个临时文件的最终位置。下载结束后比对每段长度以及源文件大小、inode 和修改时间，成功后改名，拒绝覆盖已有文件。传输中断或短读会清除本次未完成的文件。实测用普通权限经 WLAN 八路下载 457,117 字节的构建报告。管理员路由入口只做了语法检查，尚未实测大型 ROM 的持续速度。
