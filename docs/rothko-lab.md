@@ -552,3 +552,11 @@ scripts/entry/fileset_volume.py 只接受带有完整映射报告的严格预链
 重新发射后 kernel.macho 为 93487104 字节的 4 KiB MH_FILESET。所选闭包含 31 个可执行扩展及 7 个 KPI，未解析引用 0，存根 0。此结果仅涵盖所选闭包。F01 以 3e0d77d 固件、14012 字节 ADT 和 97432 字节原厂信任缓存构建。Android 上运行的 DarwinBoot 解析检查接受 10 个段，入口偏移 0x3ddf490，占用 0x5948000 字节，默认窗口 0x10000000。该程序未跳转内核。
 
 K70U-F01/boot.lab.bin 仅用于当前实验机已有的 B 父描述。v4 主体 40050688 字节，压缩 Image 40045406 字节。解包十五个块后从只读 FAT32 重读配置及内核，装载前未改写任何代码或信任缓存。UFS 驱动未启用，系统卷缺失。
+
+### F01 真机结果
+
+设备仓库 [776f922](https://github.com/ikun514/K70U-UniXNU-Port/commit/776f9227a8b31d32a5f00e0fefc54dd2a8c8874c)，固件 3e0d77d，产物 K70U-F01/boot.lab.bin。仅写 boot_b，沿用原有实验 init_boot_b 和 vbmeta_b。重新进入硬件 Fastboot 确认 B 活跃且剩余六次尝试，A 成功且可启动。未改写 A 槽分区或 LK。
+
+机主提供的真机照片显示 UniXNU 0.1.0、K70U F01、配置路径 `\EFI\UniXNU\unixnu.toml`、默认 xnu 条目及 24B156 倒计时。画面上叠加了独立的 `DARWINBOOT: ARM64` 和 `DARWINBOOT: video` 输出。可辨认的窗口为 0x10000000，屏幕为 1220 × 2712、每行 4992 字节、32 位。按 [DarwinBoot 的调用顺序](https://github.com/UniXNU/DarwinBoot/blob/e27fa7b0708023282b7bc9850e2b913efe96b51c/DarwinBootPkg/Driver/DarwinBoot.c#L1220-L1370)，此时加载器已复制内核段、构造参数并获取内存映射。保留的倒计时文字不能用于判断菜单是否卡住。未拍到退出启动服务的结果，也没有 F01 内核代码执行回执。照片只用于本次判读。
+
+设备自行回到 Android A，启动完成，KernelSU uid 0，SELinux Enforcing。A 标记成功，B 剩余尝试为零。回读 boot_b 的 40050688 字节与 F01 主体相同，expdb 中有三条 kernel_sz=0x02630b5e。console-ramoops-0 和 pmsg-ramoops-0 分别有 259060 和 96 字节，未找到 F01 的引导日志。SiliciumPkg.dsc.inc 在 RELEASE 下选用 BaseSerialPortLibNull 和 BaseDebugLibNull。需要单独记录 ExitBootServices 后的实际入口执行。
