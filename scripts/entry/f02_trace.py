@@ -29,8 +29,11 @@ def assemble(zig):
     return code
 
 
-def validate(kernel, native):
-    require(len(kernel) == 93487104 and len(native) == 23770408, "F01 input sizes")
+def validate(kernel, native, *, notify=False):
+    sizes = (0x592c000, 23773752) if notify else (0x5928000, 23770408)
+    require((len(kernel), len(native)) == sizes, "development fileset and native sizes")
+    # The larger __LINKEDIT moves __BOOTDATA by one 16 KiB extent.
+    boot_delta = 0x20 if notify else 0
     require(struct.unpack_from("<Q", kernel, 0x160)[0] == 0xfffffff00ade3490 and
             struct.unpack_from("<I", kernel, ENTRY)[0] == 0x140006f3, "F01 entry")
     span = SITES[-1][0] + 20 - ENTRY
@@ -38,8 +41,8 @@ def validate(kernel, native):
     expected = bytearray(native[NATIVE:NATIVE+span])
     for addr, before, after in ((0x3de1024, 0xd0ffe339, 0xd0fe80b9),
                                 (0x3de1084, 0xd0ffe339, 0xd0fe80b9),
-                                (0x3de1094, 0xf0004860, 0xf000d9e0),
-                                (0x3de10ac, 0xf0004820, 0xf000d9a0),
+                                (0x3de1094, 0xf0004860, 0xf000d9e0 + boot_delta),
+                                (0x3de10ac, 0xf0004820, 0xf000d9a0 + boot_delta),
                                 (0x3de10f0, 0xf0ffd580, 0xf0fe1d00)):
         require(struct.unpack_from("<I", expected, addr-ENTRY)[0] == before, "unexpected ADRP")
         struct.pack_into("<I", expected, addr-ENTRY, after)

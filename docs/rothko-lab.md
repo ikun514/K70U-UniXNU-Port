@@ -827,3 +827,9 @@ check_f03.py 的 --f14 模式仿真 41 个位置和两类合成记录。压缩 I
 THREAD MATCH! SYNCH! SEARCH PROBES STARTD NUBRES DRVRES RESOK! PLATIN MAPPER BUSCLK RANGES PLATPM
 
 上述 14 条为阶段记录。另有同步异常和 panic 的内核相对偏移。PLATPM 后依次为 K70U14S:4316f10、K70U14P:44b5600、K70U14S:3bb1864。较早的同步异常后仍有正常执行记录，不能把每个异常都视为停机原因。已进入 IOPlatformExpert::start，未见 PMROOT 或 CPUSET。需将异常上下文与本次内核集合的实际调用位置对应。
+
+### F15 系统状态通知
+
+按 283db29 的 105 项清单构建 4 KiB arm64e 开发内核，23773752 字节。使用 2927be7 的 RELEASE 对照内核和 24B156 原厂输入，严格预链接输出 93503488 字节，未解析依赖和存根均为零。新版 __LINKEDIT 增大 16 KiB，__BOOTDATA 末端变为 0x592c000。按符号重新定位 36 个调用，另在新生成的 IOService::_Dispatch 到 StateNotificationItemCreate_Impl 的调用处记录 INVOKE。平台启动和电源域调用较 F14 前移 24 字节。
+
+NOTIFY 对应 IOSystemStateNotification::initialize 的调用。ITEM01 到 ITEM04 跟踪首尾两次创建，INIMPL 表示已经进入处理函数，ITEMOK 在首次创建返回之后。NTDONE 在状态通知服务注册之后。同步异常记录 F15:Sxx: 后跟内核相对偏移，xx 为 ESR 的 EC 字段。panic 仍只记录内核内的调用偏移。主机 check_f03.py --f15 已验证冷启动页表、无效映射处理、合成异常和 37 个诊断点。压缩 Image 长 40046860。未加入存储驱动或系统卷。

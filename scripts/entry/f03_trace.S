@@ -1,4 +1,4 @@
-// K70U 3af42b1 cold path only. No storage controller or firmware calls.
+// K70U development kernels only. No storage controller or firmware calls.
 // Trace calls take scratch x9-x17. x0-x8, x18-x30, SP and NZCV survive except F04-F11 x28 as noted.
 // 128-byte slots, with the original branch destination filled by f03_trace.py.
 .text
@@ -75,6 +75,21 @@ emit_pc:
   strb w14, [x11], #1
   subs w15, w15, #1
   b.ne 1b
+#ifdef K70U_F15
+  // x1 is sleh_synchronous's ESR argument. Only retain EC (bits 31:26).
+  adr x14, sync_label
+  add x14, x14, #8
+  cmp x13, x14
+  b.ne 2f
+  adr x13, digits
+  ubfx x14, x1, #30, #2
+  ldrb w14, [x13, x14]
+  sturb w14, [x11, #-3]
+  ubfx x14, x1, #26, #4
+  ldrb w14, [x13, x14]
+  sturb w14, [x11, #-2]
+2:
+#endif
   adr x13, digits
   mov x15, #24
 1:
@@ -87,8 +102,13 @@ emit_pc:
   mov w14, #10
   strb w14, [x11]
   b record_done
+#ifdef K70U_F15
+panic_label: .ascii "K70U15P:"
+sync_label: .ascii "F15:S00:"
+#else
 panic_label: .ascii "K70U14P:"
 sync_label: .ascii "K70U14S:"
+#endif
 digits: .ascii "0123456789abcdef"
 #endif
 #ifndef K70U_F12
