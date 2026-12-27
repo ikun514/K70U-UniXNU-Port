@@ -1150,3 +1150,17 @@ F24 的内存盘走 XNU BSD 的 mdevadd。它本身不能证明 IOStorageFamily 
 STORAG 为 IOStorageFamily，APFSLD 为 com.apple.filesystems.apfs。BLOCKD、BLOCKR、IMEDIA、MEDBSD 分别代表 IOBlockStorageDevice、IOBlockStorageDriver、IOMedia、IOMediaBSDClient。SCHEME、APCONT、APVOLM、VOLBSD 分别为 AppleAPFSContainerScheme、AppleAPFSContainer、AppleAPFSVolume、AppleAPFSVolumeBSDClient。另用 IOHIDFamily 和 IOReportFamily 作对照。MDGOOD 表示内存盘创建成功路径。
 
 check_f03.py FILESET NATIVE ZIG --f25 在 Unicorn 验证 16 个位置，遍历 14 个标识和空串、前缀、扩展名等不匹配输入，字符串终止符在映射末字节。验证返回调用位置、寄存器保护和日志内容。LZ4 为 49744019 字节。
+
+### F25 真机结果
+
+[e99d90a](https://github.com/ikun514/K70U-UniXNU-Port/commit/e99d90ab3f92bce1416a2027bde175364f2ce253)，K70U-F25/boot.lab.bin，内核 283db29，固件 [966c370](https://github.com/ikun514/Silicium-Rothko/commit/966c370097752f48c89a81fddd03138c43918fe6)。核对 b17201 配套父描述及 init_boot_b。硬件 Fastboot 仅刷 boot_b，设置 B 并重入确认 B 剩余 6 次、A 成功可启动。237 秒时 ADB 上线，250 秒时 Android A 完成启动。机型、槽位、uid 0、SELinux Enforcing 和 B 启动头均符合预期。pmsg 共 464 字节，23 条 F25 记录，按读取顺序列出。
+
+```text
+THREAD REPORT RPHUB! STORAG BLOCKD BLOCKR IMEDIA MEDBSD PLATOK BSDINI
+VFSOUT IOBPUB BSDOUT ROOTIN HIDMOD HIDEVT APFSLD APCONT APVOLM VOLBSD
+SCHEME MDGOOD RDWAIT
+```
+
+两组对照和全部十个存储标记均出现。IOStorageFamily 与四个类名在 PLATOK 前已出现，APFS 与四个类名出现在 ROOTIN 和 MDGOOD 之间。并发日志只能说明观察顺序。两组都走到了 postModLoad 的名称处理，无法单凭这些记录确认类已成功插入字典、IOMedia 实例发布或 APFS 挂载。MDGOOD 仍为 BSD 内存设备创建成功路径。RDWAIT 是调用等待根服务，未观察到 ROOTOK 或 MOUNT!。
+
+[diting 的 iPhone 存储实现](https://github.com/dddqmmx/UniXNU-diting/blob/54b7cd546edd1124323e92cfff363812d05beaa9/scripts/build-diting-ios27-drivers.py#L51-L83)在 vfsinit 后请求加载 IOStorageFamily，再查询 IOBlockStorageDevice 元类并检查类大小。K70U 已在更早的记录中看到该模块处理类名，下一步直接验证元类和布局，再为只读内存介质准备提供者。保留真实 OS UUID，禁止将 AppOS 用作根。没有启用 UFS 或写入系统卷。
