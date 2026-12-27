@@ -598,3 +598,9 @@ F02 回到 A 后，只读查询 Android 的 /sys/class/block、/sys/class/scsi_h
 [旧版 NativeMtkUfs](../drivers/NativeMtkUfs/NativeMtkUfs.cpp) 的固定区间 [81964800, 129150720) 完全位于本机 userdata 内。旧驱动要求独立 GPT 条目，失败时存在 raw LU2 回退。禁止拿这些常量直接定位系统卷。继续关闭该驱动。只读适配需要在缺少目标分区时停止发布介质，并限制所有请求的起止块。没有重分区、挂载卷或发出控制器命令。
 
 本地 24B156 BuildManifest 与 ZIP64 目录给出的 OS 和 Cryptex1,SystemOS 归档成员分别为 9261023232 与 2415919104 字节。它们是 AEA 容器，大小不能当作解包后 APFS 的几何参数。两个容器均无法放入 96 MiB 引导卷。
+
+### F02 启动映射检查
+
+check_f02.py 使用 0x4b004000 的模拟物理基址，将启动参数从早期的合成位置改为按 DarwinBoot PlaceImage 计算的 __BOOTDATA 结束位置 0x5092c000。运行到 TCR_EL1 写入前，读取自编内核在仿真内存中生成的两张一级表。TCR 输入为 0x80022a51a251a，T0SZ 和 T1SZ 均为 26，38 位地址的第一级索引只有 8 位。两套地址都检查了内核入口、开启 MMU 后的第一条屏障、arm_init、栈、启动参数及 ADT。高地址 arm_init 为 0xfffffff00b4b8608，指向 0x4f4b8608。
+
+下半地址空间未映射 0x480f0000。不能把 F02 的物理日志代码直接移到启用 MMU 之后。若能到达 arm_vm_init 返回点，可在内核映射可用后单独申请日志映射。这次仿真只检查地址转换所需的数据结构，不执行 TCR_EL1 写入，不证明实机已进入 arm_init。
