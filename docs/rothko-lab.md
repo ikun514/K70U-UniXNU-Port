@@ -1376,3 +1376,18 @@ HS-G1 模式、收发档位、通道数和系列回读通过。策略装载共 1
 `--probe-media PUBLIC_ANCHOR` 和 `fileset_volume.py --f38` 复用 F37 的 HS-G1 及 F36 签名包。在 VRREAD 与 VROK!! 之间增加第二个完成时间点。首次发布前调用真实传输接口，依次对两卷的第一个块执行只读、逐块认证和 NXSB 几何检查。仅在两次探测成功时才注册服务。PRIO!! 表示没有收到数据，PRBAD! 表示收到数据后认证或几何检查未通过。OSPASS 与 SYPASS 不等于挂载成功。
 
 MSTATE 表示进入设备状态回调，MEDPUB 表示观察到 IOMedia 发布事件，单独不能归因于某个卷。OSCALL、SYCALL、APCALL 记录三类设备各自的首次 IOStorage 请求入口，ARGOK!、LOCKIN、IODONE 分别表示参数检查通过、取得读锁、准备回调。IODONE 本身不能证明读盘成功。主机使用现有签名包和两份原始卷测试发布前的读取，正常路径通过，篡改内存数据及模拟读取失败分别得到 PRBAD! 和 PRIO!!。
+
+### F38 真机结果
+
+[e8a54f9](https://github.com/ikun514/K70U-UniXNU-Port/commit/e8a54f9c33fd9219dfcc10f548feadb6b26a7639) 构建的 K70U-F38/boot.lab.bin，固件 966c370。24B156 严格预链接生成 93519872 字节，未解析引用和占位函数均为 0。核对本机已装的 B 槽父描述和 init_boot 后，仅刷 boot_b。硬件 Fastboot 显示 A 成功，B 余 6 次。07:38:07 重启，07:42:04 Android A 重新连接。随后确认 sys.boot_completed=1、KernelSU uid 0、SELinux Enforcing。boot_b 标记为 k70u.uefi=966c370:f38。pmsg 共 1776 字节。
+
+```text
+UFSIN! APPHDR CLASOK HOFOK! RSTOK! LNKOK! DSCOK! GPTOK! MANOK! G1REQ! G1GOOD
+VRLOAD VRHEAD VRHALF VRREAD VROK!! CNTOK! OSPROB PRDATA OSPASS SYPROB PRDATA SYPASS
+APPSUB SYSSUB OSSUB! SUBMIT
+PRE=0x55 PMC=0x1
+blocks=32241 us=1201210
+policy authentication us=175958
+```
+
+策略装载平均 104.85 MiB/s，另耗时 175958 微秒打开两份策略。OS 和 SystemOS 的首块均经正常读取接口交付给探测器并通过逐块认证和 NXSB 检查。未看到 MSTATE、MEDPUB、OSCALL、SYCALL、APCALL 或 ROOT。两次首块读取发生在注册服务之前。日志无法确认匹配工作是否已经执行，也不能判断重启原因。F35 的根卷认证问题及 Data 挂载仍未解决。下一步跟踪 IOService 发布、匹配与客户端关联。
