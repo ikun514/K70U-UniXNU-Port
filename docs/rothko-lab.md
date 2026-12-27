@@ -1134,3 +1134,11 @@ e19e0ef，Windows 上的 Zig C++17 和参考读取器 54b7cd5。15 次请求读�
 fileset_volume.py --f24 NATIVE ZIG 使用 24B156 原始 AppOS 作为 UniXNU initrd，DarwinBoot 填写 /chosen/memory-map/RAMDisk。OS 根匹配与 F20 相同，不指定 md0 为根设备。保留固件对内存盘的正常分配，未追加 UFS、OS、SystemOS 或 Data。ADT 14352 字节，卷占用 98914304 字节，LZ4 49743824 字节。实际使用 b17201 完整父描述与 init_boot，禁止使用独立签名工具的简化父描述。
 
 check_f03.py FILESET NATIVE ZIG --f24 在 Unicorn 检查 21 个诊断位置。MDPATH、MDADDR 和 MDADD! 在开发内核 IOFindBSDRoot 的内存映射查找、地址转换和 mdevadd 调用前。MDFAIL 记录 mdevadd 失败路径。MDGOOD 位于设备创建成功的 printf 调用前。只有当页数为 4096、当前地址转换成功、物理页差符合 DarwinBoot PlaceImage 的布局、容器头为 NXSB 且块大小和块数均为 4096 时，才改为 MDNXSB。该标记仅说明注册和内存中的容器头读取结果。
+
+### F24 真机结果
+
+[4257008](https://github.com/ikun514/K70U-UniXNU-Port/commit/425700832c9835cdd3ca47f4348a28fa4b7fd085)，K70U-F24/boot.lab.bin，内核 283db29，固件 [966c370](https://github.com/ikun514/Silicium-Rothko/commit/966c370097752f48c89a81fddd03138c43918fe6)。实机核对 b17201 完整父描述、init_boot_b 和原 F23 启动头。硬件 Fastboot 只写 boot_b 并设置 B 启动。重入时 B 剩余 6 次，A 成功可启动。237 秒时 ADB 上线，253 秒时 Android A 完成启动，uid 0、SELinux Enforcing。读取 B 启动头一致，pmsg 352 字节，16 条本版记录。
+
+THREAD PLATOK BSDINI VFSOUT IOBPUB BSDOUT ROOTIN RDARGS CHOSEN RDXML! RDCAST MDPATH MDADDR MDADD! MDNXSB RDWAIT
+
+F24 首次在这台 K70U 的 XNU 实例中观察到内存盘注册成功路径，同时在该盘开头读到 NXSB 和预期的 4096 字节块、4096 块几何。它来自本次唯一传入的 16 MiB AppOS。没有通过 UFS 读盘，未证明 XNU 文件系统已解析卷 UUID 或列出目录。OS 根选择没有改成 AppOS，仍在等候根服务，未见 ROOTOK 或 MOUNT!。
