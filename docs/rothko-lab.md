@@ -568,3 +568,16 @@ K70U-F01/boot.lab.bin 仅用于当前实验机已有的 B 父描述。v4 主体 
 在 EL1 关闭 MMU 和数据缓存时，代码仅向已识别且有连续空间的 pmsg 环形缓冲区追加 16 字节。第一个标记 `K70U-F02:STACK!` 位于启动栈设置之后，第二个 `K70U-F02:TABLES` 在完成两套引导页表并执行屏障之后、配置 TCR_EL1 之前。两处均返回后续代码。仅适用于本机 FDT 与 3e0d77d 描述符核对通过的布局。未见标记时无法区分执行未到达、缓冲区不适用或跨重启丢失。
 
 `python scripts/entry/check_f02.py KERNEL_FILESET NATIVE ZIG` 在 Unicorn 中运行主核冷启动到 TCR_EL1 写入前，验证已有内容保留、两个标记有序追加及四种无写入情形。真实 A 槽 FDT 有 57 个固定保留区，pmsg 范围为 [0x480f0000, 0x48170000)。F02 主体 40050688 字节，压缩 Image 40045621 字节。不得把工具生成的简化父描述写入设备。
+
+### F02 真机结果
+
+[93818f0](https://github.com/ikun514/K70U-UniXNU-Port/commit/93818f02f74dc3f34da99fbeee1ec841218b909e)，固件 3e0d77d，K70U-F02/boot.lab.bin。核对 b17201 的完整 vbmeta_b 和 init_boot_b、实验工程签名链的公钥字段、物理分区与前一版 F01 标记。仅向 boot_b 写入 65536 KiB。硬件 Fastboot 新会话确认 B 活跃且有六次尝试，A 标记成功且可启动。未写 A 槽分区或 LK。
+
+手机自动回到 A 并完成 Android 启动，Root uid 0、SELinux Enforcing。A 成功，B 尝试归零。boot_b 头为 k70u.uefi=3e0d77d:f02，压缩 Image 长 40045621 字节，expdb 中有三条 kernel_sz=0x02630c35。pmsg-ramoops-0 共 128 字节，按出现顺序仅摘录本实验的两个标记。
+
+```text
+K70U-F02:STACK!
+K70U-F02:TABLES
+```
+
+对照 [F02 代码](../scripts/entry/f02_trace.py)和 [DarwinBoot 的退出与跳转](https://github.com/UniXNU/DarwinBoot/blob/e27fa7b0708023282b7bc9850e2b913efe96b51c/DarwinBootPkg/Driver/DarwinBoot.c#L1452-L1466)，证实固件交接后自编 XNU 在 EL1 运行，并执行到建立启动页表之后。第二个记录点位于 TCR_EL1 写入之前。不能从这两条记录推断 MMU 已启用或故障就发生在 TCR。此次没有 console-ramoops-0。下一步需要在此路径采集开启 MMU 后的执行证据，独立入口 b1720b 的回执不能替代它。
