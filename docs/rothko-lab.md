@@ -1302,3 +1302,9 @@ vfs_mountroot 成功。FSIOC_KERNEL_ROOTAUTH 在该根卷返回 EAUTH，未获�
 `drivers/RothkoRamMedia/Test/replay_verified.py BUNDLE PUBLIC IMAGES ZIG UCRT64` 用 Zig 0.13、OpenSSL 3.6.5 和 VerifiedRoot 的 C 实现实测。两卷分别有 2583040 和 1543680 个 4096 字节块。签名包 132056192 字节。VerifiedPair 只有在两个包同时通过、代次及卷身份符合时才允许读。一次最多读取 32 块到独立缓冲区，整批认证成功后才传给调用方。
 
 实际读两卷各自的首 32 块和最后一块，4 次成功交付。交换目录项、错误代次、破坏第二个签名、越界请求均被拒绝。只在内存中改变两卷各自最后一块传输的末字节，调用方缓冲区保持不变。测试不改变原始文件，不修改 APFS 认证决策。未测内核中的数据传输。
+
+### F36 内核集成
+
+`scripts/build-iphone-linux.py DEPS WORK --verified-media PUBLIC_ANCHOR -j 30` 只传入独立的 395 字节公开信任锚。stage_verified.py 在临时工作树中将 VerifiedRoot 的 C 实现与 XNU 适配器加入只读介质归档，不修改 F34 存档或 F35 构建选项。读取前仍检查 GPT 和 SHNGROOT。F36 预期清单位于 unixnu 内偏移 16128 MiB，连续 32241 个 4096 字节块。策略读取仅允许在发现阶段逐批进行。任一卷认证失败时停止发布两卷，不能退回未认证读取。
+
+当前实验机在 Android A 对上述范围做了一次只读占用检查。清单声明的结束偏移 16904093696 字节，候选区间从 16911433728 开始，连续 132059136 字节均为零。本次检查未安装策略，不代表该区间在其他设备上可用。
