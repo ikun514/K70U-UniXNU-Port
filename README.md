@@ -10,6 +10,10 @@
 
 ## 当前进度
 
+按 [UniXNU 移植顺序](https://unixnu.com/porting/bring-up) 对照，当前在第 5 阶段。F01 显示 UniXNU 菜单和 DarwinBoot 交接参数，F02 起有 XNU 执行记录。F08 修复 GIC 的设备树句柄后确认 PE_init_iokit 已返回。尚需看到平台驱动匹配，再验证第 6 阶段的存储和根挂载。
+
+[rothko 参考机记录](https://unixnu.com/devices/rothko)中的 UFS 地址范围不适用于这台实验机。该机没有单独的 unixnu 分区，旧范围落在 Android userdata 内。当前镜像不访问 UFS，未包含 OS 或 SystemOS。命令模式面板需要 XNU 主动提交画面，UniXNU 标志和内核的屏幕初始化记录都不能证明已进入 iOS。
+
 | B 槽真机实验 | 实测结果 | 边界 |
 | --- | --- | --- |
 | [F09](docs/rothko-lab.md#f09-真机结果) | 16 条记录到 LOCKIN，已返回静态信任缓存加载和扩展清理调用 | 未读到 LOCKOK、BSDINI 或 ROOTIN，A 已恢复 |

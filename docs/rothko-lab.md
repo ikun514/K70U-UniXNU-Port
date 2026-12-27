@@ -726,7 +726,7 @@ THREAD NUBCTR DTINIT DTDATA ARRAYS RESOLV DTLOCK DTMAPS DTROOT STACK! DTITER (CH
 
 KLDIN! FORMAT PRELNK SECTIN XMLIN! XMLOUT ADDKXT ADDALL LISTIN VMAPOK AUXKCH KCOMP! LOOKUP LOOKUP LOADCP LOOKUP LOADCP LOOKUP LOADCP LOOKUP LOOKUP LOOKUP LOADCP LOOKUP LOADCP LOOKUP LOADCP LOOKUP LOADCP LOOKUP LOOKUP LOOKUP LOOKUP EXTINI EXTCOP LOADXT LOADXT BUILTN GETSEC CATLOG CONFIG RETURN IONEXT SCREEN COMMPG
 
-补齐 AAPL,phandle 后，IRQMAP 从 16 次增至 20 次。启动扩展登记已返回，PE_init_iokit 及中断状态检查通过。COMMPG 位于 initialize_screen(NULL, kPEAcquireScreen) 返回后、vm_commpage_init 调用前。此处是本次最后一个记录点，不能据此判定复位位置。未验证面板刷新、驱动匹配、根挂载或用户空间。自编内核 0x432bc78 处加载的键为 AAPL,phandle。XNU 12377.121.6 的 iokit/Kernel/IODeviceTreeSupport.cpp 用它登记中断控制器。查不到父节点时，IODTMapOneInterrupt 仍向 IODTGetICellCounts 传入查找结果。下一步保留 phandle 并补齐同值的 AAPL,phandle。
+补齐 AAPL,phandle 后，IRQMAP 从 16 次增至 20 次。启动扩展登记已返回，PE_init_iokit 及中断状态检查通过。COMMPG 位于 initialize_screen(NULL, kPEAcquireScreen) 返回后、vm_commpage_init 调用前。此处是本次最后一个记录点，不能据此判定复位位置。未验证面板刷新、驱动匹配、根挂载或用户空间。
 
 ### F09 驱动匹配和 BSD 初始化
 
@@ -742,7 +742,7 @@ check_f03.py 的 --f09 模式通过 49 处仿真，检查分支、寄存器和�
 
 THREAD CONFIG RETURN INTENA SCREEN COMMPG COMTXT MACINI VNGUAR DTRACE TCRUN! TCLOAD KSTART KLDEND MBUTAG LOCKIN
 
-已越过 vm_commpage_init、load_static_trust_cache 和 OSKextRemoveKextBootstrap 调用。LOCKIN 位于 machine_lockdown 调用前，LOCKOK 在返回后的下一条调用。未见 LOCKOK、PELOCK、MATCH!、BSDINI 或 ROOTIN。需要确认内存权限收尾、启动栈切换和延迟释放的进度，没有证据表明根设备等待导致了此次重启。自编内核 0x432bc78 处加载的键为 AAPL,phandle。XNU 12377.121.6 的 iokit/Kernel/IODeviceTreeSupport.cpp 用它登记中断控制器。查不到父节点时，IODTMapOneInterrupt 仍向 IODTGetICellCounts 传入查找结果。下一步保留 phandle 并补齐同值的 AAPL,phandle。
+已越过 vm_commpage_init、load_static_trust_cache 和 OSKextRemoveKextBootstrap 调用。LOCKIN 位于 machine_lockdown 调用前，LOCKOK 在返回后的下一条调用。未见 LOCKOK、PELOCK、MATCH!、BSDINI 或 ROOTIN。需要确认内存权限收尾、启动栈切换和延迟释放的进度，没有证据表明根设备等待导致了此次重启。
 
 ### F10 启动栈与延迟释放
 
