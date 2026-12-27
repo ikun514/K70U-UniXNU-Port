@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decode F35 and F36 pmsg records without printing unrelated console or userspace data."""
+"""Decode F35 through F37 pmsg records without printing unrelated console or userspace data."""
 import argparse
 from pathlib import Path
 import re
@@ -12,14 +12,14 @@ FIELDS = {
     "RESUME": "syscall error", "FAULT": "pc esr far", "RESULT": "fault result",
     "FAIL": "pc result far", "BREAK": "pc esr",
 }
-START = re.compile(rb"K70U-(F35|F36):UFSIN!\n")
+START = re.compile(rb"K70U-(F35|F36|F37):UFSIN!\n")
 EVENT = re.compile(rb"\[S\]([A-Z]+): ((?:0x[0-9a-f]{1,16} ){3}0x[0-9a-f]{1,16})\r?\n")
 
 
 def decode(log):
     starts = list(START.finditer(log))
     if not starts:
-        raise ValueError("no F35 or F36 UFS start marker")
+        raise ValueError("no F35 through F37 UFS start marker")
     latest = starts[-1]
     tag = latest[1]
     log = log[latest.start():]
@@ -27,6 +27,13 @@ def decode(log):
         raise ValueError("mixed image markers after last start")
     pattern = rb"K70U-" + tag + rb":([A-Z0-9!]{6})\n"
     yield tag.decode() + " media " + " ".join(m.decode() for m in re.findall(pattern, log))
+    if tag == b"F37":
+        for key, raw in re.findall(rb"F37:(PRE|REJ|BAD|GOT|PMC|ERR|TMO)([0-9a-f]{8})\n", log):
+            yield f"link {key.decode()}={int(raw, 16):#x}"
+        for blocks, usecs in re.findall(rb"F37:BLK([0-9a-f]{8})\nF37:USE([0-9a-f]{8})\n", log):
+            count, us = int(blocks, 16), int(usecs, 16)
+            if 0 < count <= 32241 and us:
+                yield f"policy blocks={count} us={us} cumulative={count * 1e6 / 256 / us:.2f} MiB/s"
     pending = {"CALL": {}, "FAULT": {}}
     responses = {"RETURN": "CALL", "RESULT": "FAULT"}
     for record in EVENT.finditer(log):

@@ -1346,3 +1346,9 @@ UFSIN! APPHDR CLASOK HOFOK! RSTOK! LNKOK! DSCOK! GPTOK! MANOK! VRLOAD VRHEAD
 ### F37 链路切换实验
 
 `--g1-media PUBLIC_ANCHOR` 复用 F36 已安装的双卷策略。只在确认本机 GPT、清单和 APFS 容器后、读取策略前请求 HS-G1。保留现有收发通道数。参考 [Linux UFS 核心](https://github.com/torvalds/linux/blob/master/drivers/ufs/core/ufshcd.c) 和 [UFSHCI 定义](https://github.com/torvalds/linux/blob/master/include/ufs/ufshci.h)，要求空队列、命令完成、电源模式完成、UPMCRS 为 PWR_LOCAL 并回读目标模式和档位。切换失败时不在未知状态下读盘。G1GOOD 只代表该次切换回读符合条件，读盘和认证仍需独立证据。策略读取开始后记录前四次批量传输、每 1024 块和最后一次完成时的累计块数及微秒数。
+
+### F37 打包和日志
+
+F37 沿用 966c370 稀疏卷、既有签名角色和独立 unixnu 策略。打包使用 `--f37`，要求同时存在 G1 和签名读取标记。启动记录以 F37 的 UFSIN! 为界，PRE 为切换前模式，REJ 为拒绝的属性，PMC 为本地请求的完成状态，TMO 为超时前收集到的事件位。BLK 和 USE 必须成对出现才计算吞吐量，计时含策略分配和读取。主机模拟的 1024 块、1000000 微秒样例解析为 4.00 MiB/s。
+
+Zig 0.13 主机编译 `drivers/RothkoRamMedia/Test/link-g1.cpp`，覆盖命令先完成、模式先完成和同时完成。队列忙、属性被拒、两个单事件超时、UIC 错误、完成状态不符、命令结果异常和模式未变均被拒绝。没有用主机结果推断硬件档位。
