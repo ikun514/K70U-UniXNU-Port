@@ -2,6 +2,26 @@
 
 本阶段编译 iOS 27.2.1（24B156）候选内核。目标是取得可检查的 arm64e Mach-O 文件。构建参数为 `--skip-prelink`，不会下载 IPSW、引入原厂内核扩展、生成刷机包或访问手机。
 
+## 2026-12-27 构建记录
+
+在 Ubuntu 24.04.5 x86_64 和 Python 3.12.3 下，以[设备提交 c94ea72](https://github.com/ikun514/K70U-UniXNU-Port/commit/c94ea7278c0257aaa2552c605efd46d8dc2d37ad)和已编译的工具链，从空的输出目录重新构建。使用下方环境变量后运行 `MAKEFLAGS=-j32 python3 scripts/build-iphone-linux.py ../deps ../full-b -j 48`。依赖版本见[源码检查记录](iphone-check.md)。
+
+| 核对项 | 实测结果 |
+| --- | --- |
+| 候选配置 | iPhone18,2，24B156，目标三元组 `arm64e-apple-ios27.2` |
+| 源码内核 | XNU 12377.121.6，Darwin 25.5.0，103 个补丁 |
+| 组件 | K70U ArmCpu 和 ArmDTPlatform（`8491e98`）均通过 `-Werror` 编译和目标文件架构检查 |
+| 页大小 | 解析值 4096，构建标志文件为 0，`startup.o.json` 和 `start.o.json` 均未启用 16 KiB 宏 |
+| 最终链接 | `link.filelist` 有 1067 行，`nm -u` 无输出，可见 ArmCpu 的 prepareGic、startSecondary 和 startCPU 符号 |
+| `kernel/kernel.macho` | 23,760,648 字节，arm64e MH_EXECUTE，NOUNDEFS 和 PIE，27 条加载命令，18 个段，含链式修正表 |
+| SHA-256 | `104791f0e8298391a9d78870b59aa843572167153f606b190a8c35f3a1993347` |
+
+哈希用于识别本次输出。此前增量构建为 23,752,800 字节。两次构建的路径、时间戳和代码段均有差异，尚未实现逐字节复现。最终链接仍有两个搜索路径警告，涉及临时 SDK 的内核库目录和系统 Frameworks 目录。
+
+编译器通过了运行时空指针读写的代码生成检查和 C/C++ 聚合初始化与复制检查。静态认证空指针初始化仍为 `UNQUALIFIED`，硬件指针认证和内核运行时自检均未验证。接下来需独立核对预链接接口和 UEFI 保留内存布局。请勿将这个文件写入分区。
+
+The clean build links a native arm64e XNU executable for the iPhone profile. The digest identifies this specific run. System prelink, hardware pointer authentication, UEFI handoff and device boot remain unverified.
+
 ## 环境与依赖
 
 使用独立的 Ubuntu 24.04 x86_64 构建环境、Python 3.12 和 Git。先按[源码检查](iphone-check.md)准备 `../deps/core`、`../deps/soc` 和 `../deps/diting`。这些依赖请使用完整文件的固定版本检出。内核入口自行下载公开 XNU 源码，可以省略该文档中的裸仓库下载。
@@ -20,6 +40,18 @@ python3 scripts/build-iphone-linux.py ../deps ../build-k70u -j 8
 ```sh
 python3 scripts/build-iphone-linux.py ../deps ../check-k70u --prepare-only
 ```
+
+## 单独检查公开设备树
+
+准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
+
+```sh
+python3 scripts/check-rothko-dts.py ../deps/soc
+```
+
+[检查脚本](../scripts/check-rothko-dts.py)用 dtc 编译板级 DTS 和 MT6989 公共定义，回读 CPU、PSCI、GICv3、13 MHz 定时器、显示和 UFS 属性。随后在主机执行启动策略头文件中的纯函数，核对八个核心的复位匹配与 SGI 目标。该检查不访问寄存器。DTC 1.7.0 与 GCC 13.3.0 下检查通过。另在临时副本中分别将时钟改为 19 MHz、把最后一个核心编号改为 0x800，两次均按预期被拒绝。
+
+此测试只检查公开配置的一致性。实际生效的设备树、固件保留区、面板型号和触控绑定仍需单独核实。
 
 ## 核对范围
 

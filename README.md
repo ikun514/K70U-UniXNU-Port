@@ -3,14 +3,15 @@
 为 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）适配 iPhone 版 iOS。当前候选为 **iOS 27.2.1（24B156）**，参考固件为 `iPhone18,2`（V54AP），目标界面类型为 `phone`。
 
 > [!WARNING]
-> **已完成配置解析与补丁验证，尚无可刷镜像。** iOS 27.2.1 的完整编译、打包和真机启动均未验证。上游早期测试曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
+> **已在 Linux 上编译并链接 arm64e XNU，尚无可刷镜像。** 本次跳过系统预链接，未运行 iOS 或验证真机启动。上游早期测试曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
 
 ## 当前进度
 
 | 范围 | 状态 |
 | --- | --- |
 | 固件与设备标识 | 已对照外部配置核对版本、机型、arm64e 和手机界面参数 |
-| 内核 | XNU 12377.121.6 的 103 个补丁已在电脑上重放，MT6989 启动与驱动适配待完成 |
+| 内核 | XNU 12377.121.6 应用 103 个补丁后完成[独立目录编译与链接](docs/linux-build.md)，无未解析符号 |
+| CPU 与设备树 | K70U ArmCpu 和 ArmDTPlatform 通过编译检查，八个 CPU 的标识和中断目标通过[离线检查](scripts/check-rothko-dts.py)，实机多核启动待验证 |
 | UEFI 与存储 | 需核实内存交接、只读访问和恢复方案，当前未启用 UFS |
 | 显示、触控与外设 | 本版本暂无真机验证结果 |
 
@@ -31,7 +32,7 @@ curl -fLsS -H "Accept: application/vnd.github.raw+json" "https://api.github.com/
 python scripts/verify-rothko.py --profile .reference-iphone.toml
 ```
 
-[复现 UniXNU 配置解析与 103 个源码补丁检查](docs/iphone-check.md)。旧的打包入口已停用，避免生成此前的平板镜像。原有 18 个补丁及激活页记录仅供历史对照。
+[复现配置与补丁检查](docs/iphone-check.md) · [编译内核与检查设备树](docs/linux-build.md)。旧的打包入口已停用，避免生成此前的平板镜像。原有 18 个补丁及激活页记录仅供历史对照。
 
 ## 贡献
 

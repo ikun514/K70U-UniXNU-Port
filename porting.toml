@@ -4,7 +4,7 @@ schema_version = 1
 name = "rothko"
 soc = "MT6989"
 os_profile = "ios-27.2.1-24B156"
-summary = "Redmi K70 Ultra iPhone iOS 27.2.1 candidate. Host config and patch replay only. No iOS kernel build, package or device boot verified."
+summary = "Redmi K70 Ultra iPhone iOS 27.2.1 candidate. Native arm64e XNU compiled and linked on Linux. System prelink, packaging and device boot remain unverified."
 
 [[area]]
 id = "configuration"
@@ -17,8 +17,8 @@ procedure = ["Compare IPSW identity, phone ADT and source revision using scripts
 findings = ["The main resolver selects arm64e and 103 patches for the external iPhone profile. The isolated Linux build uses five archive commands and checks the device ArmCpu path before compilation. The board check compiles the DTS with the pinned MT6989 include."]
 completion = ["Resolve a complete arm64e source tree with no legacy device patches."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
-next_action = ["Audit the MT6989 driver ABI and page size before compiling the kernel."]
-evidence = [{kind = "host", reference = "docs/iphone-check.md", command = "python scripts/resolve-iphone.py ../deps", revision = "8eacda86ebe26dd71f618b04f737f75842777617", result = "UniXNU selected the arm64e phone profile and applied 103 patches to ac9718fb. The resulting tree matched fe0381d9. No compilation or hardware run."}]
+next_action = ["Verify the prelink interface for the selected iPhone profile separately."]
+evidence = [{kind = "host", reference = "docs/iphone-check.md", command = "python scripts/resolve-iphone.py ../deps", revision = "8eacda86ebe26dd71f618b04f737f75842777617", result = "UniXNU selected the arm64e phone profile and applied 103 patches to ac9718fb. The resulting tree matched fe0381d9. No compilation or hardware run."}, {kind = "host", reference = "docs/linux-build.md", command = "MAKEFLAGS=-j32 python3 scripts/build-iphone-linux.py ../deps ../full-b -j 48", revision = "c94ea7278c0257aaa2552c605efd46d8dc2d37ad", result = "Clean native-only arm64e link passed with 103 patches. SHA-256 104791f0e8298391a9d78870b59aa843572167153f606b190a8c35f3a1993347."}]
 
 [[area]]
 id = "firmware"
@@ -35,16 +35,17 @@ next_action = ["Review the UEFI memory reservations and storage handoff offline.
 
 [[area]]
 id = "cpu"
-status = "planned"
+status = "host-verified"
 components = ["ArmCpu", "MtkCpuFreq"]
 paths = ["drivers/ArmCpu/**", "drivers/MtkCpuFreq/**", "dts/rothko.dts", "scripts/check-rothko-dts.py"]
 inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
-findings = ["The legacy ArmCpu lacks ArmCpuSleep.h required by this core. The shared ArmCpu needs seven unavailable idle, sleep and display symbols. The isolated target now selects the local ArmCpu with ArmCpuStartupPolicy.h, removes obsolete framebuffer markers, and uses the mainline ArmDTPlatform. The host test checks CPU affinities against the device startup helpers. Earlier SMP results belong to the previous kernel."]
+findings = ["K70U ArmCpu uses ArmCpuStartupPolicy.h and omits obsolete framebuffer markers. The shared ArmDTPlatform is linked. The host test checks the device CPU affinities, GICv3, PSCI and 13 MHz timer settings."]
 completion = ["Capture eight CPU starts and timer interrupts on the candidate."]
-limits = ["No iOS 27.2.1 device evidence for this area."]
-next_action = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
+limits = ["No evidence of interrupt delivery, timer operation, multi-core startup or CPU frequency control on this target."]
+next_action = ["Compare CPU identifiers and timer routing with the generated ADT and the effective device tree."]
+evidence = [{kind = "host", reference = "docs/linux-build.md", command = "MAKEFLAGS=-j32 python3 scripts/build-iphone-linux.py ../deps ../full-b -j 48", revision = "c94ea7278c0257aaa2552c605efd46d8dc2d37ad", result = "The local ArmCpu and shared ArmDTPlatform passed the arm64e object audit and linked without undefined symbols."}, {kind = "host", reference = "docs/linux-build.md", command = "python3 scripts/check-rothko-dts.py ../deps/soc", revision = "6610484ec5dc1ba4863ca32f55fb5d034b18b083", result = "All eight affinities matched only their own reset target and produced distinct SGI targets."}]
 
 [[area]]
 id = "memory"
@@ -54,10 +55,11 @@ paths = ["dts/rothko.dts", "drivers/NativeRamBlock/**", "configs/rothko_defconfi
 inputs = ["Reserved memory, kernel page size and DMA mappings"]
 configuration = ["The historical 4 KiB bootstrap assumptions are unqualified for arm64e."]
 procedure = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
-findings = ["The isolated profile selects 4096-byte pages. Check the generated configuration, page stamp and compiler flags together as described in docs/cpu-pages.md. Hardware compatibility remains unverified."]
+findings = ["The native build uses 4 KiB CPU pages. Actual MMU handoff and reserved memory remain unverified."]
 completion = ["Reconcile all CPU and DMA mappings without overlap."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
-next_action = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
+next_action = ["Compare the board memory range against the UEFI exclusions and active reserved-memory nodes."]
+evidence = [{kind = "host", reference = "docs/linux-build.md", command = "MAKEFLAGS=-j32 python3 scripts/build-iphone-linux.py ../deps ../full-b -j 48", revision = "c94ea7278c0257aaa2552c605efd46d8dc2d37ad", result = "Page stamp 0 and both startup compilation records agree with the 4096-byte profile."}]
 
 [[area]]
 id = "storage"
@@ -174,7 +176,8 @@ procedure = ["Check the candidate configuration and ensure the old package entry
 findings = ["The Linux target selects chained fixups because the toolchain lacks ld-classic. The local CPU driver no longer calls the historical screen marker. The script verifies the native arm64e executable against its receipt. No device image is produced. The board test uses temporary files only."]
 completion = ["Reproduce a complete iPhone package with tracked inputs."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
-next_action = ["Check the candidate configuration and ensure the old package entry fails closed."]
+next_action = ["Check chained fixup compatibility with the prelink input requirements before attempting packaging."]
+evidence = [{kind = "host", reference = "docs/linux-build.md", command = "MAKEFLAGS=-j32 python3 scripts/build-iphone-linux.py ../deps ../full-b -j 48", revision = "c94ea7278c0257aaa2552c605efd46d8dc2d37ad", result = "Native-only MH_EXECUTE, 23760648 bytes, 18 segments and 27 load commands. No boot image."}]
 
 [[area]]
 id = "diagnostics"
@@ -187,4 +190,5 @@ procedure = ["Assign a source revision and image digest to every captured boot s
 findings = ["The independent compiler probe checks four-argument pointer qualifiers. The target rejects a fallback to a different ArmCpu path. The board test rejects unexpected timer frequencies and CPU IDs. The legacy 18-patch replay remains separate from the phone configuration."]
 completion = ["Reproduce early kernel checkpoints with redacted evidence."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
-next_action = ["Assign a source revision and image digest to every captured boot stage."]
+next_action = ["Qualify static initialization separately and verify the firmware memory map before planning device diagnostics."]
+evidence = [{kind = "host", reference = "docs/linux-build.md", command = "MAKEFLAGS=-j32 python3 scripts/build-iphone-linux.py ../deps ../full-b -j 48", revision = "c94ea7278c0257aaa2552c605efd46d8dc2d37ad", result = "Compiler checks passed for runtime authenticated null operations. Static authenticated null initialization and hardware PAC remain unqualified."}]
