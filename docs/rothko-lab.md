@@ -978,3 +978,20 @@ python3 drivers/NativeMtkUfs/Test/build-object.py "$TREE" "$STORAGE" "$OUT"
 ### 通过 IOKit 记录 UFS 诊断
 
 iPhone 开发树的基础 XNU 目标文件没有导出旧版独立 k70u_pmsg 接口。改为直接调用 IOLog，移除局部格式化缓冲区和旧宏。该改动只影响尚未启用的存储驱动，没有修改 F20 的启动标记或刷写镜像。IOLog 能否持久化仍需真机确认。
+
+### 24B156 原始组件与 UFS 目标文件实测
+
+按 board.toml 的 Apple 恢复包和 BuildManifest.plist 的 v54ap Customer Erase Install 身份取回 OS 141-10103-223.dmg.aea（9261023232 字节）与 Cryptex1,SystemOS 141-10617-235.dmg.aea（2415919104 字节）。二者均为 AEA1 封装，未挂载，不能把容器大小用作 APFS 卷大小或分区布局依据。没有实测卷 UUID，没有把系统镜像写入手机或仓库。
+
+在 e46e374 的驱动上运行前述目标文件构建。Linux Clang 24 使用 24B156 的 4K 开发内核编译记录，生成 376608 字节的 arm64e NativeMtkUfs.o，保留 9 个指定初始化器警告。主机构建的独立 XNU kernel.macho 成功完成。另用相同的编译参数单独编译公开 IOStorageFamily 的 IOBlockStorageDevice.cpp，该文件额外保留过时 API 警告而不提升为错误。用下列命令比较驱动导入和两个文件中的外部定义，文件均放在仓库外。
+
+```sh
+export LC_ALL=C
+llvm-nm -j -u "$OUT/NativeMtkUfs.o" | sort -u > "$OUT/required"
+llvm-nm -j --extern-only --defined-only "$TREE/../kernel/kernel.macho" | sort -u > "$OUT/kernel-def"
+llvm-nm -j --extern-only --defined-only "$OUT/IOBlockStorageDevice.o" | sort -u > "$OUT/family-def"
+comm -23 "$OUT/required" "$OUT/kernel-def" > "$OUT/remaining"
+comm -23 "$OUT/remaining" "$OUT/family-def"
+```
+
+197 个导入中，独立内核定义 190 个同名符号。剩余 7 个均为 IOBlockStorageDevice 的成员、元类和虚表，公开源码目标文件含有这些定义。最后的差集为空。原始 24B156 内核集合中 IOStorageFamily 子映像的 LC_SYMTAB 符号数为零，不能据此确认原版二进制接口。未完成驱动链接、设备枚举、DMA 或只读 I/O 验证。专用分区范围保持空，直接 DMA 保持禁用。
