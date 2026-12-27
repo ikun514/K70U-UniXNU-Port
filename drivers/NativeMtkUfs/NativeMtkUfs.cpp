@@ -543,7 +543,7 @@ uint64_t mtkSip(uint64_t command, uint64_t arg0, uint64_t arg1)
 
 }  // namespace
 
-class NativeMtkUfs : public IOService {
+class NativeMtkUfs : public IOBlockStorageDevice {
   OSDeclareDefaultStructors(NativeMtkUfs)
 
   IOMemoryMap *ufsMapping = nullptr;
@@ -581,7 +581,7 @@ class NativeMtkUfs : public IOService {
   bool utpReady = false;
   bool online = false;
   uint8_t lastScsiSenseKey = 0xFF;
-  bool installBlockMediaDispatch();
+  bool setBlockDeviceType();
   uint32_t readUfs(unsigned offset) const;
   void writeUfs(unsigned offset, uint32_t value);
   uint32_t readClock(unsigned offset) const;
@@ -657,62 +657,73 @@ public:
   // access; readDeviceBlocks/writeDeviceBlocks themselves are protected.
   bool storeReadBlocks(uint64_t lba, uint32_t blocks, void *out) { return readDeviceBlocks(lba, blocks, out); }
   bool storeWriteBlocks(uint64_t lba, uint32_t blocks, const void *in) { return writeDeviceBlocks(lba, blocks, in); }
-  IOReturn doEjectMedia() { return kIOReturnUnsupported; }
-  IOReturn doFormatMedia(UInt64) { return kIOReturnNotWritable; }
-  UInt32 doGetFormatCapacities(UInt64 *, UInt32) const { return 0; }
-  char *getVendorString() { return const_cast<char *>("MediaTek"); }
-  char *getProductString() { return const_cast<char *>("UFS LU2 read-only"); }
-  char *getRevisionString() { return const_cast<char *>("1.0"); }
-  char *getAdditionalDeviceInfoString() {
-    return const_cast<char *>("MT6789 UFS, polled UIC/UTP");
+  IOReturn doEjectMedia() override { return kIOReturnUnsupported; }
+  IOReturn doFormatMedia(UInt64) override { return kIOReturnNotWritable; }
+  UInt32 doGetFormatCapacities(UInt64 *, UInt32) const override { return 0; }
+  char *getVendorString() override { return const_cast<char *>("MediaTek"); }
+  char *getProductString() override { return const_cast<char *>("UFS LU2 read-only"); }
+  char *getRevisionString() override { return const_cast<char *>("1.0"); }
+  char *getAdditionalDeviceInfoString() override {
+    return const_cast<char *>("MT6989 UFS, polled UIC/UTP");
   }
-  IOReturn reportBlockSize(UInt64 *value) {
+  IOReturn reportBlockSize(UInt64 *value) override {
     *value = deviceBlockSize;
     return kIOReturnSuccess;
   }
-  IOReturn reportEjectability(bool *value) {
+  IOReturn reportEjectability(bool *value) override {
     *value = false;
     return kIOReturnSuccess;
   }
-  IOReturn reportMaxValidBlock(UInt64 *value) {
+  IOReturn reportMaxValidBlock(UInt64 *value) override {
     if (!deviceBlocks) {
       return kIOReturnNotReady;
     }
     *value = deviceBlocks - 1;
     return kIOReturnSuccess;
   }
-  IOReturn reportMediaState(bool *present, bool *changed) {
+  IOReturn reportMediaState(bool *present, bool *changed) override {
     *present = online;
     if (changed) {
       *changed = false;
     }
     return kIOReturnSuccess;
   }
-  IOReturn reportRemovability(bool *value) {
+  IOReturn reportRemovability(bool *value) override {
     *value = false;
     return kIOReturnSuccess;
   }
-  IOReturn reportWriteProtection(bool *value) {
+  IOReturn reportWriteProtection(bool *value) override {
     *value = true;
     return kIOReturnSuccess;
   }
-  IOReturn doSynchronizeCache() {
+  IOReturn doSynchronizeCache() override {
     return online ? kIOReturnSuccess : kIOReturnNotReady;
   }
-  IOReturn doSynchronize(UInt64, UInt64, IOOptionBits) {
-    return doSynchronizeCache();
+  IOReturn doSynchronize(UInt64, UInt64, IOStorageSynchronizeOptions) override {
+    return online ? kIOReturnSuccess : kIOReturnNotReady;
   }
-  IOReturn getWriteCacheState(bool *value) {
+  IOReturn getWriteCacheState(bool *value) override {
     *value = false;
     return kIOReturnSuccess;
   }
-  IOReturn setWriteCacheState(bool) { return kIOReturnUnsupported; }
+  IOReturn setWriteCacheState(bool) override { return kIOReturnUnsupported; }
+  IOReturn requestIdle() override { return kIOReturnUnsupported; }
+  IOReturn doUnmap(IOBlockStorageDeviceExtent *, UInt32, IOStorageUnmapOptions) override {
+    return kIOReturnNotWritable;
+  }
+  IOReturn doSetPriority(IOBlockStorageDeviceExtent *, UInt32, IOStoragePriority) override {
+    return kIOReturnUnsupported;
+  }
+  IOReturn doGetProvisionStatus(UInt64, UInt64, UInt32 *, IOBlockStorageProvisionDeviceExtent *,
+                                IOStorageGetProvisionStatusOptions) override {
+    return kIOReturnUnsupported;
+  }
   IOReturn doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block,
                             UInt64 count, IOStorageAttributes *,
-                            IOStorageCompletion *completion);
+                            IOStorageCompletion *completion) override;
 };
 
-OSDefineMetaClassAndStructors(NativeMtkUfs, IOService)
+OSDefineMetaClassAndStructors(NativeMtkUfs, IOBlockStorageDevice)
 
 namespace {
 
@@ -819,77 +830,7 @@ bool gLogOpen = false;
 volatile uint32_t native_mtkufs_log_open_attempts = 0;
 volatile uint32_t native_mtkufs_log_writes = 0;
 volatile uint32_t native_mtkufs_log_errors = 0;
-const OSMetaClass *gBlockMediaMeta;
-uintptr_t gBlockMediaDispatch[190];
 uint8_t gGptEntries[65536];
-
-// Two instances share this dispatch table, so every call must use the device
-// I/O Kit passed in (the provider of the storage driver), not a global.
-NativeMtkUfs *blockDevice(IOService *service) {
-  return static_cast<NativeMtkUfs *>(service);
-}
-
-IOReturn blockEjectMedia(IOService *) { return kIOReturnUnsupported; }
-IOReturn blockFormatMedia(IOService *, UInt64) { return kIOReturnNotWritable; }
-UInt32 blockFormatCapacities(const IOService *, UInt64 *, UInt32) { return 0; }
-IOReturn blockSynchronizeCache(IOService *service) { return blockDevice(service)->doSynchronizeCache(); }
-char *blockVendorString(IOService *service) { return blockDevice(service)->getVendorString(); }
-char *blockProductString(IOService *service) { return blockDevice(service)->getProductString(); }
-char *blockRevisionString(IOService *service) { return blockDevice(service)->getRevisionString(); }
-char *blockAdditionalInfo(IOService *service) { return blockDevice(service)->getAdditionalDeviceInfoString(); }
-IOReturn blockReportBlockSize(IOService *service, UInt64 *value) {
-  return blockDevice(service)->reportBlockSize(value);
-}
-IOReturn blockReportEjectability(IOService *service, bool *value) {
-  return blockDevice(service)->reportEjectability(value);
-}
-IOReturn blockReportMaxValidBlock(IOService *service, UInt64 *value) {
-  return blockDevice(service)->reportMaxValidBlock(value);
-}
-IOReturn blockReportMediaState(IOService *service, bool *present, bool *changed) {
-  return blockDevice(service)->reportMediaState(present, changed);
-}
-IOReturn blockReportRemovability(IOService *service, bool *value) {
-  return blockDevice(service)->reportRemovability(value);
-}
-IOReturn blockReportWriteProtection(IOService *service, bool *value) {
-  return blockDevice(service)->reportWriteProtection(value);
-}
-IOReturn blockGetWriteCacheState(IOService *service, bool *value) {
-  return blockDevice(service)->getWriteCacheState(value);
-}
-IOReturn blockSetWriteCacheState(IOService *service, bool value) {
-  return blockDevice(service)->setWriteCacheState(value);
-}
-IOReturn blockAsyncReadWrite(IOService *service, IOMemoryDescriptor *buffer,
-                             UInt64 block, UInt64 count,
-                             IOStorageAttributes *attributes,
-                             IOStorageCompletion *completion) {
-  const uint32_t request =
-      __atomic_fetch_add(&native_mtkufs_block_requests, 1, __ATOMIC_RELAXED) + 1;
-  if (request <= 24) {
-    kprintf("NativeMtkUfs: block request %u lba=%llu blocks=%llu\n",
-            request, static_cast<unsigned long long>(block),
-            static_cast<unsigned long long>(count));
-  }
-  return blockDevice(service)->doAsyncReadWrite(buffer, block, count, attributes, completion);
-}
-IOReturn blockRequestIdle(IOService *) { return kIOReturnUnsupported; }
-IOReturn blockUnmap(IOService *, IOBlockStorageDeviceExtent *, UInt32, IOStorageUnmapOptions) {
-  return kIOReturnUnsupported;
-}
-IOReturn blockSetPriority(IOService *, IOBlockStorageDeviceExtent *, UInt32,
-                          IOStoragePriority) {
-  return kIOReturnUnsupported;
-}
-IOReturn blockSynchronize(IOService *service, UInt64, UInt64, IOStorageSynchronizeOptions) {
-  return blockDevice(service)->doSynchronizeCache();
-}
-IOReturn blockGetProvisionStatus(IOService *, UInt64, UInt64, UInt32 *,
-                                 IOBlockStorageProvisionDeviceExtent *,
-                                 IOStorageGetProvisionStatusOptions) {
-  return kIOReturnUnsupported;
-}
 
 #define NATIVE_PROC_ALLPROCLIST (1U << 0)
 
@@ -2445,57 +2386,12 @@ IOReturn NativeMtkUfs::readSectors(uint64_t sector, uint32_t count, void *out)
 // ---------------------------------------------------------------------------
 // Start / stop / free
 // ---------------------------------------------------------------------------
-bool NativeMtkUfs::installBlockMediaDispatch()
+bool NativeMtkUfs::setBlockDeviceType()
 {
-  auto name = OSSymbol::withCStringNoCopy("IOBlockStorageDevice");
-  gBlockMediaMeta = name ? OSMetaClass::getMetaClassWithName(name) : nullptr;
-  if (!gBlockMediaMeta) {
-    kprintf("NativeMtkUfs: IOBlockStorageDevice metaclass unavailable\n");
-    return false;
-  }
-
-  // The object was attached before this point, so its registry class still
-  // names NativeMtkUfs. Make that real metaclass a child of the concrete
-  // storage provider class; matching then uses the normal I/O Kit IS-A path.
-  constexpr unsigned kMetaSuperLinkOffset = 16;
-  auto *meta = reinterpret_cast<OSMetaClass *>(&gMetaClass);
-  *reinterpret_cast<const OSMetaClass **>(
-      reinterpret_cast<uint8_t *>(meta) + kMetaSuperLinkOffset) = gBlockMediaMeta;
-
-  if (!secondaryWindow) {
-    gBlockMedia = this;
-  }  uintptr_t *nativeDispatch = *reinterpret_cast<uintptr_t **>(this);
-  for (unsigned slot = 0; slot < 168; ++slot) {
-    gBlockMediaDispatch[slot] = nativeDispatch[slot];
-  }
-  gBlockMediaDispatch[168] = reinterpret_cast<uintptr_t>(&blockEjectMedia);
-  gBlockMediaDispatch[169] = reinterpret_cast<uintptr_t>(&blockFormatMedia);
-  gBlockMediaDispatch[170] = reinterpret_cast<uintptr_t>(&blockFormatCapacities);
-  gBlockMediaDispatch[171] = reinterpret_cast<uintptr_t>(&blockSynchronizeCache);
-  gBlockMediaDispatch[172] = reinterpret_cast<uintptr_t>(&blockVendorString);
-  gBlockMediaDispatch[173] = reinterpret_cast<uintptr_t>(&blockProductString);
-  gBlockMediaDispatch[174] = reinterpret_cast<uintptr_t>(&blockRevisionString);
-  gBlockMediaDispatch[175] = reinterpret_cast<uintptr_t>(&blockAdditionalInfo);
-  gBlockMediaDispatch[176] = reinterpret_cast<uintptr_t>(&blockReportBlockSize);
-  gBlockMediaDispatch[177] = reinterpret_cast<uintptr_t>(&blockReportEjectability);
-  gBlockMediaDispatch[178] = reinterpret_cast<uintptr_t>(&blockReportMaxValidBlock);
-  gBlockMediaDispatch[179] = reinterpret_cast<uintptr_t>(&blockReportMediaState);
-  gBlockMediaDispatch[180] = reinterpret_cast<uintptr_t>(&blockReportRemovability);
-  gBlockMediaDispatch[181] = reinterpret_cast<uintptr_t>(&blockReportWriteProtection);
-  gBlockMediaDispatch[182] = reinterpret_cast<uintptr_t>(&blockGetWriteCacheState);
-  gBlockMediaDispatch[183] = reinterpret_cast<uintptr_t>(&blockSetWriteCacheState);
-  gBlockMediaDispatch[184] = reinterpret_cast<uintptr_t>(&blockAsyncReadWrite);
-  gBlockMediaDispatch[185] = reinterpret_cast<uintptr_t>(&blockRequestIdle);
-  gBlockMediaDispatch[186] = reinterpret_cast<uintptr_t>(&blockUnmap);
-  gBlockMediaDispatch[187] = reinterpret_cast<uintptr_t>(&blockSetPriority);
-  gBlockMediaDispatch[188] = reinterpret_cast<uintptr_t>(&blockSynchronize);
-  gBlockMediaDispatch[189] = reinterpret_cast<uintptr_t>(&blockGetProvisionStatus);
-  *reinterpret_cast<uintptr_t **>(this) = gBlockMediaDispatch;
   if (!setProperty(kIOBlockStorageDeviceTypeKey, kIOBlockStorageDeviceTypeGeneric)) {
     kprintf("NativeMtkUfs: cannot publish Generic block-device type\n");
     return false;
   }
-  kprintf("NativeMtkUfs: block dispatch installed, meta=%p\n", gBlockMediaMeta);
   return true;
 }
 
@@ -3289,7 +3185,7 @@ bool NativeMtkUfs::publishSecondaryWindow()
   if (!second) {
     return false;
   }
-  if (!second->init()) {
+  if (!second->init(nullptr)) {
     second->release();
     return false;
   }
@@ -3329,7 +3225,7 @@ bool NativeMtkUfs::publishSecondaryWindow()
     second->release();
     return false;
   }
-  if (!second->installBlockMediaDispatch() || !second->start(parent)) {
+  if (!second->setBlockDeviceType() || !second->start(parent)) {
     second->detach(parent);
     second->release();
     return false;
@@ -3550,10 +3446,10 @@ bool NativeMtkUfs::start(IOService *provider)
     return false;
   }
   if (secondaryWindow) {
-    return IOService::start(provider);
+    return IOBlockStorageDevice::start(provider);
   }
   ufsProvider = provider;
-  if (!IOService::start(provider)) {
+  if (!IOBlockStorageDevice::start(provider)) {
     return false;
   }
   if (native_mtkufs_stage < 1) {
@@ -3596,10 +3492,11 @@ bool NativeMtkUfs::start(IOService *provider)
   }
   if (deviceBlockSize != 4096 || !RothkoMedia::approved.fits(deviceCapacityBlocks)) return false;
   osReads = {0, 1};
-  if (!proveLbaZero() || !selectUnixnuLayout() || !installBlockMediaDispatch()) {
+  if (!proveLbaZero() || !selectUnixnuLayout() || !setBlockDeviceType()) {
     clearLayout();
     return false;
   }
+  gBlockMedia = this;
   native_mtkufs_sectors = mediaSectors;
   online = true;
   registerService();
@@ -3634,12 +3531,15 @@ void NativeMtkUfs::clearLayout()
 void NativeMtkUfs::stop(IOService *provider)
 {
   online = false;
-  if (!secondaryWindow) clearLayout();
+  if (!secondaryWindow) {
+    clearLayout();
+    if (gBlockMedia == this) gBlockMedia = nullptr;
+  }
   // TODO(spec §2.7): no link/clock/power-down sequence is performed on stop.
   // The boot chain and EL3 own the device power state; tearing the controller
   // down here could break a subsequent hand-off.  Release of the reference
   // clock (REFCLK_CTRL bit 0 -> 0 plus REF_CLK_NOTIFICATION(off)) is a later step.
-  IOService::stop(provider);
+  IOBlockStorageDevice::stop(provider);
 }
 
 void NativeMtkUfs::free()
@@ -3666,7 +3566,7 @@ void NativeMtkUfs::free()
     IOLockFree(gate);
     gate = nullptr;
   }
-  IOService::free();
+  IOBlockStorageDevice::free();
 }
 
 // ---------------------------------------------------------------------------
@@ -3677,6 +3577,7 @@ IOReturn NativeMtkUfs::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block
                                         UInt64 count, IOStorageAttributes *,
                                         IOStorageCompletion *completion)
 {
+  __atomic_fetch_add(&native_mtkufs_block_requests, 1, __ATOMIC_RELAXED);
   if (!buffer || !completion || !completion->action || count == 0) {
     return kIOReturnBadArgument;
   }

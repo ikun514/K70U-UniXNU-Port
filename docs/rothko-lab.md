@@ -946,3 +946,9 @@ F19 的 ADT 不含 root-matching，启动参数中没有 rd 或 rootdev。XNU �
 仅 fileset_volume.py --f20 取固定 iPhone 配置的 OS 卷 UUID，主线 devicetree.py 在 /chosen 写入 root-matching，要求 IOProviderClass 为 IOMedia，IOPropertyMatch 的 UUID 为 2913A3C9-CACD-44DB-A47E-90F19C3610A5。保持 board.toml 默认不带选择器。check-iphone-adt.py 回读 XML、终止符、OS 标识和 GIC 等，拒绝在默认模式带选择器、错用 SystemOS UUID、错误提供者类三个负样本。只测传递，尚未从实际卷验证 UUID。
 
 开发内核中 CHOSEN 位于读取节点前，RDXML!、RDCAST 分别在 OSUnserializeXML 和字典转换前。若退回默认匹配，RDFALL 和 HFSTYP 分别标记默认 IOMedia 匹配与 Apple_HFS 字符串构造调用。RDWAIT 表示调用 waitForService，ROOTOK 和 MOUNT! 才分别指示将设置根介质和尝试挂载。保留默认调度、信任缓存和设备策略，无 UFS。21 个诊断位置通过主机仿真。K70U-F20/boot.lab.bin 主体 40054784 字节，压缩 Image 40046775 字节，ADT 14260 字节。
+
+### MT6989 存储类接口
+
+以 iPhone 配置指定的 [IOStorageFamily-337.100.1](https://github.com/apple-oss-distributions/IOStorageFamily/blob/7edb88fbae296fb7c8ce2f64e115e116e566d51c/IOBlockStorageDevice.h) 为源接口。NativeMtkUfs 直接继承 IOBlockStorageDevice，移除旧版固定偏移的元类写入和 190 项手工派发表。两个实例都使用 Generic 类型，启动失败不注册。只接受读请求，拒绝格式化和释放块。
+
+从该版本公开头文件保留块设备类及其声明，设 TARGET_OS_OSX 为零，在最小类型和基类声明上编译驱动的 22 个存储方法声明或内联实现。Zig Clang 的 AArch64 C++17 编译通过 override 和非抽象类检查。此测试未编译整个驱动，没有验证二进制布局、继承符号链接、运行时加载顺序、I/O 或硬件。原生存储接口仍需在实际 iPhone 目标构建中集成。
