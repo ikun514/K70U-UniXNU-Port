@@ -1254,3 +1254,11 @@ python scripts/entry/exec_trace.py CORE DITING dev-f34.macho prelink/kernel.mach
 [XNU proc_exit](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/bsd/kern/kern_exit.c#L2299-L2326) 处理任务最后一个线程结束时的清理。[exec 的进程替换](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/bsd/kern/kern_exec.c#L5908-L5921)会转移 P_REF_SHADOW 和 initproc。首次尝试开发版 launchd 返回 ENOENT，后续 /sbin/launchd 执行成功。两次 EXIT_DET 的名称均为 init，与清理失败候选和被替换任务相符。缺少 proc_is_shadow 和 p == initproc 的直接记录，尚不能逐个确认进程身份。
 
 从卷 2913A3C9-CACD-44DB-A47E-90F19C3610A5 读取 SystemVersion.plist 和 /usr/lib/dyld。根据 LC_UNIXTHREAD 的 __dyld_start 0x59f0 与 EXEC_DONE.entry 推得基址 0x10101d000。四个 PC 按顺序对应 start、_mach_absolute_time、mach_o::UnsafeHeader::inDyldCache、mach_o::Image::makeFromDyldMapped+0x38。F34 仅记录前四次异常入口，未记录页处理返回结果。最后一行不能定位为崩溃点。此处没有证明共享缓存已映射。
+
+### 24B156 SystemOS 共享缓存目录核对
+
+本机 diting 54b7cd5 的 APFS 读取器在 SystemOS 文件树块 58963 报错，未用这个结果判断目录缺失。另用 7-Zip 26.04 的 APFS 读取器列出 SystemOS 卷 C78313FC-73C7-461D-A8A7-D3273E1B2B7B 的 System/Library/Caches/com.apple.dyld 目录，并将主文件读入主机内存。
+
+`python scripts/entry/cache_inventory.py 141-10617-235.dmg --seven 7z` 按 [Apple 共享缓存头与分卷表](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/dyld_cache_format.h) 解析。主文件 dyld_shared_cache_arm64e 为 802816 字节，表偏移 369960，表内 81 个不同的分卷均在目录中且非空，合计逻辑长度 6255214592 字节。另列出 .atlas 和 .symbols。DriverKit 目录中的同名缓存不参与比较。
+
+7-Zip 对该卷提示 Unsupported method。此次只读主文件并核对目录项，未证明每个分卷都可解压、签名有效或已被启动中的 dyld 成功映射。
