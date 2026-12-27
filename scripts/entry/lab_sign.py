@@ -31,8 +31,11 @@ def build(body, keys, avbtool, out):
             and len(payload) == PAGE + (size+PAGE-1)//PAGE*PAGE
             and not any(payload[PAGE+size:]), "unexpected v4 body")
     label = re.fullmatch(rb"k70u\.xnu=([0-9a-f]{6}):pending!", payload[44:68])
-    require(label and not any(payload[68:PAGE]), "expected a tagged return probe")
-    tag = label[1].decode()
+    if payload[44:PAGE] == b"k70u.uefi=68e275f:menu".ljust(PAGE-44, b"\0"):
+        tag = "uefi-68e275f"
+    else:
+        require(label and not any(payload[68:PAGE]), "expected a tagged return probe or menu")
+        tag = label[1].decode()
 
     def avb(role, operation, *args):
         subprocess.run([sys.executable, avbtool.resolve(), operation, "--key", key[role],

@@ -47,18 +47,34 @@ def reference(images):
     return page(v) + page(i)
 
 
-def pack(shim, fd, fat, overhead):
+def firmware_block(shim, fd):
     require(len(shim) == PAGE and shim[56:60] == b"ARMd" and
             struct.unpack_from("<3Q", shim, 8) == (0, PAGE + 2*MIB, 10), "K70U shim required")
     require(len(fd) == 2*MIB and struct.unpack_from("<Q4s", fd, 32) == (len(fd), b"_FVH"),
             "unexpected firmware volume")
+    block = lz4.block.compress(shim + fd, store_size=False)
+    return MAGIC + struct.pack("<I", len(block)) + block
+
+
+def builtin_menu(images, shim, fd):
+    # Separate init_boot remains intact. UniXNU falls back to its built-in
+    # menu without a FAT volume. No Android kernel or diagnostic return path.
+    kernel = firmware_block(shim, fd)
+    with (images / "boot.img").open("rb") as f:
+        header = bytearray(f.read(PAGE))
+    require(not any(header[44:]) and not any(header[12:16]), "expected an empty v4 command line and ramdisk")
+    struct.pack_into("<I", header, 8, len(kernel))
+    tag = b"k70u.uefi=68e275f:menu"
+    header[44:44+len(tag)] = tag
+    return bytes(header) + kernel.ljust(page(len(kernel)), b"\0")
+
+
+def pack(shim, fd, fat, overhead):
     require(len(fat) == 40*MIB and fat[71:90] == b"K70UTEST   FAT32   "
             and fat[510:512] == b"\x55\xaa" and struct.unpack_from("<I", fat, 32)[0] == 81920,
             "expected offline 40 MiB FAT32 fixture")
     require(overhead + page(len(fat)) < 113*MIB, "initrd envelope exceeded")
-    raw = shim + fd
-    block = lz4.block.compress(raw, store_size=False)
-    kernel = MAGIC + struct.pack("<I", len(block)) + block
+    kernel = firmware_block(shim, fd)
     header = struct.pack("<8s4I4II1536sI", b"ANDROID!", len(kernel), len(fat), 0, 1584,
                          0, 0, 0, 0, 4, b"", 0)
     data = header.ljust(PAGE, b"\0") + kernel.ljust(page(len(kernel)), b"\0") + fat
@@ -78,9 +94,27 @@ def unpack(data):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("images", "shim", "fd", "fat", "output"):
+    parser.add_argument("--builtin-menu", action="store_true")
+    for name in ("images", "shim", "fd"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("fat", type=Path, nargs="?")
+    parser.add_argument("output", type=Path)
     args = parser.parse_args()
+    if args.builtin_menu:
+        if args.fat or args.fd.name != "SILICIUM_UEFI-68e275f-release.fd":
+            parser.error("built-in menu requires the 68e275f RELEASE FD and no FAT")
+        if args.output.resolve().is_relative_to(ROOT) or not args.output.name.endswith(".offline.bin"):
+            parser.error("use a new *.offline.bin outside the repository")
+        reference(args.images)
+        shim, fd = args.shim.read_bytes(), args.fd.read_bytes()
+        data = builtin_menu(args.images, shim, fd)
+        require(unpack(data) == (shim + fd, b""), "menu transport mismatch")
+        with args.output.open("xb") as f:
+            f.write(data)
+        print(f"Built-in menu, v4 body {len(data)}, kernel {struct.unpack_from('<I', data, 8)[0]}")
+        raise SystemExit(0)
+    if not args.fat:
+        parser.error("provide a test volume or --builtin-menu")
     if args.output.resolve().is_relative_to(ROOT) or not args.output.name.endswith(".offline-v4.bin"):
         parser.error("Use a new *.offline-v4.bin file outside the repository")
     overhead = reference(args.images)

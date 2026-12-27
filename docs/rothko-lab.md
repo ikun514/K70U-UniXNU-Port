@@ -512,3 +512,15 @@ python scripts/entry/fileset_inputs.py /local/core /local/iphone.toml /local/Bui
 早期时钟初始化后检查了启动 CPU 数据与首线程指针。8 个逻辑核、2 个簇、启动核 0 和 13 MHz 来自合成设备树。此处结束入口探针实验。24 MiB 页表未覆盖实际 DRAM。尚无 XNU 多核启动、中断、cpu_init、arm_vm_init、BSD 或系统卷挂载证据。
 
 随后主动返回 Linux。控制台中的全核 EL1 消息属于 Linux。0.276445 秒出现内存盘告警，0.299961 秒旧 PID 1 报告 b17201 pending，1.301855 秒请求重启。B 重试耗尽后 A 启动完成、标记成功、KernelSU uid 0、SELinux Enforcing。未改写 LK。
+
+### 68e275f 内置菜单构建
+
+按 [Rothko 的 RELEASE 配置](https://github.com/ikun514/Silicium-Rothko/tree/68e275f1858886268703cbc23c3fdeaac8a2ad6f/Platforms/Xiaomi/rothkoPkg) 使用 UniXNU 988d8af、DarwinBoot e27fa7b，在 Ubuntu 24.04 构建 2097152 字节的 SILICIUM_UEFI-68e275f-release.fd。报告含 54 个模块，含 UniXNU、UniXNUDxe、DarwinBoot、RothkoDisplayDxe 和 RothkoRamDiskDxe。没有 UFS、SCSI、高内存扩展和 AdvancedLogDxe。根据上游 Config.c，找不到外部卷时可以显示内置菜单，无需改变 init_boot_b。
+
+使用 BootShim/check_handoff.py 和实验机配套 vendor_boot.img 仿真。七个拒绝分支均在写入前停止。SEC 入口 0x40402404，栈顶 0x40640000，DTB 0x47c80000 对应 HOB 0x40681688。MMU 已开启，ArmGicDxe 在 0x40aeadbc 尝试读取 GICD_TYPER。没有模拟 GIC 返回值。A 槽最新 544509 字节 FDT 的 57 个固定保留区不与 26 个系统范围重叠。动态分配与 B 启动时的实际状态仍需验证。
+
+```sh
+python scripts/build-uefi-lab.py --builtin-menu /local/images /local/rothko-shim.bin /local/SILICIUM_UEFI-68e275f-release.fd /local/uefi-68e275f-boot.offline.bin
+```
+
+实验机专用 boot 容器长 344064 字节，LZ4 内核字段长 338373，独立实验签名后元数据位于 360448。回读封装内容与 FD 和引导页一致。仅沿用 b17201 已有配套完整父描述和内存盘。签名工具输出的简化父描述不可写入设备。此路径没有 Linux 返回桩、XNU 或系统卷。
