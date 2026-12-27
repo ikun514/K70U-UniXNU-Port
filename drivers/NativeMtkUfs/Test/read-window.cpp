@@ -33,10 +33,55 @@ int main(int argc, char **) {
     // The old reference range must never match this unit's userdata.
     if (fread(entries, 1, sizeof(entries), stdin) != sizeof(entries) || getchar() != EOF) return 2;
     const Window historical = {81964800, 129150720 - 81964800};
+    constexpr uint64_t end = 129155064;  // first block after usable LU2
+    Window ranges[128] = {};
     unsigned occupied = 0;
-    for (unsigned i = 0; i < sizeof(entries); i += 128)
-      if (le64(entries + i) || le64(entries + i + 8)) ++occupied;
-    if (occupied != 92) return 5;
+    auto named = [](const uint8_t *p, const char *name) {
+      for (unsigned j = 0; j < 36; ++j) {
+        if (p[56 + 2*j] != *name || p[57 + 2*j]) return false;
+        if (!*name) return true;
+        ++name;
+      }
+      return false;
+    };
+    Window user{}, info{}, misc{};
+    for (unsigned i = 0; i < sizeof(entries); i += 128) {
+      const uint8_t *p = entries + i;
+      if (!le64(p) && !le64(p + 8)) continue;
+      uint64_t first = le64(p + 32), last = le64(p + 40);
+      if (last < first || last >= end || isTargetName(p + 56)) return 5;
+      // Report the observed lab layout without relaxing matches(). The
+      // primary header declares first usable 34, yet misc starts at 8.
+      if (first < 34) {
+        if (!named(p, "misc") || first != 8 || last != 135) return 10;
+        misc = {first, last - first + 1};
+      }
+      Window part{first, last - first + 1};
+      if (named(p, "userdata")) user = part;
+      if (named(p, "flashinfo")) info = part;
+      // GPT entry order need not be physical order.
+      unsigned pos = occupied++;
+      while (pos && ranges[pos - 1].first > first) {
+        ranges[pos] = ranges[pos - 1];
+        --pos;
+      }
+      ranges[pos] = part;
+    }
+    if (occupied != 92 || !user.contains(historical.first, historical.count)) return 6;
+    if (!misc.count) return 11;
+    puts("Layout refused: misc starts at LBA 8 before first usable LBA 34");
+    uint64_t next = misc.first, gap = 0;
+    for (unsigned i = 0; i < occupied; ++i) {
+      if (ranges[i].first < next) return 7;
+      if (ranges[i].first - next > gap) gap = ranges[i].first - next;
+      next = ranges[i].first + ranges[i].count;
+    }
+    if (end - next > gap) gap = end - next;
+    if (user.first + user.count != info.first || info.count != 4096 ||
+        info.first + info.count != next) return 8;
+    printf("userdata followed by flashinfo, largest gap = %llu blocks of 4096 bytes\n",
+           static_cast<unsigned long long>(gap));
+    if (gap >= 4126976) return 9;  // 24B156 reference pair including manifest
     if (matches(historical, entries, sizeof(entries), 34, 129155063)) return 3;
     puts("Historical window refused");
     return 0;

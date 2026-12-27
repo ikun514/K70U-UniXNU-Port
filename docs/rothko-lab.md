@@ -1228,3 +1228,13 @@ python drivers/NativeMtkUfs/Test/publish-pair.py --android SERIAL zig cc -x c++
 ```
 
 在 K70U 的 Android A 普通 shell 中运行 AArch64 测试程序，输入是 4096 字节的几何样本。使用驱动原有 diskWindows 和新增 publishReadOnlyPair 方法，模拟 IOKit 的服务和引用计数。正常路径依次提交 SystemOS 和 OS，拒绝重复提交。未完成布局验证、容量少一块，以及分配实例、初始化、分配锁、设置属性、attach、start 六处失败，均未单独提交 OS。测试结束后清理临时文件。本次未编译完整 XNU、未测试硬件 UFS、未挂载文件系统。
+
+### 核对双系统方案在 K70U 的前提
+
+依据[上游双系统说明](https://unixnu.com/porting/dual-system-partition)与 [gpt.py](https://github.com/UniXNU/UniXNU/blob/988d8affbe863b62a4101cef5164b8acfd1e555e/scripts/dual_sys/gpt.py#L84-L95)，只读核对当前 Android A 设备的 LU2。/data 是 F2FS，dm-62 唯一底层分区是 sdc91，二者长度均为 1009498048 个 512 字节扇区。以下所有 LBA 均按 4096 字节计。
+
+- 主 GPT 在 LBA 1，声明可用范围 34 至 129155063。第一个分区 misc 实占 8 至 135，起点早于声明的可用范围。NativeMtkUfs 的 matches 会拒绝此布局。此前只看到旧窗口被拒，不能将失败仅归因于缺少 unixnu 条目。
+- 主 GPT 指向的备用表头 LBA 129155071 读出全零，最后 8 块内没有 EFI PART 签名。这个结果描述当前 Android 块设备视图，未推断其他设备或出厂状态。
+- 主表中 92 个在用分区按物理起点排序后，自第 8 块至最后可用块连续无空隙。userdata 位于 2963712 至 129150967，包含整个旧参考范围，之后仍有 4096 块的 flashinfo，直至 129155063。即使单看分区顺序也不满足上游要求。
+
+扩展 read-window.cpp 的实验机输入模式。主 GPT 条目从 LBA 2 读取 4 块，仅通过内存输入 read-window --lab-gpt，检测上述错位、包含关系、尾部分区和最大连续空隙。表头另行只读检查。测试通过表示识别出不兼容布局。未修改生产驱动的边界条件，未执行上游缩容、写表、修复或格式化操作。
