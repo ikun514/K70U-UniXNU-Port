@@ -1,7 +1,72 @@
 // K70U 3af42b1 cold path only. No storage controller or firmware calls.
-// Trace calls take scratch x9-x17. x0-x8, x18-x30, SP and NZCV survive except F04 x28 as noted.
+// Trace calls take scratch x9-x17. x0-x8, x18-x30, SP and NZCV survive except F04/F05 x28 as noted.
 // 128-byte slots, with the original branch destination filled by f03_trace.py.
 .text
+#ifdef K70U_F05
+// New mapping at entry to each non-returning context. Neither can
+// assume that the prior context's x28 persists across load_context.
+.macro boot_point label, target=mapped_kernel
+  mrs x17, nzcv
+  adr x15, 1f
+  adr x16, 2f
+  b \target
+1:
+  .ascii "K70U-F05:\label\n"
+2:
+  msr nzcv, x17
+  .long 0x14000000
+.endm
+boot_point KBEGIN,map_kernel
+boot_point SCALE!
+boot_point MEMINI
+boot_point VMPAGE
+boot_point ZONEIN
+boot_point OBJECT
+boot_point RETIRE
+boot_point MAPINI
+boot_point KMEMIN
+boot_point KMSUB!
+boot_point FAULT!
+boot_point VMSUB!
+boot_point MEMEND
+boot_point OSLOG!
+boot_point CONSIN
+boot_point SHOTIN
+boot_point MACINI
+boot_point IPCINI
+boot_point MAPPRM
+boot_point MCHINI
+boot_point THRTPL
+boot_point CLOCK!
+boot_point GROUP!
+boot_point CSINIT
+boot_point TASKIN
+boot_point THRINI
+boot_point WORKQ!
+boot_point PAGEWK
+boot_point EXCEPT
+boot_point CREATE
+boot_point THROK!
+boot_point CONTXT
+boot_point THREAD,map_kernel
+boot_point IDLETH
+boot_point SCHED!
+boot_point DAEMON
+boot_point THRCAL
+boot_point ADJUST
+boot_point CLKSVC
+boot_point SYSCTL
+boot_point IOKIT!
+boot_point IONEXT
+boot_point SCREEN
+boot_point COMMPG
+boot_point TRUST!
+boot_point LOADTC
+boot_point KEXTS!
+boot_point LOCKDN
+boot_point UNBIND
+boot_point VMFIN!
+#else
 #ifdef K70U_F04
 // 64-byte slots for the VM transition. Only x28 (dead in the remaining
 // non-returning arm_init path) holds the post-VM mapping across calls.
@@ -168,6 +233,7 @@ translated:
   b.ne skip
 append:
   mov x9, #0x480f0000
+#endif
 checked_address:
   ldr w10, [x9]
   movz w11, #0x4244
@@ -196,6 +262,7 @@ checked_address:
 skip:
   br x16
 
+#ifndef K70U_F05
 // Before arm_vm_init (F03) or its TTBR switch (F04), remove our temporary
 // entry from the same bootstrap root. Access the tables via their high VA.
 remove_page:
@@ -233,7 +300,8 @@ finish:
   br x16
 .balign 8
 root_delta: .quad (0x3ddf500 - 0xdf7000)
-#ifdef K70U_F04
+#endif
+#if defined(K70U_F04) || defined(K70U_F05)
 // XNU ml_io_map runs only after arm_vm_init. Keep its one-page IO
 // mapping for the rest of this diagnostic boot, as io_map requires.
 .org 0x880, 0

@@ -649,3 +649,9 @@ VMDONE 证实 arm_vm_init 已返回，使用 XNU ml_io_map 的新日志映射可
 ### 12 GiB 机型高地址内存
 
 F04 回到 A 后只读核对 FDT 与 /proc/iomem。物理内存总区间 [0x40000000, 0x340000000)，4 GiB 以上有 8 个固定保留区，另有 4 个未提供 reg 的设备树保留节点。Android 的 System RAM 列表包含 [0x12fdf0000, 0x1bfffe000) 和 [0x1c0000000, 0x33d600000)。旧版 24 GiB 高内存驱动的第一个区间跨过 [0x1bfffe000, 0x1c0000000) 的 dramc-rk0，第二个区间侵入顶部保留区，后两个超出物理内存。继续禁用。Android 观测值不能直接作为固件分配表，需检查实际启动时的保留区和动态分配。
+
+### F05 内核主初始化与首线程
+
+fileset_volume.py 使用 `--f05 NATIVE ZIG` 时，启动页表保持原样。在自编内核的 kernel_bootstrap、vm_mem_bootstrap 和 kernel_bootstrap_thread 选择 50 处调用前记录点。检查原始调用、局部填充和 x28 使用情况。两段不返回的启动上下文各自调用一次 ml_io_map，避免假定线程切换保留该寄存器。每次追加前验证地址转换指向 pmsg 首个物理页。该配置不包含 F03 和 F04 的早期标记。
+
+`python scripts/entry/check_f03.py FILESET NATIVE ZIG --f05` 对比未修改的启动页表，模拟 IO 映射、错误返回和线程切换时 x28 丢失，执行 50 个记录点，核对参数保留和各自的调用目标。并未在仿真中运行调度器或启动 IOKit。F05 主体 40050688 字节，压缩 Image 40046521 字节。

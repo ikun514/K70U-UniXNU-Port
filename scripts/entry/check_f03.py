@@ -1,4 +1,4 @@
-"""Run cold startup and isolated F03 and F04 marker paths, modeling system registers."""
+"""Run cold startup and isolated F03 to F05 marker paths, modeling system registers."""
 import argparse
 from pathlib import Path
 import struct
@@ -8,7 +8,7 @@ from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE
 import unicorn.arm64_const as ac
 
 from check_f02 import BASE, ARGS, RING, STOP
-from f03_trace import ENTRY, SITES, VM_SITES, IO_MAP, PAD, trace
+from f03_trace import ENTRY, SITES, VM_SITES, BOOT_SITES, IO_MAP, PAD, trace
 from strict_fileset import require
 
 ROOT = BASE + 0xdf7000
@@ -31,9 +31,10 @@ def tables(mapped):
     return expected
 
 
-def run(image, vm=False):
-    sites = VM_SITES if vm else SITES
-    tag = "F04" if vm else "F03"
+def run(image, vm=False, boot=False):
+    sites = BOOT_SITES if boot else VM_SITES if vm else SITES
+    tag = "F05" if boot else "F04" if vm else "F03"
+    vm = vm or boot
     u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
     u.mem_map(BASE, 0x10000000)
     u.mem_map(RING, 4096)
@@ -43,7 +44,7 @@ def run(image, vm=False):
     u.mem_write(RING, struct.pack("<III", 0x43474244, 3, 3)+b"old")
     u.emu_start(BASE+ENTRY, STOP, count=150000)
     require(u.reg_read(ac.UC_ARM64_REG_PC) == STOP, "failed cold path")
-    require(u.mem_read(ROOT, 34*4096) == tables(True), "unexpected bootstrap mappings")
+    require(u.mem_read(ROOT, 34*4096) == tables(not boot), "unexpected bootstrap mappings")
 
     # The post-MMU test invokes each marker on its own. Model the translation
     # result from the table checked above, without pretending to run arm_init.
@@ -96,7 +97,7 @@ def run(image, vm=False):
         u.reg_write(ac.UC_ARM64_REG_NZCV, 0xa0000000)
         initial[ac.UC_ARM64_REG_SP] = u.reg_read(ac.UC_ARM64_REG_SP)
         if vm:
-            if i == 10:
+            if name in ("VMDONE", "KBEGIN", "THREAD"):
                 initial[ac.UC_ARM64_REG_X28] = mapped
             if word >> 26 == 0x25:
                 initial[ac.UC_ARM64_REG_X30] = start+site+4
@@ -111,12 +112,12 @@ def run(image, vm=False):
         require(all(u.reg_read(r) == v for r, v in initial.items()), "register mismatch "+name)
 
     before = u.mem_read(RING, 4096)
-    for result in (1, RING+4096):
+    for result in (() if boot else (1, RING+4096)):
         one(2)
         require(u.mem_read(RING, 4096) == before, "invalid mapping wrote a record")
     result = RING
-    for i in range(1, len(sites)):
-        if vm and i == 10:
+    for i in range(0 if boot else 1, len(sites)):
+        if vm and sites[i][2] in ("VMDONE", "KBEGIN"):
             require(u.mem_read(alias+0xdf7000, 34*4096) == tables(False), "TTBR transition")
             old = bytes(u.mem_read(RING, 4096))
             u.mem_write(io, old)
@@ -125,6 +126,8 @@ def run(image, vm=False):
                 one(i)
                 require(u.mem_read(io, 4096) == old, "unsafe IO write")
             mapped, result = io, RING
+        if boot and sites[i][2] == "THREAD":
+            u.reg_write(ac.UC_ARM64_REG_X28, 0)
         one(i)
     content = b"old"+b"".join(f"K70U-{tag}:{name}\n".encode() for _, _, name in sites)
     expected = struct.pack("<III", 0x43474244, len(content), len(content))+content
@@ -137,6 +140,9 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     for arg in ("kernel", "native", "zig"):
         cli.add_argument(arg, type=Path)
-    cli.add_argument("--f04", action="store_true")
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--f04", action="store_true")
+    mode.add_argument("--f05", action="store_true")
     a = cli.parse_args()
-    run(trace(a.kernel.read_bytes(), a.native.read_bytes(), a.zig, vm=a.f04), vm=a.f04)
+    image = trace(a.kernel.read_bytes(), a.native.read_bytes(), a.zig, vm=a.f04, boot=a.f05)
+    run(image, vm=a.f04, boot=a.f05)
