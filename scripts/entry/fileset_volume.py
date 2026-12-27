@@ -19,7 +19,8 @@ from strict_fileset import git, require, verify
 ROOT = Path(__file__).resolve().parents[2]
 MIB = 1 << 20
 BASE = "/EFI/UniXNU/"
-TAGS = tuple(f"F{n:02d}" for n in range(1, 27))
+TAGS = tuple(f"F{n:02d}" for n in range(1, 27)) + ("F35",)
+SPARSE_TAGS = ("F24", "F25", "F26", "F35")
 CONFIG = b"""version = 1
 [boot]
 timeout = 8
@@ -151,8 +152,8 @@ def pack(images, shim, fd, disk, *, tag="F01"):
         header = bytearray(f.read(4096))
     require(not any(header[44:]) and not any(header[12:16]), "unexpected Android v4 reference")
     require(tag in TAGS, "unknown build")
-    version = "966c370" if tag in ("F24", "F25", "F26") else "3e0d77d"
-    require((disk[:8] == b"K70USP01") == (tag in ("F24", "F25", "F26")), "FAT encoding mismatch")
+    version = "966c370" if tag in SPARSE_TAGS else "3e0d77d"
+    require((disk[:8] == b"K70USP01") == (tag in SPARSE_TAGS), "FAT encoding mismatch")
     token = f"k70u.uefi={version}:{tag.lower()}".encode()
     header[44:44+len(token)] = token
     struct.pack_into("<I", header, 8, len(payload))
@@ -166,6 +167,8 @@ def main():
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
     mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--f35", action="store_true",
+                      help="read-only OS and SystemOS with root and PID 1 diagnostics")
     mode.add_argument("--f26", action="store_true",
                       help="use the source-built read-only AppOS provider with native diagnostics")
     mode.add_argument("--f25", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
@@ -219,7 +222,8 @@ def main():
     args = cli.parse_args()
     require(not args.output.resolve().is_relative_to(ROOT) and args.output.name.endswith(".offline.bin"),
             "use an external *.offline.bin")
-    version = "966c370" if args.f24 or args.f25 or args.f26 else "3e0d77d"
+    tag = next((t for t in TAGS[1:] if getattr(args, t.lower())), "F01")
+    version = "966c370" if tag in SPARSE_TAGS else "3e0d77d"
     require(args.fd.name == f"SILICIUM_UEFI-{version}-release.fd", "use the matched board RELEASE FD")
     report = json.loads(args.kernel.with_suffix(".json").read_text("utf8"))
     verify(report, args.kernel)
@@ -227,10 +231,17 @@ def main():
             "mismatched prelink report")
     kernel = args.kernel.read_bytes()
     config = CONFIG
-    tag = next((t for t in TAGS[1:] if getattr(args, t.lower())), "F01")
     adt, trust = inputs(args.deps, args.dtb, args.manifest, xnu_handle=tag >= "F08",
-                        match_os=tag >= "F20", ramdisk=tag in ("F24", "F25", "F26"))
-    if tag == "F26":
+                        match_os=tag >= "F20", ramdisk=tag in SPARSE_TAGS)
+    if tag == "F35":
+        for name in ("UFSIN!", "APPHDR", "CLASOK", "GPTOK!", "MANOK!", "CNTOK!",
+                     "OSSUB!", "SYSSUB", "OSUUID", "SYSUUI"):
+            require(f"K70U-F35:{name}\n".encode() in kernel, "missing F35 marker " + name)
+        require(b"ROOTAUTH_RO_ALLOW" not in kernel and
+                b"rootvp not authenticated after mounting" in kernel, "unexpected root policy")
+        for name in (b"AUTH", b"ACCEPT", b"SWITCH", b"FAULT", b"RETURN"):
+            require(name + b"\0" in kernel, "missing F35 event " + name.decode())
+    elif tag == "F26":
         # Source instrumentation only. F25 trace addresses do not apply to this build.
         for name in ("RAMIN!", "APPHDR", "BASEOK", "CLASOK", "WHOLER", "READOK", "APPUUI"):
             require(f"K70U-F26:{name}\n".encode() in kernel, "missing F26 marker " + name)
@@ -260,7 +271,7 @@ def main():
                 "expected F11 kernel arguments")
     files = {"unixnu.toml": config, "Payloads/kernel.macho": kernel,
              "Payloads/kernel.macho.adt": adt, "Payloads/kernel.macho.trustcache": trust}
-    if tag in ("F24", "F25", "F26"):
+    if tag in SPARSE_TAGS:
         # DarwinBoot PlaceImage aligns kernel end, arguments and ADT to 16 KiB.
         # The F24 mdevadd observer checks this displacement against its own PC.
         from f02_trace import PAD
@@ -274,9 +285,9 @@ def main():
             offset += size
         ramdisk = ((end - 0xfffffff007004000 + 0x3fff) & ~0x3fff) + 0x8000
         require(0 < len(adt) <= 0x4000, "unexpected ADT size")
-        if tag == "F26":
+        if tag in ("F26", "F35"):
             require(len(kernel) <= ramdisk and ramdisk + 16 * MIB + 0x4000 <= 256 * MIB,
-                    "F26 kernel and AppOS exceed placement window")
+                    f"{tag} kernel and AppOS exceed placement window")
         else:
             require(ramdisk - (PAD & ~4095) == 0x1b55000, "RAMDisk layout mismatch")
         files["Payloads/AppOS.img"] = app_disk(args.manifest)
@@ -285,7 +296,7 @@ def main():
         require(selected["initrd"] == "Payloads/AppOS.img" and
                 selected["args"] == "-v use_contiguous_hint=0", "non-root AppOS handoff")
     with tempfile.TemporaryDirectory() as temp:
-        disk = volume(Path(temp) / "fileset.fat", files, sparse=tag in ("F24", "F25", "F26"))
+        disk = volume(Path(temp) / "fileset.fat", files, sparse=tag in SPARSE_TAGS)
         body = pack(args.images, args.shim.read_bytes(), args.fd.read_bytes(), disk, tag=tag)
     with args.output.open("xb") as f:
         f.write(body)

@@ -1262,3 +1262,9 @@ python scripts/entry/exec_trace.py CORE DITING dev-f34.macho prelink/kernel.mach
 `python scripts/entry/cache_inventory.py 141-10617-235.dmg --seven 7z` 按 [Apple 共享缓存头与分卷表](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/dyld_cache_format.h) 解析。主文件 dyld_shared_cache_arm64e 为 802816 字节，表偏移 369960，表内 81 个不同的分卷均在目录中且非空，合计逻辑长度 6255214592 字节。另列出 .atlas 和 .symbols。DriverKit 目录中的同名缓存不参与比较。
 
 7-Zip 对该卷提示 Unsupported method。此次只读主文件并核对目录项，未证明每个分卷都可解压、签名有效或已被启动中的 dyld 成功映射。
+
+### F35 可复现诊断镜像
+
+基于 71fa414 的 `scripts/build-iphone-linux.py DEPS WORK --trace-boot -j 30`。仅将只读介质驱动、内存日志和 BootTrace.cpp 链入开发内核，未调用 F30 至 F34 的外部钩子。根卷认证失败仍由上游处理。AUTH 三个参数分别为 APFS 返回值、所有者策略授权结果、根设备号。ROOT 表示 vfs_mountroot 成功，ACCEPT 才表示已越过认证检查。
+
+原生内核 23809496 字节，24B156 严格预链接输出 93519872 字节，未解析引用和存根均为 0。用 `fileset_volume.py --f35` 和 966c370 固件打包。稀疏卷占 98967552 字节，LZ4 为 49770541 字节，主体为 49778688 字节。实验签名产物 K70U-F35/boot.lab.bin 与机内 b17201 的完整父描述匹配。保留机内 init_boot_b 和 vbmeta_b。离线工具输出的精简父描述不用于手机。
