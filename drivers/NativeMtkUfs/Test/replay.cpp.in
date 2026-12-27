@@ -1,4 +1,4 @@
-// Host only. Appended to the real doAsyncReadWrite and fake IO/UTP classes.
+// File replay only. Appended to the real doAsyncReadWrite and fake IO/UTP classes.
 #include "RothkoMedia.h"
 #ifdef _WIN32
 #include <fcntl.h>
@@ -6,12 +6,14 @@
 #endif
 
 int main(int argc, char **argv) {
-  if (argc != 3) return 1;
+  if (argc != 4) return 1;
 #ifdef _WIN32
   if (_setmode(_fileno(stdout), _O_BINARY) < 0) return 2;
 #endif
+  if (!strcmp(argv[3], "rdsk")) fileOffset = 27;
+  else if (strcmp(argv[3], "raw")) return 9;
   image = fopen(argv[1], "rb");
-  if (!image || fread(bounce, 1, 4096, image) != 4096) return 3;
+  if (!image || fseek(image, fileOffset, SEEK_SET) || fread(bounce, 1, 4096, image) != 4096) return 3;
   unsigned long long size;
   if (sscanf(argv[2], "%llu", &size) != 1 || size % 4096) return 4;
   imageBase = 256;  // Non-zero, relative to the simulated carrier only.
@@ -28,13 +30,29 @@ int main(int argc, char **argv) {
   unsigned long long block;
   unsigned n;
   while (scanf("%llu %u", &block, &n) == 2) {
+    if (!block && !n) break;  // explicit EOF for non-PTY adb shell
     reads = copies = callbacks = 0;
     expected = disk.first + block;
     if (media.doAsyncReadWrite(&buf, block, n, nullptr, &cb) != kIOReturnSuccess)
       return 6;
     if (callbacks != 1 || status || transferred != n * 4096ULL || copies != reads ||
         expected != disk.first + block + n || queue || client) return 7;
-    if (fwrite(resultBytes, 1, transferred, stdout) != transferred || fflush(stdout)) return 8;
+#ifdef ADB_TEXT
+    // Fixed-length framing, no control characters for old Windows adb clients.
+    static constexpr char digits[] = "0123456789abcdef";
+    char encoded[8192];
+    for (UInt64 pos = 0; pos < transferred; pos += 4096) {
+      for (unsigned i = 0; i < 4096; ++i) {
+        const unsigned b = resultBytes[pos + i];
+        encoded[i*2] = digits[b >> 4];
+        encoded[i*2+1] = digits[b & 15];
+      }
+      if (fwrite(encoded, 1, sizeof encoded, stdout) != sizeof encoded) return 8;
+    }
+#else
+    if (fwrite(resultBytes, 1, transferred, stdout) != transferred) return 8;
+#endif
+    if (fflush(stdout)) return 8;
   }
   return fclose(image) != 0;
 }

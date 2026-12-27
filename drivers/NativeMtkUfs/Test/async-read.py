@@ -13,7 +13,7 @@ STUBS = r"""
 #include <stdio.h>
 #include <string.h>
 static FILE *image;
-static uint64_t imageBase;
+static uint64_t imageBase, fileOffset;
 static uint8_t resultBytes[512 * 4096];
 #endif
 using UInt64 = uint64_t;
@@ -69,9 +69,9 @@ struct NativeMtkUfs {
     ++reads;
     assert(lba >= imageBase);
 #ifdef _WIN32
-    if (_fseeki64(image, (lba - imageBase)*4096, SEEK_SET)) return false;
+    if (_fseeki64(image, fileOffset + (lba - imageBase)*4096, SEEK_SET)) return false;
 #else
-    if (fseeko(image, (lba - imageBase)*4096, SEEK_SET)) return false;
+    if (fseeko(image, fileOffset + (lba - imageBase)*4096, SEEK_SET)) return false;
 #endif
     if (fread(bounce, 4096, blocks, image) != blocks) return false;
 #else

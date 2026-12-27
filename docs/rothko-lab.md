@@ -1202,3 +1202,15 @@ RAMIN! APPHDR FAMILY BASEOK CTOROK CLASOK LISTEN SUBMIT WHOLER READOK WHOLER APP
 本次在 K70U 上确认系统 IOStorageFamily 加载请求成功，IOBlockStorageDevice 的运行时类大小与编译期 144 字节一致，两个延迟构造函数返回，类注册和两级父类关系通过。IOKit 发布了驱动下游的只读整盘介质，至少一次读请求完整传输。随后在本驱动下游 IOMedia 的 UUID 属性中匹配到 3A8063C9-676F-44A3-B140-FE3C61DD90AE。该值是主机先前读到的 AppCryptex 卷 UUID。驱动只在通知中比较此属性，未向介质设置 UUID。两条 WHOLER 不足以区分具体的介质实例或重复发布。
 
 这次启动用的仍是内存中的 16 MiB AppOS，未接入 UFS。OS 选择器仍为 2913A3C9-CACD-44DB-A47E-90F19C3610A5。F26 仅记录此次传输层和介质发布过程，不含 F25 的根等待标记。不能从 APPUUI 推断卷已挂载、根服务已匹配或已进入 iOS。下一步需取得与目标身份匹配、可挂载的 OS 和 SystemOS，核实实际卷 UUID 与容量，并安排独立的只读存储。下载的两个 AEA1 容器仍无法直接交给该驱动。
+
+### 在 Android A 上回放 iPhone 恢复盘的文件读取
+
+在 24B156 的 v54ap 清单中，Customer Erase Install 和 Customer Upgrade Install 指向相同的 OS、SystemOS AEA 容器。Recovery Customer Install 的 OS 也是 AEA。按 board.toml 的 Apple 恢复包地址和 ZIP 目录只取 141-10399-248.dmg，即 Customer Erase Install 的 RestoreRamDisk。压缩成员 187654923 字节，解包 245366811 字节。27 字节 IM4P rdsk 头之后为 APFS，59904 个 4 KiB 块，容器 UUID B54A5155-AA9A-489D-B27C-FB21C431C607。卷名 ramdisk，UUID 41676158-FC39-48C0-B858-0A3A58807025，XID 9，未封印。没有把该盘放入启动镜像。
+
+```sh
+python drivers/NativeMtkUfs/Test/replay-apfs.py --android SERIAL --directory --boot-files DITING RestoreRamDisk 141-10399-248.dmg zig cc -x c++
+```
+
+仅在实验机的 Android A 非特权 shell 里运行临时 AArch64 读取程序。使用 NativeMtkUfs 的实际块回调和文件模拟的底层传输，主机端 diting 54b7cd5 读取器解析 APFS。Windows adb 1.0.40 的 shell -T 会改变二进制换行，首次在偏移零发现差异。Android 模式改为定长十六进制回传，保留传输结果与原始输入的逐字节比较。临时目录及其中的测试输入、可执行文件用后清理。
+
+结果为 33 个匹配的块请求、20 个根目录条目。SystemVersion.plist 的 ProductName 为 iPhone OS，版本 27.2.1，构建 24B156，ReleaseType 为 Restore。读取并确认 /sbin/launchd 是 639568 字节的 arm64e MH_EXECUTE，/usr/lib/dyld 是 1446480 字节的 arm64e MH_DYLINKER。两者均未执行。没有启动恢复流程、挂载根卷、改分区或使用 XNU 直接控制 UFS。--boot-files 同样支持 OS，拒绝将 Restore 标识认作正常 OS。
