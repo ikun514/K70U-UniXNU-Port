@@ -677,3 +677,17 @@ MEMEND 证实 vm_mem_bootstrap 返回，THROK! 在 kernel_thread_create 成功�
 fileset_volume.py 的 `--f06 NATIVE ZIG` 只在 kernel_bootstrap_thread 入口附近申请日志映射。沿 PE_init_iokit、InitIOKit、IOLibInit、OSlibkernInit、平台根设备和 ConfigureIOKit 选择 40 个调用点。三个使用 x28 的嵌套函数从已验证的寄存器保存槽读取父级映射，转换结果仍须指向 pmsg 首个物理页。不会写入寄存器保存槽。RETURN 位于中断状态检查前，IONEXT 位于该检查后。分支不同会跳过部分标记。
 
 `python scripts/entry/check_f03.py FILESET NATIVE ZIG --f06` 对比原始启动页表，执行 40 条记录路径，模拟日志地址错误、无映射和嵌套函数占用 x28，检查参数和返回地址。未在仿真中运行 IOKit。F06 主体 40050688 字节，压缩 Image 40046541 字节。
+
+### F06 真机结果
+
+[8896f74](https://github.com/ikun514/K70U-UniXNU-Port/commit/8896f7456ab6bf75a8cf9579602fb5c97091e186)，固件 3e0d77d，K70U-F06/boot.lab.bin。沿用配套 init_boot_b 和完整 vbmeta_b，仅写 boot_b，硬件 Fastboot 确认 A 成功可启动、B 活跃且有六次尝试。未写 A 槽分区或 LK。
+
+手机自行回到 Android A，启动完成，uid 0、SELinux Enforcing，B 尝试归零。boot_b 标记 k70u.uefi=3e0d77d:f06，expdb 中三条 kernel_sz=0x02630fcd。496 字节 pmsg-ramoops-0 中有 25 条 K70U-F06 记录，console-ramoops-0 没有项目记录。
+
+```text
+THREAD IOKIT! PEIOTR PRINTF DTLOOK BOOTAR INITIO IOLIB! IOTRCK MUTEX!
+OSLIB! METAIN CPPINI PREMOD SEGONE POSTMD IOPORT KEYSYM KEYSET IRQACC
+NUBNEW NUBCTR DTINIT PLANE! DTDATA
+```
+
+IOLibInit 和 C++ 运行时初始化已返回。创建 IOPlatformExpertDevice 时进入 IODeviceTreeAlloc，DTDATA 位于 0x432bc2c 调用 OSData::withBytesNoCopy 之前。未读到 NUBPAN、CONFIG、RETURN 或 SCREEN。尚不能确认设备树有误，CONFIG 前还包括节点遍历、中断映射及启动扩展登记。
