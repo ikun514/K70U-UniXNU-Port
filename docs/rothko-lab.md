@@ -1112,3 +1112,13 @@ AArch64 C++17 编译期样本核对 6 次读取成功及各项异常的停止位
 ### F23 实测值适配后的驱动构建
 
 22f40b7 在同一 24B156 编译记录下生成 374288 字节的 NativeMtkUfs.o，ld64 部分链接后 UfsHostLinkTest.o 为 73752 字节。驱动单独导入 193 个名称，独立 XNU 未定义的仍是 7 个存储基类名称。公开基类参与链接后 202 个导入名称均可在独立 XNU 找到。F23 实机使用的仍是 cbd2572 的启动镜像，不含此次驱动。
+
+### 通过块设备回调读取 iPhone 原始 APFS
+
+24B156 的 v54ap Customer Erase Install 身份中，Cryptex1,AppOS 对应 141-08824-252.dmg。按 Apple 原包 ZIP 目录只取该成员，解包后为 16777216 字节的原始 APFS。其用途是独立验证存储读取，不代替 OS 和 SystemOS。仍保留原有两个窗口的布局。
+
+```sh
+python drivers/NativeMtkUfs/Test/replay-apfs.py DITING AppOS IMAGE zig cc -x c++
+```
+
+DITING 为本地参考仓库，脚本从 iphone-reference.toml 锁定的提交读取 tools/apfs/apfs.py 和 migration/ios27/target.toml。IMAGE 为仓库外的原始卷文件。文件模拟 UTP 传输，驱动的 container 和 doAsyncReadWrite 处理几何、窗口基址、分段及回调。读取器的每次取数均与源文件相同区间直接比较。检查卷 UUID、跨 128 KiB 的 33 块请求及最后一块。可在 DITING 之前增加 --directory 尝试列出根目录，原样保留解析错误。没有设备访问、控制器启用或挂载。

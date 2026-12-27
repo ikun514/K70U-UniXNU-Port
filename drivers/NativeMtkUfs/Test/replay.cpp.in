@@ -1,0 +1,40 @@
+// Host only. Appended to the real doAsyncReadWrite and fake IO/UTP classes.
+#include "RothkoMedia.h"
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
+int main(int argc, char **argv) {
+  if (argc != 3) return 1;
+#ifdef _WIN32
+  if (_setmode(_fileno(stdout), _O_BINARY) < 0) return 2;
+#endif
+  image = fopen(argv[1], "rb");
+  if (!image || fread(bounce, 1, 4096, image) != 4096) return 3;
+  unsigned long long size;
+  if (sscanf(argv[2], "%llu", &size) != 1 || size % 4096) return 4;
+  imageBase = 256;  // Non-zero, relative to the simulated carrier only.
+  RothkoMedia::Window disk;
+  if (!RothkoMedia::container({imageBase, size/4096}, bounce, 4096, disk)) return 5;
+  NativeMtkUfs transport, media;
+  gBlockMedia = &transport;
+  media.secondaryWindow = true;
+  media.dataBytesPtr = nullptr;
+  media.deviceBlocks = disk.count;
+  media.windowBaseLba = disk.first;
+  IOStorageCompletion cb{nullptr, nullptr, complete};
+  IOMemoryDescriptor buf;
+  unsigned long long block;
+  unsigned n;
+  while (scanf("%llu %u", &block, &n) == 2) {
+    reads = copies = callbacks = 0;
+    expected = disk.first + block;
+    if (media.doAsyncReadWrite(&buf, block, n, nullptr, &cb) != kIOReturnSuccess)
+      return 6;
+    if (callbacks != 1 || status || transferred != n * 4096ULL || copies != reads ||
+        expected != disk.first + block + n || queue || client) return 7;
+    if (fwrite(resultBytes, 1, transferred, stdout) != transferred || fflush(stdout)) return 8;
+  }
+  return fclose(image) != 0;
+}

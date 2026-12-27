@@ -9,6 +9,13 @@ HERE = Path(__file__).resolve().parent
 STUBS = r"""
 #include <stdint.h>
 #include <assert.h>
+#ifdef APFS_REPLAY
+#include <stdio.h>
+#include <string.h>
+static FILE *image;
+static uint64_t imageBase;
+static uint8_t resultBytes[512 * 4096];
+#endif
 using UInt64 = uint64_t;
 using IOReturn = int;
 enum { kIOReturnSuccess, kIOReturnBadArgument, kIOReturnNotReady,
@@ -30,7 +37,13 @@ struct IOMemoryDescriptor {
   UInt64 getLength() { assert(!callbacks); return 512*4096; }
   int getDirection() { return direction; }
   unsigned writeBytes(UInt64 off, const uint8_t *src, unsigned bytes) {
-    assert(queue && client && src == bounce && src[0] == reads);
+    assert(queue && client && src == bounce);
+#ifdef APFS_REPLAY
+    assert(off <= sizeof(resultBytes) && bytes <= sizeof(resultBytes) - off);
+    memcpy(resultBytes + off, src, bytes);
+#else
+    assert(src[0] == reads);
+#endif
     assert(off == UInt64(copies)*kDataBytes && bytes && bytes <= kDataBytes);
     return ++copies == shortCopy ? bytes-1 : bytes;
   }
@@ -52,7 +65,18 @@ struct NativeMtkUfs {
     assert(!secondaryWindow && queue && client && !out);
     assert(lba == expected && blocks && blocks <= 32);
     expected += blocks;
+#ifdef APFS_REPLAY
+    ++reads;
+    assert(lba >= imageBase);
+#ifdef _WIN32
+    if (_fseeki64(image, (lba - imageBase)*4096, SEEK_SET)) return false;
+#else
+    if (fseeko(image, (lba - imageBase)*4096, SEEK_SET)) return false;
+#endif
+    if (fread(bounce, 4096, blocks, image) != blocks) return false;
+#else
     bounce[0] = ++reads;
+#endif
     return reads != failRead;
   }
   IOReturn doAsyncReadWrite(IOMemoryDescriptor*, UInt64, UInt64,
@@ -94,14 +118,18 @@ int main() {
 }
 """
 
-if __name__ == "__main__":
+def callback():
     source = (HERE.parent / "NativeMtkUfs.cpp").read_text(encoding="utf8")
     start = source.index("IOReturn NativeMtkUfs::doAsyncReadWrite(")
     method = source[start:source.index("\n}", start)+2]
+    return method
+
+
+if __name__ == "__main__":
     compiler = sys.argv[1:] or ["clang++"]
     with tempfile.TemporaryDirectory() as tmp:
         cpp, exe = Path(tmp)/"async.cpp", Path(tmp)/"async.exe"
-        cpp.write_text(STUBS + method + TEST, encoding="utf8")
+        cpp.write_text(STUBS + callback() + TEST, encoding="utf8")
         subprocess.run([*compiler, "-std=c++17", "-UNDEBUG", "-Wall", "-Wextra",
                         "-Werror", str(cpp), "-o", str(exe)], check=True)
         subprocess.run([str(exe)], check=True)
