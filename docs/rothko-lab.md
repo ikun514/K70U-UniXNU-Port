@@ -970,3 +970,7 @@ python3 drivers/NativeMtkUfs/Test/build-object.py "$TREE" "$STORAGE" "$OUT"
 ```
 
 编译整个 NativeMtkUfs.cpp，保留 XNU 头文件的指定初始化器警告，检查 Mach-O 类型和 arm64e 子类型后才发布 NativeMtkUfs.o。此次独立编译发现仍引用其他设备的 yunluo_log_position。目标文件不代表链接成功、加载驱动或访问闪存。
+
+### 移除旧机型的分区写入接口
+
+删除未使用的 expdb 日志线程、崩溃日志写入、持久化 Data 接口及其旧分区常量。两个只读窗口保留原有 UTP 锁的读串行化，移除等待日志写入的代码。保留 k70u_pmsg 和设备侧只读范围限制。独立编译后不再依赖 yunluo_log_position。

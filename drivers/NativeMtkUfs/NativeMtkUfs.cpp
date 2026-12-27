@@ -257,8 +257,6 @@ uint64_t kCryptexWindowBaseLba = 0;
 uint64_t kCryptexWindowBlocks = 0;
 
 bool gUnixnuVerified = false;
-uint64_t gUnixnuDataFirstLba = 0;   // NativeRamBlock persistent Data store region
-uint64_t gUnixnuDataBlocks = 0;
 // Profile target only. Publication still requires verification of the actual volume.
 constexpr char kCryptexVolumeUUID[] = "C78313FC-73C7-461D-A8A7-D3273E1B2B7B";
 
@@ -627,8 +625,6 @@ class NativeMtkUfs : public IOBlockStorageDevice {
   void clearLayout();
   bool readDeviceBlocks(uint64_t lba, uint32_t blocks, void *out);
   bool readDeviceBlocksLocked(uint64_t lba, uint32_t blocks, void *out);
-  bool writeDeviceBlocks(uint64_t lba, uint32_t blocks, const void *in);
-  bool writeDeviceBlocksLocked(uint64_t lba, uint32_t blocks, const void *in);
   IOReturn readSectors(uint64_t sector, uint32_t count, void *out);
 
   uint8_t *utrdAt(unsigned tag) const;
@@ -643,20 +639,6 @@ public:
   void free() override;
   bool readWindowBlock(uint64_t lba, void *out) { return readDeviceBlocks(lba, 1, out); }
   bool publishSecondaryWindow();
-  // expdb console log window, bounded to [kLogWindowFirstLba, kLogWindowLastLba].
-  // Public because the native_ufs_log_* C entry points drive them from outside
-  // the class.
-  bool logWindowReady() const { return utpReady && deviceBlockSize == 4096; }
-  bool logWindowWriteProtected() const { return unitWriteProtect != 0; }
-  bool logWriteBlocks(uint64_t lba, uint32_t blocks, const void *in);
-  bool logWriteSnapshotLocked(uint64_t *outTotal);
-  bool logWritePanicMarkerLocked(uint32_t state);
-  bool syncDeviceCache();
-  bool syncDeviceCacheLocked();
-  // fb143: the on-disk Data store hooks (free functions below) need raw block
-  // access; readDeviceBlocks/writeDeviceBlocks themselves are protected.
-  bool storeReadBlocks(uint64_t lba, uint32_t blocks, void *out) { return readDeviceBlocks(lba, blocks, out); }
-  bool storeWriteBlocks(uint64_t lba, uint32_t blocks, const void *in) { return writeDeviceBlocks(lba, blocks, in); }
   IOReturn doEjectMedia() override { return kIOReturnUnsupported; }
   IOReturn doFormatMedia(UInt64) override { return kIOReturnNotWritable; }
   UInt32 doGetFormatCapacities(UInt64 *, UInt32) const override { return 0; }
@@ -734,14 +716,6 @@ bool gCryptexPublished = false;
 // device reads are serialized through this lock.
 IOLock *gUtpGate = nullptr;
 
-/* UTP gate observability + writer handoff.  The data-path lock is not fair:
- * a daemon-spawn read storm can starve the log writer's blocking acquisition
- * forever (observed on fb135: rounds froze at 11 while the console ran on). */
-volatile uint64_t gUtpGateOwner = 0;        /* thread id inside the gate */
-volatile uint64_t gUtpGateSince = 0;        /* mach_absolute_time at acquire */
-volatile uint32_t gLogWritePending = 0;     /* writer wants the gate now */
-char gLogNote[96] = {0};
-
 /* fb146 read insurance: every media chunk is re-read and compared; a block
  * that disagrees gets a third read and majority vote.  The observed failure
  * (fb145/expdbxnu21: ONE bad page-in of a shared framework -> dozens of
@@ -766,70 +740,6 @@ static bool readVerifyEnabled()
   return cached != 0;
 }
 
-static void utpGateLockTracked(void)
-{
-  /* Let a pending snapshot write go first: it is a few blocks, while the
-   * read storm behind us is minutes.  Bounded, so a stuck flag cannot stop
-   * the storage path outright. */
-  for (int spin = 0; spin < 400 && gLogWritePending; spin++) {
-    IOSleep(10);
-  }
-  IOLockLock(gUtpGate);
-  gUtpGateSince = mach_absolute_time();
-  gUtpGateOwner = thread_tid(current_thread());
-}
-
-static void utpGateUnlockTracked(void)
-{
-  gUtpGateOwner = 0;
-  IOLockUnlock(gUtpGate);
-}
-
-static uint64_t utpGateHeldMs(void)
-{
-  uint64_t since = gUtpGateSince;
-  if (!gUtpGateOwner || !since) {
-    return 0;
-  }
-  uint64_t now = mach_absolute_time();
-  if (now <= since) {
-    return 0;
-  }
-  uint64_t ns = 0;
-  absolutetime_to_nanoseconds(now - since, &ns);
-  return ns / 1000000ULL;
-}
-
-
-// ---------------------------------------------------------------------------
-// expdb console log window
-// ---------------------------------------------------------------------------
-// The stock scatter (MT6789_Android_scatter.xml, UFS_LU2) puts expdb at byte
-// 0x488000 = LBA 0x488 with 128 MiB and is_download=false, so a flash never
-// touches it and a log survives reflashing boot.img.  Its tail is where MTK
-// keeps the live last_kmsg/crash dump, so the window starts 16 MiB in and stops
-// 32 MiB short of the end:
-//
-//   [0x488 .. 0x1488)   first 16 MiB   left alone
-//   [0x1488 .. 0x6488)  80 MiB         this log ring (16384 blocks of 4096)
-//   [0x6488 .. 0x8488)  last 32 MiB    MTK's own data, left alone
-//
-// Block 0 of the window is a header written *after* the payload blocks, so a
-// reader never trusts bytes the header does not count yet (the same ordering
-// kits/yunluo/BootLog.c uses on the sheng port).
-// [k70u unx1] On rothko the log window is the "Log" region of the unixnu
-// manifest (expdb is the stock AEE partition there and is never written).
-// Zero blocks means no log window: native_ufs_log_open() refuses.
-uint64_t kLogWindowFirstLba = 0;
-uint64_t kLogWindowBlocks = 0;
-uint64_t kLogWindowLastLba = 0;
-
-uint64_t gLogFirstLba = 0;
-uint64_t gLogBlocks = 0;
-bool gLogOpen = false;
-volatile uint32_t native_mtkufs_log_open_attempts = 0;
-volatile uint32_t native_mtkufs_log_writes = 0;
-volatile uint32_t native_mtkufs_log_errors = 0;
 uint8_t gGptEntries[65536];
 
 #define NATIVE_PROC_ALLPROCLIST (1U << 0)
@@ -2081,11 +1991,7 @@ bool NativeMtkUfs::readDescriptors()
     return false;
   }
 
-  // bLUWriteProtect (unit descriptor offset 0x5, UFS spec / Linux
-  // UNIT_DESC_PARAM_LU_WR_PROTECT) says whether the LU refuses writes.  The
-  // earlier bring-up only needed reads, so this byte was never looked at; the
-  // expdb log window does need it, and a non-zero value means every WRITE(10)
-  // would come back with sense data instead of doing anything.
+  // Report bLUWriteProtect for diagnostics. Both exposed disks remain read-only.
   unitWriteProtect = unit[kUnitDescWriteProtect];
   kprintf("NativeMtkUfs: LUN %u unit desc write-protect=0x%02x (%s) qdepth=%u\n",
           kUserLun, unitWriteProtect,
@@ -2177,9 +2083,9 @@ bool NativeMtkUfs::readDeviceBlocks(uint64_t lba, uint32_t blocks, void *out)
   if (!gUtpGate) {
     return readDeviceBlocksLocked(lba, blocks, out);
   }
-  utpGateLockTracked();
+  IOLockLock(gUtpGate);
   const bool ok = readDeviceBlocksLocked(lba, blocks, out);
-  utpGateUnlockTracked();
+  IOLockUnlock(gUtpGate);
   return ok;
 }
 
@@ -2286,15 +2192,6 @@ bool NativeMtkUfs::readDeviceBlocksLocked(uint64_t lba, uint32_t blocks, void *o
   return true;
 }
 
-// ---------------------------------------------------------------------------
-// The legacy storage and diagnostic entry points must reject all mutations.
-// No SCSI write or whole-LU cache synchronization request is constructed.
-bool NativeMtkUfs::writeDeviceBlocks(uint64_t, uint32_t, const void *) { return false; }
-bool NativeMtkUfs::writeDeviceBlocksLocked(uint64_t, uint32_t, const void *) { return false; }
-bool NativeMtkUfs::logWriteBlocks(uint64_t, uint32_t, const void *) { return false; }
-bool NativeMtkUfs::syncDeviceCache() { return false; }
-bool NativeMtkUfs::syncDeviceCacheLocked() { return false; }
-
 bool NativeMtkUfs::proveLbaZero()
 {
   bool read = false;
@@ -2364,14 +2261,14 @@ IOReturn NativeMtkUfs::readSectors(uint64_t sector, uint32_t count, void *out)
      * in one UTP-gate hold via the locked variant. */
     NativeMtkUfs *io = (secondaryWindow && gBlockMedia && gBlockMedia != this) ? gBlockMedia : this;
     if (gUtpGate) {
-      utpGateLockTracked();
+      IOLockLock(gUtpGate);
     }
     const bool ok = io->readDeviceBlocksLocked(lba, take, dataBytesPtr);
     if (ok) {
       memcpy(destination, dataBytesPtr + inBlock, copyBytes);
     }
     if (gUtpGate) {
-      utpGateUnlockTracked();
+      IOLockUnlock(gUtpGate);
     }
     if (!ok) {
       return kIOReturnIOError;
@@ -2398,293 +2295,6 @@ bool NativeMtkUfs::setBlockDeviceType()
 // The 24B156 whole-disk APFS personality matches the IOMedia created
 // by IOBlockStorageDriver. Do not terminate clients, mutate media
 // properties, or force a second registration.
-// ---------------------------------------------------------------------------
-// Console log writer: serial_console.c ring -> expdb
-// ---------------------------------------------------------------------------
-// serial_console.c keeps a 512 KiB ring of every console byte (see
-// yunluo_log_append).  This thread drains it onto the expdb window every two
-// seconds, and the very first round also carries the bytes the kernel printed
-// before this driver existed.
-//
-// Ordering matters for the reader: the payload blocks go out first and the
-// header block last, so a header that names N bytes always has all N of them
-// already on the medium.  A write failure stops the thread instead of retrying
-// forever, and the reason is left in native_mtkufs_log_errors.
-extern "C" uint64_t yunluo_log_position(void);
-extern "C" uint32_t yunluo_log_copy(uint64_t *, char *, uint32_t);
-extern "C" uint32_t yunluo_log_wrapped(void);
-// Copies the whole live ring, not just what is new: each round rewrites the
-// log from the start, which keeps the medium layout a single contiguous blob
-// and makes the panic-time flush the same code path as a normal round.
-extern "C" uint32_t yunluo_log_available(uint64_t *start);
-
-namespace {
-
-constexpr uint32_t kLogChunkBytes = 32u * 1024u;
-uint8_t gLogBuffer[kLogChunkBytes];
-uint64_t gLogRounds = 0;
-
-struct YunluoLogHeader {
-  char magic[8];      /* "YUNLUOG1" */
-  uint32_t version;   /* 1 */
-  uint32_t header_bytes;
-  uint64_t window_first_lba;
-  uint64_t window_blocks;
-  uint64_t total_bytes;   /* bytes ever appended to the console ring */
-  uint64_t rounds;
-  uint32_t wrapped;       /* ring overflowed at least once */
-  uint32_t errors;
-  char note[64];
-};
-
-}  // namespace
-
-// One synchronous snapshot: header block, then the whole console ring as a
-// contiguous run of blocks, then the header again so it names only payload that
-// is already on the medium, then a cache flush.  The caller holds gUtpGate.
-//
-// Rewriting the whole ring each round costs about 7 blocks for a normal boot
-// (the console produces ~27 KiB) and buys two things: the reader never has to
-// deal with per-slot padding or stale slots from an earlier boot, and the panic
-// path can reuse this function verbatim.
-bool NativeMtkUfs::logWriteSnapshotLocked(uint64_t *outTotal)
-{
-  if (kLogWindowBlocks < 2) {
-    return false;
-  }
-  uint64_t start = 0;
-  uint32_t n = yunluo_log_available(&start);
-  const uint64_t maxBytes = (kLogWindowBlocks - 1ULL) * 4096ULL;
-  if (static_cast<uint64_t>(n) > maxBytes) {
-    n = static_cast<uint32_t>(maxBytes);
-  }
-  uint64_t pos = start;
-  uint32_t writtenBlocks = 0;
-  uint32_t remaining = n;
-  while (remaining > 0) {
-    const uint32_t want = remaining > kLogChunkBytes ? kLogChunkBytes : remaining;
-    bzero(gLogBuffer, sizeof(gLogBuffer));
-    const uint32_t got = yunluo_log_copy(&pos, reinterpret_cast<char *>(gLogBuffer), want);
-    if (got == 0) {
-      break;
-    }
-    const uint32_t blocks = (got + 4095u) / 4096u;
-    if (1u + writtenBlocks + blocks > kLogWindowBlocks) {
-      break;
-    }
-    if (!writeDeviceBlocksLocked(kLogWindowFirstLba + 1u + writtenBlocks, blocks, gLogBuffer)) {
-      return false;
-    }
-    writtenBlocks += blocks;
-    remaining -= got;
-  }
-
-  YunluoLogHeader h;
-  bzero(&h, sizeof(h));
-  memcpy(h.magic, "YUNLUOG1", 8);
-  h.version = 1;
-  h.header_bytes = sizeof(h);
-  h.window_first_lba = kLogWindowFirstLba;
-  h.window_blocks = kLogWindowBlocks;
-  h.total_bytes = yunluo_log_position();
-  h.rounds = ++gLogRounds;
-  h.wrapped = yunluo_log_wrapped();
-  h.errors = native_mtkufs_log_errors;
-  snprintf(h.note, sizeof(h.note), "owner=0x%llx held_ms=%llu %s",
-      (unsigned long long)gUtpGateOwner,
-      (unsigned long long)utpGateHeldMs(),
-      gLogNote[0] ? gLogNote : "");
-  bzero(gLogBuffer, 4096);
-  memcpy(gLogBuffer, &h, sizeof(h));
-  if (!writeDeviceBlocksLocked(kLogWindowFirstLba, 1, gLogBuffer)) {
-    return false;
-  }
-  if (outTotal) {
-    *outTotal = h.total_bytes;
-  }
-  return syncDeviceCacheLocked();
-}
-
-// Called from the panic path right after the panic message has been written to
-// the console, i.e. after it is already in the ring.  Other CPUs are halted by
-// then, so this is the last chance to get that text onto the medium.  It must
-// never block: if the UTP gate is held (panic inside the driver) give up rather
-// than deadlock the panic.
-//
-// A small marker goes to the last block of the window *before* anything else,
-// because the interesting failure is this function running at all and then
-// failing silently.  The reader reports it, so a boot whose log stops early
-// still says whether the flush was attempted and why it gave up:
-//   1 driver or window not up, 2 UTP gate busy, 3 wrote marker but the
-//   snapshot failed, 4 snapshot complete.
-struct YunluoPanicMarker {
-  char magic[8];        /* "YUNLOPNC" */
-  uint32_t state;
-  uint32_t pad;
-  uint64_t total_bytes;
-  uint64_t attempts;
-};
-
-static bool writePanicMarkerLocked(uint32_t state)
-{
-  return gBlockMedia->logWritePanicMarkerLocked(state);
-}
-
-bool NativeMtkUfs::logWritePanicMarkerLocked(uint32_t state)
-{
-  YunluoPanicMarker m;
-  bzero(&m, sizeof(m));
-  memcpy(m.magic, "YUNLOPNC", 8);
-  m.state = state;
-  m.total_bytes = yunluo_log_position();
-  m.attempts = ++gLogRounds;
-  return writeDeviceBlocksLocked(kLogWindowLastLba, 1, &m);
-}
-
-extern "C" void yunluo_panic_flush(void)
-{
-  uint32_t state = 1;
-  if (gBlockMedia && gLogOpen && gUtpGate) {
-    state = 2;
-    // Never yield a panic/debugger CPU. A stopped lock owner cannot release it.
-    const bool got = IOLockTryLock(gUtpGate);
-    if (got) {
-      yunluo_panic_flush_state = 2;
-      (void)writePanicMarkerLocked(3);   /* marker first: it survives a later failure */
-      state = gBlockMedia->logWriteSnapshotLocked(nullptr) ? 4 : 3;
-      (void)writePanicMarkerLocked(state);
-      IOLockUnlock(gUtpGate);
-    }
-  }
-  yunluo_panic_flush_state = state;
-}
-
-[[maybe_unused]] static void logWriterThread(void *arg, wait_result_t)
-{
-  NativeMtkUfs *drv = static_cast<NativeMtkUfs *>(arg);
-  if (!drv) {
-    return;
-  }
-  // On by default: the whole point is to capture a boot that ends in a panic,
-  // which by definition cannot be predicted in the boot-arg.  yunluo-log=0
-  // turns it off for a run that must not touch expdb.
-  uint32_t enabled = 1;
-  PE_parse_boot_argn("yunluo-log", &enabled, sizeof(enabled));
-  if (enabled == 0) {
-    kprintf("NativeMtkUfs: expdb log writer off (yunluo-log=0)\n");
-    return;
-  }
-  // Give the root mount and the first init exec time to settle, and let the
-  // boot-arg parse happen after PE is up.
-  IOSleep(3000);
-
-  if (!drv->logWindowReady()) {
-    kprintf("NativeMtkUfs: expdb log writer: device not ready\n");
-    return;
-  }
-  if (drv->logWindowWriteProtected()) {
-    kprintf("NativeMtkUfs: expdb log writer: LU is write protected, not writing\n");
-    native_mtkufs_log_errors = native_mtkufs_log_errors + 1;
-    return;
-  }
-
-  // The cryptex volume has to be attached before init exec, and APFS gets only
-  // about 20 s to find it.  Every expdb write steals the single UTP tag from
-  // that search, and an earlier image proved the cost: reads crawled 20 per
-  // round and the volume never attached in time.  So hold off completely until
-  // the cryptex device name shows up (or the search has definitively failed),
-  // then start writing.  Nothing is lost: the console ring keeps collecting.
-  //
-  // The hard floor below matters as much as the wait: init exec, the root mount
-  // and libSystem bring-up all happen in the first seconds after preboot, and
-  // an expdb write that lands in the middle of them costs far more than the
-  // couple of seconds of log it buys.
-  {
-    uint64_t base = static_cast<uint64_t>(mach_absolute_time());
-    uint64_t waitNs = 0;
-    absolutetime_to_nanoseconds(600ULL * 1000ULL * 1000ULL * 1000ULL, &waitNs);
-    const uint64_t deadline = base + waitNs;
-    while (mach_absolute_time() < deadline) {
-      if (yunluo_cryptex_dev[0] || yunluo_preboot_status == -4 ||
-          yunluo_preboot_status >= 4) {
-        break;
-      }
-      IOSleep(500);
-    }
-    // Even when cryptex attached early, do not touch the medium until init has
-    // had a chance to get going.
-    IOSleep(20000);
-    kprintf("NativeMtkUfs: expdb log writer taking over (cryptex=%s preboot=%d)\n",
-            yunluo_cryptex_dev[0] ? yunluo_cryptex_dev : "none",
-            yunluo_preboot_status);
-  }
-
-  uint64_t rounds = 0;
-  unsigned consecutiveErrors = 0;
-  uint64_t written = 0;
-
-  kprintf("NativeMtkUfs: expdb log writer started, window lba=%llu blocks=%llu\n",
-          static_cast<unsigned long long>(kLogWindowFirstLba),
-          static_cast<unsigned long long>(kLogWindowBlocks));
-
-  for (;;) {
-    IOSleep(2000);
-    const uint64_t total = yunluo_log_position();
-    if (total == written && rounds != 0) {
-      continue;
-    }
-    bool ok = false;
-    bool got = false;
-    {
-      __atomic_store_n(&gLogWritePending, 1, __ATOMIC_RELEASE);
-      for (int attempt = 0; attempt < 100 && !got; attempt++) {   /* ~5 s ceiling */
-        if (IOLockTryLock(gUtpGate)) {
-          got = true;
-          break;
-        }
-        IOSleep(50);
-      }
-      __atomic_store_n(&gLogWritePending, 0, __ATOMIC_RELEASE);
-      if (got) {
-        ok = drv->logWriteSnapshotLocked(&written);
-        IOLockUnlock(gUtpGate);
-      } else {
-        snprintf(gLogNote, sizeof(gLogNote), "writer starved");
-        kprintf("NativeMtkUfs: expdb writer starved (gate owner 0x%llx held %llu ms)\n",
-                (unsigned long long)gUtpGateOwner,
-                (unsigned long long)utpGateHeldMs());
-        continue;
-      }
-    }
-    if (!ok) {
-      native_mtkufs_log_errors = native_mtkufs_log_errors + 1;
-      consecutiveErrors++;
-      // Three failures in a row is systemic, not a transient; stop rather than
-      // filling the console with retry noise.  A single failure is retried on
-      // the next round, because losing the rest of a boot over one bad command
-      // is worse than the retry.
-      if (consecutiveErrors >= 3) {
-        kprintf("NativeMtkUfs: expdb log writer stopped after round %llu "
-                "(writes=%u errors=%u)\n",
-                static_cast<unsigned long long>(rounds),
-                native_mtkufs_log_writes, native_mtkufs_log_errors);
-        return;
-      }
-      continue;
-    }
-    consecutiveErrors = 0;
-    ++rounds;
-    native_mtkufs_log_writes = native_mtkufs_log_writes + 1;
-    // A periodic one-liner so the screen shows the writer is alive; the
-    // snapshot thread prints the long form.
-    if (rounds <= 3 || (rounds % 30) == 0) {
-      kprintf("NativeMtkUfs: expdb round=%llu total=%llu\n",
-              static_cast<unsigned long long>(rounds),
-              static_cast<unsigned long long>(written));
-    }
-  }
-}
-
 extern "C" {
 extern int nblkdev;
 volatile uint32_t yunluo_cryptex_opens;
@@ -2696,205 +2306,6 @@ volatile uint32_t yunluo_cryptex_badcmd;
 extern "C" bool yunluo_publish_cryptex(void)
 {
   return gBlockMedia ? gBlockMedia->publishSecondaryWindow() : false;
-}
-
-// ---------------------------------------------------------------------------
-// Console log window on expdb, consumed by kits/yunluo/BootLog.c
-// ---------------------------------------------------------------------------
-// BootLog.c already drives the sheng-port API (native_ufs_log_open/write/sync)
-// over weak symbol imports, so exporting the same names here makes the existing
-// writer work on yunluo without touching it.  The three functions are
-// deliberately narrow: the only LBA range reachable through them is
-// [kLogWindowFirstLba, kLogWindowLastLba], and a write is refused outright when
-// the LU reported bLUWriteProtect.
-//
-// Returns 1 with the window's first absolute LBA and its size in 4096-byte
-// blocks, 0 on refusal (reason in *why, may be null).
-extern "C" int native_ufs_log_open(uint64_t *firstLba, uint64_t *blocks, const char **why)
-{
-  const char *reason = "";
-  int ok = 0;
-  native_mtkufs_log_open_attempts = native_mtkufs_log_open_attempts + 1;
-  NativeMtkUfs *drv = gBlockMedia;
-  if (!drv) reason = "no root layout";
-  else if (gLogOpen) reason = "already open";
-  else if (!gUnixnuVerified || kLogWindowBlocks < 2) reason = "no verified unixnu Log region";
-  else if (!drv->logWindowReady()) reason = "device not ready";
-  else if (drv->logWindowWriteProtected()) reason = "lu write protected";
-  else {
-    gLogFirstLba = kLogWindowFirstLba;
-    gLogBlocks = kLogWindowBlocks;
-    gLogOpen = true;
-    if (firstLba) *firstLba = gLogFirstLba;
-    if (blocks) *blocks = gLogBlocks;
-    kprintf("NativeMtkUfs: log window open lba=%llu..%llu (%llu blocks, %llu MiB)\n",
-            static_cast<unsigned long long>(kLogWindowFirstLba),
-            static_cast<unsigned long long>(kLogWindowLastLba),
-            static_cast<unsigned long long>(kLogWindowBlocks),
-            static_cast<unsigned long long>((kLogWindowBlocks * 4096ULL) >> 20));
-    ok = 1;
-  }
-  if (why) *why = reason;
-  return ok;
-}
-
-extern "C" int native_ufs_log_write(uint64_t rel, uint32_t blocks, const void *src)
-{
-  if (!gLogOpen || !gBlockMedia || !src || !blocks) return 0;
-  if (rel >= kLogWindowBlocks || blocks > kLogWindowBlocks - rel) {
-    native_mtkufs_log_errors = native_mtkufs_log_errors + 1;
-    return 0;
-  }
-  while (blocks) {
-    const uint32_t chunk = blocks > kDataBytes / 4096
-        ? static_cast<uint32_t>(kDataBytes / 4096) : blocks;
-    if (!gBlockMedia->logWriteBlocks(kLogWindowFirstLba + rel, chunk, src)) {
-      native_mtkufs_log_errors = native_mtkufs_log_errors + 1;
-      return 0;
-    }
-    src = static_cast<const uint8_t *>(src) + static_cast<uint64_t>(chunk) * 4096ULL;
-    rel += chunk;
-    blocks -= chunk;
-  }
-  native_mtkufs_log_writes = native_mtkufs_log_writes + 1;
-  return 1;
-}
-
-// Durability hook for the sheng-style BootLog.c caller; the built-in writer
-// calls syncDeviceCache() itself after each round.
-extern "C" int native_ufs_log_sync(void)
-{
-  if (!gLogOpen || !gBlockMedia) return 0;
-  return gBlockMedia->syncDeviceCache() ? 1 : 0;
-}
-
-extern "C" uint64_t native_ufs_export_blocks(void) { return 0; }
-
-// NativeRamBlock's persistent-store provider hooks (weak imports there): the
-// real Data partition window on UFS (fb143).  The consumer (NativeRamBlock's
-// overlay) asks for a window of the given size; it is placed at the tail of
-// the userdata partition, clear of the flashed cryptex image plus a 4 MiB
-// guard on each side (the tail guard also keeps the LU2 backup GPT safe).
-// Boot-arg sheng-data-persist: 0/absent = off (volatile RAM disk, the
-// previous behavior), 1 = read-only probe, 2 = read-write window.
-namespace {
-// yunluo values, unused on rothko (the store lives in the unixnu Data region).
-[[maybe_unused]] constexpr uint64_t kUserdataFirstLba = 0x2BC000ULL;
-[[maybe_unused]] constexpr uint64_t kUserdataBlocks = 0x300000ULL;
-[[maybe_unused]] constexpr uint64_t kUserdataImageBlocks = 806400ULL;
-[[maybe_unused]] constexpr uint64_t kStoreGuardBlocks = 1024ULL;
-uint64_t gStoreFirstLba = 0, gStoreBlocks = 0;
-
-unsigned dataStoreMode()
-{
-  static int cached = -1;
-  if (cached < 0) {
-    uint32_t value = 0;
-    if (!PE_parse_boot_argn("sheng-data-persist", &value, sizeof(value)) || value > 2) {
-      value = 0;
-    }
-    cached = static_cast<int>(value);
-  }
-  return static_cast<unsigned>(cached);
-}
-}  // namespace
-
-extern "C" unsigned native_ufs_store_mode(void) { return dataStoreMode(); }
-
-extern "C" int native_ufs_store_open(uint64_t blocks, uint64_t *firstLba, const char **why)
-{
-  const char *reason = "";
-  int ok = 0;
-  if (!dataStoreMode()) {
-    reason = "off";
-  } else if (gStoreBlocks) {
-    reason = "already open";
-  } else if (!gBlockMedia) {
-    reason = "media not ready";
-  } else {
-    // [k70u unx1] The window starts at the unixnu Data region; the central
-    // write guard refuses anything outside that region anyway.
-    if (!gUnixnuVerified || !gUnixnuDataBlocks) {
-      reason = "no verified unixnu Data region";
-    } else if (!blocks || blocks > gUnixnuDataBlocks) {
-      reason = "size";
-    } else {
-      const uint64_t first = gUnixnuDataFirstLba;
-      {
-        gStoreFirstLba = first;
-        gStoreBlocks = blocks;
-        if (firstLba) {
-          *firstLba = first;
-        }
-        kprintf("NativeMtkUfs: data store window lba=%llu blocks=%llu mode=%u\n",
-                static_cast<unsigned long long>(first),
-                static_cast<unsigned long long>(blocks), dataStoreMode());
-        ok = 1;
-      }
-    }
-  }
-  if (why) {
-    *why = reason;
-  }
-  if (!ok) {
-    kprintf("NativeMtkUfs: data store refused: %s\n", reason);
-  }
-  return ok;
-}
-
-extern "C" int native_ufs_store_read(uint64_t rel, uint32_t blocks, void *dst)
-{
-  if (!gStoreBlocks || !gBlockMedia || !dst || !blocks || rel >= gStoreBlocks ||
-      blocks > gStoreBlocks - rel) {
-    return 0;
-  }
-  uint8_t *out = static_cast<uint8_t *>(dst);
-  constexpr uint32_t kChunkBlocks = kDataBytes / 4096;
-  while (blocks) {
-    const uint32_t take = blocks > kChunkBlocks ? kChunkBlocks : blocks;
-    if (!gBlockMedia->storeReadBlocks(gStoreFirstLba + rel, take, out)) {
-      return 0;
-    }
-    out += static_cast<uint64_t>(take) * 4096;
-    rel += take;
-    blocks -= take;
-  }
-  return 1;
-}
-
-extern "C" int native_ufs_store_write(uint64_t rel, uint32_t blocks, const void *src)
-{
-  if (dataStoreMode() != 2 || !gStoreBlocks || !gBlockMedia || !src || !blocks ||
-      rel >= gStoreBlocks || blocks > gStoreBlocks - rel) {
-    return 0;
-  }
-  const uint8_t *in = static_cast<const uint8_t *>(src);
-  constexpr uint32_t kChunkBlocks = kDataBytes / 4096;
-  while (blocks) {
-    const uint32_t take = blocks > kChunkBlocks ? kChunkBlocks : blocks;
-    if (!gBlockMedia->storeWriteBlocks(gStoreFirstLba + rel, take, in)) {
-      return 0;
-    }
-    in += static_cast<uint64_t>(take) * 4096;
-    rel += take;
-    blocks -= take;
-  }
-  return 1;
-}
-
-extern "C" int native_ufs_store_sync(void)
-{
-  if (dataStoreMode() != 2 || !gStoreBlocks || !gBlockMedia) {
-    return 0;
-  }
-  return gBlockMedia->syncDeviceCache() ? 1 : 0;
-}
-
-extern "C" unsigned native_ufs_store_gpt_check(void)
-{
-  // open() places the window inside userdata clear of both ends; the tail
-  // guard keeps the LU2 backup GPT out of it.  Reported for diagnostics.
-  return gStoreBlocks ? 1u : 0u;
 }
 
 [[maybe_unused]] static void cryptexNameThread(void *, wait_result_t)
@@ -3508,24 +2919,20 @@ bool NativeMtkUfs::start(IOService *provider)
   kprintf("NativeMtkUfs: stage 10 media published: %llu 512-byte sectors, "
           "device block %u, read-only\n",
           static_cast<unsigned long long>(mediaSectors), deviceBlockSize);
-  // fb141: identifies the probe build in the expdb log unconditionally (the
-  // fb140 boot's probe stayed silent and the log could not prove which image ran).
-  kprintf("NativeMtkUfs: read-integrity probe active (fb141)\n");
-  // The cryptex window is published from kern_exec right before init exec, so
-  // apfs does not probe it while the root is still coming up.
+  // The secondary window requires a separate publication request.
   return true;
 }
 
 void NativeMtkUfs::clearLayout()
 {
-  if (gUtpGate) utpGateLockTracked();
+  if (gUtpGate) IOLockLock(gUtpGate);
   osReads = {};
   systemReads = {};
   mediaSectors = deviceBlocks = windowBaseLba = 0;
   gUnixnuVerified = false;
   native_mtkufs_sectors = 0;
   kCryptexWindowBaseLba = kCryptexWindowBlocks = 0;
-  if (gUtpGate) utpGateUnlockTracked();
+  if (gUtpGate) IOLockUnlock(gUtpGate);
 }
 
 void NativeMtkUfs::stop(IOService *provider)
@@ -3621,7 +3028,7 @@ IOReturn NativeMtkUfs::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block
     NativeMtkUfs *io = (secondaryWindow && gBlockMedia && gBlockMedia != this) ? gBlockMedia : this;
     const bool useGate = gUtpGate != nullptr;
     if (useGate) {
-      utpGateLockTracked();
+      IOLockLock(gUtpGate);
     }
     bool chunkOk = io->readDeviceBlocksLocked(lba, blocks, dataBytesPtr);
     if (chunkOk && readVerifyEnabled()) {
@@ -3670,7 +3077,7 @@ IOReturn NativeMtkUfs::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block
       result = kIOReturnIOError;
     }
     if (useGate) {
-      utpGateUnlockTracked();
+      IOLockUnlock(gUtpGate);
     }
     if (!chunkOk) {
       if (result == kIOReturnSuccess) {
