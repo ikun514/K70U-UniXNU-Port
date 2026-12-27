@@ -1055,3 +1055,13 @@ python scripts/entry/check_f21.py FILESET NATIVE ZIG --f22 覆盖 11 个仿真�
 ### 在参考时钟与复位操作前检查当前控制器
 
 原顺序在检查请求列表前已调用固件电源接口。新增 checkHandoff，先读取顶层、AO、UFS 主机和 PHY 供电状态，再按条件读取 PDN 与控制器状态。映射失败或状态不允许时停止。即使 DMA 和分区条件将来满足，也不能仅凭一次启动的记录执行后续例程。HCE 关闭时不读 MEM_CFG。对于运行中的请求列表或 MCQ，在写时钟和调用电源管理固件之前退出。AArch64 判定测试验证各停止位置和后续读取次数。没有加载驱动。
+
+### F22 真机结果
+
+[ad14ae7](https://github.com/ikun514/K70U-UniXNU-Port/commit/ad14ae795d862b4ccef46222512e9f9b3d8a87c7)，K70U-F22/boot.lab.bin，内核 283db29，固件 3e0d77d。核对 b17201 完整父描述和 init_boot_b 后，硬件 Fastboot 只写 boot_b。重入后 B 剩余 6 次，A 已标记成功且可启动。236 秒出现 ADB，249 秒 Android A 完成启动，uid 0、SELinux Enforcing。回读 B 启动头一致，pmsg 496 字节，25 个记录。
+
+F22:TOP07050202 F22:AO_00000000 F22:PWRe2f3000d F22:PHYe2f3000d F22:PDN00000000 F22:CAP55c7051f F22:VER00000400 F22:HCE00000000
+
+THREAD PLATOK BSDINI UNLOCK VFSOUT IOBPUB BSDOUT ROOTIN IOBWAI TIMED! UNLOCK RDARGS CHOSEN RDXML! RDCAST RDWAIT TIMED!
+
+冷启动实测主机和 PHY 的两位供电应答均为 1，PDN 门位均已打开，CAP 与 Android 一致，UFSHCI 版本 4.0，HCE 为零。设备在此时没有正在运行的主机控制器可直接沿用。按设计没有继续读取 HCS、MEM_CFG 或请求列表。Android 运行中的 MCQ 选择不代表本次交接状态。尚未观察控制器启用后的模式、DMA 地址转换和链路，未写任何 UFS 寄存器，未执行存储命令。没有选中根设备或挂载。
