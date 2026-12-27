@@ -1003,3 +1003,11 @@ comm -23 "$OUT/remaining" "$OUT/family-def"
 按 [Linux UFSHCI 定义](https://github.com/torvalds/linux/blob/master/include/ufs/ufshci.h)、[能力判定](https://github.com/torvalds/linux/blob/master/drivers/ufs/core/ufshcd.c)和 [MCQ 模式选择](https://github.com/torvalds/linux/blob/master/drivers/ufs/core/ufs-mcq.c)，本机 CAP 声明支持 64 位寻址且保留单门铃接口。单门铃布局取低 5 位加一，得到 32 个传输槽和独立的 8 个任务槽。沿用单门铃轮询实现，不套用 Android 多队列的深度。复位前及写入请求列表基址前，拒绝 CAP 改变、单门铃不可用、选中 MCQ 或队列仍运行和门铃未清的情况。没有切换模式。检查不能代替 DMA 验证。
 
 Zig 0.13.0 的 zig c++ -target aarch64-freestanding-none -ffreestanding -nostdinc++ -std=c++17 -Wall -Wextra -Werror -c drivers/NativeMtkUfs/Test/transport.cpp -o /tmp/transport.o 使用模拟寄存器做编译期判定。存储仍未接入启动镜像。
+
+### UTP 完成与 DMA 内存生命周期
+
+使用单门铃时，先等当前标签的门铃位清除，再检查失效缓存后的 OCS。即使收到了完成中断也不提前读数据。READ(10) 的 UPIU 出现溢出、下溢或非零残余字节时不交付缓冲区。超时或致命错误后禁用本次传输，后续 NOP 和 Query 在访问命令内存前退出。
+
+驱动只允许一个主控制器实例。释放时对已启动的请求列表检查门铃、停止列表并回读。超时或无法确认停止时，保留两块 DMA 内存的引用与控制器占用标志直至重启。这会在异常路径上占用内存，避免未完成的 DMA 落到已重新分配的页面。仍无硬件恢复逻辑。
+
+Test/transport.cpp 新增门铃未清、标签 31 和 32、无效 OCS、有效错误状态、两种长度标志和残余字节用例。AArch64 编译期断言通过，尚未运行于控制器。

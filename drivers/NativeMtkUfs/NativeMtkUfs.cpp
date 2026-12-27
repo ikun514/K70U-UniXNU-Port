@@ -571,6 +571,10 @@ class NativeMtkUfs : public IOBlockStorageDevice {
   IOService *ufsProvider = nullptr;
   uint32_t hwMajor = 2;
   bool utpReady = false;
+  bool listsStarted = false;
+  bool dmaUncertain = false;
+  bool ownsController = false;
+  bool releaseLists();
   bool online = false;
   uint8_t lastScsiSenseKey = 0xFF;
   bool setBlockDeviceType();
@@ -710,6 +714,8 @@ bool gCryptexPublished = false;
 // Both published windows share one UTP tag and one bounce buffer, so all
 // device reads are serialized through this lock.
 IOLock *gUtpGate = nullptr;
+// Keep the claim until free() has ruled out outstanding DMA.
+static bool gControllerClaimed = false;
 
 /* fb146 read insurance: every media chunk is re-read and compared; a block
  * that disagrees gets a third read and majority vote.  The observed failure
@@ -1587,6 +1593,7 @@ bool NativeMtkUfs::makeOperational()
     IOLog("NativeMtkUfs: controller not ready for requests HCS=0x%08x\n", readUfs(kHcs));
     return false;
   }
+  listsStarted = true;
   writeUfs(kUtmrRunStop, 1);
   writeUfs(kUtrlRunStop, 1);
   dmaBarrier();
@@ -1594,6 +1601,8 @@ bool NativeMtkUfs::makeOperational()
   // TODO(spec §4.6): with a real IRQ handler this is where IE would gain
   // UFSHCD_ENABLE_INTRS and UTRIACR would be programmed.  This driver polls IS
   // and has no interrupt source registered, so only the UIC mask stays enabled.
+  if (!waitUfsMask(kUtrlRunStop, 1, 1, 10000, 10) ||
+      !waitUfsMask(kUtmrRunStop, 1, 1, 10000, 10)) return false;
   utpReady = true;
   native_mtkufs_hcs = readUfs(kHcs);
   IOLog("NativeMtkUfs: UTP lists operational HCS=0x%08x UTRL=0x%llx UTMR=0x%llx\n",
@@ -1702,29 +1711,20 @@ bool NativeMtkUfs::runUtp(unsigned tag, uint32_t commandType, uint32_t direction
 
   const uint64_t deadline = deadlineAfterMs(timeoutMs);
   bool completed = false;
-  bool interruptSeen = false;
   uint32_t fatal = 0;
   uint32_t ocsValue = kOcsInvalid;
   for (;;) {
     const uint32_t status = readUfs(kIs);
-    if (status & kIsUtpComplete) {
-      interruptSeen = true;
-    }
     fatal = status & kIsFatalMask;
 
-    // The UTRD OCS field is the completion record in host memory.  Polling it
-    // does not depend on IE/IS being enabled, and this driver deliberately has
-    // no interrupt handler.  The cache line is invalidated before each read
-    // because the DMA buffers are cached on this design.
-    invalidateDcache(utrd, kTrdSize);
-    ocsValue = *reinterpret_cast<const volatile uint32_t *>(utrd + 8) & kOcsMask;
-    if (ocsValue != kOcsInvalid) {
-      completed = true;
-      break;
-    }
-    if (fatal) {
-      break;
-    }
+    if (fatal) break;
+    completed = RothkoUfs::completed(tag, [this] { return readUfs(kUtrlDoorbell); }, [&] {
+      dmaBarrier();
+      invalidateDcache(utrd, kTrdSize);
+      ocsValue = *reinterpret_cast<const volatile uint32_t *>(utrd + 8) & kOcsMask;
+      return ocsValue;
+    });
+    if (completed) break;
     if (mach_absolute_time() >= deadline) {
       break;
     }
@@ -1733,45 +1733,28 @@ bool NativeMtkUfs::runUtp(unsigned tag, uint32_t commandType, uint32_t direction
     __asm__ volatile("yield" ::: "memory");
   }
 
-  // Publish device-written data before the CPU reads it.
-  invalidateDcache(utrd, kTrdSize);
-  invalidateDcache(ucd, kUcdDirtyBytes);
-  if (prdBytes) {
-    invalidateDcache(dataBytesPtr, prdBytes);
-  }
-  if (interruptSeen || completed) {
-    writeUfs(kIs, kIsUtpComplete);
-  }
-
-  // Re-read after the final invalidation so the reported OCS is the final one.
-  ocsValue = *reinterpret_cast<const volatile uint32_t *>(utrd + 8) & kOcsMask;
-  if (ocs) {
-    *ocs = ocsValue;
-  }
-  drainUicInterrupts();
-
-  if (fatal) {
-    native_mtkufs_utp_errors = native_mtkufs_utp_errors + 1;
-    utpReady = false;  // controller state is no longer trustworthy
-    IOLog("NativeMtkUfs: UTP tag %u fatal IS=0x%08x OCS=0x%x HCS=0x%08x\n",
-            tag, fatal, ocsValue, readUfs(kHcs));
-    return false;
-  }
-  if (!completed) {
-    native_mtkufs_utp_errors = native_mtkufs_utp_errors + 1;
-    // TODO(bring-up): no timeout recovery is implemented.  Quarantine the
-    // transport instead of reusing a possibly still-outstanding tag; a later
-    // version should stop HBA, re-enable HCE and re-run makeOperational().
+  fatal |= readUfs(kIs) & kIsFatalMask;
+  if (!completed || fatal) {
+    // A timeout is not a cancellation. Do not touch the UCD or bounce buffer,
+    // even for a retry or a failed start followed by free().
     utpReady = false;
-    IOLog("NativeMtkUfs: UTP tag %u timeout OCS=0x%x IS=0x%08x HCS=0x%08x\n",
-            tag, ocsValue, readUfs(kIs), readUfs(kHcs));
+    dmaUncertain = true;
+    native_mtkufs_utp_errors = native_mtkufs_utp_errors + 1;
+    IOLog("NativeMtkUfs: quarantined tag=%u fatal=0x%x OCS=0x%x DB=0x%x HCS=0x%x\n",
+          tag, fatal, ocsValue, readUfs(kUtrlDoorbell), readUfs(kHcs));
     return false;
   }
+  invalidateDcache(ucd, kUcdDirtyBytes);
+  if (prdBytes) invalidateDcache(dataBytesPtr, prdBytes);
+  writeUfs(kIs, kIsUtpComplete);
+  if (ocs) *ocs = ocsValue;
+  drainUicInterrupts();
   return true;
 }
 
 bool NativeMtkUfs::sendNop()
 {
+  if (!utpReady) return false;
   const unsigned tag = nutrs - 1;
   uint8_t *ucd = ucdAt(tag);
   bzero(ucd, kUcdPayload);
@@ -1808,6 +1791,7 @@ bool NativeMtkUfs::sendQuery(bool write, uint8_t opcode, uint8_t idn,
                              uint8_t *descriptor, uint32_t descriptorMax,
                              uint32_t *descriptorLength)
 {
+  if (!utpReady) return false;
   const unsigned tag = nutrs - 1;
   uint8_t *ucd = ucdAt(tag);
   bzero(ucd, kUcdPayload);
@@ -2189,6 +2173,10 @@ bool NativeMtkUfs::readDeviceBlocksLocked(uint64_t lba, uint32_t blocks, void *o
     return false;
   }
 
+  if (!RothkoUfs::fullRead(response)) {
+    IOLog("NativeMtkUfs: incomplete READ(10) flags=0x%x blocks=%u\n", response[1], blocks);
+    return false;
+  }
   // Do not write the device-owned cache lines back over the read data.
   if (out) {
     memmove(out, dataBytesPtr, bytes);
@@ -2864,6 +2852,8 @@ bool NativeMtkUfs::start(IOService *provider)
   if (secondaryWindow) {
     return IOBlockStorageDevice::start(provider);
   }
+  if (__atomic_exchange_n(&gControllerClaimed, true, __ATOMIC_ACQUIRE)) return false;
+  ownsController = true;
   ufsProvider = provider;
   if (!IOBlockStorageDevice::start(provider)) {
     return false;
@@ -2955,13 +2945,33 @@ void NativeMtkUfs::stop(IOService *provider)
   IOBlockStorageDevice::stop(provider);
 }
 
+bool NativeMtkUfs::releaseLists()
+{
+  if (!listsStarted) return true;
+  utpReady = false;
+  if (dmaUncertain || readUfs(kUtrlDoorbell) || readUfs(RothkoUfs::kUtmrDoorbell))
+    return false;
+  writeUfs(kUtrlRunStop, 0);
+  writeUfs(kUtmrRunStop, 0);
+  if (!waitUfsMask(kUtrlRunStop, 1, 0, 10000, 10) ||
+      !waitUfsMask(kUtmrRunStop, 1, 0, 10000, 10) || !queuesIdle(true)) return false;
+  listsStarted = false;
+  return true;
+}
+
 void NativeMtkUfs::free()
 {
-  if (hostMemory) {
+  const bool safeToRelease = releaseLists();
+  if (!safeToRelease) {
+    // No proven recovery yet. Keep both descriptor references and the
+    // controller claim for this boot rather than recycling live DMA pages.
+    IOLog("NativeMtkUfs: UTP not quiesced, retaining DMA memory until reboot\n");
+  }
+  if (safeToRelease && hostMemory) {
     hostMemory->release();
     hostMemory = nullptr;
   }
-  if (dataMemory) {
+  if (safeToRelease && dataMemory) {
     dataMemory->release();
     dataMemory = nullptr;
   }
@@ -2979,6 +2989,8 @@ void NativeMtkUfs::free()
     IOLockFree(gate);
     gate = nullptr;
   }
+  if (ownsController && safeToRelease)
+    __atomic_store_n(&gControllerClaimed, false, __ATOMIC_RELEASE);
   IOBlockStorageDevice::free();
 }
 

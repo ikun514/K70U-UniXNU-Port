@@ -36,4 +36,20 @@ constexpr State inspect(uint32_t expectedCap, bool requireEnabled, Read read)
   if (read(kUtrlDoorbell) || read(kUtmrDoorbell)) return State::pending;
   return State::idle;
 }
+
+// The poller owns only one outstanding transfer. Completion interrupts alone
+// do not return ownership of the descriptor or data buffer to the CPU.
+template <typename ReadDoorbell, typename ReadStatus>
+constexpr bool completed(unsigned tag, ReadDoorbell doorbell, ReadStatus ocs)
+{
+  if (tag >= 32 || (doorbell() & (1U << tag))) return false;
+  return (ocs() & 15U) != 15U;
+}
+
+constexpr bool fullRead(const uint8_t *response)
+{
+  // UPIU response flags and big-endian residual transfer count (bytes 12..15).
+  return !(response[1] & 0x60U) && !response[12] && !response[13] &&
+         !response[14] && !response[15];
+}
 }  // namespace RothkoUfs

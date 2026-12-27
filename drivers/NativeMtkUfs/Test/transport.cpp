@@ -38,3 +38,32 @@ static_assert(inspect(0x10000, false, Registers{0x10000}) == State::invalid);
 constexpr auto multiOnly = phone | (1U<<29);
 static_assert(inspect(multiOnly, false, Registers{multiOnly}) == State::singleUnavailable);
 static_assert(inspect(31, true, Registers{31, 1}) == State::idle);
+
+constexpr bool poll(unsigned tag, uint32_t doorbell, uint32_t ocs, bool expectRead)
+{
+  bool read = false;
+  auto done = completed(tag, [=] { return doorbell; }, [&] { read = true; return ocs; });
+  return read == expectRead && done == (expectRead && ocs != 15);
+}
+static_assert(poll(31, 1U << 31, 0, false));
+static_assert(poll(32, 0, 0, false));
+static_assert(poll(0, 1, 0, false));
+static_assert(poll(0, 0, 15, true));
+static_assert(poll(31, 0, 0, true));
+static_assert(poll(0, 0, 2, true));  // completed with an error for the caller
+
+constexpr bool readSizes()
+{
+  uint8_t response[32] = {};
+  if (!fullRead(response)) return false;
+  for (unsigned i = 12; i <= 15; ++i) {
+    response[i] = 1;
+    if (fullRead(response)) return false;
+    response[i] = 0;
+  }
+  response[1] = 0x20;
+  if (fullRead(response)) return false;
+  response[1] = 0x40;
+  return !fullRead(response);
+}
+static_assert(readSizes());
