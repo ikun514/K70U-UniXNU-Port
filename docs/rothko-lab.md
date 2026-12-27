@@ -671,3 +671,9 @@ THRCAL ADJUST CLKSVC SYSCTL IOKIT!
 ```
 
 MEMEND 证实 vm_mem_bootstrap 返回，THROK! 在 kernel_thread_create 成功分支，THREAD 在 kernel_bootstrap_thread 内。IOKIT! 位于 PE_init_iokit 调用前。下一条 IONEXT 位于 PE_init_iokit 返回并检查中断状态后，没有读到。PE_init_iokit 包含 InitIOKit 和 ConfigureIOKit，需单独定位。也没有 SCREEN 和 COMMPG。当前启动参数只有 -v，显示驱动关闭，控制台和 UniXNU 上的图标不能用作 XNU 显示成功的证据。
+
+### F06 IOKit 调用区间
+
+fileset_volume.py 的 `--f06 NATIVE ZIG` 只在 kernel_bootstrap_thread 入口附近申请日志映射。沿 PE_init_iokit、InitIOKit、IOLibInit、OSlibkernInit、平台根设备和 ConfigureIOKit 选择 40 个调用点。三个使用 x28 的嵌套函数从已验证的寄存器保存槽读取父级映射，转换结果仍须指向 pmsg 首个物理页。不会写入寄存器保存槽。RETURN 位于中断状态检查前，IONEXT 位于该检查后。分支不同会跳过部分标记。
+
+`python scripts/entry/check_f03.py FILESET NATIVE ZIG --f06` 对比原始启动页表，执行 40 条记录路径，模拟日志地址错误、无映射和嵌套函数占用 x28，检查参数和返回地址。未在仿真中运行 IOKit。F06 主体 40050688 字节，压缩 Image 40046541 字节。

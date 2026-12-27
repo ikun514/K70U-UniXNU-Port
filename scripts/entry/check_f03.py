@@ -1,4 +1,4 @@
-"""Run cold startup and isolated F03 to F05 marker paths, modeling system registers."""
+"""Run cold startup and isolated F03 to F06 marker paths, modeling system registers."""
 import argparse
 from pathlib import Path
 import struct
@@ -8,7 +8,7 @@ from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE
 import unicorn.arm64_const as ac
 
 from check_f02 import BASE, ARGS, RING, STOP
-from f03_trace import ENTRY, SITES, VM_SITES, BOOT_SITES, IO_MAP, PAD, trace
+from f03_trace import ENTRY, SITES, VM_SITES, BOOT_SITES, IO_SITES, PARENT, STACK_OFFSETS, IO_MAP, PAD, trace
 from strict_fileset import require
 
 ROOT = BASE + 0xdf7000
@@ -31,9 +31,10 @@ def tables(mapped):
     return expected
 
 
-def run(image, vm=False, boot=False):
-    sites = BOOT_SITES if boot else VM_SITES if vm else SITES
-    tag = "F05" if boot else "F04" if vm else "F03"
+def run(image, vm=False, boot=False, iokit=False):
+    boot = boot or iokit
+    sites = IO_SITES if iokit else BOOT_SITES if boot else VM_SITES if vm else SITES
+    tag = "F06" if iokit else "F05" if boot else "F04" if vm else "F03"
     vm = vm or boot
     u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
     u.mem_map(BASE, 0x10000000)
@@ -72,8 +73,8 @@ def run(image, vm=False, boot=False):
             dst, name = ins.op_str.split(", ")
             emu.reg_write(getattr(ac, "UC_ARM64_REG_"+dst.upper()), regs[name])
         elif ins.mnemonic == "at":
-            if ins.op_str.endswith("x28"):
-                require(vm and emu.reg_read(ac.UC_ARM64_REG_X28) == io, "unexpected alias")
+            if ins.op_str.endswith("x14"):
+                require(vm and emu.reg_read(ac.UC_ARM64_REG_X14) == io, "unexpected alias")
             else:
                 require(emu.reg_read(ac.UC_ARM64_REG_X9) == RING, "unexpected translation request")
             regs["par_el1"] = result
@@ -91,6 +92,11 @@ def run(image, vm=False, boot=False):
         stop = start+site+4
         if i >= 3 or vm:
             stop = start+site+(((word & 0x3ffffff) ^ 0x2000000)-0x2000000)*4
+        saved = iokit and name in PARENT
+        if saved:
+            sp = u.reg_read(ac.UC_ARM64_REG_SP)
+            u.mem_write(sp+STACK_OFFSETS[PARENT[name]], struct.pack("<Q", io))
+            u.reg_write(ac.UC_ARM64_REG_X28, 37)
         keep = [getattr(ac, f"UC_ARM64_REG_X{j}") for j in (*range(9), *range(18, 31))]
         initial = {reg: u.reg_read(reg) for reg in keep}
         initial[ac.UC_ARM64_REG_NZCV] = 0xa0000000
@@ -111,13 +117,16 @@ def run(image, vm=False, boot=False):
         require(u.reg_read(ac.UC_ARM64_REG_PC) == stop, "wrong destination "+name)
         require(all(u.reg_read(r) == v for r, v in initial.items()), "register mismatch "+name)
 
+        if saved:
+            u.reg_write(ac.UC_ARM64_REG_X28, io)
+
     before = u.mem_read(RING, 4096)
     for result in (() if boot else (1, RING+4096)):
         one(2)
         require(u.mem_read(RING, 4096) == before, "invalid mapping wrote a record")
     result = RING
     for i in range(0 if boot else 1, len(sites)):
-        if vm and sites[i][2] in ("VMDONE", "KBEGIN"):
+        if vm and (sites[i][2] in ("VMDONE", "KBEGIN") or (iokit and i == 0)):
             require(u.mem_read(alias+0xdf7000, 34*4096) == tables(False), "TTBR transition")
             old = bytes(u.mem_read(RING, 4096))
             u.mem_write(io, old)
@@ -143,6 +152,7 @@ if __name__ == "__main__":
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--f04", action="store_true")
     mode.add_argument("--f05", action="store_true")
+    mode.add_argument("--f06", action="store_true")
     a = cli.parse_args()
-    image = trace(a.kernel.read_bytes(), a.native.read_bytes(), a.zig, vm=a.f04, boot=a.f05)
-    run(image, vm=a.f04, boot=a.f05)
+    image = trace(a.kernel.read_bytes(), a.native.read_bytes(), a.zig, vm=a.f04, boot=a.f05, io=a.f06)
+    run(image, vm=a.f04, boot=a.f05, iokit=a.f06)

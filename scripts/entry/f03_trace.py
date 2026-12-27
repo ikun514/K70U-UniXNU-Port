@@ -1,4 +1,4 @@
-"""F03 to F05 early-boot diagnostics for the local K70U development kernel only."""
+"""F03 to F06 early-boot diagnostics for the local K70U development kernel only."""
 from pathlib import Path
 import struct
 import subprocess
@@ -105,11 +105,56 @@ BOOT_SITES = (
     (0x3c047ac, 0x97ffb55e, "UNBIND"),
     (0x3c047b4, 0x94049779, "VMFIN!"),
 )
+IO_SITES = (
+    (0x3c042d0, 0x94073332, "THREAD"),
+    (0x3c04554, 0x94210b02, "IOKIT!"),
+    (0x4447188, 0x97fffc0e, "PEIOTR"),
+    (0x44471a0, 0x97de7254, "PRINTF"),
+    (0x44471cc, 0x97fff5a7, "DTLOOK"),
+    (0x44472a0, 0x97fff7af, "BOOTAR"),
+    (0x4447510, 0x97fb905b, "INITIO"),
+    (0x432b6bc, 0x97fff38d, "IOLIB!"),
+    (0x4328534, 0x9402acf1, "IOTRCK"),
+    (0x432861c, 0x97e29182, "MUTEX!"),
+    (0x432b6c0, 0x97fefc5d, "OSLIB!"),
+    (0x42ea844, 0x97ff2625, "METAIN"),
+    (0x42ea860, 0x9400000f, "CPPINI"),
+    (0x42ea92c, 0x97ff28dc, "PREMOD"),
+    (0x42ea940, 0x94006db6, "SEGONE"),
+    (0x42ea990, 0x97ff290e, "POSTMD"),
+    (0x42ea9a0, 0x94000057, "CPPFIN"),
+    (0x42ea9fc, 0x94006d87, "ALTSEG"),
+    (0x42ea898, 0x9406f1a5, "OSPAN!"),
+    (0x432b6c4, 0x94025978, "IOPORT"),
+    (0x432b6d0, 0x97ff135d, "KEYSYM"),
+    (0x432b6ec, 0x97ff0604, "KEYSET"),
+    (0x432b6f8, 0x94030f7e, "IRQACC"),
+    (0x432b700, 0x9401f5ad, "NUBNEW"),
+    (0x432b704, 0x9401f5b0, "NUBCTR"),
+    (0x43a8e8c, 0x97fe0b13, "DTINIT"),
+    (0x432bb38, 0x94001492, "PLANE!"),
+    (0x432bc2c, 0x97fe3f0b, "DTDATA"),
+    (0x432b7e8, 0x9405edd1, "NUBPAN"),
+    (0x4447514, 0x97fb90b6, "CONFIG"),
+    (0x43a9174, 0x97fff8a0, "NVRAMI"),
+    (0x43a742c, 0x97fe3d0a, "NVRAMP"),
+    (0x43a7440, 0x940016d3, "NVRAMA"),
+    (0x43a91f0, 0x97fd15de, "STRNEW"),
+    (0x43a6ed4, 0x97fe3e60, "UUIDIN"),
+    (0x43a7164, 0x97fd5a4f, "UUIDOK"),
+    (0x3c047fc, 0x94077cc1, "RETURN"),
+    (0x3c04560, 0x94229f05, "IONEXT"),
+    (0x3c04578, 0x940680e7, "SCREEN"),
+    (0x3c0457c, 0x9404ec34, "COMMPG"),
+)
+PARENT = {**dict.fromkeys(("PREMOD", "SEGONE", "POSTMD", "CPPFIN", "ALTSEG"), "cpp"),
+          "PLANE!": "tree", "DTDATA": "tree", "UUIDIN": "uuid", "UUIDOK": "uuid"}
+STACK_OFFSETS = {"cpp": 0, "tree": 0xc0, "uuid": 0xb0}
 IO_MAP = 0x3de517c
 MAP_CALL = PAD + 0x8b0
 
 
-def validate_vm(kernel, native, boot):
+def validate_vm(kernel, native, boot, io):
     import capstone
     import re
 
@@ -125,6 +170,14 @@ def validate_vm(kernel, native, boot):
     ranges = ((0x44b4f9c, 0x44b5170), (0x3de3b60, 0x3de3b88))
     if boot:
         ranges = ((0x3c039a4, 0x3c04114), (0x44aff40, 0x44b0004), (0x3c042b8, 0x3c04810))
+    if io:
+        ranges = ((0x3c042b8, 0x3c04810), (0x444715c, 0x444752c),
+                  (0x432b67c, 0x432b808), (0x43284f0, 0x432864c),
+                  (0x42ea834, 0x42ea89c), (0x43a8e70, 0x43a8f04),
+                  (0x43a9160, 0x43a9290), (0x43a73f4, 0x43a7578))
+        for pc, word in ((0x42ea8a0, 0xa9ba6ffc), (0x432bae0, 0xa90c6ffc), (0x43a6e84, 0xa90b6ffc)):
+            matched(pc, 4)
+            require(struct.unpack_from("<I", kernel, pc)[0] == word, "x28 save slot")
     for start, end in ranges:
         seen = 0
         for ins in cs.disasm(kernel[start:end], start):
@@ -133,14 +186,24 @@ def validate_vm(kernel, native, boot):
         require(seen == end-start, "undecoded startup code")
 
 
-def trace(kernel, native, zig, *, vm=False, boot=False):
+def trace(kernel, native, zig, *, vm=False, boot=False, io=False):
     validate(kernel, native)
-    require(not (boot and vm), "choose one diagnostic mode")
-    flags = ["-DK70U_F05"] if boot else ["-DK70U_F04"] if vm else []
-    if vm or boot:
-        validate_vm(kernel, native, boot)
+    require(sum((boot, vm, io)) <= 1, "choose one diagnostic mode")
+    sites = IO_SITES if io else BOOT_SITES if boot else VM_SITES if vm else SITES
+    flags = ["-DK70U_F06"] if io else ["-DK70U_F05"] if boot else ["-DK70U_F04"] if vm else []
+    if vm or boot or io:
+        validate_vm(kernel, native, boot, io)
     with tempfile.TemporaryDirectory() as tmp:
         obj, raw = Path(tmp)/"f03.o", Path(tmp)/"f03.bin"
+        if io or boot:
+            slots = []
+            for _, _, name in sites:
+                target = "map_kernel" if name in ("KBEGIN", "THREAD") else "mapped_kernel"
+                if io and name in PARENT:
+                    target = "parent_" + PARENT[name]
+                slots.append(f"boot_point {name},{target}\n")
+            (Path(tmp)/"post_slots.inc").write_bytes("".join(slots).encode("ascii"))
+            flags.extend(["-I", tmp])
         subprocess.run([zig, "cc", "-target", "aarch64-freestanding-none", "-c", *flags,
                         Path(__file__).with_suffix(".S"), "-o", obj], check=True)
         subprocess.run([zig, "objcopy", "-O", "binary", "-j", ".text", obj, raw], check=True)
@@ -149,11 +212,11 @@ def trace(kernel, native, zig, *, vm=False, boot=False):
             not any(native[NATIVE+PAD-ENTRY:NATIVE+PAD-ENTRY+len(code)]), "startup padding")
     out = bytearray(kernel)
     out[PAD:PAD+len(code)] = code
-    if vm or boot:
+    if vm or boot or io:
         require(struct.unpack_from("<I", out, MAP_CALL)[0] == 0x94000000, "map call")
         struct.pack_into("<I", out, MAP_CALL, branch(MAP_CALL, IO_MAP) | (1 << 31))
-    tag = "F05" if boot else "F04" if vm else "F03"
-    sites = BOOT_SITES if boot else VM_SITES if vm else SITES
+    tag = "F06" if io else "F05" if boot else "F04" if vm else "F03"
+    boot = boot or io
     for i, (site, old, name) in enumerate(sites):
         dest = PAD + (40 if boot else 64 if vm else 128)*i
         tail = dest + (36 if boot else 44 if vm else 68)
