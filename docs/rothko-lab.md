@@ -1391,3 +1391,9 @@ policy authentication us=175958
 ```
 
 策略装载平均 104.85 MiB/s，另耗时 175958 微秒打开两份策略。OS 和 SystemOS 的首块均经正常读取接口交付给探测器并通过逐块认证和 NXSB 检查。未看到 MSTATE、MEDPUB、OSCALL、SYCALL、APCALL 或 ROOT。两次首块读取发生在注册服务之前。日志无法确认匹配工作是否已经执行，也不能判断重启原因。F35 的根卷认证问题及 Data 挂载仍未解决。下一步跟踪 IOService 发布、匹配与客户端关联。
+
+### F39 同步匹配实验
+
+`--sync-os PUBLIC_ANCHOR` 与 `fileset_volume.py --f39` 沿用 F38 读盘和认证路径。仅对 OS 设备使用 kIOServiceSynchronous。AppOS、SystemOS 沿用原有注册方式。依据 ac9718fb1af6 的 IOService::startMatching，同步调用可能等待子服务完成。观察到 OSSYNC 但无 OSBACK 时，不能推断具体阻塞位置。
+
+NOTIFY 表示两个通知均已安装，NONOT! 表示至少一个不可用。OSPUB!、OSMAT! 只记录目标 OS 设备的发布和匹配通知。OSBACK 之后读取 getState、getBusyState 和有无直接客户端。CLIENT 不能确定客户端类型或挂载状态。主机检查生成的三个注册点，并用合成的状态字 0x1e 和繁忙计数 0 测试解码。

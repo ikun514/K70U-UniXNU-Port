@@ -104,7 +104,7 @@ def enable_appos_media(core, trace=False):
 ''' + link))
 
 
-def trace_builder(work, anchor=None, g1=False, probe_io=False):
+def trace_builder(work, anchor=None, g1=False, probe_io=False, sync_os=False):
     # Only the F34 read-only transport and logging backend are reused. XNU
     # changes come exclusively from the ordered device series.
     media = work / "trace-media"
@@ -123,11 +123,11 @@ def trace_builder(work, anchor=None, g1=False, probe_io=False):
     shutil.copyfile(ROOT / "drivers/RothkoRamMedia/BootTrace.cpp", media / "BootTrace.cpp")
     if anchor:
         import runpy
-        runpy.run_path(str(ROOT / "scripts/entry/stage_verified.py"))["stage"](media, anchor, g1, probe_io)
+        runpy.run_path(str(ROOT / "scripts/entry/stage_verified.py"))["stage"](media, anchor, g1, probe_io, sync_os)
     return media / "build.py"
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False):
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, sync_os=False):
     trace = trace or anchor is not None
     pins = tomllib.loads((ROOT / "iphone-reference.toml").read_text(encoding="utf8"))
     revision = pins["iphone_reference"]["revision"]
@@ -165,7 +165,7 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                     device / pins["iphone_reference"]["path"]], check=True)
     patch_tools(core, deps / "diting", revision)
     if appos_media or trace:
-        builder = trace_builder(work, anchor, g1, probe_io) if trace else ROOT / "drivers/RothkoRamMedia/build.py"
+        builder = trace_builder(work, anchor, g1, probe_io, sync_os) if trace else ROOT / "drivers/RothkoRamMedia/build.py"
         os.environ["ROTHKO_MEDIA_BUILDER"] = str(builder)
         enable_appos_media(core, trace)
     args = ["-D", device, "--local-module", f"soc:mt6989={work / 'soc'}", "--out", work / "out"]
@@ -215,7 +215,7 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
             require("_rothkoTrace35" in names and b"ROOTAUTH_RO_ALLOW" not in image.read_bytes(),
                     "Unexpected diagnostic kernel")
             if anchor:
-                label = "F38" if probe_io else "F37" if g1 else "F36"
+                label = "F39" if sync_os else "F38" if probe_io else "F37" if g1 else "F36"
                 require({"_vr_open", "_vr_verify_block", "_vr_xnu_crypto"}.issubset(names)
                         and f"K70U-{label}:VROK!!".encode() in image.read_bytes(),
                         "missing signed UFS filter")
@@ -229,6 +229,8 @@ if __name__ == "__main__":
     parser.add_argument("work", type=Path, help="New output directory outside the device repository")
     parser.add_argument("-j", type=int, default=min(os.cpu_count() or 4, 16))
     media = parser.add_mutually_exclusive_group()
+    media.add_argument("--sync-os", type=Path, metavar="PUBLIC_ANCHOR",
+                       help="F39: synchronously match the verified OS provider")
     media.add_argument("--probe-media", type=Path, metavar="PUBLIC_ANCHOR",
                        help="F38: signed pre-publication reads and IOStorage callback markers")
     media.add_argument("--g1-media", type=Path, metavar="PUBLIC_ANCHOR",
@@ -253,5 +255,6 @@ if __name__ == "__main__":
                 and os.access(linker, os.X_OK), "set UNIXNU_LTO_LD to an absolute LTO-enabled ld64 path")
         os.environ["UNIXNU_LTO_LD"] = linker
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
-          args.appos_media, args.trace_boot, args.verified_media or args.g1_media or args.probe_media,
-          bool(args.g1_media or args.probe_media), bool(args.probe_media))
+          args.appos_media, args.trace_boot, args.verified_media or args.g1_media or args.probe_media or args.sync_os,
+          bool(args.g1_media or args.probe_media or args.sync_os),
+          bool(args.probe_media or args.sync_os), bool(args.sync_os))
