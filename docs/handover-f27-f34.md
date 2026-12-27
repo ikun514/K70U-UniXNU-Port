@@ -90,3 +90,7 @@ Android `dmesg` 与 DT 核对确认 `ufshci@112b0000` **无 `iommus` 属性**，
 2. **准备可写 `/private/var`（`Data`）卷**：参考 `UniXNU` 的 `offline-owner-systemos-mount.patch` 中的 `native_owner_data_prepare`，先用稀疏 RAM 盘挂载 `/private/var`，避免改动更多 UFS 分区。
 3. **打开 `HS-G1` 提速**：一旦 `dyld_shared_cache` 开始大量换页，开启 `NativeMtkUfs.cpp` 里已有的 `gearUpHighSpeed()`（PWM-G1 仅数 MB/s，HS-G1 约 8 倍提速）。
 4. **后续硬件阻塞点**：`F19` 已观测到的 `IOAESAccelerator` / `AKSKernelServices` / `sep-endpoint` / `AppleCredentialManager` 等待、8 核 SMP、触控（FocalTech SPI6）与显示/GPU（Immortalis-G720）。
+
+---
+
+本交接记录（F27–F34）由 **Antigravity**（Gemini）协作完成。
