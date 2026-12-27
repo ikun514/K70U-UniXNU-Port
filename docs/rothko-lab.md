@@ -1268,3 +1268,9 @@ python scripts/entry/exec_trace.py CORE DITING dev-f34.macho prelink/kernel.mach
 基于 71fa414 的 `scripts/build-iphone-linux.py DEPS WORK --trace-boot -j 30`。仅将只读介质驱动、内存日志和 BootTrace.cpp 链入开发内核，未调用 F30 至 F34 的外部钩子。根卷认证失败仍由上游处理。AUTH 三个参数分别为 APFS 返回值、所有者策略授权结果、根设备号。ROOT 表示 vfs_mountroot 成功，ACCEPT 才表示已越过认证检查。
 
 原生内核 23809496 字节，24B156 严格预链接输出 93519872 字节，未解析引用和存根均为 0。用 `fileset_volume.py --f35` 和 966c370 固件打包。稀疏卷占 98967552 字节，LZ4 为 49770541 字节，主体为 49778688 字节。实验签名产物 K70U-F35/boot.lab.bin 与机内 b17201 的完整父描述匹配。保留机内 init_boot_b 和 vbmeta_b。离线工具输出的精简父描述不用于手机。
+
+### 解析 F35 日志
+
+在主机运行 `python scripts/entry/boot_trace.py pmsg.bin`。只输出最后一个 UFSIN! 之后的 F35 标记和数字事件。FAULT/RESULT、CALL/RETURN 依靠各自独立的序号匹配。缺失返回值可能源于截断、异步返回或正在处理的请求。CALL 只包含系统调用号，不能推断打开的路径。CLEAN 的 shadow 和 current_init 位用于区分 exec 期间清理的进程。
+
+主机 C++ 测试将 BootTrace.cpp 接到内存外的标准输出。分别生成 2049 次缺页与系统调用请求，解码匹配 35 组缺页、130 组系统调用，无多余或缺失的返回。此结果只验证记录格式与采样。
