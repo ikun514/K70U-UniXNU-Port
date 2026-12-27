@@ -120,3 +120,15 @@ python scripts/build-test-volume.py ../kernel.macho ../rothko.test.adt ../rothko
 | 64 MiB boot 扣除一页头部与测试卷后的余量，未计压缩固件与尾部 | 25,161,728 |
 
 以上为静态估算。实际拼接顺序、对齐、保留区和启动当次可用容量还需分别验证。
+
+### 模拟拼接后的卷定位
+
+```sh
+python scripts/locate-test-volume.py ../images ../rothko.test.fat
+```
+
+本项独立测试在电脑内存中按 vendor ramdisk、测试卷、init_boot ramdisk 的顺序直接拼接，不增加填充，不生成含厂商内容的磁盘文件。模拟总长度为 100,421,969 字节。扫描器依据测试卷标、FAT32 参数、映射范围与 EFI 根目录项定位唯一卷，随后从卷内打开菜单、内核头和 ADT。它不要求 FAT32 卷起点与外层 ramdisk 的扇区对齐。
+
+本次测试卷位于字节偏移 55,688,480，除以 512 余 288。该结果只适用于本次模拟输入。按 512 字节步长从外层起点扫描会漏掉这个卷。后续固件应在已确认的 initrd 边界内定位候选卷，并且只发布定位到的那段只读数据。不得用模拟偏移代替实时测量。
+
+[K70U 的原始固件配置](https://github.com/ChallengeThePeak/Silicium-Rothko/blob/1042eec40697720087cd0955090766112b243cd0/Platforms/Xiaomi/rothkoPkg/UniXNUConfig.dsc.inc)描述零偏移和零长度下的自动查找行为。本轮固定的 [UniXNU 内存盘驱动](https://github.com/UniXNU/UniXNU/blob/988d8affbe863b62a4101cef5164b8acfd1e555e/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.c)普通路径使用 initrd 的起点。主机定位器不改变该驱动，尚无实机 UEFI 取卷结果。
