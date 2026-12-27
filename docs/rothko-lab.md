@@ -1328,3 +1328,17 @@ F36 使用 `fileset_volume.py --f36` 和 966c370 固件。打包时需要策略�
 `scripts/entry/volume_inputs.py IPSW_DIRECTORY` 读取 24B156 BuildManifest.plist 和同目录内三个原始 .root_hash 文件。按 V54AP 抹除安装和升级安装分别取路径和 Personalize 条件，检查独立 IM4P 容器的类型和长度。本机从 board.toml 指定的 Apple 恢复包按 ZIP 区间取得三个成员，每个 229 字节，内含 208 字节载荷。SystemVolume 为 isys，Cryptex1,SystemVolume 为 cssy，Cryptex1,AppVolume 为 casy。两种安装清单均要求个性化。
 
 三份 IM4P 本身都不包含个性化 IM4M。这里没有做签名认证，不能把独立介质签名当作 [Apple 系统卷封印](https://support.apple.com/guide/security/signed-system-volume-security-secd698747c9/web)。本地 OS 的 APFS 读取器报告 role 1、sealed False、快照数 0。仅凭这些输入无法判定 EAUTH 的具体内部原因。
+
+### F36 真机结果
+
+内核 [243a9e7](https://github.com/ikun514/K70U-UniXNU-Port/commit/243a9e741605ce88a53519a1becbbdf6caf5b62f)，打包 [434a0b1](https://github.com/ikun514/K70U-UniXNU-Port/commit/434a0b1d6e9e7d39fd62a3a61f937dd2c5c08676)，固件 966c370。原生内核 23828040 字节，严格预链接产物 93519872 字节，未解析引用和存根均为 0。稀疏卷实占 98975744 字节，LZ4 为 49776014 字节，主体为 49782784 字节。
+
+在指定实验机 Android A 核对独立 unixnu 分区为 sdc93，偏移 16128 MiB 的区间位于两卷外。经 Windows ADB 管道传输首次仅写入 147 字节，改用 adb push 的本地临时文件后，从同一偏移覆盖写入完整 132056192 字节并同步。末块余下 2944 字节沿用原有零填充。临时文件已移除。后续保留此策略，不能把该范围当成空白。未改变 GPT、OS 或 SystemOS。
+
+K70U-F36/boot.lab.bin 与机上 b17201 的完整父描述和 init_boot_b 匹配。硬件 Fastboot 仅刷写 boot_b。重进 Fastboot 确认 A 已成功且可启动，B 未标记成功、可启动、余 6 次。从启动 B 到 ADB 回连约 238 秒。Android A 完成启动，KernelSU uid 0，SELinux Enforcing。boot_b 头为 k70u.uefi=966c370:f36，pmsg 为 272 字节。
+
+```text
+UFSIN! APPHDR CLASOK HOFOK! RSTOK! LNKOK! DSCOK! GPTOK! MANOK! VRLOAD VRHEAD
+```
+
+策略区分配和首批 32 块读取完成。日志未出现 VRHALF、VRIO!!、VRREAD、VRFAIL、VROK!!、ROOT 或 AUTH。尚无证据确认已完成前 16384 块。未证实重启原因。F35 的 EAUTH 仍待解决，不能将其当作本次的停止点。
