@@ -15,6 +15,8 @@ PC, START, EXIT = 0x54a490, 0x54c05c, 0x54c08c
 LINUX_PC = 0x41bfa460
 BLOCK = 8 << 20
 MAGIC = b"\x02\x21\x4c\x18"
+BANNER = 0x12dee81
+BANNER_TEMPLATE = b"K70U-XNU 000000:0:pending!  "
 
 
 def require(ok, reason):
@@ -88,15 +90,23 @@ def pack(boot, shim, kernel, adt, tag):
             b"Linux version 6.1.162-android14-11-gddab21e1a7ae " in raw and
             struct.unpack_from("<3Q", raw, 8) == (0, 0x22b0000, 10) and
             raw[4:8] == branch(BASE+4, LINUX_PC), "unexpected Linux Image")
+    banner = shim[0x300:0x31c] == BANNER_TEMPLATE
     require(len(shim) == 4096 and shim[4:8] == struct.pack("<I", 0x10fffff3)
-            and shim[0x300:0x318] == b"k70u.xnu=000000:pending!"
+            and (banner or shim[0x300:0x318] == b"k70u.xnu=000000:pending!")
             and shim[0x320:0x328] == bytes(8), "wrong return shim")
     require(0 < len(adt) <= 0x4000 and b"iPhone18,2" in adt, "expected lab ADT")
     token = f"k70u.xnu={tag}:pending!".encode()
     raw[4:8] = branch(BASE+4, STUB)
     raw.extend(bytes(STUB-BASE-len(raw)))
     code = bytearray(shim)
-    code[0x300:0x318] = token
+    if banner:
+        require(raw[BANNER:BANNER+30] == b"Sat Dec 26 09:06:57 UTC 2026\n\0"
+                and raw[BANNER-297:BANNER-283] == b"Linux version ", "unexpected banner")
+        label = BANNER_TEMPLATE.replace(b"000000", tag.encode())
+        code[0x300:0x31c] = label
+        raw[BANNER:BANNER+28] = label
+    else:
+        code[0x300:0x318] = token
     code[0x320:0x324] = branch(STUB+0x320, XNU+PC)
     code[0x324:0x328] = branch(STUB+0x324, LINUX_PC)
     raw.extend(code)

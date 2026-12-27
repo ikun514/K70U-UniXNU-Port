@@ -8,6 +8,30 @@ start:
   mov   x8, #0x42400000
   cmp   x19, x8
   b.ne  linux_return
+#ifdef LAB_BANNER
+  // The lab packer reserves the last 28 bytes before the banner newline.
+  // Confirm every byte before the first store. No firmware or initrd writes.
+  movz  x28, #0xee81
+  movk  x28, #0x412d, lsl #16
+  adr   x13, token
+  mov   x14, #0
+banner_match:
+  ldrb  w15, [x28, x14]
+  ldrb  w16, [x13, x14]
+  cmp   w15, w16
+  b.ne  linux_return
+  add   x14, x14, #1
+  cmp   x14, #28
+  b.lo  banner_match
+  add   x28, x28, #18
+  mov   w9, #'D'
+  sturb w9, [x28, #-2]
+  mov   x8, #0x47c80000
+  cmp   x0, x8
+  b.ne  linux_return
+  mov   w9, #'E'
+  sturb w9, [x28, #-2]
+#else
   // The lab initrd includes a literal mailbox. Never write to storage.
   tst   x0, #7
   b.ne  linux_return
@@ -65,6 +89,7 @@ next_byte:
   cmp   x10, x12
   b.ls  scan
   cbz   x28, linux_return
+#endif
   mrs   x8, CurrentEL
   cmp   x8, #4
   b.eq  ready
@@ -76,11 +101,21 @@ ready:
   b.ne  check_mmu
   mrs   x9, sctlr_el2
 check_mmu:
+#ifdef LAB_BANNER
+  mov   w10, #'M'
+  sturb w10, [x28, #-2]
+#endif
   tbnz  x9, #0, linux_return
   // x0 now points at boot_args. The native entry uses x20-x26.
   mrs   x17, daif
   mrs   x16, vbar_el1
   add   x0, x19, #0x1000
+#ifdef LAB_BANNER
+  mov   w10, #'J'
+  sturb w10, [x28, #-2]
+  dc    cvac, x28
+  dsb   sy
+#endif
   b     xnu_entry_branch
 
 .org 0x200
@@ -89,6 +124,10 @@ after_args:
   msr   vbar_el1, x16
   isb
   msr   daif, x17
+#ifdef LAB_BANNER
+  mov   w10, #'R'
+  sturb w10, [x28, #-2]
+#endif
   add   x8, x19, #0x1000
   cmp   x20, x8
   b.ne  linux_return
@@ -116,6 +155,10 @@ hex_loop:
   strb  w12, [x28, x11]
   lsr   x9, x9, #4
   cbnz  x11, hex_loop
+#ifdef LAB_BANNER
+  mov   w10, #'X'
+  sturb w10, [x28, #-2]
+#endif
   dc    cvac, x28
   add   x9, x28, #7
   dc    cvac, x9
@@ -132,13 +175,18 @@ digits:
   .ascii "0123456789abcdef"
 .org 0x300
 token:
+#ifdef LAB_BANNER
+  .ascii "K70U-XNU 000000:0:pending!  "
+#else
   .ascii "k70u.xnu=000000:pending!"
+#endif
 .org 0x320
 xnu_entry_branch:
   .long 0
 linux_entry_branch:
   .long 0
 
+#ifndef LAB_BANNER
 .org 0x340
 find_initrd:
   // K70U passes 32-bit initrd cells. Accept only one of each, and only
@@ -233,4 +281,5 @@ start_name:
   .asciz "linux,initrd-start"
 end_name:
   .asciz "linux,initrd-end"
+#endif
 .org 4096,0
