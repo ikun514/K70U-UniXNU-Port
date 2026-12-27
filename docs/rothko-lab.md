@@ -340,3 +340,9 @@ K70U-b17202/boot.lab.bin 长 67,108,864 字节，压缩内核 32,007,866 字节�
 读取 boot_b 的 Android 主体和上次启动的 42,418 字节 console-ramoops-0，使用 scripts/entry/banner_evidence.py 对照原内核。镜像版本行初值为 b17204:0:pending!。实测 H:07000681 对应高地址 PC 0xfffffff007000680 低 32 位与 SCTLR.M 的组合。检查器还核对高地址的五条指令，拒绝把 M 改成 0 或把阶段改成 V:pending! 的样本。运行时比较的是完整 64 位 PC，实际日志只保存低位。没有实机逐指令跟踪。
 
 原生 XNU 在 0x42950348 主动交回诊断页。高地址读和取指由诊断代码完成，原生 XNU 的 SCTLR 写入与后续 C 入口尚未执行。未观察到 XNU 故障。Linux 的内存盘解码警告、旧 b17201 日志和自动返回 Fastboot 问题仍在。A/B 重试耗尽后自动恢复 A，启动完成，Root 返回 uid 0，SELinux Enforcing。B 优先级和重试次数为 0，未写 A 或 LK。
+
+### b17205 高地址同步异常
+
+开启 LAB_BANNER、LAB_TABLES、LAB_TRANSLATE 和 LAB_VECTOR。与 b17204 使用同一个原生停点。诊断页在高虚拟地址配置 VBAR_EL1 为 0xfffffff007000800，执行 SVC #0x7205。EL1h 同步向量偏移 0x200，分支到 0xfffffff007000700。处理程序读取 ESR_EL1、ELR_EL1、SPSR_EL1 和 VBAR_EL1，检查返回地址 0xfffffff0070006a0、EL1h 和高地址向量基址。执行 ERET 后再检查综合征，成功时由低地址返回路径转录 S 和实际读到的 ESR 低 32 位。
+
+Unicorn 将 SVC 送到主机中断钩子，因此模拟器由钩子填入异常入口状态。向量指令、处理程序、ERET 和恢复地址的指令在仿真器中执行。模拟结果单独不能证明硬件异常投递。检查器按实机载体中的 SVC 立即数推算预期值，另检查向量分支、ESR 读取与 ERET。

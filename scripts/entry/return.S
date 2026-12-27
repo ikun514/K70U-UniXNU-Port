@@ -8,6 +8,9 @@
 #if defined(LAB_TRANSLATE) && !defined(LAB_TABLES)
 #error LAB_TRANSLATE requires LAB_TABLES
 #endif
+#if defined(LAB_VECTOR) && !defined(LAB_TRANSLATE)
+#error LAB_VECTOR requires LAB_TRANSLATE
+#endif
 start:
   mov   x27, x0
   adr   x19, start
@@ -253,6 +256,9 @@ linux_entry_branch:
   .ascii "PT12"
 #ifdef LAB_TRANSLATE
   .ascii "MMU1"
+#ifdef LAB_VECTOR
+  .ascii "SVC1"
+#endif
 #endif
 .org 0x340
 check_tables:
@@ -341,10 +347,19 @@ translate:
   isb
   br    x14
 low_pc:
+#ifdef LAB_VECTOR
+  adr   x11, vectors
+  msr   vbar_el1, x11
+  isb
+#endif
   dsb   sy
   msr   sctlr_el1, x4
   isb
+#ifdef LAB_VECTOR
+  cmp   x6, #'S'
+#else
   cmp   x6, #'H'
+#endif
   b.ne  restore_result
   cmp   x9, x14
   b.ne  restore_failed
@@ -352,13 +367,21 @@ low_pc:
   ldr   w11, [x23]
   cmp   w11, w12
   b.ne  restore_failed
+#ifdef LAB_VECTOR
+  mov   x9, x13
+#else
   and   x10, x10, #1
   orr   x9, x9, x10
+#endif
   b     restore_result
 sync_fault:
   mrs   x9, esr_el1
   mov   w6, #'F'
+#ifdef LAB_VECTOR
+  br    x5
+#else
   b     low_pc
+#endif
 restore_failed:
   mov   x6, #0
 restore_result:
@@ -382,11 +405,55 @@ high_pc:
   adr   x9, high_pc
   mrs   x10, sctlr_el1
   ldr   w12, [x22]
+#ifdef LAB_VECTOR
+  adr   x11, vectors
+  msr   vbar_el1, x11
+  isb
+  mov   x13, #0
+  svc   #0x7205
+resume_svc:
+  movz  w11, #0x7205
+  movk  w11, #0x5600, lsl #16
+  cmp   w13, w11
+  b.ne  sync_fault
+  mov   w6, #'S'
+  br    x5
+.org 0x700
+check_svc:
+  mrs   x13, esr_el1
+  mrs   x1, elr_el1
+  adr   x2, resume_svc
+  cmp   x1, x2
+  b.ne  sync_fault
+  mrs   x1, spsr_el1
+  and   x1, x1, #15
+  cmp   x1, #5
+  b.ne  sync_fault
+  mrs   x1, vbar_el1
+  adr   x2, vectors
+  cmp   x1, x2
+  b.ne  sync_fault
+  tbnz  x1, #63, resume_high
+  b     sync_fault
+resume_high:
+  eret
+#else
   mov   w6, #'H'
   br    x5
+#endif
 .org 0x800
 vectors:
+#ifdef LAB_VECTOR
+  .rept 4
+  b     sync_fault
+  .space 124
+  .endr
+  b     check_svc
+  .space 124
+  .rept 11
+#else
   .rept 16
+#endif
   b     sync_fault
   .space 124
   .endr

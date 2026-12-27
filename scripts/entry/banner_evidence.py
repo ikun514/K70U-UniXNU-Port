@@ -16,7 +16,19 @@ def table_evidence(body, kernel, console):
     tag = label[9:15]
     n, = struct.unpack_from("<I", body, 8)
     stop = exit_point(raw)
-    if stop == TRANSLATE_EXIT:
+    if stop == TRANSLATE_EXIT and tag == b"b17205":
+        require(n == 32009651 and raw[STUB-BASE+0x330:STUB-BASE+0x334] == b"SVC1",
+                "different vector carrier")
+        require(struct.unpack_from("<I", raw, STUB-BASE+0xa00)[0] ==
+                struct.unpack("<I", branch(STUB+0xa00, STUB+0x700))[0], "EL1h vector")
+        require(struct.unpack_from("<I", raw, STUB-BASE+0x700)[0] == 0xd538520d
+                and struct.unpack_from("<I", raw, STUB-BASE+0x73c)[0] == 0xd69f03e0,
+                "syndrome read or ERET")
+        svc, = struct.unpack_from("<I", raw, STUB-BASE+0x69c)
+        require((svc & 0xffe0001f) == 0xd4000001, "SVC opcode")
+        stage_code = b"S"
+        value = (0x15 << 26) | (1 << 25) | ((svc >> 5) & 0xffff)
+    elif stop == TRANSLATE_EXIT:
         require(tag == b"b17204" and n == 32009554, "different translation carrier")
         require(struct.unpack_from("<4I", raw, STUB-BASE+0x500) ==
                 (0xd5033f9f, 0xd518100a, 0xd5033fdf, 0xd61f01c0), "MMU branch")

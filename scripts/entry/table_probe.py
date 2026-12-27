@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 import struct
 
-from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE
+from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_INTR
 import unicorn.arm64_const as ac
 from pack import (BASE, BANNER, BANNER_TEMPLATE, STUB, XNU, PC, START, TABLE_EXIT, TRANSLATE_EXIT,
                   LINUX_PC, TABLE_ROOT, TABLE_WINDOW, VM, decode, require, branch, stage)
@@ -52,6 +52,7 @@ def payload(image, kernel):
 
 def simulate(raw, corrupt=False):
     stop = exit_point(raw)
+    vector = raw[STUB-BASE+0x330:STUB-BASE+0x334] == b"SVC1"
     cpu = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
     cpu.ctl_set_cpu_model(ac.UC_CPU_ARM64_MAX)
     # Match the AArch64 non-secure EL1 context in the original entry emulator.
@@ -90,7 +91,21 @@ def simulate(raw, corrupt=False):
                     and cpu.cpr_read(3, 0, 2, 0, 1) == TABLE_ROOT+4096, "TTBRs")
             translated.append(pc)
 
-        cpu.hook_add(UC_HOOK_CODE, inspect_alias, begin=high, end=high+16)
+        cpu.hook_add(UC_HOOK_CODE, inspect_alias, begin=high, end=high+(0x380 if vector else 16))
+        if vector:
+            # Unicorn reports SVC to the host. Supply exception entry only.
+            # The vector branch, handler, ERET and resumed code are executed.
+            def enter(cpu, event, arg):
+                resume = cpu.reg_read(ac.UC_ARM64_REG_PC)
+                base = cpu.cpr_read(3, 0, 12, 0, 0)
+                require(event == 2 and resume == high+32 and base == high+0x180,
+                        f"unexpected interrupt {event} at {resume:#x}")
+                cpu.cpr_write(3, 0, 5, 2, 0, 0x56007205)
+                cpu.cpr_write(3, 0, 4, 0, 1, resume)
+                cpu.cpr_write(3, 0, 4, 0, 0, cpu.reg_read(ac.UC_ARM64_REG_PSTATE))
+                cpu.reg_write(ac.UC_ARM64_REG_PC, base+0x200)
+
+            cpu.hook_add(UC_HOOK_INTR, enter)
     cpu.emu_start(BASE, LINUX_PC, count=100000)
     require(cpu.reg_read(ac.UC_ARM64_REG_PC) == LINUX_PC, "no return")
     require(cpu.reg_read(ac.UC_ARM64_REG_SP) == 0x84000
@@ -104,9 +119,16 @@ def simulate(raw, corrupt=False):
     if not corrupt:
         require(cpu.mem_read(TABLE_ROOT, SIZE) == expected_tables(), "table contents")
     if stop == TRANSLATE_EXIT:
-        require(translated == ([] if corrupt else list(range(high, high+20, 4))),
-                f"unexpected high address trace {translated}")
+        if vector and not corrupt:
+            require(translated[:9] == [*range(high, high+32, 4), high+0x380]
+                    and translated[9] == high+0x80 and translated[-6:] == list(range(high+32, high+56, 4)),
+                    f"unexpected vector trace {translated}")
+        else:
+            require(translated == ([] if corrupt else list(range(high, high+20, 4))),
+                    f"unexpected high address trace {translated}")
     expected = b"H:07000681" if stop == TRANSLATE_EXIT else b"T:43a00601"
+    if vector:
+        expected = b"S:56007205"
     require(result == (b"B:pending!" if corrupt else expected), f"unexpected stage {result}")
     print(f"{len(hits)} native PCs including exit, 12 pairs, {result.decode()}, Linux ABI restored")
 
