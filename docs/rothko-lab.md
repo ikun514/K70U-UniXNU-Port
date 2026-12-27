@@ -154,3 +154,19 @@ python scripts/locate-test-volume.py ../images ../rothko.test.fat
 | `0x2FDF50` | UniXNU |
 
 本次没有封装 Android boot 镜像，没有在手机上运行 SEC 或跳转内核。栈、堆和实际保留区的对应关系仍未确认。请勿将 FD 写入任一手机分区。
+
+### v4 离线样本与 DXE 仿真
+
+[独立引导页与指令仿真器](https://github.com/ikun514/Silicium-Rothko/tree/48c5c0c8e14e55abd0dd564f724ab4ef44ee3163/Platforms/Xiaomi/rothkoPkg/BootShim)使用同版本 Android 镜像的头部字段。原通用引导页把固件基址填入了 [ARM64 Image 加载偏移](https://docs.kernel.org/arch/arm64/booting.html)。实验机配套内核的偏移为 0，标志为 0xA。新引导页仅接受 0x40000000 的源地址，将紧随其后的 FD 复制到 0x40400000。任何其他源地址或未通过边界检查的交接都会进入等待循环。不能拿它试刷。
+
+使用 Zig 0.13、Python 3.12、Unicorn 2.1.4 和 lz4 4.4.5，先按固件仓库的说明编译引导页和执行仿真，再从设备仓库执行下列命令。将本地配套镜像目录、引导页、db63110 固件以及 40 MiB 测试卷路径传入脚本。
+
+```sh
+python scripts/build-uefi-lab.py "$IMAGES" "$SHIM" "$FD" "$FAT" ../K70U-48c5c0c.offline-v4.bin
+```
+
+样本采用原机 legacy LZ4 格式，压缩内核区为 338,158 字节，FAT 偏移 344,064，样本总长 42,287,104 字节。回读解包已验证。样本不包含厂商组件，内含合成 ADT 和未做系统预链接的内核。尚未确认本机是否传递 boot 内附加的 ramdisk，实际 initrd 的位置、组成和保留区未知。
+
+仿真从引导页开始，读取配套 vendor_boot 的基础设备树。七种无效输入在第一次写入前停止。有效输入保留 x0，完成固件搬移和清栈，到达 SecEntry 0x40402404。按非安全 AArch64 EL1 状态初始化后，固件启用了 MMU，并在 0x40681688 建立记录设备树地址的 HOB。ArmGicDxe 执行至 0x40AEADBC，读取 0x0C400004 的 GICD_TYPER 时因缺少硬件模型停止。没有模拟寄存器返回值，也没有执行 XNU。
+
+实机 Android 的 `/proc/interrupts` 显示 GICv3 上的 arch_timer 为 27、SPI6 为 303、ufshcd 包含 313，触控走 mtk-eint 4。观察到的最大 GICv3 编号为 982，不能由此推定完整的 GICD_TYPER 值。设备仍在 Android A 槽。
