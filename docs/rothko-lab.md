@@ -140,3 +140,17 @@ python scripts/locate-test-volume.py ../images ../rothko.test.fat
 驱动读取 x0 交接的设备树及 chosen 中的 initrd 边界，只有在既有保留窗口内找到唯一的 K70UTEST 卷时才发布只读 Block I/O。Zig 0.13 独立编译出了 AArch64 目标文件。Android 实验机上执行 `rothko-dxe-check K70U-iPhone27-native.test.fat`，用模拟的 HOB、设备树和启动服务调用同一驱动入口。卷起点为 55,688,480 字节，读到 81,920 个扇区，首尾读取正常。截断、重复卷、越界和写请求均被拒绝。
 
 这次运行没有进入 UEFI。真实保留区、initrd 位置和显示缓冲区仍需确认。早期 SEC 会向预设 pstore 地址写入，调试配置还会清屏。不能用该结果推断镜像可刷。没有改动槽位或 LK。
+
+### UEFI RELEASE 构建
+
+[固件源码 db63110](https://github.com/ikun514/Silicium-Rothko/tree/db6311053464bbd1dbbfe313ce7b8d14eb68eed7) 在 Ubuntu 24.04、Clang 18.1.3、Python 3.12.3 环境下完成了 [AArch64 RELEASE 构建](https://github.com/ikun514/Silicium-Rothko/blob/e6d3b1e/Platforms/Xiaomi/rothkoPkg/README.md)。输出 `SILICIUM_UEFI.fd` 为 2,097,152 字节。构建工具检查了 54 个模块。RELEASE 的 SEC 使用 MDEPKG_NDEBUG 和空调试库，跳过原有早期 pstore 与清屏操作。显示驱动要求实时设备树提供完整缓冲区信息，并检查扫描层。
+
+解开实际 FD 的 LZMA 引导区段后，在内层 FV 的下列文件偏移找到了对应模块。构建报告也列出了 DiskIoDxe、PartitionDxe 和 Fat。未选入 MtkUfsDxe、UFS 直通、SCSI 和 RothkoHighMemDxe。
+
+| 内层偏移 | 模块 |
+| --- | --- |
+| `0x263C20` | RothkoRamDiskDxe |
+| `0x268C80` | DarwinBoot |
+| `0x2FDF50` | UniXNU |
+
+本次没有封装 Android boot 镜像，没有在手机上运行 SEC 或跳转内核。栈、堆和实际保留区的对应关系仍未确认。请勿将 FD 写入任一手机分区。
