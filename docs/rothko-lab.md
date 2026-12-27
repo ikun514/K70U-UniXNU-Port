@@ -94,3 +94,29 @@ emit_size() {
 ```
 
 退出状态 2–3 表示输入长度或传输异常，4 表示内核解析失败，5–6 表示 ADT 解析失败或包含不支持的组件，7–10 表示内存窗口或布局检查失败。本轮旧版 Windows adb 的直接二进制标准输入传输中断，改用手机本地管道后完成解析。手机上的三个临时文件已删除。
+
+## B 槽与独立测试卷
+
+在目标机执行 `lpdump --slot=1`，10 个 B 槽逻辑分区的 Extents 均为空。fastbootd 报告快照状态 none，system_b 与 vendor_b 大小为 0。vendor_boot_b 容量为 64 MiB，未得到可用的 max-fetch-size，无法判定分区内容。退出 fastbootd 后 Android 从 A 槽正常启动。
+
+依据 [AOSP 的 A/B 说明](https://source.android.com/docs/core/ota/ab/ab_implement)，设置活动槽会清除该槽的不可启动标记并重置重试计数。[Virtual A/B](https://source.android.com/docs/core/ota/virtual_ab) 中的动态分区可以依赖快照。修改标记不会创建缺失的系统数据。当前没有经过验证的独立 B 槽启动载荷，保留 A 槽活动状态。
+
+### 生成离线 FAT32 测试卷
+
+使用 Python 3.12。先按本页 ADT 流程加上 `--output ../rothko.test.adt` 生成合成测试树。原生内核可取自[主机构建](linux-build.md)。可选的 `--android-images` 仅读取同版 boot、init_boot 和 vendor_boot 的 v4 头部。
+
+```sh
+python -m pip install pyfatfs==1.0.5 "setuptools<81"
+python scripts/build-test-volume.py ../kernel.macho ../rothko.test.adt ../rothko.test.fat --android-images ../images
+```
+
+卷内的 EFI/UniXNU/unixnu.toml 指向 Payloads/kernel.macho，旁边放置 kernel.macho.adt。已回读目录、菜单路径与文件大小。测试卷不含 UEFI、系统预链接结果或 Android 启动头，不能写入分区。
+
+| 计算项 | 字节 |
+| --- | ---: |
+| FAT32 测试卷 | 41,943,040 |
+| 三个 ramdisk 各自向上对齐到 4096 后的合计 | 100,425,728 |
+| 旧 113 MiB initrd 窗口的理论余量，未计 bootconfig | 18,063,360 |
+| 64 MiB boot 扣除一页头部与测试卷后的余量，未计压缩固件与尾部 | 25,161,728 |
+
+以上为静态估算。实际拼接顺序、对齐、保留区和启动当次可用容量还需分别验证。

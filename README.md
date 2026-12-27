@@ -7,7 +7,7 @@
 
 ## 当前进度
 
-[实验机记录](docs/rothko-lab.md)已确认本机使用 FocalTech 触控和 N12 36 面板。引导加载程序拒绝一次性启动命令，手机已正常返回 Android。尚未运行 iOS。
+[实验机记录](docs/rothko-lab.md)已确认本机使用 FocalTech 触控和 N12 36 面板。引导加载程序拒绝一次性启动命令，手机已正常返回 Android A 槽。[40 MiB FAT32 测试卷](docs/rothko-lab.md)已完成菜单与文件布局验证，不能直接刷入。
 
 | 范围 | 状态 |
 | --- | --- |
