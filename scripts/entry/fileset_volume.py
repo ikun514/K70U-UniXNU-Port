@@ -19,7 +19,7 @@ from strict_fileset import git, require, verify
 ROOT = Path(__file__).resolve().parents[2]
 MIB = 1 << 20
 BASE = "/EFI/UniXNU/"
-TAGS = tuple(f"F{n:02d}" for n in range(1, 24))
+TAGS = tuple(f"F{n:02d}" for n in range(1, 25))
 CONFIG = b"""version = 1
 [boot]
 timeout = 8
@@ -62,7 +62,22 @@ def caches(manifest, im4p_payload):
     return struct.pack("<4I", 3, *offsets) + b"".join(items)
 
 
-def inputs(deps, dtb, manifest, *, xnu_handle=False, match_os=False):
+def app_disk(manifest):
+    info = plistlib.loads(manifest.read_bytes())
+    ids = [i for i in info["BuildIdentities"] if i["Info"]["DeviceClass"] == "v54ap"
+           and i["Info"]["Variant"] == "Customer Erase Install (IPSW)"]
+    require(len(ids) == 1 and info["ProductBuildVersion"] == "24B156", "AppOS identity")
+    name = ids[0]["Manifest"]["Cryptex1,AppOS"]["Info"]["Path"]
+    require(name == "141-08824-252.dmg", "AppOS member")
+    path = manifest.parent / name
+    require(path.stat().st_size == 16*MIB, "expected full AppOS")
+    data = path.read_bytes()
+    require(struct.unpack_from("<4sIQ", data, 32) == (b"NXSB", 4096, 4096) and
+            data[72:88] == bytes.fromhex("9c3669b56de743ac8b4a034966b4e557"), "AppOS container")
+    return data
+
+
+def inputs(deps, dtb, manifest, *, xnu_handle=False, match_os=False, ramdisk=False):
     sys.path.insert(0, str(deps / "core/scripts"))
     from unixnu.devicetree import generate, read_fdt
     from unixnu.ipsw import im4p_payload
@@ -74,7 +89,7 @@ def inputs(deps, dtb, manifest, *, xnu_handle=False, match_os=False):
     reference = tomllib.loads(profile.decode())
     config = merge(reference, board)
     options = config["payload"]["adt"]
-    # F20 through F23 exercise the pinned OS selector. It never enables storage.
+    # F20 through F24 exercise the pinned OS selector. It never enables storage.
     root_uuid = None
     if match_os:
         root_uuid = reference["root"]["os_volume_uuid"]
@@ -85,19 +100,20 @@ def inputs(deps, dtb, manifest, *, xnu_handle=False, match_os=False):
                 "inconsistent iPhone OS root selector")
     else:
         options.pop("root_match_volume_uuid", None)
-    adt = generate(dtb, config, unique_chip_id=helper["TEST_ID"], trust=True)
+    adt = generate(dtb, config, unique_chip_id=helper["TEST_ID"], data=ramdisk, trust=True)
     if xnu_handle:
         adt = helper["gic_handle"](adt)
-    helper["verify"](read_fdt(dtb.read_bytes()), adt, trust=True, root_uuid=root_uuid)
+    helper["verify"](read_fdt(dtb.read_bytes()), adt, trust=True, root_uuid=root_uuid, ramdisk=ramdisk)
     return adt, caches(manifest, im4p_payload)
 
 
-def volume(path, files):
-    require(sum(map(len, files.values())) < 94*MIB, "fileset exceeds FAT32 budget")
+def volume(path, files, *, sparse=False):
+    size = (112 if sparse else 96)*MIB
+    require(sum(map(len, files.values())) < size - 2*MIB, "fileset exceeds FAT32 budget")
     with path.open("xb") as f:
-        f.truncate(96*MIB)
+        f.truncate(size)
     fat = PyFat()
-    fat.mkfs(str(path), PyFat.FAT_TYPE_FAT32, size=96*MIB, label="K70UTEST")
+    fat.mkfs(str(path), PyFat.FAT_TYPE_FAT32, size=size, label="K70UTEST")
     fat.close()
     with PyFatFS(str(path)) as fs:
         fs.makedirs(BASE + "Payloads")
@@ -107,8 +123,11 @@ def volume(path, files):
         for name, data in files.items():
             require(fs.getsize(BASE + name) == len(data), "bad volume entry " + name)
     raw = path.read_bytes()
-    require(len(raw) == 96*MIB and raw[71:90] == b"K70UTEST   FAT32   " and raw[13] == 1,
+    require(len(raw) == size and raw[71:90] == b"K70UTEST   FAT32   " and raw[13] == 1,
             "unexpected FAT32 geometry")
+    if sparse:
+        from sparse_fat import pack_sparse
+        return pack_sparse(raw)
     return raw
 
 
@@ -132,7 +151,9 @@ def pack(images, shim, fd, disk, *, tag="F01"):
         header = bytearray(f.read(4096))
     require(not any(header[44:]) and not any(header[12:16]), "unexpected Android v4 reference")
     require(tag in TAGS, "unknown build")
-    token = ("k70u.uefi=3e0d77d:" + tag.lower()).encode()
+    version = "966c370" if tag == "F24" else "3e0d77d"
+    require((disk[:8] == b"K70USP01") == (tag == "F24"), "FAT encoding mismatch")
+    token = f"k70u.uefi={version}:{tag.lower()}".encode()
     header[44:44+len(token)] = token
     struct.pack_into("<I", header, 8, len(payload))
     body = header + payload + bytes(-len(payload) % 4096)
@@ -145,6 +166,8 @@ def main():
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
     mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--f24", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
+                      help="pass 24B156 AppOS as a non-root memory device with sparse FAT firmware")
     mode.add_argument("--f23", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
                       help="read MT6989 reference clock and IP version on a disabled host")
     mode.add_argument("--f22", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
@@ -192,7 +215,8 @@ def main():
     args = cli.parse_args()
     require(not args.output.resolve().is_relative_to(ROOT) and args.output.name.endswith(".offline.bin"),
             "use an external *.offline.bin")
-    require(args.fd.name == "SILICIUM_UEFI-3e0d77d-release.fd", "use the matched board RELEASE FD")
+    version = "966c370" if args.f24 else "3e0d77d"
+    require(args.fd.name == f"SILICIUM_UEFI-{version}-release.fd", "use the matched board RELEASE FD")
     report = json.loads(args.kernel.with_suffix(".json").read_text("utf8"))
     verify(report, args.kernel)
     require(report["matcher_version"] == 14 and Path(report["output"]).resolve() == args.kernel.resolve(),
@@ -201,7 +225,7 @@ def main():
     config = CONFIG
     tag = next((t for t in TAGS[1:] if getattr(args, t.lower())), "F01")
     adt, trust = inputs(args.deps, args.dtb, args.manifest, xnu_handle=tag >= "F08",
-                        match_os=tag >= "F20")
+                        match_os=tag >= "F20", ramdisk=tag == "F24")
     if tag != "F01":
         if tag in ("F21", "F22", "F23"):
             from f21_trace import trace
@@ -211,7 +235,7 @@ def main():
             from f03_trace import trace
         native, zig = getattr(args, tag.lower())
         options = {"F04": {"vm": True}, "F05": {"boot": True}, "F06": {"io": True}}.get(tag, {})
-        if "F07" <= tag <= "F20":
+        if "F07" <= tag <= "F20" or tag == "F24":
             options = {"dt": True, "dt_tag": tag}
         if tag in ("F22", "F23"):
             options = {"power": True, "refclk": tag == "F23"}
@@ -225,8 +249,28 @@ def main():
                 "expected F11 kernel arguments")
     files = {"unixnu.toml": config, "Payloads/kernel.macho": kernel,
              "Payloads/kernel.macho.adt": adt, "Payloads/kernel.macho.trustcache": trust}
+    if tag == "F24":
+        # DarwinBoot PlaceImage aligns kernel end, arguments and ADT to 16 KiB.
+        # The F24 mdevadd observer checks this displacement against its own PC.
+        from f02_trace import PAD
+        end = 0
+        offset = 32
+        for _ in range(struct.unpack_from("<I", kernel, 16)[0]):
+            command, size = struct.unpack_from("<II", kernel, offset)
+            if command == 25:
+                start, length = struct.unpack_from("<QQ", kernel, offset + 24)
+                end = max(end, start + length)
+            offset += size
+        ramdisk = ((end - 0xfffffff007004000 + 0x3fff) & ~0x3fff) + 0x8000
+        require(0 < len(adt) <= 0x4000 and ramdisk - (PAD & ~4095) == 0x1b55000,
+                "RAMDisk layout mismatch")
+        files["Payloads/AppOS.img"] = app_disk(args.manifest)
+        files["unixnu.toml"] = config.replace(b'args = ', b'initrd = "Payloads/AppOS.img"\nargs = ')
+        selected = tomllib.loads(files["unixnu.toml"].decode())["entry"][0]
+        require(selected["initrd"] == "Payloads/AppOS.img" and
+                selected["args"] == "-v use_contiguous_hint=0", "non-root AppOS handoff")
     with tempfile.TemporaryDirectory() as temp:
-        disk = volume(Path(temp) / "fileset.fat", files)
+        disk = volume(Path(temp) / "fileset.fat", files, sparse=tag == "F24")
         body = pack(args.images, args.shim.read_bytes(), args.fd.read_bytes(), disk, tag=tag)
     with args.output.open("xb") as f:
         f.write(body)

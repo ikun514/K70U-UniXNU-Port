@@ -82,7 +82,7 @@ def gic_handle(blob):
     return result
 
 
-def verify(tree, blob, *, trust=False, root_uuid=None):
+def verify(tree, blob, *, trust=False, root_uuid=None, ramdisk=False):
     nodes = read_adt(blob)
     root = "/device-tree"
     paths = {path.removeprefix(root): props for path, props in nodes.items()}
@@ -109,7 +109,11 @@ def verify(tree, blob, *, trust=False, root_uuid=None):
         selector = plistlib.loads(raw[:-1], fmt=plistlib.FMT_XML)
         require(selector == {"IOProviderClass": "IOMedia", "IOPropertyMatch": {"UUID": root_uuid}},
                 "Invalid root-matching dictionary")
-    require(set(memory_map) == ({"name", "TrustCache"} if trust else {"name"})
+    expected = {"name", "TrustCache"} if trust else {"name"}
+    if ramdisk:
+        require(memory_map.get("RAMDisk") == bytes(16), "Expected empty RAMDisk handoff")
+        expected.add("RAMDisk")
+    require(set(memory_map) == expected
             and not any(k.startswith("darwinboot-") for k in chosen), "Unexpected boot mapping")
 
     hw = {entry.name: entry for entry in tree.children if entry.enabled()}

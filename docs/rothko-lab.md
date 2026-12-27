@@ -1126,3 +1126,11 @@ DITING 为本地参考仓库，脚本从 iphone-reference.toml 锁定的提交�
 ### AppCryptex 读取结果
 
 e19e0ef，Windows 上的 Zig C++17 和参考读取器 54b7cd5。15 次请求读到 AppCryptex，卷 UUID 为 3A8063C9-676F-44A3-B140-FE3C61DD90AE，容器检查点 XID 为 15，卷标记为 sealed。分段及末块数据都一致。加 --directory 后共 19 次读请求逐字节符合原文件，参考程序在读取文件系统树的第 21 块时报 bad Fletcher-64 checksum。该块的前 32 字节均为零，节点标志为 0x19。保留失败结果，没有改变读取器的校验行为。上述结果不能证明文件树可遍历、手机已读盘或系统已挂载。
+
+### F24 将完整 AppOS 交给 XNU
+
+[966c370 固件](https://github.com/ikun514/Silicium-Rothko/commit/966c370097752f48c89a81fddd03138c43918fe6)的 RothkoRamDiskDxe 在固定 96 MiB 预留区识别 112 MiB 逻辑 FAT32。复用 120 MiB Image 和原有内存表，不移动 DTB。前 2 MiB 连续保存，其余全零页在读取时补零，非零页依次存放。本次 RELEASE 由 54 个 EFI 模块构建，不含 UFS 或 SCSI。实验机在 Android 用户进程中运行源自该驱动的 AndroidHarness，输入 F24 解包的实际卷和引导页。页号异常、物理范围、根目录范围、跨空洞、末扇区、越界和拒绝写入测试通过。
+
+fileset_volume.py --f24 NATIVE ZIG 使用 24B156 原始 AppOS 作为 UniXNU initrd，DarwinBoot 填写 /chosen/memory-map/RAMDisk。OS 根匹配与 F20 相同，不指定 md0 为根设备。保留固件对内存盘的正常分配，未追加 UFS、OS、SystemOS 或 Data。ADT 14352 字节，卷占用 98914304 字节，LZ4 49743824 字节。实际使用 b17201 完整父描述与 init_boot，禁止使用独立签名工具的简化父描述。
+
+check_f03.py FILESET NATIVE ZIG --f24 在 Unicorn 检查 21 个诊断位置。MDPATH、MDADDR 和 MDADD! 在开发内核 IOFindBSDRoot 的内存映射查找、地址转换和 mdevadd 调用前。MDFAIL 记录 mdevadd 失败路径。MDGOOD 位于设备创建成功的 printf 调用前。只有当页数为 4096、当前地址转换成功、物理页差符合 DarwinBoot PlaceImage 的布局、容器头为 NXSB 且块大小和块数均为 4096 时，才改为 MDNXSB。该标记仅说明注册和内存中的容器头读取结果。

@@ -120,7 +120,10 @@ emit_pc:
   strb w14, [x11]
   b record_done
 #ifdef K70U_F15
-#ifdef K70U_F20
+#ifdef K70U_F24
+panic_label: .ascii "K70U24P:"
+sync_label: .ascii "F24:S00:"
+#elif defined(K70U_F20)
 panic_label: .ascii "K70U20P:"
 sync_label: .ascii "F20:S00:"
 #elif defined(K70U_F19)
@@ -522,6 +525,45 @@ root_delta: .quad (0x3ddf500 - 0xdf7000)
 #if defined(K70U_F04) || defined(K70U_F05) || defined(K70U_F06) || defined(K70U_F07)
 // XNU ml_io_map runs only after arm_vm_init. Keep its one-page IO
 // mapping for the rest of this diagnostic boot, as io_map requires.
+#ifdef K70U_F24
+// At the successful mdevadd printf only. Check the page count and both
+// translations against DarwinBoot's reserved RAMDisk before a header read.
+memory_header:
+  cmp w20, #1, lsl #12
+  b.ne mapped_kernel
+  lsl x10, x21, #12
+  adr x13, start_slots
+  mrs x12, par_el1
+  at s1e1r, x13
+  isb
+  mrs x9, par_el1
+  at s1e1r, x10
+  isb
+  mrs x11, par_el1
+  msr par_el1, x12
+  tbnz x9, #0, mapped_kernel
+  tbnz x11, #0, mapped_kernel
+  ubfx x9, x9, #12, #40
+  ubfx x11, x11, #12, #40
+  sub x11, x11, x9
+  mov x9, #0x1b55
+  cmp x11, x9
+  b.ne mapped_kernel
+  ldr w9, [x10, #32]
+  movz w11, #0x584e
+  movk w11, #0x4253, lsl #16
+  cmp w9, w11
+  b.ne mapped_kernel
+  ldr w9, [x10, #36]
+  cmp w9, #1, lsl #12
+  b.ne mapped_kernel
+  ldr x9, [x10, #40]
+  cmp x9, #1, lsl #12
+  b.ne mapped_kernel
+  adr x15, memory_label
+  b mapped_kernel
+memory_label: .ascii "K70U-F24:MDNXSB\n"
+#endif
 .org 0x880, 0
 map_kernel:
   hint #27                     // pacibsp

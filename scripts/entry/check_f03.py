@@ -1,4 +1,4 @@
-"""Run cold startup and isolated F03 to F20 marker paths, modeling system registers."""
+"""Run cold startup and isolated F03 to F24 marker paths, modeling system registers."""
 import argparse
 from pathlib import Path
 import struct
@@ -34,7 +34,7 @@ def tables(mapped):
 def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
     iokit = iokit or dt
     boot = boot or iokit
-    cpu = dt_tag in ("F12", "F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20")
+    cpu = dt_tag in ("F12", "F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F24")
     sites = DT_MODES[dt_tag] if dt else IO_SITES if iokit else BOOT_SITES if boot else VM_SITES if vm else SITES
     tag = dt_tag if dt else "F06" if iokit else "F05" if boot else "F04" if vm else "F03"
     vm = vm or boot
@@ -76,6 +76,16 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
             dst, name = ins.op_str.split(", ")
             emu.reg_write(getattr(ac, "UC_ARM64_REG_"+dst.upper()), regs[name])
         elif ins.mnemonic == "at":
+            if tag == "F24" and ins.op_str == "s1e1r, x13":
+                require(emu.reg_read(ac.UC_ARM64_REG_X13) == alias + PAD, "wrong trace base")
+                regs["par_el1"] = (BASE + PAD) & ~4095
+                emu.reg_write(ac.UC_ARM64_REG_PC, pc + 4)
+                return
+            if tag == "F24" and ins.op_str == "s1e1r, x10":
+                require(emu.reg_read(ac.UC_ARM64_REG_X10) == alias + 0x5934000, "wrong disk VA")
+                regs["par_el1"] = disk_pa
+                emu.reg_write(ac.UC_ARM64_REG_PC, pc + 4)
+                return
             if ins.op_str.endswith("x14"):
                 require(vm and emu.reg_read(ac.UC_ARM64_REG_X14) == io, "unexpected alias")
             else:
@@ -89,6 +99,7 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
     for address in (BASE, alias):
         u.hook_add(UC_HOOK_CODE, model, begin=address+PAD, end=address+PAD+0x9ff)
 
+    disk_pa = BASE + 0x5934000
     def one(i):
         site, word, name = sites[i]
         start = BASE if i == 1 and not vm else alias
@@ -111,7 +122,7 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
         if name == "PANICK":
             u.reg_write(ac.UC_ARM64_REG_X6, alias+0x43a98e8)
         if name == "SYNCEX":
-            if tag in ("F15", "F16", "F17", "F18", "F19", "F20"):
+            if tag in ("F15", "F16", "F17", "F18", "F19", "F20", "F24"):
                 u.reg_write(ac.UC_ARM64_REG_X1, (0x25 << 26) | 0x12345)
             ctx = alias+0x5917000
             u.reg_write(ac.UC_ARM64_REG_X19, ctx)
@@ -140,11 +151,11 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
         if saved:
             u.reg_write(ac.UC_ARM64_REG_X28, io)
 
-    if tag in ("F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20"):
+    if tag in ("F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F24"):
         u.reg_write(ac.UC_ARM64_REG_X20, 0x1234)
-        call = NOTIFY_REGISTER if tag in ("F15", "F16", "F17", "F18", "F19", "F20") else 0x43a8f4c
+        call = NOTIFY_REGISTER if tag in ("F15", "F16", "F17", "F18", "F19", "F20", "F24") else 0x43a8f4c
         u.emu_start(alias+call+8, alias+call+24, count=4)
-        require(u.reg_read(ac.UC_ARM64_REG_X0) == 0x1234 and u.reg_read(ac.UC_ARM64_REG_X1) == (0 if tag in ("F18", "F19", "F20") else 2),
+        require(u.reg_read(ac.UC_ARM64_REG_X0) == 0x1234 and u.reg_read(ac.UC_ARM64_REG_X1) == (0 if tag in ("F18", "F19", "F20", "F24") else 2),
                 "unexpected root service registration arguments")
     before = u.mem_read(RING, 4096)
     for result in (() if boot else (1, RING+4096)):
@@ -166,12 +177,22 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
         if cpu and i:
             u.reg_write(ac.UC_ARM64_REG_X28, 0x100+i)
             require(u.mem_read(alias+ALIAS_CELL, 8) == struct.pack("<Q", io), "shared mapping")
+        if tag == "F24" and sites[i][2] == "MDGOOD":
+            u.reg_write(ac.UC_ARM64_REG_X20, 4096)
+            u.reg_write(ac.UC_ARM64_REG_X21, (alias + 0x5934000) >> 12)
+            u.mem_write(alias + 0x5934020, struct.pack("<4sIQ", b"NXSB", 4096, 4096))
+            for disk_pa in (1, BASE + 0x5935000, BASE + 0x5934000):
+                one(i)
+            continue
         one(i)
     content = b"old"+b"".join(f"K70U-{tag}:{name}\n".encode() for _, _, name in sites)
+    if tag == "F24":
+        content = content.replace(b"K70U-F24:MDGOOD\n",
+                                  b"K70U-F24:MDGOOD\n"*2 + b"K70U-F24:MDNXSB\n")
     if tag == "F14":
         content = content.replace(b"K70U-F14:PANICK\n", b"K70U14P:43a98e4\n")
         content = content.replace(b"K70U-F14:SYNCEX\n", b"K70U14S:43a390c\n")
-    if tag in ("F15", "F16", "F17", "F18", "F19", "F20"):
+    if tag in ("F15", "F16", "F17", "F18", "F19", "F20", "F24"):
         content = content.replace(f"K70U-{tag}:PANICK\n".encode(), f"K70U{tag[1:]}P:43a98e4\n".encode())
         content = content.replace(f"K70U-{tag}:SYNCEX\n".encode(), f"{tag}:S25:43a390c\n".encode())
     if tag in ("F17", "F19"):
