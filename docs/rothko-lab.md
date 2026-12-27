@@ -892,3 +892,11 @@ c++ -std=c++17 -Wall -Wextra -Werror drivers/NativeMtkUfs/Test/read-window.cpp -
 ```
 
 测试覆盖空授权、越界、重叠、重复或缺少条目、清单类型和块大小、镜像总长度、容器越界和末块读取。可选参数 `--stdin` 仅用于上述特定设备的 16384 字节主 GPT 条目流，预期拒绝历史区间。Windows Zig Clang 主机测试通过，边界头文件也单独编译为 ARM64 freestanding 目标文件。未编译完整 XNU UFS 驱动，未验证备用 GPT、控制器移植、DMA 所有权、实际卷或挂载。board.toml 仍未启用存储。此项工作不改变 F17 的 IOKit 等待。
+
+### MT6989 存储资源复核
+
+从同一台 rothko 的 Android A 只读查询 /sys/class/block/sdc/device、平台设备 112b0000.ufshci 和 /proc/device-tree。sdc 对应 host0 的 LUN 2。实机树中 soc/ufshci@112b0000 的 compatible 为 mediatek,mt8183-ufshci。reg 长度 0x2a00。TOPCKGEN、UFSCFG_AO、UFSCFG_PDN 的基址依次为 0x10000000、0x112b8000、0x112bb000，长度均为 0x1000。时钟引用分别有 6、6、4 项。0x10001000 是另一个 INFRACFG_AO 节点，已从计划映射中去掉。
+
+同芯片公开资料仅用于交叉核对。[OnePlus MT6989 TOPCKGEN](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/e7320c9131c8fa539dc0e3899e7c81eba901da21/kernel/kernel_device_modules-6.1/drivers/clk/mediatek/clk-mt6989.c#L3053-L3064) 使用 CLK_CFG_11，偏移 0xc0 和 0xc8。原有偏移相符，修正变量名。[UFSCFG 资源](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/e7320c9131c8fa539dc0e3899e7c81eba901da21/kernel/kernel_device_modules-6.1/drivers/clk/mediatek/clk-mt6989-peri.c#L349-L407) 给出的门位与现有 AO 和 PDN 掩码相符。没有执行寄存器读写，也没有在本机验证这些时钟操作。
+
+Android 的 UFS 节点未列出 iommus 属性，平台设备目录也未看到 iommu 或 iommu_group 链接。无法据此确认 UEFI 交接后 UFS 可以直接访问 XNU 分配的物理地址。新增独立的 DMA 启动条件，未确认时在映射寄存器前停止。抽取源码中的地址范围常量和 DMA 函数，用 Zig Clang 编译为 AArch64 freestanding 对象。32 位最后一页、越界一字节、64 位高地址和地址回绕的编译期断言通过。完整驱动和硬件 DMA 仍未验证。

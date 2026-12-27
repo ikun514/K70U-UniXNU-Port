@@ -149,20 +149,29 @@ volatile uint32_t native_mtkufs_block_requests = 0;
 namespace {
 
 // ---------------------------------------------------------------------------
-// Physical windows (spec §1.2, §2).  Only these two windows are mapped.
-// ---------------------------------------------------------------------------
-// [k70u 2026-11-04] rothko (MT6989) puts the UFSHCI host at 0x112B0000 with a
-// 0x2A00 register window (stock DTB /ufshci@112b0000).  The previous values are
-// yunluo's (MT6789): touching 0x11270000 on this SoC lands in a different IP
-// block, so the driver must not probe there even though UFS bring-up itself is
-// deferred.
+// MT6989 resources from the live rothko device tree (docs/rothko-lab.md).
+// UFSHCI, TOPCKGEN, UFSCFG_AO and UFSCFG_PDN have separate ranges.
 constexpr uint64_t kUfsBase = 0x112B0000ULL;     // UFSHCI host (rothko)
 constexpr IOByteCount kUfsWindow = 0x2A00;
-// The task specifies a single 0x2000 window at 0x10000000.  It covers
-// TOPCKGEN at 0x10000000..0x10000FFF and INFRACFG_AO at 0x10001000..0x10001FFF;
-// every offset below is relative to 0x10000000.
 constexpr uint64_t kClockBase = 0x10000000ULL;
-constexpr IOByteCount kClockWindow = 0x2000;
+constexpr IOByteCount kClockWindow = 0x1000;
+constexpr uint64_t kUfsAoBase = 0x112B8000ULL;
+constexpr uint64_t kUfsPdnBase = 0x112BB000ULL;
+constexpr IOByteCount kUfsGateWindow = 0x1000;
+
+// A dedicated partition alone cannot establish DMA ownership at handoff.
+// The current driver only supports direct physical addressing.
+constexpr bool kDirectDmaVerified = false;
+
+constexpr bool dmaSpanFits(uint64_t address, uint64_t bytes, bool wide)
+{
+  const uint64_t last = wide ? ~uint64_t(0) : 0xFFFFFFFFULL;
+  return address && bytes && address <= last && bytes - 1 <= last - address;
+}
+static_assert(dmaSpanFits(0xFFFFF000ULL, 4096, false), "last 32-bit DMA page");
+static_assert(!dmaSpanFits(0xFFFFF000ULL, 4097, false), "32-bit DMA crossing");
+static_assert(dmaSpanFits(0x100000000ULL, 4096, true), "64-bit DMA page");
+static_assert(!dmaSpanFits(~uint64_t(0) - 4095, 4097, true), "64-bit DMA wrap");
 
 // Standard UFSHCI registers (spec §4.1).
 constexpr unsigned kCcap = 0x00;
@@ -227,27 +236,14 @@ constexpr uint32_t kRefClkAck = 1U << 1;
 
 // TOPCKGEN offsets relative to 0x10000000 (spec §2.3).
 constexpr unsigned kTopCfgUpdate1 = 0x0008;
-constexpr unsigned kTopCfg12 = 0x00C0;
-constexpr unsigned kTopCfg12Clr = 0x00C8;
+constexpr unsigned kTopCfg11 = 0x00C0;
+constexpr unsigned kTopCfg11Clr = 0x00C8;
 constexpr uint32_t kTopMuxGateUfs = 1U << 31;
 constexpr uint32_t kTopMuxGateAes = 1U << 23;
 constexpr uint32_t kTopMuxUpdateUfs = 1U << 16;
 constexpr uint32_t kTopMuxUpdateAes = 1U << 15;
 
-// INFRACFG_AO offsets relative to 0x10000000 (spec §2.4, §2.5).
-[[maybe_unused]] constexpr unsigned kInfraGateClr = 0x10A8;
-[[maybe_unused]] constexpr unsigned kInfraGateSta = 0x10AC;
-[[maybe_unused]] constexpr uint32_t kInfraUfsGates = (1U << 28) | (1U << 29) | (1U << 13) |
-                                    (1U << 12) | (1U << 11);  // 0x30003800
-[[maybe_unused]] constexpr unsigned kHciRstAssert = 0x1130;
-[[maybe_unused]] constexpr unsigned kHciRstDeassert = 0x1134;
-[[maybe_unused]] constexpr unsigned kUniproRstAssert = 0x1140;
-[[maybe_unused]] constexpr unsigned kUniproRstDeassert = 0x1144;
-[[maybe_unused]] constexpr unsigned kCryptoRstAssert = 0x1150;
-[[maybe_unused]] constexpr unsigned kCryptoRstDeassert = 0x1154;
-[[maybe_unused]] constexpr uint32_t kHciResetBit = 1U << 15;
-[[maybe_unused]] constexpr uint32_t kUniproResetBit = 1U << 7;
-[[maybe_unused]] constexpr uint32_t kCryptoResetBit = 1U << 21;
+static_assert(kTopCfg11Clr + sizeof(uint32_t) <= kClockWindow, "TOPCKGEN range");
 
 // MediaTek SiP / SMCCC (spec §5.2).  a0 = function ID, a1 = command bitmask,
 // arguments start at a2.
@@ -1116,7 +1112,7 @@ IOService *NativeMtkUfs::probe(IOService *provider, SInt32 *score)
 }
 
 // ---------------------------------------------------------------------------
-// Stage 2: map the two windows and read the controller identity
+// Stage 2: map the four MT6989 resources
 // ---------------------------------------------------------------------------
 bool NativeMtkUfs::mapRegisters()
 {
@@ -1139,8 +1135,8 @@ bool NativeMtkUfs::mapRegisters()
   }
   ufs = static_cast<uintptr_t>(ufsMapping->getVirtualAddress());
   clock = static_cast<uintptr_t>(clockMapping->getVirtualAddress());
-  IODeviceMemory *a = IODeviceMemory::withRange(0x112b8000, 0x1000);
-  IODeviceMemory *p = IODeviceMemory::withRange(0x112bb000, 0x1000);
+  IODeviceMemory *a = IODeviceMemory::withRange(kUfsAoBase, kUfsGateWindow);
+  IODeviceMemory *p = IODeviceMemory::withRange(kUfsPdnBase, kUfsGateWindow);
   if (!a || !p) { if(a) a->release(); if(p) p->release(); return false; }
   aoMapping = a->map(kIOMapAnywhere | kIOMapInhibitCache);
   pdnMapping = p->map(kIOMapAnywhere | kIOMapInhibitCache);
@@ -1148,7 +1144,7 @@ bool NativeMtkUfs::mapRegisters()
   if (!aoMapping || !pdnMapping) return false;
   ao = aoMapping->getVirtualAddress(); pdn = pdnMapping->getVirtualAddress();
   native_mtkufs_stage = 2;  // stage 2: MMIO mapped
-  kprintf("NativeMtkUfs: stage 2 mapped UFS 0x%llx at %p, clock/reset 0x%llx at %p\n",
+  kprintf("NativeMtkUfs: stage 2 mapped UFS 0x%llx at %p, TOPCKGEN 0x%llx at %p\n",
           static_cast<unsigned long long>(kUfsBase), reinterpret_cast<void *>(ufs),
           static_cast<unsigned long long>(kClockBase), reinterpret_cast<void *>(clock));
   return true;
@@ -1182,7 +1178,7 @@ void NativeMtkUfs::readCapabilities()
 // ---------------------------------------------------------------------------
 bool NativeMtkUfs::enableClocks()
 {
-  const uint32_t configuration = readClock(kTopCfg12);
+  const uint32_t configuration = readClock(kTopCfg11);
   const uint32_t ufsParent = (configuration >> 24) & 0x7U;
   const uint32_t aesParent = (configuration >> 16) & 0x7U;
 
@@ -1190,9 +1186,9 @@ bool NativeMtkUfs::enableClocks()
   // the selected PLL are unknown.  Do not change the parent and do not touch the
   // PLLs; only the two mux gates are enabled.  If a cold boot leaves the selected
   // PLL off, this gate-only sequence is insufficient.
-  writeClock(kTopCfg12Clr, kTopMuxGateUfs | kTopMuxGateAes);
+  writeClock(kTopCfg11Clr, kTopMuxGateUfs | kTopMuxGateAes);
   writeClock(kTopCfgUpdate1, kTopMuxUpdateUfs | kTopMuxUpdateAes);
-  const bool muxGatesOk = waitClockMask(kTopCfg12, kTopMuxGateUfs | kTopMuxGateAes,
+  const bool muxGatesOk = waitClockMask(kTopCfg11, kTopMuxGateUfs | kTopMuxGateAes,
                                         0, 10000, 10);
 
   // MT6989 UFSAO/PDN: SET=8, CLR=c, STA=4 (vendor clk + rothko DT).
@@ -1203,9 +1199,9 @@ bool NativeMtkUfs::enableClocks()
                        ((*reinterpret_cast<volatile uint32_t *>(pdn + 4) & 0x2b) == 0);
   if (!muxGatesOk || !gatesOk) { kprintf("NativeMtkUfs: MT6989 clock gates failed\n"); return false; }
   kprintf("NativeMtkUfs: stage 3 clocks: ufs_sel=%u aes_ufsfde_sel=%u "
-          "mux-gates=%s infra-gates=%s (MT6989_CFG11=0x%08x PDN_STA=0x%08x)\n",
+          "mux-gates=%s ufs-gates=%s (MT6989_CFG11=0x%08x PDN_STA=0x%08x)\n",
           ufsParent, aesParent, muxGatesOk ? "ok" : "not-clear",
-          gatesOk ? "ok" : "not-clear", readClock(kTopCfg12),
+          gatesOk ? "ok" : "not-clear", readClock(kTopCfg11),
           *reinterpret_cast<volatile uint32_t *>(pdn + 4));
   if (ufsParent == 7 || aesParent == 7) {
     // Index 7 is reserved in both parent tables (spec §1.4).  Do not program a
@@ -1214,9 +1210,7 @@ bool NativeMtkUfs::enableClocks()
     kprintf("NativeMtkUfs: WARNING reserved TOPCKGEN parent index (ufs=%u aes=%u)\n",
             ufsParent, aesParent);
   }
-  // TODO(spec §2.4, §6 #10): no settling time is documented.  The status poll is
-  // advisory; a gate that still reports gated is logged but does not stop
-  // bring-up, because the gate status semantics itself is not hardware-tested.
+  // Gate checks are required. Settling time on rothko is still unverified.
   native_mtkufs_stage = 3;  // stage 3: clocks enabled
   return true;
 }
@@ -1311,10 +1305,8 @@ bool NativeMtkUfs::allocateHostMemory()
     return false;
   }
 
-  // TODO(blocker): no IOMMU/SMMU programming is performed.  This driver assumes
-  // the UFS host DMA reaches the physical addresses returned by
-  // getPhysicalSegment() (identity/pass-through).  If MT6789 routes UFS through
-  // an SMMU, DMA will fault here; the port spec does not describe such a window.
+  // start() refuses unverified direct DMA. Android DT alone does not
+  // establish the controller's address translation under XNU.
   hostBytes = (kUcdOffset + nutrs * kUcdStride + 4095U) & ~4095U;
   hostMemory = IOBufferMemoryDescriptor::inTaskWithOptions(
       kernel_task,
@@ -1349,10 +1341,10 @@ bool NativeMtkUfs::allocateHostMemory()
             static_cast<unsigned long long>(dataLength));
     return false;
   }
-  if (!(native_mtkufs_hcap & kCcapDma64) &&
-      (hostPhysical + hostBytes > 0x100000000ULL ||
-       dataPhysical + kDataBytes > 0x100000000ULL)) {
-    kprintf("NativeMtkUfs: CCAP reports 32-bit DMA but buffers are above 4 GiB\n");
+  const bool wide = (native_mtkufs_hcap & kCcapDma64) != 0;
+  if (!dmaSpanFits(hostPhysical, hostBytes, wide) ||
+      !dmaSpanFits(dataPhysical, kDataBytes, wide)) {
+    kprintf("NativeMtkUfs: DMA buffers exceed controller address width\n");
     return false;
   }
 
@@ -3899,6 +3891,10 @@ bool NativeMtkUfs::start(IOService *provider)
 {
   if (!RothkoMedia::approved.count) {
     kprintf("NativeMtkUfs: no approved dedicated partition, controller untouched\n");
+    return false;
+  }
+  if (!kDirectDmaVerified) {
+    kprintf("NativeMtkUfs: unverified DMA handoff, controller untouched\n");
     return false;
   }
   if (secondaryWindow) {
