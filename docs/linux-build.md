@@ -76,6 +76,15 @@ export UNIXNU_TOOLCHAIN="$(realpath ../armtool/toolchain)"
 python3 scripts/build-iphone-linux.py ../deps ../build-k70u -j 8
 ```
 
+Ubuntu 24.04 精简镜像复用编译好的工具链时也要安装主机依赖。F36 实测额外需要 cmake、unifdef 和提供 /bin/csh 的 tcsh。缺少 csh 时 XNU 会报告 SETUP/config/doconf 文件不存在。使用专用 Clang 的 llvm/bin/clang 可执行文件作为上游 shims 函数第三个参数。仅复制 CommandLineTools 目录不能恢复 /usr/bin 中的 xcrun 等工具。
+
+```sh
+sudo apt-get install cmake unifdef tcsh
+MAKEFLAGS=-j28 python3 scripts/build-iphone-linux.py ../deps ../build-f36 --verified-media ../anchor.bin -j 30
+```
+
+F36 编译只需要介质签名身份的 395 字节公开锚点。可用 kits/VerifiedRoot/tools/manifest.py 的 public_anchor 从公钥生成。云端无需私钥、系统卷或签名包。内核编译记录见 kernel-bootstrap.log，最终归档和链接见 kernel.log。
+
 只想检查配置时，准备好三个 Git 仓库后可直接执行以下命令，无需安装专用工具链。每次运行使用一个新目录。
 
 ```sh
