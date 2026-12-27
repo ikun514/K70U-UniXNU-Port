@@ -440,3 +440,9 @@ adb exec-out su -c 'cat /sys/firmware/fdt' | python table_probe.py /local/b17208
 [源码 d6e442e](https://github.com/ikun514/K70U-UniXNU-Port/commit/d6e442e4c9bd14dd87409272fab6bac5c3d0ca3b)，K70U-b17208/boot.lab.bin，只更新 boot_b。硬件 Fastboot 重进后 B 活动、A 可启动。读回的压缩长度 32013767，厂商日志中有六条匹配记录。上一轮控制台的 Linux 版本行含 `K70U-XNU b17208:L:00002d02`，两层共 11522 个非黑采样点。检查器拒绝少一个采样点和 F 状态的对照样本。
 
 **机主观察到屏幕没有出现苹果。** 该阶段只说明 XNU 平台初始化返回后，显示缓冲区有预期数量的非黑像素。面板处于命令模式，本次没有请求刷新。后续需显式提交画面。B 保留此版本，重试耗尽已自动回到 A，A 标记成功、系统完成启动、KernelSU uid 0、SELinux Enforcing。旧 PID 1 仍报告 b17201 pending!。
+
+### b17208-d01 显示交接
+
+继续使用已实测的 K70U-b17208/boot.lab.bin。原生平台返回和显存回读完成后，由最小 Linux PID 1 读取 /proc/version，仅在匹配 b17208:L:00002d02 时请求模块。使用配套 vendor_boot 的 modules.dep 和显示相关加载顺序，限定 96 个模组，排除存储模块。程序不挂载持久分区，不运行 Android 服务。子进程请求 DSI 1220×2712 模式，按驱动给出的行距绘制同一张图，使用 DRM SETCRTC 请求刷新，随后通过 GETCRTC 读取当前帧。PID 1 限时等待后重启。显示驱动运行在 Linux 返回阶段，此测试不能证明 XNU 原生显示驱动工作。
+
+display_inputs.py 从本地配套 vendor_boot.img 和 b17208 提取生成 display_inputs.h，留在仓库外。Zig 0.13 以 aarch64-linux-musl、静态、无 libc、-Oz 编译 display_init.c，使用 Zig 附带的 Linux UAPI 头。得到 24928 字节 ELF。主机模拟系统调用，成功标记引出 96 次模块请求，pending 状态下为零。lab_set.py --reuse-b17208 读取原实验父描述符，使用同一工程签名，仅生成 init_boot.img 和 vbmeta.img，保留 boot 链和 35 项无关描述符。

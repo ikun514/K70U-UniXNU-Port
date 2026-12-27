@@ -27,7 +27,7 @@ def descriptors(avb, blob):
     return avb.parse_descriptors(blob[start:start+h.descriptors_size])
 
 
-def unchanged(avb, blob):
+def unchanged(avb, blob, lab=False):
     metadata(blob)
     keep = []
     chains, parts, trees = {}, {}, []
@@ -46,31 +46,39 @@ def unchanged(avb, blob):
         elif isinstance(d, avb.AvbHashtreeDescriptor):
             trees.append(d.partition_name)
         elif isinstance(d, avb.AvbPropertyDescriptor):
+            if lab and d.key == "org.unixnu.rothko.init":
+                continue
             if d.key.startswith("com.android.build.init_boot."):
                 continue
         else:
             raise ValueError("unknown descriptor")
         keep.append(d)
     require(chains == {"boot": 3, "vbmeta_system": 2, "vbmeta_vendor": 4}, "chains")
-    require(parts == {"dtbo": 117008, "init_boot": 2797568,
+    require(parts == {"dtbo": 117008, "init_boot": 8192 if lab else 2797568,
                       "pvmfw": 806912, "vendor_boot": 56143872}, "reference sizes")
     require(sorted(trees) == ["mi_ext", "mi_product", "odm", "odm_dlkm", "product",
                               "system_dlkm", "system_ext", "vendor_dlkm"], "logical set")
     return keep
 
 
-def assemble(body, init, keys, avbtool, out, reference):
+def assemble(body, init, keys, avbtool, out, reference, reuse_b17208=False):
     require(not out.resolve().is_relative_to(SOURCE)
             and not out.resolve().is_relative_to(keys.resolve()), "choose external output")
     spec = importlib.util.spec_from_file_location("avbtool", avbtool.resolve())
     avb = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(avb)
-    common = unchanged(avb, reference)
+    common = unchanged(avb, reference, reuse_b17208)
     expected = [bytes(d.encode()) for d in common]
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp) / "lab"
-        build(body, keys, avbtool, work)
-        boot = (work / "boot.lab.bin").read_bytes()
+        if reuse_b17208:
+            work.mkdir()
+            boot = body.read_bytes()
+            require(boot[44:68] == b"k70u.xnu=b17208:pending!" and
+                    inspect(boot, reference) == (32018432, 32034816, 1408), "installed B carrier")
+        else:
+            build(body, keys, avbtool, work)
+            boot = (work / "boot.lab.bin").read_bytes()
         token = boot[44:68]
         tag = token[9:15].decode("ascii")
         archive = ramdisk(init.read_bytes(), token)
@@ -90,13 +98,20 @@ def assemble(body, init, keys, avbtool, out, reference):
         init_meta = signed[f[4]:f[4]+f[5]]
         root, entries, used = metadata(init_meta)
         require(used == f[5] and covered(entries, b"init_boot") == [len(plain)], "init coverage")
-        boot_parent = (work / "boot-parent.lab.bin").read_bytes()
-        require(metadata(boot_parent)[0] == root and root != metadata(reference)[0],
-                "expected independent signing identities")
-        require(boot_key(boot_parent) != boot_key(reference), "use a separate boot key")
+        if reuse_b17208:
+            require(root == metadata(reference)[0], "lab root changed")
+            chains = [d for d in descriptors(avb, reference)
+                      if isinstance(d, avb.AvbChainPartitionDescriptor) and d.partition_name == "boot"]
+            require(len(chains) == 1, "preserve B boot chain")
+        else:
+            boot_parent = (work / "boot-parent.lab.bin").read_bytes()
+            require(metadata(boot_parent)[0] == root and root != metadata(reference)[0],
+                    "expected independent signing identities")
+            require(boot_key(boot_parent) != boot_key(reference), "use a separate boot key")
+            chains = descriptors(avb, boot_parent)
         # Preserve every unrelated partition descriptor, including all eight
         # hashtrees. Rebuild with the new lab boot and init_boot descriptors.
-        items = common + descriptors(avb, boot_parent) + descriptors(avb, init_meta)
+        items = common + chains + descriptors(avb, init_meta)
         expected += [bytes(d.encode()) for d in items[len(common):]]
         parent = avb.Avb()._generate_vbmeta_blob(
             algorithm_name="SHA256_RSA4096", key_path=key, public_key_metadata_path=None,
@@ -113,6 +128,8 @@ def assemble(body, init, keys, avbtool, out, reference):
         inspect(boot, parent)
         out.mkdir(parents=True, exist_ok=False)
         for name, data in (("boot", boot), ("init_boot", signed), ("vbmeta", parent)):
+            if reuse_b17208 and name == "boot":
+                continue
             (out / (name + ".img")).write_bytes(data)
             print(name, len(data))
         print(f"{tag}, {len(common)} retained descriptors. Layout only. No trust decision.")
@@ -120,6 +137,8 @@ def assemble(body, init, keys, avbtool, out, reference):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--reuse-b17208", action="store_true",
+                     help="use installed b17208 boot and b17201 lab parent, emit init_boot/vbmeta only")
     for name in ("body", "init", "keys", "avbtool", "out"):
         cli.add_argument(name, type=Path)
     args = cli.parse_args()
