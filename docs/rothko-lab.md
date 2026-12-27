@@ -19,12 +19,14 @@ fastboot 28.0.1 传输成功，设备在执行 `boot` 命令时返回 `FAILED (r
 | 显示 | 1220 × 2712，DSI0 的 panel2@1 绑定 n12_36_02_0b_dsc_cmd | 以该面板为本机候选。还需核实缓冲区基址、跨度及刷新接口 |
 | 触控 | SPI6.0 绑定 focaltech_ts，10 个槽位，X 为 0–121999，Y 为 0–271199 | 旧 Goodix 初始化不适用。Android 轴范围不能直接当作 SPI 报文格式 |
 | UFS | 平台驱动绑定 112b0000.ufshci | 只证明控制器地址，继续停用 XNU 存储 |
-| CPU | 八个在线，频率策略分为 4+3+1。CPU0–6 实测 CNTFRQ 为 13 MHz 且计数递增，CPU7 未成功绑定 | CPU7 尚无计时实测。未验证 XNU 中断投递 |
+| CPU | 八个在线，频率策略分为 4+3+1。CPU0–7 分次实测 CNTFRQ 为 13 MHz 且计数递增 | 未验证 XNU 中断投递 |
 | 用户空间 | Android 页大小为 4096，内核公布 PACA 和 PACG | 未验证新 XNU 的 MMU 交接和指针认证 |
 
 Android 的 CPU 节点名称依次为 `0,1,2,3,100,101,102,200`，公共 DTS 的 reg 序列为 `0,100,200,300,400,500,600,700`（十六进制）。节点名与 reg 是不同信息。当前无法读取实机 reg，保留公开 DTS，待取得有效属性后再决定是否调整。
 
-[计时程序](../scripts/android-cpu-check.c)用 `zig cc -target aarch64-linux-musl -O2 -static -s -Wall -Werror scripts/android-cpu-check.c -o ../cpu-check` 编译。该程序只变更自己的线程亲和性，退出状态非零表示没有覆盖全部八个核心。报告的结果仅代表这一台手机。
+[计时程序](../scripts/android-cpu-check.c)用 `zig cc -target aarch64-linux-musl -O2 -static -s -Wall -Werror scripts/android-cpu-check.c -o ../cpu-check` 编译。该程序只变更自己的线程亲和性，默认检查八核，也可用参数 0–7 单测指定核心。退出状态非零表示没有覆盖全部指定核心。报告的结果仅代表这一台手机。
+
+CPU7 首次跟随全核测试时未能绑定。新增定向检查后，在 Android Dozing 状态运行 taskset 80 ./cpu-check 7，允许掩码只有 CPU7，实际采样却落在 CPU6 和 CPU0。将设备唤醒后用相同参数观察，初始和等待后的 CPU 均为 7，CNTFRQ 为 13,000,000，20 ms 等待期间计数增加 260,828。已恢复息屏状态。两次状态不同，具体调度策略尚未确认。
 
 ## 离线 ADT
 
