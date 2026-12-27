@@ -12,6 +12,8 @@
 
 | B 槽真机实验 | 实测结果 | 边界 |
 | --- | --- | --- |
+| [b17209](docs/rothko-lab.md#b17209-真机结果) | `L:80712d02`，核对显示图层并发出一次 DSI 刷新请求 | 等待实屏确认，未运行 iOS 用户空间 |
+| [b17208](docs/rothko-lab.md#b17208-真机结果) | `L:00002d02`，显存回读通过，实屏未显示苹果 | d02 发生内核崩溃，已撤下 |
 | [b17207](docs/rothko-lab.md#b17207-真机结果) | `P:087bc001`，XNU 首次 PE_init_platform 返回，启动参数副本和 SecureDT 边界匹配 | 使用合成设备树，尚未验证 CPU 拓扑和外设 |
 | [b17206](docs/rothko-lab.md#b17206-真机结果) | `N:07e53ff1`，XNU 启用 MMU、执行 arm_init 序言与 EL1t 同步异常向量前段 | 诊断代码完成 ERET，尚未初始化平台 |
 | [b17205](docs/rothko-lab.md#b17205-真机结果) | `S:56007205`，高地址同步异常和 ERET 返回 | 诊断页向量，尚未测试 XNU 原生异常处理 |
@@ -27,7 +29,11 @@
 | 加载器 | [DarwinBoot 解析测试](docs/rothko-lab.md)在 Android 进程中通过，原生内核和测试 ADT 的布局占 23.75 MiB，b17202 的入口实测使用独立引导页，未验证 DarwinBoot 交接 |
 | CPU 与设备树 | K70U ArmCpu 和 ArmDTPlatform 通过编译检查，八个核心均在 Android 下测得 13 MHz，固件和 [iPhone ADT 对照](scripts/check-iphone-adt.py)通过 CPU 与中断检查，XNU 多核启动待验证 |
 | UEFI 与存储 | [2 MiB RELEASE 固件](docs/rothko-lab.md#uefi-release-构建)已编译，[离线 v4 样本与仿真](docs/rothko-lab.md#v4-离线样本与-dxe-仿真)已到 ArmGicDxe。旧 FD 有三处保留区冲突，禁止刷入。已按[实测地址](docs/rothko-lab.md#运行时内存表)修正源码，待重建 |
-| 显示、触控与外设 | 本版本暂无真机验证结果 |
+| 显示、触控与外设 | 在 N12 36 面板上验证了命令模式刷新请求，持续显示和触控待验证 |
+
+### 为什么实验机没有 UniXNU 菜单
+
+本轮入口直接调用 XNU，便于在早期平台初始化后保存回执。上游的 [UniXNU 菜单](https://github.com/UniXNU/UniXNU/blob/988d8affbe863b62a4101cef5164b8acfd1e555e/package/UniXNUPkg/Library/UniXNULib/Menu.c#L126) 需要先运行 UEFI 图形环境。[K70U 固件清单](https://github.com/ChallengeThePeak/Silicium-Rothko/blob/68e275f1858886268703cbc23c3fdeaac8a2ad6f/Platforms/Xiaomi/rothkoPkg/Include/DXE.inc#L27-L50) 列出了 RothkoDisplayDxe 和 UniXNU 应用，未列出 [AdvancedLogDxe 二维码插件](https://github.com/UniXNU/UniXNU/blob/988d8affbe863b62a4101cef5164b8acfd1e555e/package/UniXNUPkg/Driver/AdvancedLogDxe/AdvancedLogDxe.c#L383)。菜单、XNU 早期回执和 iOS 用户空间是三个独立的验证点。
 
 [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目与路线](docs/mt6989.md) · [提交问题](https://github.com/ikun514/K70U-UniXNU-Port/issues)
 

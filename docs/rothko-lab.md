@@ -462,3 +462,13 @@ display_inputs.py 从本地配套 vendor_boot.img 和 b17208 提取生成 displa
 截图中显示的 UniXNU 菜单来自上游 [Menu.c](https://github.com/UniXNU/UniXNU/blob/988d8affbe863b62a4101cef5164b8acfd1e555e/package/UniXNUPkg/Library/UniXNULib/Menu.c#L135) 和 [AdvancedLogDxe](https://github.com/UniXNU/UniXNU/blob/988d8affbe863b62a4101cef5164b8acfd1e555e/package/UniXNUPkg/Driver/AdvancedLogDxe/AdvancedLogDxe.c#L383)。当前 B 实验直接进入原生内核，跳过 UEFI 菜单。借鉴独立固件仓库的 [RothkoDisplayDxe](https://github.com/ChallengeThePeak/Silicium-Rothko/blob/68e275f1858886268703cbc23c3fdeaac8a2ad6f/Platforms/Xiaomi/rothkoPkg/Drivers/RothkoDisplayDxe/RothkoDisplayDxe.c#L578)，在 b17208 的 boot_logo.c 编译命令中加 -DLAB_REFRESH，保持相同的入口页和本地 AppleBoot.h，打包标签为 b17209。
 
 确认 ADT、Boot_Video、N12 36 面板、保留区和实时 FDT 中的显示地址后，核对已配置的命令模式、唯一显示同步组、图层格式和内存范围。仅对确认的现有组写使能位，然后把 DSI0 START 从 0 置 1。保留原路由、时钟、DSC 和面板配置。回执高位 8 表示已发出刷新请求，其后依次为组号、寄存器组掩码、图层掩码，低 16 位为非黑采样点数。主机以实机 FDT 配合模拟寄存器运行，返回 L:80632d02。双候选组 L:20000000 和损坏的 SecureDT 末尾 D:087bc000 均未写显示寄存器。回执不能取代屏幕观察。
+
+### b17209 真机结果
+
+[源码 d1ac638](https://github.com/ikun514/K70U-UniXNU-Port/commit/d1ac6384006c4b15634774698d3aceb6adc076c4)，K70U-b17209/boot.lab.bin。恢复配套 b17201 的 init_boot_b、vbmeta_b，仅另写 boot_b。硬件 Fastboot 重新枚举后确认 B 活动且 A 仍标记成功、可启动。没有刷写或擦除 LK。
+
+读回 boot_b 的 32022528 字节主体，内核压缩长度 32015598，厂商日志含 6 条相应长度记录。静态版本行含 b17209:0:pending!。上一轮 42418 字节控制台显示 `K70U-XNU b17209:L:80712d02`。0 号同步组、掩码 7、图层地址掩码 1 对应 0xfd91f000，非黑采样总数 11522。检查器拒绝仅回读显存、像素数错误和多个同步组的对照记录。
+
+XNU 在第一次 PE_init_platform 返回后进入诊断代码。诊断代码核对平台状态、绘制本地 AppleBoot 图并发出一次 DSI 帧请求，随后交还 Linux。控制台未记录面板显示内容，实屏效果待机主确认。
+
+旧 b17201 内存盘解码警告及 PID 1 的 pending! 仍然存在。Linux 在 1.295375 秒请求重启。B 重试耗尽后回到 A，系统启动完成，A 标为成功，KernelSU uid 0、SELinux Enforcing。B 优先级和剩余重试为零，保留本版实验镜像。
