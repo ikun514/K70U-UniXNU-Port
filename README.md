@@ -3,7 +3,7 @@
 为 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）适配 iPhone 版 iOS。当前候选为 **iOS 27.2.1（24B156）**，参考固件为 `iPhone18,2`（V54AP），目标界面类型为 `phone`。
 
 > [!WARNING]
-> **[K70U F12 真机结果](docs/rothko-lab.md#f12-真机结果)。** 启动线程进入 ml_wait_max_cpus 等待 CPU 登记。此前 b1720b 通过独立路径到达 XNU 早期时钟初始化。尚未启动 iOS 用户空间，无可供刷入的完整系统。早期 K70U 参考项目曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
+> **[K70U F13 真机结果](docs/rothko-lab.md#f13-真机结果)。** IOKit 同步匹配进入候选驱动启动阶段。此前 b1720b 通过独立路径到达 XNU 早期时钟初始化。尚未启动 iOS 用户空间，无可供刷入的完整系统。早期 K70U 参考项目曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
 
 > [!CAUTION]
 > **请勿刷入 842a7f6 的入口测试样本。** 失败记录显示 boot_a 元数据头无效。已恢复配套 boot_a，Android A 槽和 Root 正常。该旧样本没有执行证据。详见[本次测试记录](docs/rothko-lab.md#入口样本首次上机)。
@@ -16,6 +16,7 @@
 
 | B 槽真机实验 | 实测结果 | 边界 |
 | --- | --- | --- |
+| [F13](docs/rothko-lab.md#f13-真机结果) | 8 条记录到 STARTD | 未确认平台配置、CPU 登记或 BSD，A 已恢复 |
 | [F12](docs/rothko-lab.md#f12-真机结果) | 11 条记录到 CPUSLP，vm_set_restrictions 已返回 | 未见 CPUSET 或 BSDINI，A 已恢复 |
 | [F11](docs/rothko-lab.md#f11-真机结果) | 25 条记录到 VMLIM!，越过 LOCKOK 和 MATCHD | 尚未确认 CPU 驱动注册或 BSD 启动，A 已恢复 |
 | [F10](docs/rothko-lab.md#f10-真机结果) | 8 条记录到 PLKTXT | 未到 PLKDAT，A 已恢复 |

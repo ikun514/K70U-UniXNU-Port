@@ -801,3 +801,13 @@ KPERF! 证实 vm_set_restrictions 返回。启动线程进入 ml_wait_max_cpus�
 自编内核 IOPlatformExpertDevice::startIOServiceMatching 在 0x43a8f58 给 registerService 传入零。仅 F13 在核对开发内核和 fileset 中的相同调用序列后传入 kIOServiceSynchronous（IOService.h 中为 2）。IOService::startMatching 在同步状态下可以直接调用 doServiceMatch，子服务可继承该状态。此轮为定位 CPU 等待的对照，未改变常规源码构建或取消等待。
 
 SYNCH! 在直接匹配前，SEARCH、PROBES 和 STARTD 分别表示查找驱动、探测和尝试启动候选。SYWAIT 表示同步匹配进入等待分支。check_f03.py 的 --f13 模式验证 51 个位置和调用参数，不运行驱动。压缩 Image 40046601 字节，主体 40054784 字节。
+
+### F13 真机结果
+
+[6ffd898](https://github.com/ikun514/K70U-UniXNU-Port/commit/6ffd8982f892d0f9b0bc0d4dd20f9640bcb67107)，固件 3e0d77d，K70U-F13/boot.lab.bin。沿用配套 init_boot_b 和完整 vbmeta_b，仅写 boot_b，硬件 Fastboot 确认 A 成功可启动、B 活跃且有六次尝试。未写 A 槽分区或 LK。
+
+251 秒后 Android A 启动完成，uid 0、SELinux Enforcing。boot_b 标记 k70u.uefi=3e0d77d:f13，压缩长度 40046601。224 字节 pmsg-ramoops-0 中有 8 条 K70U-F13 记录，console-ramoops-0 没有项目记录。
+
+THREAD LOCKOK PELOCK MATCH! SYNCH! SEARCH PROBES STARTD
+
+SYNCH! 证实进入同步匹配。已调用 IOCatalogue::findDrivers 并到达 IOService::startCandidate 的调用前。没有观察到 DTNVRM、NOPLAT、MATCHD 或 CPUSET。不能从 STARTD 单独确定候选驱动或具体异常。
