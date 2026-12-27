@@ -733,3 +733,13 @@ KLDIN! FORMAT PRELNK SECTIN XMLIN! XMLOUT ADDKXT ADDALL LISTIN VMAPOK AUXKCH KCO
 F09 沿用 F08 的 GIC 句柄和 -v 参数。记录点覆盖 initialize_screen、启动扩展收尾、PE_lockdown_iokit、服务匹配、bsd_init、IOKitBSDInit、IOFindBSDRoot、vfs_mountroot 和 bsd_utaskbootstrap 的调用位置。BSD 帧中的 x28 会改变，记录器从保存槽读回父级映射。ROOTIN 只表明即将查找根设备，MOUNT! 只表明即将调用挂载函数。无 OS、SystemOS 和 Data 卷。
 
 check_f03.py 的 --f09 模式通过 49 处仿真，检查分支、寄存器和无效映射处理。压缩 Image 长 40046602，主体 40054784 字节，签名元数据偏移 40071168。
+
+### F09 真机结果
+
+[3c5b6e9](https://github.com/ikun514/K70U-UniXNU-Port/commit/3c5b6e9653fa78a49237f722d1b5900c8566e2a6)，固件 3e0d77d，K70U-F09/boot.lab.bin。沿用配套 init_boot_b 和完整 vbmeta_b，仅写 boot_b，硬件 Fastboot 确认 A 成功可启动、B 活跃且有六次尝试。未写 A 槽分区或 LK。
+
+251 秒后 Android A 启动完成，uid 0、SELinux Enforcing。boot_b 标记 k70u.uefi=3e0d77d:f09，压缩长度 40046602。352 字节 pmsg-ramoops-0 中有 16 条 K70U-F09 记录，console-ramoops-0 没有项目记录。
+
+THREAD CONFIG RETURN INTENA SCREEN COMMPG COMTXT MACINI VNGUAR DTRACE TCRUN! TCLOAD KSTART KLDEND MBUTAG LOCKIN
+
+已越过 vm_commpage_init、load_static_trust_cache 和 OSKextRemoveKextBootstrap 调用。LOCKIN 位于 machine_lockdown 调用前，LOCKOK 在返回后的下一条调用。未见 LOCKOK、PELOCK、MATCH!、BSDINI 或 ROOTIN。需要确认内存权限收尾、启动栈切换和延迟释放的进度，没有证据表明根设备等待导致了此次重启。自编内核 0x432bc78 处加载的键为 AAPL,phandle。XNU 12377.121.6 的 iokit/Kernel/IODeviceTreeSupport.cpp 用它登记中断控制器。查不到父节点时，IODTMapOneInterrupt 仍向 IODTGetICellCounts 传入查找结果。下一步保留 phandle 并补齐同值的 AAPL,phandle。
