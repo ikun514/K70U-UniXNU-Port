@@ -132,3 +132,11 @@ python scripts/locate-test-volume.py ../images ../rothko.test.fat
 本次测试卷位于字节偏移 55,688,480，除以 512 余 288。该结果只适用于本次模拟输入。按 512 字节步长从外层起点扫描会漏掉这个卷。后续固件应在已确认的 initrd 边界内定位候选卷，并且只发布定位到的那段只读数据。不得用模拟偏移代替实时测量。
 
 [K70U 的原始固件配置](https://github.com/ChallengeThePeak/Silicium-Rothko/blob/1042eec40697720087cd0955090766112b243cd0/Platforms/Xiaomi/rothkoPkg/UniXNUConfig.dsc.inc)描述零偏移和零长度下的自动查找行为。本轮固定的 [UniXNU 内存盘驱动](https://github.com/UniXNU/UniXNU/blob/988d8affbe863b62a4101cef5164b8acfd1e555e/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.c)普通路径使用 initrd 的起点。主机定位器不改变该驱动，尚无实机 UEFI 取卷结果。
+
+### 固件只读内存盘驱动
+
+[独立固件分支](https://github.com/ikun514/Silicium-Rothko/tree/0f08addbe74752854511cfe7159b5d698ee232a5/Platforms/Xiaomi/rothkoPkg)在 `iphone-reference.toml` 的 `firmware_lab` 中固定。独立构建时使用这份源码和同级目录 UniXNU 核心仓库。`board.toml` 中的上游地址仍是历史基线，不会自动切换分支。固件清单选用 RothkoRamDiskDxe 和独立 DarwinBootPkg，去掉了 UFS、SCSI 和针对 24 GiB 机型的内存扩展驱动。
+
+驱动读取 x0 交接的设备树及 chosen 中的 initrd 边界，只有在既有保留窗口内找到唯一的 K70UTEST 卷时才发布只读 Block I/O。Zig 0.13 独立编译出了 AArch64 目标文件。Android 实验机上执行 `rothko-dxe-check K70U-iPhone27-native.test.fat`，用模拟的 HOB、设备树和启动服务调用同一驱动入口。卷起点为 55,688,480 字节，读到 81,920 个扇区，首尾读取正常。截断、重复卷、越界和写请求均被拒绝。
+
+这次运行没有进入 UEFI。真实保留区、initrd 位置和显示缓冲区仍需确认。早期 SEC 会向预设 pstore 地址写入，调试配置还会清屏。不能用该结果推断镜像可刷。没有改动槽位或 LK。

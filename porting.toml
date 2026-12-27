@@ -14,7 +14,7 @@ paths = ["board.toml", "feeds.toml", "configs/**", "dts/**", "patches/xnu/series
 inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
-findings = ["The main resolver selects arm64e and 103 patches for the external iPhone profile. The isolated Linux build uses five archive commands and checks the device ArmCpu path before compilation. The board check compiles the DTS with the pinned MT6989 include. The optional local Android DT comparison resolves named SPI and DSI fragments. The offline ADT test reads back 20 nodes including 8 CPUs and an empty chosen memory-map."]
+findings = ["The firmware_lab entry records the isolated UEFI branch and its sibling core and DarwinBoot revisions. The main resolver selects arm64e and 103 patches for the external iPhone profile. The isolated Linux build uses five archive commands and checks the device ArmCpu path before compilation. The board check compiles the DTS with the pinned MT6989 include. The optional local Android DT comparison resolves named SPI and DSI fragments. The offline ADT test reads back 20 nodes including 8 CPUs and an empty chosen memory-map."]
 completion = ["Resolve a complete arm64e source tree with no legacy device patches."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
 next_action = ["Verify the prelink interface for the selected iPhone profile separately."]
@@ -22,16 +22,17 @@ evidence = [{kind = "host", reference = "docs/iphone-check.md", command = "pytho
 
 [[area]]
 id = "firmware"
-status = "planned"
+status = "implemented"
 components = ["DarwinBoot"]
 paths = ["board.toml", "proprietary-files.txt", "package/**", "local.toml.example", "scripts/build-entry-probe.py", "scripts/build-loader-check.py"]
 inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
-findings = ["The isolated Linux kernel build excludes UEFI and passes --skip-prelink. The CPU-only ADT omits root-matching. The RAM-only transfer succeeded but the bootloader rejected the boot command. No probe executed. A is marked successful and B unbootable with zero retries. Fastbootd reports no snapshot update, zero bytes for system_b and vendor_b, and no usable vendor_boot readback size. The upstream loader parsers accepted the native kernel and test ADT inside an Android process. The checker builds only parser and placement code. No UEFI allocation or kernel entry occurred. The earlier BROM incident remains unresolved."]
+findings = ["The isolated Linux kernel build excludes UEFI and passes --skip-prelink. The CPU-only ADT omits root-matching. The RAM-only transfer succeeded but the bootloader rejected the boot command. No probe executed. A is marked successful and B unbootable with zero retries. Fastbootd reports no snapshot update, zero bytes for system_b and vendor_b, and no usable vendor_boot readback size. The upstream loader parsers accepted the native kernel and test ADT inside an Android process. The checker builds only parser and placement code. No UEFI allocation or kernel entry occurred. The earlier BROM incident remains unresolved. A separate firmware_lab pin selects the read-only K70UTEST slice driver. Its entry and Block I/O ran with synthetic services in Android userspace. No firmware dispatch was observed."]
 completion = ["Verify handoff and storage ownership before any hardware run."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
 next_action = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
+evidence = [{kind = "source", reference = "https://github.com/ikun514/Silicium-Rothko/tree/0f08addbe74752854511cfe7159b5d698ee232a5/Platforms/Xiaomi/rothkoPkg", result = "RothkoRamDiskDxe publishes a bounded read-only volume. See docs/rothko-lab.md for the simulated Android harness."}]
 
 [[area]]
 id = "cpu"

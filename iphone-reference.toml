@@ -3,6 +3,13 @@ version = 1
 [source."mt6989"]
 commit = "1e38ac7b45376680024d5da1217a9d6d7d463215"
 
+[firmware_lab]
+repository = "https://github.com/ikun514/Silicium-Rothko"
+branch = "k70u-ios27"
+revision = "0f08addbe74752854511cfe7159b5d698ee232a5"
+core = "988d8affbe863b62a4101cef5164b8acfd1e555e"
+darwinboot = "e27fa7b0708023282b7bc9850e2b913efe96b51c"
+
 [iphone_reference]
 repository = "https://github.com/dddqmmx/UniXNU-diting"
 revision = "54b7cd546edd1124323e92cfff363812d05beaa9"

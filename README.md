@@ -15,7 +15,7 @@
 | 内核 | XNU 12377.121.6 应用 103 个补丁后完成[独立目录编译与链接](docs/linux-build.md)，无未解析符号 |
 | 加载器 | [DarwinBoot 解析测试](docs/rothko-lab.md)在 Android 进程中通过，原生内核和测试 ADT 的布局占 23.75 MiB，尚未跳转执行 XNU |
 | CPU 与设备树 | K70U ArmCpu 和 ArmDTPlatform 通过编译检查，八个核心均在 Android 下测得 13 MHz，固件和 [iPhone ADT 对照](scripts/check-iphone-adt.py)通过 CPU 与中断检查，XNU 多核启动待验证 |
-| UEFI 与存储 | 内存静态描述存在差异，B 槽标为不可启动。当前未启用 XNU UFS |
+| UEFI 与存储 | [只读内存盘驱动](https://github.com/ikun514/Silicium-Rothko/tree/0f08addbe74752854511cfe7159b5d698ee232a5/Platforms/Xiaomi/rothkoPkg)已通过 Android 进程内模拟测试，UEFI 实际交接待验证。B 槽仍不可启动 |
 | 显示、触控与外设 | 本版本暂无真机验证结果 |
 
 [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目与路线](docs/mt6989.md) · [提交问题](https://github.com/ikun514/K70U-UniXNU-Port/issues)
