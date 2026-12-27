@@ -504,3 +504,11 @@ python scripts/entry/fileset_inputs.py /local/core /local/iphone.toml /local/Bui
 在 b17207 的构建参数中以 LAB_CLOCK 代替 LAB_PLATFORM。保留 4 KiB 的原生 c94ea72 内核和合成 ADT，将唯一诊断出口从平台初始化返回点延至 0xfffffff007c23e04，紧接 rtclock_early_init。沿途执行 ml_parse_cpu_topology、ml_get_boot_cpu_number、thread_bootstrap、machine_set_current_thread 和早期时钟初始化。本版无显示代码。
 
 诊断代码读取 topology_info 的版本、逻辑核数、簇数与启动核记录，交叉核对 BootCpuData、CpuDataEntries、TPIDR_EL1 与线程指针，检查 gPEClockFrequencyInfo 里的 13 MHz 时基。返回值的四个字节分别为 CPU 数、簇数、启动核号和以 MHz 计的配置频率。主机运行得到 K:0802000d。把时基字段改成 24 MHz 后得到 R:08020018。两次均检查了 Linux 入口参数及 CONTEXTIDR_EL1 等寄存器的恢复。尚未证明其他 CPU 启动、定时中断或 cpu_init 完成。
+
+### b1720b 真机结果
+
+使用提交 6a049de3b9a0f66b83b2ef50a7e96c6ebfdebf09 的 K70U-b1720b/boot.lab.bin，仅写 boot_b，沿用 b17201 的 init_boot_b 和 vbmeta_b。回读主体 32018432 字节，压缩内核长 32011044 字节，静态标记仍为 pending，厂商日志有六条匹配长度的记录。上一轮 console-ramoops-0 共 42418 字节，版本行含 `K70U-XNU b1720b:K:0802000d`。banner_evidence.py 接受实测值并拒绝 K:0801000d、K:0802010d 和 R:08020018。
+
+早期时钟初始化后检查了启动 CPU 数据与首线程指针。8 个逻辑核、2 个簇、启动核 0 和 13 MHz 来自合成设备树。此处结束入口探针实验。24 MiB 页表未覆盖实际 DRAM。尚无 XNU 多核启动、中断、cpu_init、arm_vm_init、BSD 或系统卷挂载证据。
+
+随后主动返回 Linux。控制台中的全核 EL1 消息属于 Linux。0.276445 秒出现内存盘告警，0.299961 秒旧 PID 1 报告 b17201 pending，1.301855 秒请求重启。B 重试耗尽后 A 启动完成、标记成功、KernelSU uid 0、SELinux Enforcing。未改写 LK。

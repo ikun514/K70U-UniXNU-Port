@@ -3,7 +3,7 @@
 为 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）适配 iPhone 版 iOS。当前候选为 **iOS 27.2.1（24B156）**，参考固件为 `iPhone18,2`（V54AP），目标界面类型为 `phone`。
 
 > [!WARNING]
-> **[K70U 真机已执行到 XNU 早期平台初始化](docs/rothko-lab.md#b17207-真机结果)。** B 槽实验版本 b17207 在第一次 PE_init_platform 返回后主动交还 Linux。尚未启动 iOS 用户空间，无可供刷入的完整系统。早期 K70U 参考项目曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
+> **[K70U 真机已执行到 XNU 早期时钟初始化](docs/rothko-lab.md#b1720b-真机结果)。** B 槽实验版本 b1720b 在 rtclock_early_init 返回后主动交还 Linux。尚未启动 iOS 用户空间，无可供刷入的完整系统。早期 K70U 参考项目曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
 
 > [!CAUTION]
 > **请勿刷入 842a7f6 的入口测试样本。** 失败记录显示 boot_a 元数据头无效。已恢复配套 boot_a，Android A 槽和 Root 正常。该旧样本没有执行证据。详见[本次测试记录](docs/rothko-lab.md#入口样本首次上机)。
@@ -12,6 +12,7 @@
 
 | B 槽真机实验 | 实测结果 | 边界 |
 | --- | --- | --- |
+| [b1720b](docs/rothko-lab.md#b1720b-真机结果) | `K:0802000d`，首线程和 13 MHz 时基配置通过检查 | 仅启动核，未到 cpu_init。后续转向 UEFI、DarwinBoot 与 MH_FILESET |
 | [b1720a](docs/rothko-lab.md#b1720a-真机结果) | `L:a6712d02`，XNU 平台初始化后提交启动图，DSI 控制器由空闲变忙再回到空闲 | 实屏画面待确认 |
 | [b17209](docs/rothko-lab.md#b17209-真机结果) | `L:80712d02`，核对显示图层并发出一次 DSI 刷新请求 | 等待实屏确认，未运行 iOS 用户空间 |
 | [b17208](docs/rothko-lab.md#b17208-真机结果) | `L:00002d02`，显存回读通过，实屏未显示苹果 | d02 发生内核崩溃，已撤下 |
