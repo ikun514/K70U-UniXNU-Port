@@ -1017,3 +1017,11 @@ Test/transport.cpp 新增门铃未清、标签 31 和 32、无效 OCS、有效�
 去掉旧设备的全量二次读取和第三次裁决。主盘和次盘在同一个 UTP 锁内确定控制器、读取并复制，失败时只报告已经完整交付的字节。次盘不再单独申请 128 KiB 连续缓冲区。完成回调放在最后，防止回调释放请求后再次访问。限于 LBA 0 初次探测的 UNIT ATTENTION 条件重试仍保留。
 
 python3 drivers/NativeMtkUfs/Test/async-read.py 取驱动实际的 doAsyncReadWrite 方法并在主机编译运行。模拟控制器、目标缓冲区、锁和完成回调。33 块主盘请求执行 2 次读，99 块次盘请求执行 4 次读。第二段传输失败、首次复制不足、主盘失联、越界和写请求均按预期返回。校验锁内复制、锁外回调及回调之后不再访问请求。未验证实际并发、硬件或 APFS。
+
+### 从实机总线与 XNU 内存范围限制 DMA
+
+Android A 上 /proc/device-tree 根节点和 /soc 的 #address-cells、#size-cells 都是 2。/soc/dma-ranges 只有 24 字节，按[设备树规范](https://devicetree-specification.readthedocs.io/en/stable/devicetree-basics.html#dma-ranges)解得总线起点和父地址均为零，长度 0x1000000000。UFS 节点没有单独指定 iommus。/sys/class/iommu 列出四个 SMMUv3，/sys/kernel/iommu_groups 有 20 个组，未见 112b0000.ufshci 成员。上述证据不能确定固件交接后的地址翻译。
+
+memory@40000000 的长度为 0x300000000。目标板 DTS 向 XNU 声明的长度更小，只有 0x1c0000000。驱动要求主机列表和数据缓冲区同时满足控制器、36 位总线、目标 XNU 物理内存范围和页对齐限制，拒绝两个缓冲区相交，拒绝进入本机 dramc-rk0 保留页。仍由内存分配器保证其他保留区和动态占用，未证明设备可以直接 DMA。kDirectDmaVerified 保持 false。
+
+Test/transport.cpp 新增 19 个编译期断言，覆盖 32 位及 36 位末页、回绕、目标内存首尾、保留页、两个地址顺序下的相邻与重叠。AArch64 编译通过。

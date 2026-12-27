@@ -52,4 +52,34 @@ constexpr bool fullRead(const uint8_t *response)
   return !(response[1] & 0x60U) && !response[12] && !response[13] &&
          !response[14] && !response[15];
 }
+
+// /soc/dma-ranges is an identity mapping over the first 64 GiB. Use only
+// the smaller memory window described to XNU by dts/rothko.dts. Neither
+// range proves DMA ownership or that an IOMMU is in an identity domain.
+constexpr uint64_t kDmaEnd = 1ULL << 36;
+constexpr uint64_t kRamBase = 0x40000000ULL;
+constexpr uint64_t kRamEnd = kRamBase + 0x1C0000000ULL;
+
+constexpr bool dmaSpanFits(uint64_t address, uint64_t bytes, bool wide)
+{
+  const uint64_t limit = wide ? kDmaEnd : 1ULL << 32;
+  return address && bytes && address < limit && bytes <= limit - address;
+}
+
+constexpr bool bufferFits(uint64_t address, uint64_t bytes, bool wide)
+{
+  if (!dmaSpanFits(address, bytes, wide) || address % 4096 ||
+      address < kRamBase || address >= kRamEnd || bytes > kRamEnd - address)
+    return false;
+  // Fixed dramc-rk0 reservation on the 12 GiB phone. The allocator must
+  // independently account for all firmware reservations and live mappings.
+  return address >= 0x1C0000000ULL || address + bytes <= 0x1BFFFE000ULL;
+}
+
+constexpr bool buffersFit(uint64_t host, uint64_t hostBytes,
+                          uint64_t data, uint64_t dataBytes, bool wide)
+{
+  return bufferFits(host, hostBytes, wide) && bufferFits(data, dataBytes, wide) &&
+         (host + hostBytes <= data || data + dataBytes <= host);
+}
 }  // namespace RothkoUfs

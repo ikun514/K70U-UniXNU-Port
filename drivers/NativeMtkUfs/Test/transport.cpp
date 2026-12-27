@@ -67,3 +67,23 @@ constexpr bool readSizes()
   return !fullRead(response);
 }
 static_assert(readSizes());
+
+static_assert(dmaSpanFits(0xFFFFF000ULL, 4096, false));
+static_assert(!dmaSpanFits(0xFFFFF000ULL, 4097, false));
+static_assert(dmaSpanFits(0xFFFFFF000ULL, 4096, true));
+static_assert(!dmaSpanFits(0xFFFFFF000ULL, 4097, true));
+static_assert(!dmaSpanFits(~uint64_t(0) - 4095, 4097, true));
+static_assert(!bufferFits(0x3FFFF000ULL, 4096, true));
+static_assert(!bufferFits(0x40000001ULL, 4096, true));
+static_assert(!bufferFits(0x40000000ULL, 0, true));
+static_assert(bufferFits(0x1FFFFF000ULL, 4096, true));
+static_assert(!bufferFits(0x1FFFFF000ULL, 4097, true));
+static_assert(bufferFits(0x1BFFFD000ULL, 4096, true));
+static_assert(!bufferFits(0x1BFFFD000ULL, 4097, true));
+static_assert(!bufferFits(0x1BFFFF000ULL, 4096, true));
+static_assert(bufferFits(0x1C0000000ULL, 4096, true));
+static_assert(buffersFit(0x100000000ULL, 69632, 0x100011000ULL, 131072, true));
+static_assert(!buffersFit(0x100000000ULL, 69632, 0x100010000ULL, 131072, true));
+static_assert(!buffersFit(0x100000000ULL, 69632, 0x100011000ULL, 131072, false));
+static_assert(buffersFit(0x100020000ULL, 69632, 0x100000000ULL, 131072, true));
+static_assert(!buffersFit(0x10001F000ULL, 69632, 0x100000000ULL, 131072, true));

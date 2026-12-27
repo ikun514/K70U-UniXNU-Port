@@ -162,16 +162,6 @@ constexpr IOByteCount kUfsGateWindow = 0x1000;
 // The current driver only supports direct physical addressing.
 constexpr bool kDirectDmaVerified = false;
 
-constexpr bool dmaSpanFits(uint64_t address, uint64_t bytes, bool wide)
-{
-  const uint64_t last = wide ? ~uint64_t(0) : 0xFFFFFFFFULL;
-  return address && bytes && address <= last && bytes - 1 <= last - address;
-}
-static_assert(dmaSpanFits(0xFFFFF000ULL, 4096, false), "last 32-bit DMA page");
-static_assert(!dmaSpanFits(0xFFFFF000ULL, 4097, false), "32-bit DMA crossing");
-static_assert(dmaSpanFits(0x100000000ULL, 4096, true), "64-bit DMA page");
-static_assert(!dmaSpanFits(~uint64_t(0) - 4095, 4097, true), "64-bit DMA wrap");
-
 // Standard UFSHCI registers (spec §4.1).
 using RothkoUfs::kCap;
 constexpr unsigned kVersion = 0x08;
@@ -1153,9 +1143,8 @@ bool NativeMtkUfs::allocateHostMemory()
     return false;
   }
   const bool wide = (native_mtkufs_hcap & RothkoUfs::kDma64) != 0;
-  if (!dmaSpanFits(hostPhysical, hostBytes, wide) ||
-      !dmaSpanFits(dataPhysical, kDataBytes, wide)) {
-    IOLog("NativeMtkUfs: DMA buffers exceed controller address width\n");
+  if (!RothkoUfs::buffersFit(hostPhysical, hostBytes, dataPhysical, kDataBytes, wide)) {
+    IOLog("NativeMtkUfs: invalid or overlapping DMA buffers for rothko\n");
     return false;
   }
 
