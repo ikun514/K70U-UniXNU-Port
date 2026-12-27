@@ -1096,3 +1096,9 @@ F23:TOP07050202 F23:AO_00000000 F23:PWRe2f3000d F23:PHYe2f3000d F23:PDN00000000 
 THREAD PLATOK BSDINI UNLOCK VFSOUT IOBPUB BSDOUT ROOTIN IOBWAI TIMED! UNLOCK RDARGS CHOSEN RDXML! RDCAST RDWAIT TIMED!
 
 参考时钟请求和应答位都已置位，XOUFS bit 7 未置位，HCE 仍为零。按[同 SoC 驱动的 IP 版本转换](https://raw.githubusercontent.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/e7320c9131c8fa539dc0e3899e7c81eba901da21/kernel/kernel_device_modules-6.1/drivers/ufs/ufs-mediatek.c)，原始 0x01450000 对应 MT6989 的 0x10450000。测量仅代表进入内核时的状态，无法单凭时钟应答确认固件资源归属或 DMA 路径。未改写控制器，没有看到 ROOTOK 或 MOUNT!。
+
+### 存储基类部分链接实测
+
+6515998 的测试脚本和 61c275d 的驱动，IOStorageFamily 7edb88f，Linux Clang 24，ld64-956.6。独立 24B156 XNU 构建完成。NativeMtkUfs.o 为 383640 字节，193 项导入，公开基类参与部分链接后 UfsHostLinkTest.o 为 76360 字节，202 项导入，基类未解析项从 7 降为 0。符号表仍包含 checkHandoff、allocateHostMemory、runUtp、readDeviceBlocksLocked 等函数。
+
+按前文 llvm-nm 方法与独立 XNU 比较，并从设备所用 93503488 字节 MH_FILESET 的 com.apple.kernel 子映像读取 LC_SYMTAB，收集非调试且外部已定义的 24522 个名称。两个目标的差集相同。驱动单独缺 7 个基类名称，部分链接后差集为空。原集合的 IOStorageFamily 子映像仍没有符号表。这只证明链接测试的名称覆盖，不证明私有 ABI、加载、运行时注册或存储访问成立。
