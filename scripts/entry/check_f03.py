@@ -1,4 +1,4 @@
-"""Run cold startup and isolated F03 to F11 marker paths, modeling system registers."""
+"""Run cold startup and isolated F03 to F12 marker paths, modeling system registers."""
 import argparse
 from pathlib import Path
 import struct
@@ -8,7 +8,7 @@ from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE
 import unicorn.arm64_const as ac
 
 from check_f02 import BASE, ARGS, RING, STOP
-from f03_trace import ENTRY, SITES, VM_SITES, BOOT_SITES, IO_SITES, DT_SITES, BSD_SITES, FINAL_SITES, PARENT, STACK_OFFSETS, IO_MAP, PAD, trace
+from f03_trace import ENTRY, SITES, VM_SITES, BOOT_SITES, IO_SITES, DT_SITES, BSD_SITES, FINAL_SITES, CPU_SITES, ALIAS_CELL, PARENT, STACK_OFFSETS, IO_MAP, PAD, trace
 from strict_fileset import require
 
 ROOT = BASE + 0xdf7000
@@ -34,7 +34,8 @@ def tables(mapped):
 def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
     iokit = iokit or dt
     boot = boot or iokit
-    sites = FINAL_SITES if dt_tag in ("F10", "F11") else BSD_SITES if dt_tag == "F09" else DT_SITES if dt else IO_SITES if iokit else BOOT_SITES if boot else VM_SITES if vm else SITES
+    cpu = dt_tag == "F12"
+    sites = CPU_SITES if cpu else FINAL_SITES if dt_tag in ("F10", "F11") else BSD_SITES if dt_tag == "F09" else DT_SITES if dt else IO_SITES if iokit else BOOT_SITES if boot else VM_SITES if vm else SITES
     tag = dt_tag if dt else "F06" if iokit else "F05" if boot else "F04" if vm else "F03"
     vm = vm or boot
     u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
@@ -93,7 +94,7 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
         stop = start+site+4
         if i >= 3 or vm:
             stop = start+site+(((word & 0x3ffffff) ^ 0x2000000)-0x2000000)*4
-        saved = iokit and name in PARENT
+        saved = iokit and not cpu and name in PARENT
         if saved:
             sp = u.reg_read(ac.UC_ARM64_REG_SP)
             u.mem_write(sp+STACK_OFFSETS[PARENT[name]], struct.pack("<Q", io))
@@ -104,7 +105,7 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
         u.reg_write(ac.UC_ARM64_REG_NZCV, 0xa0000000)
         initial[ac.UC_ARM64_REG_SP] = u.reg_read(ac.UC_ARM64_REG_SP)
         if vm:
-            if name in ("VMDONE", "KBEGIN", "THREAD"):
+            if not cpu and name in ("VMDONE", "KBEGIN", "THREAD"):
                 initial[ac.UC_ARM64_REG_X28] = mapped
             if word >> 26 == 0x25:
                 initial[ac.UC_ARM64_REG_X30] = start+site+4
@@ -138,6 +139,9 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
             mapped, result = io, RING
         if boot and sites[i][2] == "THREAD":
             u.reg_write(ac.UC_ARM64_REG_X28, 0)
+        if cpu and i:
+            u.reg_write(ac.UC_ARM64_REG_X28, 0x100+i)
+            require(u.mem_read(alias+ALIAS_CELL, 8) == struct.pack("<Q", io), "shared mapping")
         one(i)
     content = b"old"+b"".join(f"K70U-{tag}:{name}\n".encode() for _, _, name in sites)
     expected = struct.pack("<III", 0x43474244, len(content), len(content))+content
@@ -154,7 +158,7 @@ if __name__ == "__main__":
     mode.add_argument("--f04", action="store_true")
     mode.add_argument("--f05", action="store_true")
     mode.add_argument("--f06", action="store_true")
-    for tag in ("F07", "F08", "F09", "F10", "F11"):
+    for tag in ("F07", "F08", "F09", "F10", "F11", "F12"):
         mode.add_argument("--" + tag.lower(), dest="dt_tag", action="store_const", const=tag)
     a = cli.parse_args()
     opts = dict(dt=bool(a.dt_tag), dt_tag=a.dt_tag or "F07")

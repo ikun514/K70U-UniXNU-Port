@@ -1,5 +1,5 @@
 // K70U 3af42b1 cold path only. No storage controller or firmware calls.
-// Trace calls take scratch x9-x17. x0-x8, x18-x30, SP and NZCV survive except F04-F10 x28 as noted.
+// Trace calls take scratch x9-x17. x0-x8, x18-x30, SP and NZCV survive except F04-F11 x28 as noted.
 // 128-byte slots, with the original branch destination filled by f03_trace.py.
 .text
 #if defined(K70U_F05) || defined(K70U_F06) || defined(K70U_F07)
@@ -22,6 +22,16 @@
   msr nzcv, x17
   .long 0x14000000
 .endm
+#ifdef K70U_F12
+// Use a single aligned cell in this development kernel's verified
+// __DATA alignment gap. Worker threads do not inherit the caller's x28.
+.macro alias_cell
+  adr x13, start_slots
+  add x13, x13, #0x96d, lsl #12
+  add x13, x13, #0xe80
+.endm
+start_slots:
+#endif
 #include "post_slots.inc"
 #ifdef K70U_F07
 #ifdef K70U_F09
@@ -310,7 +320,12 @@ map_kernel:
   mov x0, #0x480f0000
   mov x1, #4096
   .long 0x94000000            // packer resolves BL ml_io_map
+#ifdef K70U_F12
+  alias_cell
+  stlr x0, [x13]
+#else
   mov x28, x0
+#endif
   ldp x0, x1, [sp]
   ldp x2, x3, [sp,#16]
   ldp x4, x5, [sp,#32]
@@ -321,7 +336,12 @@ map_kernel:
   add sp, sp, #112
   hint #31                     // autibsp
 mapped_kernel:
+#ifdef K70U_F12
+  alias_cell
+  ldar x14, [x13]
+#else
   mov x14, x28
+#endif
 checked_alias:
   cbz x14, skip
   tst x14, #4095

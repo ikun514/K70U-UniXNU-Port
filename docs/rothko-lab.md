@@ -777,3 +777,11 @@ F11 沿用 F10 的 38 个位置和 F08 的 ADT。启动参数为 `-v use_contigu
 THREAD COMMPG KLDEND LOCKIN VMFNL! PHYSKV LOWMEM PLKTXT PLKDAT STKALL ALLOC1 ALLOC2 SWSTK! NEWSTK FREEDT RODATA DEFER! LOCKOK POSTIN PELOCK START! MATCH! WKLOOP MATCHD VMLIM!
 
 F11 通过了 F10 的 PLKTXT 区间，完成栈切换和 machine_lockdown。启动 IOKit 服务匹配的调用返回成功，尚未确认平台驱动和 CPU 驱动实际启动。VMLIM! 和 BSDINI 之间有 vm_set_restrictions 和 kperf_init_early，后者调用 ml_wait_max_cpus。需要区分 CPU 资源等待和平台匹配失败。
+
+### F12 平台与 CPU 驱动
+
+F12 沿用 F11 启动参数和 GIC 修正。THREAD 映射 pmsg 后，使用自编内核 __DATA 的 __lock_grp 与 __percpu 之间已核对的 8 字节对齐空隙保存映射。访问前仍须检查物理地址，启动线程和工作线程都不依赖 x28。日志写入为尽力记录，抢占可能丢失单条标记，不能把缺少某条记录当作异常证据。
+
+MAXCPU 在 kperf_init_early 调用 ml_wait_max_cpus 前，CPUSLP 在等待方休眠前，CPUSET、CPUWAK 在登记方获取锁、唤醒前，CPUGOT 在等待方退出循环后。NOPLAT 是 IOPanicPlatform 的 panic 调用前。DTNVRM、NVRMOK、DTFAIL 标识平台驱动的不同分支，CPUINI 和 CPUREG 位于 ArmCpu::start 内。
+
+check_f03.py 的 --f12 模式对 46 个位置执行仿真，逐个改变 x28，核对共享映射、寄存器和分支。未模拟调度或并发。压缩 Image 40046537 字节，主体 40050688 字节。

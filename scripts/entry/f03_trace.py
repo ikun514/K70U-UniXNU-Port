@@ -1,4 +1,4 @@
-"""F03 to F11 early-boot diagnostics for the local K70U development kernel only."""
+"""F03 to F12 early-boot diagnostics for the local K70U development kernel only."""
 from pathlib import Path
 import struct
 import subprocess
@@ -298,6 +298,78 @@ FINAL_SITES = (
     (0x40da424, 0x94000041, "UTASK!"),
 )
 PARENT.update({"MFPAN!": "mfree", "VMPAN!": "builtin"})
+CPU_SITES = (
+    (0x3c042d0, 0x94073332, "THREAD"),
+    (0x3c04700, 0x94017894, "LOCKOK"),
+    (0x3c0477c, 0x94210b7a, "PELOCK"),
+    (0x432b84c, 0x9401f5ae, "MATCH!"),
+    (0x432b854, 0x97fe5a66, "MATCHD"),
+    (0x3c0478c, 0x9404447a, "VMLIM!"),
+    (0x3d159a0, 0x941cbdef, "LIMITS"),
+    (0x3c04790, 0x9406572a, "KPERF!"),
+    (0x3d9a458, 0x940123ca, "MAXCPU"),
+    (0x3de33a0, 0x97f7a6a9, "CPULCK"),
+    (0x3de33dc, 0x97f7d287, "CPUSLP"),
+    (0x3de33f4, 0x97f7a755, "CPUGOT"),
+    (0x3d9a478, 0x941aac4f, "PERFOK"),
+    (0x3de3324, 0x97f7a6c8, "CPUSET"),
+    (0x3de3350, 0x97f839da, "CPUWAK"),
+    (0x43a98e4, 0x9403f592, "NOPLAT"),
+    (0x449c370, 0x97fffe22, "DTNVRM"),
+    (0x449c390, 0x97fea373, "NVRMOK"),
+    (0x449c400, 0x97fa3721, "DTFAIL"),
+    (0x449c4e4, 0x97fac783, "DTPUBL"),
+    (0x449c824, 0x97fffd72, "DTNUBS"),
+    (0x449c86c, 0x97fea23c, "PLATOK"),
+    (0x449d0bc, 0x97e3f11f, "CPUNAM"),
+    (0x449d160, 0x97e52019, "CPUCHK"),
+    (0x449df54, 0x97fe9c82, "CPUINI"),
+    (0x449e0a0, 0x97e51c49, "LOGIC!"),
+    (0x449e234, 0x97fffbeb, "GICMAP"),
+    (0x449e240, 0x97fffe28, "GICDIS"),
+    (0x449e254, 0x97fffe64, "GICRED"),
+    (0x449e32c, 0x97fc3448, "INTCNW"),
+    (0x449e330, 0x97fc344b, "INTCOK"),
+    (0x449e4d0, 0x97e51c02, "CPUREG"),
+    (0x449e570, 0x94000028, "CPUDRN"),
+    (0x449e5b0, 0x9400225f, "CPUPN1"),
+    (0x449e5cc, 0x94002258, "CPUPN2"),
+    (0x449e5e8, 0x94002251, "CPUPN3"),
+    (0x449e60c, 0x94002248, "CPUPN4"),
+    (0x3c04794, 0x9413549b, "BSDINI"),
+    (0x40d9e88, 0x94094587, "IOTIME"),
+    (0x40d9e8c, 0x97f5b2fc, "VFSINI"),
+    (0x40d9ea4, 0x940dacae, "VFSOUT"),
+    (0x40da088, 0x940cd82d, "IOBSD!"),
+    (0x40da08c, 0x97f4a4c1, "BSDOUT"),
+    (0x40da11c, 0x940cdd9f, "ROOTIN"),
+    (0x40da16c, 0x97f5c9b9, "MOUNT!"),
+    (0x40da424, 0x94000041, "UTASK!"),
+)
+ALIAS_CELL = 0x474d380
+
+
+def check_alias_cell(kernel, native):
+    # Use only the page containing the end of __lock_grp, before __percpu.
+    require(ALIAS_CELL == PAD + 0x96de80, "mapping slot delta")
+    for buf, header, base, cell in ((kernel, 0x184000, 0xfffffff007004000, ALIAS_CELL),
+                                     (native, 0, 0xfffffff007004000, 0xc79380)):
+        pos = header + 32
+        sections = []
+        for _ in range(struct.unpack_from("<I", buf, header+16)[0]):
+            cmd, size = struct.unpack_from("<II", buf, pos)
+            if cmd == 0x19 and buf[pos+8:pos+24].rstrip(b"\0") == b"__DATA":
+                require(struct.unpack_from("<I", buf, pos+60)[0] & 2, "expected writable data")
+                for j in range(pos+72, pos+size, 80):
+                    name, _, addr, length = struct.unpack_from("<16s16sQQ", buf, j)
+                    sections.append((name.rstrip(b"\0"), addr-base, addr-base+length))
+            pos += size
+        require(any(a[0] == b"__lock_grp" and b[0] == b"__percpu" and
+                    a[2] == cell-24 and cell+8 <= b[1] and a[2] >> 12 == cell >> 12
+                    for a, b in zip(sections, sections[1:])) and
+                buf[cell:cell+8] == bytes(8), "unexpected mapping cell")
+
+
 STACK_OFFSETS = {"mfree": 0x20, "bsd": 0x90, "cpp": 0, "tree": 0xc0, "uuid": 0xb0, "kext": 0x130, "ext": 0x10, "builtin": 0x40}
 IO_MAP = 0x3de517c
 MAP_CALL = PAD + 0x8b0
@@ -352,12 +424,16 @@ def validate_vm(kernel, native, boot, io, dt, bsd, final):
 def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_tag="F07"):
     validate(kernel, native)
     require(sum((boot, vm, io, dt)) <= 1, "choose one diagnostic mode")
-    require(dt_tag == "F07" or (dt and dt_tag in ("F08", "F09", "F10", "F11")), "unexpected DT marker")
+    require(dt_tag == "F07" or (dt and dt_tag in ("F08", "F09", "F10", "F11", "F12")), "unexpected DT marker")
     final = dt_tag in ("F10", "F11")
     bsd = final or dt_tag == "F09"
     io = io or dt
-    sites = FINAL_SITES if final else BSD_SITES if bsd else DT_SITES if dt else IO_SITES if io else BOOT_SITES if boot else VM_SITES if vm else SITES
+    cpu = dt_tag == "F12"
+    sites = CPU_SITES if cpu else FINAL_SITES if final else BSD_SITES if bsd else DT_SITES if dt else IO_SITES if io else BOOT_SITES if boot else VM_SITES if vm else SITES
     flags = ["-DK70U_F07"] if dt else ["-DK70U_F06"] if io else ["-DK70U_F05"] if boot else ["-DK70U_F04"] if vm else []
+    if cpu:
+        check_alias_cell(kernel, native)
+        flags.append("-DK70U_F12")
     if bsd:
         flags.append("-DK70U_F09")
     if final:
@@ -370,7 +446,7 @@ def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_t
             slots = []
             for _, _, name in sites:
                 target = "map_kernel" if name in ("KBEGIN", "THREAD") else "mapped_kernel"
-                if io and name in PARENT:
+                if io and not cpu and name in PARENT:
                     target = "parent_" + PARENT[name]
                 slots.append(f"boot_point {name},{target}\n")
             (Path(tmp)/"post_slots.inc").write_bytes("".join(slots).encode("ascii"))

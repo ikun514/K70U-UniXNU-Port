@@ -19,7 +19,7 @@ from strict_fileset import git, require, verify
 ROOT = Path(__file__).resolve().parents[2]
 MIB = 1 << 20
 BASE = "/EFI/UniXNU/"
-TAGS = tuple(f"F{n:02d}" for n in range(1, 12))
+TAGS = tuple(f"F{n:02d}" for n in range(1, 13))
 CONFIG = b"""version = 1
 [boot]
 timeout = 8
@@ -135,6 +135,8 @@ def main():
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
     mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--f12", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
+                      help="observe platform and CPU workers across scheduler switches")
     mode.add_argument("--f11", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
                       help="use F10 sites with consistent page hints across overlapping text ranges")
     mode.add_argument("--f10", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
@@ -178,7 +180,7 @@ def main():
             options = {"dt": True, "dt_tag": tag}
         kernel = trace(kernel, native.read_bytes(), zig, **options)
         config = CONFIG.replace(b"F01", tag.encode()).replace(b"timeout = 8", b"timeout = 2")
-    if tag == "F11":
+    if tag >= "F11":
         # The kernel __TEXT overlaps the fileset __PRELINK_TEXT. Keep
         # contiguous hint bits consistent from the first map to the last.
         config = config.replace(b'args = "-v"', b'args = "-v use_contiguous_hint=0"')
