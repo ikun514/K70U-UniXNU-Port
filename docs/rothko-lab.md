@@ -1086,3 +1086,13 @@ python3 drivers/NativeMtkUfs/Test/build-object.py "$TREE" "$STORAGE" "$OUT" \
 ```
 
 测试在同一配置下编译公开的 IOBlockStorageDevice.cpp，以 ld64 -r 生成 UfsHostLinkTest.o。检查架构、文件类型及驱动原来需要的基类符号是否已在部分链接中解析。该对象包含额外的存储基类实现，只能在构建机测试，禁止放入内核集合。
+
+### F23 真机结果
+
+[cbd2572](https://github.com/ikun514/K70U-UniXNU-Port/commit/cbd2572fcf7783af8cfa88bb789f8139fb89b2fb)，K70U-F23/boot.lab.bin，内核 283db29，固件 3e0d77d。硬件 Fastboot 只写 boot_b，重入时 B 剩余 6 次，A 成功可启动。236 秒时出现 ADB，253 秒时 Android A 完成启动，uid 0、SELinux Enforcing。回读 B 头匹配，pmsg 544 字节，28 条记录。
+
+F23:TOP07050202 F23:AO_00000000 F23:PWRe2f3000d F23:PHYe2f3000d F23:PDN00000000 F23:CAP55c7051f F23:VER00000400 F23:HCE00000000 F23:REF00000003 F23:XOU00000102 F23:IPV01450000
+
+THREAD PLATOK BSDINI UNLOCK VFSOUT IOBPUB BSDOUT ROOTIN IOBWAI TIMED! UNLOCK RDARGS CHOSEN RDXML! RDCAST RDWAIT TIMED!
+
+参考时钟请求和应答位都已置位，XOUFS bit 7 未置位，HCE 仍为零。按[同 SoC 驱动的 IP 版本转换](https://raw.githubusercontent.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/e7320c9131c8fa539dc0e3899e7c81eba901da21/kernel/kernel_device_modules-6.1/drivers/ufs/ufs-mediatek.c)，原始 0x01450000 对应 MT6989 的 0x10450000。测量仅代表进入内核时的状态，无法单凭时钟应答确认固件资源归属或 DMA 路径。未改写控制器，没有看到 ROOTOK 或 MOUNT!。

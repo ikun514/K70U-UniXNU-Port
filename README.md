@@ -3,7 +3,7 @@
 为 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）适配 iPhone 版 iOS。当前候选为 **iOS 27.2.1（24B156）**，参考固件为 `iPhone18,2`（V54AP），目标界面类型为 `phone`。
 
 > [!WARNING]
-> **[K70U F22 真机结果](docs/rothko-lab.md#f22-真机结果)。** XNU 已读取候选 OS 卷的匹配配置，正在等待根设备。尚未启动 iOS 用户空间，无可供刷入的完整系统。早期 K70U 参考项目曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
+> **[K70U F23 真机结果](docs/rothko-lab.md#f23-真机结果)。** XNU 已读取候选 OS 卷的匹配配置，正在等待根设备。尚未启动 iOS 用户空间，无可供刷入的完整系统。早期 K70U 参考项目曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
 
 > [!CAUTION]
 > **请勿刷入 842a7f6 的入口测试样本。** 失败记录显示 boot_a 元数据头无效。已恢复配套 boot_a，Android A 槽和 Root 正常。该旧样本没有执行证据。详见[本次测试记录](docs/rothko-lab.md#入口样本首次上机)。
@@ -18,6 +18,7 @@
 
 | B 槽真机实验 | 实测结果 | 边界 |
 | --- | --- | --- |
+| [F23](docs/rothko-lab.md#f23-真机结果) | 实测 REFCLK=3、XOUFS=0x102、IP 版本 0x01450000 | 等待根设备，A 已恢复 |
 | [F22](docs/rothko-lab.md#f22-真机结果) | 主机和 PHY 有供电应答，UFSHCI 4.0，HCE 为零，已到 RDWAIT | 无 DMA 或读盘，A 已恢复 |
 | [F21](docs/rothko-lab.md#f21-真机结果) | XNU 入口读到 TOP 07050202、AO 00000000，已到 RDWAIT | 未挂载，A 已恢复 |
 | [F20](docs/rothko-lab.md#f20-真机结果) | /chosen 中的根卷匹配字典进入 XML 解析路径，随后等待根设备 | 未见 HFS 回退、选中卷或挂载，A 已恢复 |
