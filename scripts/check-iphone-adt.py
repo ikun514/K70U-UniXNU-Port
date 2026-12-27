@@ -2,6 +2,7 @@
 """Build and inspect a K70U ADT in memory. Synthetic identity, never for boot."""
 import argparse
 from pathlib import Path
+import plistlib
 import struct
 import subprocess
 import sys
@@ -81,7 +82,7 @@ def gic_handle(blob):
     return result
 
 
-def verify(tree, blob, *, trust=False):
+def verify(tree, blob, *, trust=False, root_uuid=None):
     nodes = read_adt(blob)
     root = "/device-tree"
     paths = {path.removeprefix(root): props for path, props in nodes.items()}
@@ -98,7 +99,17 @@ def verify(tree, blob, *, trust=False):
     memory_map = paths["/chosen/memory-map"]
     if trust:
         require(memory_map.get("TrustCache") == bytes(16), "Expected empty trust cache handoff")
-    require("root-matching" not in chosen and set(memory_map) == ({"name", "TrustCache"} if trust else {"name"})
+    if root_uuid is None:
+        require("root-matching" not in chosen, "Unexpected root selector")
+    else:
+        raw = chosen.get("root-matching", b"")
+        require(root_uuid == "2913A3C9-CACD-44DB-A47E-90F19C3610A5" and
+                raw.endswith(b"\0") and raw.count(b"\0") == 1 and "boot-uuid" not in chosen,
+                "Unexpected 24B156 OS volume selector")
+        selector = plistlib.loads(raw[:-1], fmt=plistlib.FMT_XML)
+        require(selector == {"IOProviderClass": "IOMedia", "IOPropertyMatch": {"UUID": root_uuid}},
+                "Invalid root-matching dictionary")
+    require(set(memory_map) == ({"name", "TrustCache"} if trust else {"name"})
             and not any(k.startswith("darwinboot-") for k in chosen), "Unexpected boot mapping")
 
     hw = {entry.name: entry for entry in tree.children if entry.enabled()}

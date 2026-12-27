@@ -1,4 +1,4 @@
-"""F03 to F19 early-boot diagnostics for the local K70U development kernel only."""
+"""F03 to F20 early-boot diagnostics for the local K70U development kernel only."""
 from pathlib import Path
 import struct
 import subprocess
@@ -530,11 +530,24 @@ ROOT_SITES = tuple(site for site in WORKER_SITES if site[2] in (
     (0x44127f8, 0x97fcf470, "ROOTOK"),
     (0x40da16c, 0x97f5c9b9, "MOUNT!"),
 ) + WAIT_SITES[-4:]
+# F20 uses a candidate OS volume selector. Observe the XML path and both
+# calls in the compiled default HFS branch without changing matching itself.
+SELECTOR_SITES = tuple(site for site in ROOT_SITES if site[2] in (
+    "THREAD", "PLATOK", "BSDINI", "VFSOUT", "IOBPUB", "BSDOUT", "ROOTIN",
+    "IOBWAI", "RDARGS", "RDWAIT", "NOROOT", "ROOTOK", "MOUNT!", "PANICK",
+    "TIMED!", "UNLOCK",
+)) + (
+    (0x44119b0, 0x97fc93a3, "CHOSEN"),
+    (0x4411a54, 0x97fb8774, "RDXML!"),
+    (0x4411a68, 0x97fa891a, "RDCAST"),
+    (0x44128fc, 0x97fd01b8, "RDFALL"),
+    (0x4412910, 0x97fb704c, "HFSTYP"),
+)
 DT_MODES = {
     "F07": DT_SITES, "F08": DT_SITES, "F09": BSD_SITES,
     "F10": FINAL_SITES, "F11": FINAL_SITES, "F12": CPU_SITES,
     "F13": SYNC_SITES, "F14": DRIVER_SITES, "F15": NOTIFY_SITES,
-    "F16": PUBLISH_SITES, "F17": WAIT_SITES, "F18": WORKER_SITES, "F19": ROOT_SITES,
+    "F16": PUBLISH_SITES, "F17": WAIT_SITES, "F18": WORKER_SITES, "F19": ROOT_SITES, "F20": SELECTOR_SITES,
 }
 ALIAS_CELL = 0x474d380
 
@@ -618,19 +631,19 @@ def validate_vm(kernel, native, boot, io, dt, bsd, final, notify):
 
 
 def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_tag="F07"):
-    validate(kernel, native, notify=dt_tag in ("F15", "F16", "F17", "F18", "F19"))
+    validate(kernel, native, notify=dt_tag in ("F15", "F16", "F17", "F18", "F19", "F20"))
     require(sum((boot, vm, io, dt)) <= 1, "choose one diagnostic mode")
     require(dt_tag in DT_MODES and (dt or dt_tag == "F07"), "unexpected DT marker")
     final = dt_tag in ("F10", "F11")
     bsd = final or dt_tag == "F09"
     io = io or dt
-    cpu = dt_tag in ("F12", "F13", "F14", "F15", "F16", "F17", "F18", "F19")
+    cpu = dt_tag in ("F12", "F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20")
     sites = DT_MODES[dt_tag] if dt else IO_SITES if io else BOOT_SITES if boot else VM_SITES if vm else SITES
     flags = ["-DK70U_F07"] if dt else ["-DK70U_F06"] if io else ["-DK70U_F05"] if boot else ["-DK70U_F04"] if vm else []
     if cpu:
         check_alias_cell(kernel, native)
         flags.append("-DK70U_F12")
-        if dt_tag in ("F15", "F16", "F17", "F18", "F19"):
+        if dt_tag in ("F15", "F16", "F17", "F18", "F19", "F20"):
             flags.extend(["-DK70U_F14", "-DK70U_F15"])
             if dt_tag in ("F17", "F19"):
                 if dt_tag == "F19":
@@ -639,6 +652,12 @@ def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_t
                 require(kernel[0x2be75d:0x2be76a] == b"Waiting_'%s'\0" and
                         kernel[0x4352bec:0x4352bf4] == bytes.fromhex("e1c30191e00314aa"),
                         "expected development wait name on stack")
+            if dt_tag == "F20":
+                flags.append("-DK70U_F20")
+                for off, text in ((0x2cce82, b"root-matching"), (0x2bd3f7, b"IOMedia"),
+                                  (0x2ccfe5, b"Apple_HFS")):
+                    require(kernel[off:off + len(text) + 1] == text + b"\0",
+                            "unexpected IOFindBSDRoot strings")
             if dt_tag == "F18":
                 flags.append("-DK70U_F18")
             if dt_tag == "F16":
@@ -657,7 +676,7 @@ def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_t
     if final:
         flags.append("-DK70U_F10")
     if vm or boot or io:
-        validate_vm(kernel, native, boot, io, dt, bsd, final, dt_tag in ("F15", "F16", "F17", "F18", "F19"))
+        validate_vm(kernel, native, boot, io, dt, bsd, final, dt_tag in ("F15", "F16", "F17", "F18", "F19", "F20"))
     with tempfile.TemporaryDirectory() as tmp:
         obj, raw = Path(tmp)/"f03.o", Path(tmp)/"f03.bin"
         if io or boot:
@@ -679,15 +698,15 @@ def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_t
     require(len(code) == 0xa00 and not any(kernel[PAD:PAD+len(code)]) and
             not any(native[NATIVE+PAD-ENTRY:NATIVE+PAD-ENTRY+len(code)]), "startup padding")
     out = bytearray(kernel)
-    if dt_tag in ("F13", "F14", "F15", "F16", "F17", "F18", "F19"):
+    if dt_tag in ("F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20"):
         # IOPlatformExpertDevice::startIOServiceMatching in the locally
         # compiled kernel. Only F13-F17 force kIOServiceSynchronous.
-        start = NOTIFY_REGISTER if dt_tag in ("F15", "F16", "F17", "F18", "F19") else 0x43a8f4c
+        start = NOTIFY_REGISTER if dt_tag in ("F15", "F16", "F17", "F18", "F19", "F20") else 0x43a8f4c
         orig = bytes.fromhex("08820a91095241f9e00314aa01008052f10308aa31abeff231093fd7")
         ref = NATIVE + start - ENTRY
         require(kernel[start:start+len(orig)] == native[ref:ref+len(orig)] == orig,
                 "platform registerService call")
-        if dt_tag not in ("F18", "F19"):
+        if dt_tag not in ("F18", "F19", "F20"):
             struct.pack_into("<I", out, start+12, 0x52800041)  # mov w1, #2
     out[PAD:PAD+len(code)] = code
     if vm or boot or io:

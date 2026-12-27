@@ -940,3 +940,9 @@ THREAD TOPLST PLATOK CPUGOT BSDINI IOTIME R19:IORTC W19:IORTC UNLOCK VFSINI VFSO
 首次确认 vfsinit 返回、IOKitBSDInit 返回和 IOFindBSDRoot 的根设备等待。跨线程记录可以交错。IOAESAccelerator 等服务的等待仍存在，没有证据说明它们已满足。恢复默认配置线程后，等待期间 BSD 可以继续执行。没有 ROOTOK 或 MOUNT!，也没有用户空间启动记录。主线第六阶段的存储和挂载仍未完成。
 
 F19 的 ADT 不含 root-matching，启动参数中没有 rd 或 rootdev。XNU 的 iokit/bsddev/IOKitBSDInit.cpp 在无匹配信息时请求 Content 为 Apple_HFS 的 IOMedia。IOMedia 类名本身不能确认实际筛选条件。接下来先验证设备树能否传入 24B156 候选卷的明确匹配条件。
+
+### F20 传递候选系统卷的匹配字典
+
+仅 fileset_volume.py --f20 取固定 iPhone 配置的 OS 卷 UUID，主线 devicetree.py 在 /chosen 写入 root-matching，要求 IOProviderClass 为 IOMedia，IOPropertyMatch 的 UUID 为 2913A3C9-CACD-44DB-A47E-90F19C3610A5。保持 board.toml 默认不带选择器。check-iphone-adt.py 回读 XML、终止符、OS 标识和 GIC 等，拒绝在默认模式带选择器、错用 SystemOS UUID、错误提供者类三个负样本。只测传递，尚未从实际卷验证 UUID。
+
+开发内核中 CHOSEN 位于读取节点前，RDXML!、RDCAST 分别在 OSUnserializeXML 和字典转换前。若退回默认匹配，RDFALL 和 HFSTYP 分别标记默认 IOMedia 匹配与 Apple_HFS 字符串构造调用。RDWAIT 表示调用 waitForService，ROOTOK 和 MOUNT! 才分别指示将设置根介质和尝试挂载。保留默认调度、信任缓存和设备策略，无 UFS。21 个诊断位置通过主机仿真。K70U-F20/boot.lab.bin 主体 40054784 字节，压缩 Image 40046775 字节，ADT 14260 字节。

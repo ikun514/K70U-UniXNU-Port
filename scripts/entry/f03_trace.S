@@ -120,7 +120,10 @@ emit_pc:
   strb w14, [x11]
   b record_done
 #ifdef K70U_F15
-#ifdef K70U_F19
+#ifdef K70U_F20
+panic_label: .ascii "K70U20P:"
+sync_label: .ascii "F20:S00:"
+#elif defined(K70U_F19)
 panic_label: .ascii "K70U19P:"
 sync_label: .ascii "F19:S00:"
 #elif defined(K70U_F18)
@@ -380,7 +383,7 @@ checked_address:
   adr x12, panic_record
   cmp x15, x12
   b.eq panic_pc
-#ifndef K70U_F19
+#if !defined(K70U_F19) && !defined(K70U_F20)
   adr x12, sync_record
   cmp x15, x12
   b.eq sync_pc

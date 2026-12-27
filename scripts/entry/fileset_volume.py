@@ -19,7 +19,7 @@ from strict_fileset import git, require, verify
 ROOT = Path(__file__).resolve().parents[2]
 MIB = 1 << 20
 BASE = "/EFI/UniXNU/"
-TAGS = tuple(f"F{n:02d}" for n in range(1, 20))
+TAGS = tuple(f"F{n:02d}" for n in range(1, 21))
 CONFIG = b"""version = 1
 [boot]
 timeout = 8
@@ -62,7 +62,7 @@ def caches(manifest, im4p_payload):
     return struct.pack("<4I", 3, *offsets) + b"".join(items)
 
 
-def inputs(deps, dtb, manifest, *, xnu_handle=False):
+def inputs(deps, dtb, manifest, *, xnu_handle=False, match_os=False):
     sys.path.insert(0, str(deps / "core/scripts"))
     from unixnu.devicetree import generate, read_fdt
     from unixnu.ipsw import im4p_payload
@@ -71,14 +71,24 @@ def inputs(deps, dtb, manifest, *, xnu_handle=False):
     pins = tomllib.loads((ROOT / "iphone-reference.toml").read_text("utf8"))["iphone_reference"]
     profile = git(deps / "diting", "show", pins["revision"] + ":" + pins["path"])
     board = tomllib.loads((ROOT / "board.toml").read_text("utf8"))
-    config = merge(tomllib.loads(profile.decode()), board)
+    reference = tomllib.loads(profile.decode())
+    config = merge(reference, board)
     options = config["payload"]["adt"]
-    options.pop("root_match_volume_uuid", None)
-    # This stage has no storage driver. Keep the lab identity and no root selector.
+    # F20 alone exercises the pinned OS selector. It never enables storage.
+    root_uuid = None
+    if match_os:
+        root_uuid = reference["root"]["os_volume_uuid"]
+        require(xnu_handle and board["board"]["os_profile"] == reference["os"]["name"]
+                == "ios-27.2.1-24B156" and board["ipsw"]["product"] == "iPhone18,2"
+                and root_uuid == options.get("root_match_volume_uuid")
+                and root_uuid != reference["root"]["systemos_volume_uuid"],
+                "inconsistent iPhone OS root selector")
+    else:
+        options.pop("root_match_volume_uuid", None)
     adt = generate(dtb, config, unique_chip_id=helper["TEST_ID"], trust=True)
     if xnu_handle:
         adt = helper["gic_handle"](adt)
-    helper["verify"](read_fdt(dtb.read_bytes()), adt, trust=True)
+    helper["verify"](read_fdt(dtb.read_bytes()), adt, trust=True, root_uuid=root_uuid)
     return adt, caches(manifest, im4p_payload)
 
 
@@ -135,6 +145,8 @@ def main():
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
     mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--f20", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
+                      help="check the pinned iPhone OS volume match with storage still disabled")
     mode.add_argument("--f19", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
                       help="observe BSD initialization, service names and root discovery")
     mode.add_argument("--f18", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
@@ -182,7 +194,8 @@ def main():
     kernel = args.kernel.read_bytes()
     config = CONFIG
     tag = next((t for t in TAGS[1:] if getattr(args, t.lower())), "F01")
-    adt, trust = inputs(args.deps, args.dtb, args.manifest, xnu_handle=tag >= "F08")
+    adt, trust = inputs(args.deps, args.dtb, args.manifest, xnu_handle=tag >= "F08",
+                        match_os=tag == "F20")
     if tag != "F01":
         if tag == "F02":
             from f02_trace import trace
