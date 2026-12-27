@@ -845,3 +845,11 @@ THREAD MATCH! STARTD PLATIN PLATPM NOTIFY ITEM01 INVOKE INIMPL ITEMOK INVOKE INI
 ### F16 顶层设备和 IOKit 等待
 
 沿用 F15 的严格预链接内核与同步平台注册设置。删除已经验证的通知创建跟踪，补充 processTopLevel、createNubs、startCandidate 和资源等待调用。TOPLST 出现在 CPU 节点发布后，NEWNUB 是创建顶层或 CPU 设备的分配调用。NUBRES 和 DRVRES 表示将检查资源，RESOK! 是执行完检查或不需要检查后共用的路径。DRVYES 位于驱动 start 成功返回后。SLEEP! 和 TIMED! 分别是无限等待和有截止时间的等待，UNLOCK 是匹配处理完成后的解锁位置。RTCNOW 是缺少 RTC 节点时发布 IORTC 的调用。仅记录诊断标签，无设备数据。主机 --f16 仿真通过 40 处，压缩 Image 长 40046954。
+
+### F16 真机结果
+
+[9e92121](https://github.com/ikun514/K70U-UniXNU-Port/commit/9e92121a4507e7b0a8b76792543c9ba8b7167c7d)，内核 283db29，固件 3e0d77d，K70U-F16/boot.lab.bin。压缩长度 40046954，只写 boot_b。硬件 Fastboot 重新确认 B 可启动、剩余六次尝试，A 成功可启动。未写 A 槽分区或 LK。约 254 秒后 Android A 启动完成，uid 0，SELinux Enforcing。pmsg-ramoops-0 长 2176 字节，含 53 条阶段标记。
+
+THREAD NVBOOT NVDIAG NVNOTE NVVARS STARTD NUBRES DRVRES RESOK! STARTD RESOK! DRVYES DTCFG! DTLIST NVPUBL CPULST NEWNUB NUBTYP STARTD NUBRES DRVRES RESOK! CPUDRN DRVYES NEWNUB NUBTYP NEWNUB NUBTYP NEWNUB NUBTYP NEWNUB NUBTYP NEWNUB NUBTYP NEWNUB NUBTYP NEWNUB NUBTYP TOPLST NEWNUB NEWNUB NEWNUB NEWNUB NUBTYP NEWNUB STARTD NUBRES DRVRES RESOK! MATCHW SVCGET SUBSCR SLEEP!
+
+CPU 登记返回后进入 TOPLST，第五次 NEWNUB 后有驱动开始启动。待匹配服务查询进入 copyExistingServices、setNotification，随后在 waitForMatchingServiceWithToken 中到达 IORecursiveLockSleep 调用前。未见 TIMED!、UNLOCK、RTCNOW 或 DTNUBS。该分支没有截止时间。现有记录没有给出匹配条件，不能据此断定具体驱动。

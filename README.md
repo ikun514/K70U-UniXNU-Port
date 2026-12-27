@@ -3,7 +3,7 @@
 为 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）适配 iPhone 版 iOS。当前候选为 **iOS 27.2.1（24B156）**，参考固件为 `iPhone18,2`（V54AP），目标界面类型为 `phone`。
 
 > [!WARNING]
-> **[K70U F15 真机结果](docs/rothko-lab.md#f15-真机结果)。** 四次系统状态通知创建完成，启动核已注册。此前 b1720b 通过独立路径到达 XNU 早期时钟初始化。尚未启动 iOS 用户空间，无可供刷入的完整系统。早期 K70U 参考项目曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
+> **[K70U F16 真机结果](docs/rothko-lab.md#f16-真机结果)。** 启动核注册成功后，顶层设备发布期间出现 IOKit 服务等待。此前 b1720b 通过独立路径到达 XNU 早期时钟初始化。尚未启动 iOS 用户空间，无可供刷入的完整系统。早期 K70U 参考项目曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
 
 > [!CAUTION]
 > **请勿刷入 842a7f6 的入口测试样本。** 失败记录显示 boot_a 元数据头无效。已恢复配套 boot_a，Android A 槽和 Root 正常。该旧样本没有执行证据。详见[本次测试记录](docs/rothko-lab.md#入口样本首次上机)。
@@ -16,6 +16,7 @@
 
 | B 槽真机实验 | 实测结果 | 边界 |
 | --- | --- | --- |
+| [F16](docs/rothko-lab.md#f16-真机结果) | TOPLST 后到 SVCGET、SUBSCR、SLEEP! | A 已恢复 |
 | [F15](docs/rothko-lab.md#f15-真机结果) | 已通过 ITEMOK、PMDONE、CPUDRN，末条 STARTD | 未见 PLATOK 或 BSDINI，A 已恢复 |
 | [F14](docs/rothko-lab.md#f14-真机结果) | 14 条阶段记录到 PLATPM，随后捕获异常与 panic | 未见 PMROOT，A 已恢复 |
 | [F13](docs/rothko-lab.md#f13-真机结果) | 8 条记录到 STARTD | 未确认平台配置、CPU 登记或 BSD，A 已恢复 |
