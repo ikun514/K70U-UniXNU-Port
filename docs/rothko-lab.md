@@ -715,3 +715,15 @@ THREAD NUBCTR DTINIT DTDATA ARRAYS RESOLV DTLOCK DTMAPS DTROOT STACK! DTITER (CH
 F08 沿用 F07 的 50 个调用点，只更新记录标识和 ADT。设备侧打包步骤用 scripts/check-iphone-adt.py 的 gic_handle 保留 /arm-io/intc 原有 phandle，添加同值的 AAPL,phandle。既有 F01 至 F07 命令仍可还原旧输入。未修改核心仓库或控制器寄存器。此修复只用于本设备脚本产生的树，通用上游打包流程尚未包含它。
 
 从 F08 卷读回的 14052 字节 ADT 有 20 个节点，三个句柄值均为 1，重复应用不改变输出。分别将 AAPL,phandle 或 interrupt-parent 改为 2，检查器都拒绝。压缩 Image 长 40046564，主体 40050688 字节。
+
+### F08 真机结果
+
+[83bad2b](https://github.com/ikun514/K70U-UniXNU-Port/commit/83bad2b0c4a6223f7275338a0cdfc4f4592ffb94)，固件 3e0d77d，K70U-F08/boot.lab.bin。沿用配套 init_boot_b 和完整 vbmeta_b，仅写 boot_b，硬件 Fastboot 确认 A 成功可启动、B 活跃且有六次尝试。未写 A 槽分区或 LK。
+
+251 秒后 Android A 启动完成，uid 0、SELinux Enforcing。boot_b 标记 k70u.uefi=3e0d77d:f08，压缩长度 40046564。1968 字节 pmsg-ramoops-0 中有 117 条 K70U-F08 记录，console-ramoops-0 没有项目记录。下列括号表示重复次数。
+
+THREAD NUBCTR DTINIT DTDATA ARRAYS RESOLV DTLOCK DTMAPS DTROOT STACK! DTITER (CHILD! ENTER!) × 19 ATTACH INTRS! ITERAT (IRQMAP) × 20
+
+KLDIN! FORMAT PRELNK SECTIN XMLIN! XMLOUT ADDKXT ADDALL LISTIN VMAPOK AUXKCH KCOMP! LOOKUP LOOKUP LOADCP LOOKUP LOADCP LOOKUP LOADCP LOOKUP LOOKUP LOOKUP LOADCP LOOKUP LOADCP LOOKUP LOADCP LOOKUP LOADCP LOOKUP LOOKUP LOOKUP LOOKUP EXTINI EXTCOP LOADXT LOADXT BUILTN GETSEC CATLOG CONFIG RETURN IONEXT SCREEN COMMPG
+
+补齐 AAPL,phandle 后，IRQMAP 从 16 次增至 20 次。启动扩展登记已返回，PE_init_iokit 及中断状态检查通过。COMMPG 位于 initialize_screen(NULL, kPEAcquireScreen) 返回后、vm_commpage_init 调用前。此处是本次最后一个记录点，不能据此判定复位位置。未验证面板刷新、驱动匹配、根挂载或用户空间。自编内核 0x432bc78 处加载的键为 AAPL,phandle。XNU 12377.121.6 的 iokit/Kernel/IODeviceTreeSupport.cpp 用它登记中断控制器。查不到父节点时，IODTMapOneInterrupt 仍向 IODTGetICellCounts 传入查找结果。下一步保留 phandle 并补齐同值的 AAPL,phandle。

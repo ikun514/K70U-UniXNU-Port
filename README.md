@@ -3,7 +3,7 @@
 为 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）适配 iPhone 版 iOS。当前候选为 **iOS 27.2.1（24B156）**，参考固件为 `iPhone18,2`（V54AP），目标界面类型为 `phone`。
 
 > [!WARNING]
-> **[K70U 已遍历设备树子节点](docs/rothko-lab.md#f07-真机结果)。** F07 记录到第 16 次中断映射调用。此前 b1720b 通过独立路径到达 XNU 早期时钟初始化。尚未启动 iOS 用户空间，无可供刷入的完整系统。早期 K70U 参考项目曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
+> **[K70U 已完成 XNU 的 PE_init_iokit 和 initialize_screen 调用](docs/rothko-lab.md#f08-真机结果)。** F08 到达 vm_commpage_init 调用前。此前 b1720b 通过独立路径到达 XNU 早期时钟初始化。尚未启动 iOS 用户空间，无可供刷入的完整系统。早期 K70U 参考项目曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
 
 > [!CAUTION]
 > **请勿刷入 842a7f6 的入口测试样本。** 失败记录显示 boot_a 元数据头无效。已恢复配套 boot_a，Android A 槽和 Root 正常。该旧样本没有执行证据。详见[本次测试记录](docs/rothko-lab.md#入口样本首次上机)。
@@ -12,6 +12,7 @@
 
 | B 槽真机实验 | 实测结果 | 边界 |
 | --- | --- | --- |
+| [F08](docs/rothko-lab.md#f08-真机结果) | GIC 句柄修复后 20 次 IRQMAP，117 条记录到 COMMPG | 未确认 XNU 面板输出或根挂载，A 已恢复 |
 | [F07](docs/rothko-lab.md#f07-真机结果) | 19 个子节点和 16 次 IRQMAP，GIC 缺少 AAPL,phandle | 未读到 KLDIN!，A 已恢复 |
 | [F06](docs/rothko-lab.md#f06-真机结果) | 25 条记录，进入平台设备初始化，最后读到 DTDATA | 尚未观察到 ConfigureIOKit，A 已恢复 |
 | [F05](docs/rothko-lab.md#f05-真机结果) | 41 条记录，内存分配器、任务和首线程启动，执行到 PE_init_iokit 调用前 | 未读到 IONEXT 和 SCREEN，A 已恢复 |
