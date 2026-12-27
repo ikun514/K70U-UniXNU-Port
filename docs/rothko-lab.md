@@ -811,3 +811,9 @@ SYNCH! 在直接匹配前，SEARCH、PROBES 和 STARTD 分别表示查找驱动�
 THREAD LOCKOK PELOCK MATCH! SYNCH! SEARCH PROBES STARTD
 
 SYNCH! 证实进入同步匹配。已调用 IOCatalogue::findDrivers 并到达 IOService::startCandidate 的调用前。没有观察到 DTNVRM、NOPLAT、MATCHD 或 CPUSET。不能从 STARTD 单独确定候选驱动或具体异常。
+
+### F14 候选驱动定位
+
+沿用 F13 的同步调用，记录资源检查、平台启动、电源域和 CPU 登记。使用原有 panic 与 sleh_synchronous 中的函数调用作为观测点。仅在日志页已建立时记录，K70U14P 是 panic 调用者的指令偏移，K70U14S 是内核同步异常现场的 PC 偏移。两者只输出自编内核 __TEXT_EXEC 范围内的 fileset 偏移，范围外只记标签。不会输出内存数据、物理地址或用户态位置。保留原有异常处理。
+
+check_f03.py 的 --f14 模式仿真 41 个位置和两类合成记录。压缩 Image 长 40046652，主体 40054784 字节。

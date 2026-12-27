@@ -11,6 +11,14 @@
   adr x16, 2f
   b \target
 1:
+#ifdef K70U_F14
+  .ifc \label,PANICK
+panic_record:
+  .endif
+  .ifc \label,SYNCEX
+sync_record:
+  .endif
+#endif
 #ifdef K70U_F07
   .ascii "K70U-F07:\label\n"
 #elif defined(K70U_F06)
@@ -33,6 +41,56 @@
 start_slots:
 #endif
 #include "post_slots.inc"
+#ifdef K70U_F14
+// Only emit a relative location in the local development kernel's
+// __TEXT_EXEC. Leave the original fault and panic paths intact.
+panic_pc:
+  sub x12, x6, #4
+  adr x13, panic_label
+  b emit_pc
+sync_pc:
+  ldr w12, [x19]
+  cmp w12, #0x14
+  b.eq skip
+  ldr w12, [x19, #0x110]
+  tst w12, #0xc
+  b.eq skip
+  ldr x12, [x19, #0x108]
+  adr x13, sync_label
+emit_pc:
+  adr x14, start_slots
+  sub x12, x12, x14
+  movz x14, #0xf500
+  movk x14, #0x3dd, lsl #16
+  add x12, x12, x14
+  movz x14, #0x3b6, lsl #16
+  cmp x12, x14
+  b.lo plain_record
+  movz x14, #0x44c, lsl #16
+  cmp x12, x14
+  b.hs plain_record
+  mov w15, #8
+1:
+  ldrb w14, [x13], #1
+  strb w14, [x11], #1
+  subs w15, w15, #1
+  b.ne 1b
+  adr x13, digits
+  mov x15, #24
+1:
+  lsr x14, x12, x15
+  and x14, x14, #15
+  ldrb w14, [x13, x14]
+  strb w14, [x11], #1
+  subs x15, x15, #4
+  b.ge 1b
+  mov w14, #10
+  strb w14, [x11]
+  b record_done
+panic_label: .ascii "K70U14P:"
+sync_label: .ascii "K70U14S:"
+digits: .ascii "0123456789abcdef"
+#endif
 #ifndef K70U_F12
 #ifdef K70U_F07
 #ifdef K70U_F09
@@ -251,12 +309,22 @@ checked_address:
   b.hi skip
   add x11, x9, x10
   add x11, x11, #12
+#ifdef K70U_F14
+  adr x12, panic_record
+  cmp x15, x12
+  b.eq panic_pc
+  adr x12, sync_record
+  cmp x15, x12
+  b.eq sync_pc
+plain_record:
+#endif
   mov w12, #16
 1:
   ldrb w13, [x15], #1
   strb w13, [x11], #1
   subs w12, w12, #1
   b.ne 1b
+record_done:
   dsb sy
   add w10, w10, #16
   str w10, [x9,#4]

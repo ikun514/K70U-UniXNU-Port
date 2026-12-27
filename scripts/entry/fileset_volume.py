@@ -19,7 +19,7 @@ from strict_fileset import git, require, verify
 ROOT = Path(__file__).resolve().parents[2]
 MIB = 1 << 20
 BASE = "/EFI/UniXNU/"
-TAGS = tuple(f"F{n:02d}" for n in range(1, 14))
+TAGS = tuple(f"F{n:02d}" for n in range(1, 15))
 CONFIG = b"""version = 1
 [boot]
 timeout = 8
@@ -135,6 +135,8 @@ def main():
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
     mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--f14", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
+                      help="trace driver start and local kernel fault offsets")
     mode.add_argument("--f13", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
                       help="use synchronous platform registration and trace matching")
     mode.add_argument("--f12", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),

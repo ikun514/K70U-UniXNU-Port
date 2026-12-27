@@ -1,4 +1,4 @@
-"""F03 to F13 early-boot diagnostics for the local K70U development kernel only."""
+"""F03 to F14 early-boot diagnostics for the local K70U development kernel only."""
 from pathlib import Path
 import struct
 import subprocess
@@ -353,6 +353,49 @@ SYNC_SITES = CPU_SITES[:4] + (
     (0x434a8c0, 0x9400042a, "STARTD"),
     (0x433eba0, 0x97e2cb8a, "SYWAIT"),
 ) + CPU_SITES[4:]
+DRIVER_SITES = (
+    (0x3c042d0, 0x94073332, "THREAD"),
+    (0x432b84c, 0x9401f5ae, "MATCH!"),
+    (0x433eaf0, 0x940000e0, "SYNCH!"),
+    (0x433eee0, 0x9400d54c, "SEARCH"),
+    (0x433f48c, 0x940026fa, "PROBES"),
+    (0x434a8c0, 0x9400042a, "STARTD"),
+    (0x434ba50, 0x940009c3, "NUBRES"),
+    (0x434ba58, 0x940009c1, "DRVRES"),
+    (0x434ba70, 0x97fda118, "RESOK!"),
+    (0x434bbf4, 0x97e17df6, "CLOCK!"),
+    (0x434bc3c, 0x97e17de4, "CALLED"),
+    (0x43a390c, 0x94028614, "PLATIN"),
+    (0x43a3a14, 0x97ffaa16, "MAPPER"),
+    (0x43a3a40, 0x97fc5f86, "BUSCLK"),
+    (0x43a3ae0, 0x97fff7eb, "RANGES"),
+    (0x43a3b60, 0x97fe76b6, "PLATPM"),
+    (0x43a4c18, 0x9401facd, "PMROOT"),
+    (0x4425668, 0x97fb2bb4, "PMINIT"),
+    (0x44259d8, 0x97fb2a9b, "PMSYMS"),
+    (0x43a3ba4, 0x9400001e, "PMDONE"),
+    (0x43a3bbc, 0x94028568, "SERIAL"),
+    (0x449c370, 0x97fffe22, "DTNVRM"),
+    (0x449c390, 0x97fea373, "NVRMOK"),
+    (0x449c400, 0x97fa3721, "DTFAIL"),
+    (0x449c824, 0x97fffd72, "DTNUBS"),
+    (0x449c86c, 0x97fea23c, "PLATOK"),
+    (0x43a98e4, 0x9403f592, "NOPLAT"),
+    (0x449d160, 0x97e52019, "CPUCHK"),
+    (0x449df54, 0x97fe9c82, "CPUINI"),
+    (0x449e234, 0x97fffbeb, "GICMAP"),
+    (0x449e32c, 0x97fc3448, "INTCNW"),
+    (0x3de3324, 0x97f7a6c8, "CPUSET"),
+    (0x449e4d0, 0x97e51c02, "CPUREG"),
+    (0x449e570, 0x94000028, "CPUDRN"),
+    (0x432b854, 0x97fe5a66, "MATCHD"),
+    (0x3de33dc, 0x97f7d287, "CPUSLP"),
+    (0x3de33f4, 0x97f7a755, "CPUGOT"),
+    (0x3c04794, 0x9413549b, "BSDINI"),
+    (0x40da11c, 0x940cdd9f, "ROOTIN"),
+    (0x44a6f64, 0x97dc2e91, "PANICK"),
+    (0x3ddc030, 0x94001f23, "SYNCEX"),
+)
 ALIAS_CELL = 0x474d380
 
 
@@ -431,16 +474,21 @@ def validate_vm(kernel, native, boot, io, dt, bsd, final):
 def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_tag="F07"):
     validate(kernel, native)
     require(sum((boot, vm, io, dt)) <= 1, "choose one diagnostic mode")
-    require(dt_tag == "F07" or (dt and dt_tag in ("F08", "F09", "F10", "F11", "F12", "F13")), "unexpected DT marker")
+    require(dt_tag == "F07" or (dt and dt_tag in ("F08", "F09", "F10", "F11", "F12", "F13", "F14")), "unexpected DT marker")
     final = dt_tag in ("F10", "F11")
     bsd = final or dt_tag == "F09"
     io = io or dt
-    cpu = dt_tag in ("F12", "F13")
-    sites = SYNC_SITES if dt_tag == "F13" else CPU_SITES if cpu else FINAL_SITES if final else BSD_SITES if bsd else DT_SITES if dt else IO_SITES if io else BOOT_SITES if boot else VM_SITES if vm else SITES
+    cpu = dt_tag in ("F12", "F13", "F14")
+    sites = DRIVER_SITES if dt_tag == "F14" else SYNC_SITES if dt_tag == "F13" else CPU_SITES if cpu else FINAL_SITES if final else BSD_SITES if bsd else DT_SITES if dt else IO_SITES if io else BOOT_SITES if boot else VM_SITES if vm else SITES
     flags = ["-DK70U_F07"] if dt else ["-DK70U_F06"] if io else ["-DK70U_F05"] if boot else ["-DK70U_F04"] if vm else []
     if cpu:
         check_alias_cell(kernel, native)
         flags.append("-DK70U_F12")
+        if dt_tag == "F14":
+            flags.append("-DK70U_F14")
+            require(kernel[0x3ddc01c:0x3ddc030] == bytes.fromhex("f30300aaa85100b008c10a91080140f9a8031af8")
+                    and kernel[0x44a6f48:0x44a6f64] == bytes.fromhex(
+                        "e643c1dae123009102008052030080d2040080d2050080d2070080d2"), "exception call inputs")
     if bsd:
         flags.append("-DK70U_F09")
     if final:
@@ -468,7 +516,7 @@ def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_t
     require(len(code) == 0xa00 and not any(kernel[PAD:PAD+len(code)]) and
             not any(native[NATIVE+PAD-ENTRY:NATIVE+PAD-ENTRY+len(code)]), "startup padding")
     out = bytearray(kernel)
-    if dt_tag == "F13":
+    if dt_tag in ("F13", "F14"):
         # IOPlatformExpertDevice::startIOServiceMatching in the locally
         # compiled kernel. Use registerService(kIOServiceSynchronous).
         start = 0x43a8f4c
