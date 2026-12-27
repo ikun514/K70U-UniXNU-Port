@@ -1397,3 +1397,20 @@ policy authentication us=175958
 `--sync-os PUBLIC_ANCHOR` 与 `fileset_volume.py --f39` 沿用 F38 读盘和认证路径。仅对 OS 设备使用 kIOServiceSynchronous。AppOS、SystemOS 沿用原有注册方式。依据 ac9718fb1af6 的 IOService::startMatching，同步调用可能等待子服务完成。观察到 OSSYNC 但无 OSBACK 时，不能推断具体阻塞位置。
 
 NOTIFY 表示两个通知均已安装，NONOT! 表示至少一个不可用。OSPUB!、OSMAT! 只记录目标 OS 设备的发布和匹配通知。OSBACK 之后读取 getState、getBusyState 和有无直接客户端。CLIENT 不能确定客户端类型或挂载状态。主机检查生成的三个注册点，并用合成的状态字 0x1e 和繁忙计数 0 测试解码。
+
+### F39 真机结果
+
+[6cb891a](https://github.com/ikun514/K70U-UniXNU-Port/commit/6cb891a5850ba8b3f3e475d7fbaf8096126a98c0) 构建 K70U-F39/boot.lab.bin，固件 966c370，24B156 严格预链接 93519872 字节，未解析引用和占位函数均为 0。保留已安装的 B 槽完整父描述和 init_boot，仅刷 boot_b。硬件 Fastboot 确认 A 成功，B 余 6 次。07:54:48 重启，07:58:47 Android A 重新连接。随后确认 sys.boot_completed=1、KernelSU uid 0、SELinux Enforcing。boot_b 标记为 k70u.uefi=966c370:f39。pmsg 共 1824 字节。
+
+```text
+UFSIN! APPHDR CLASOK HOFOK! RSTOK! LNKOK! DSCOK! GPTOK! MANOK! G1REQ! G1GOOD
+VRLOAD VRHEAD VRHALF VRREAD VROK!! CNTOK! OSPROB PRDATA OSPASS SYPROB PRDATA SYPASS
+APPSUB SYSSUB NOTIFY OSSYNC OSPUB! MSTATE OSMAT!
+PRE=0x55 PMC=0x1
+blocks=32241 us=1199942
+policy authentication us=175427
+```
+
+OS 设备收到发布和匹配通知。MSTATE 是三个设备共用的首次状态查询，无法唯一归属。未观察到 OSBACK、MEDPUB、OSCALL、SYCALL、APCALL、ROOT 或 AUTH。不能据此认定匹配到的客户端类型、系统卷挂载状态或复位原因。
+
+核对 ac9718fb1af6 的 iokit/Kernel/IOService.cpp，doServiceMatch 在回调返回后才清理配置状态并递减繁忙计数，startMatching 的同步路径还可能等待子服务。下一步恢复异步注册并保留 OS 通知，用有上限的采样分别记录 OS 及其直接客户端的状态和繁忙计数，区分等待调度、下游注册和首个块读取。保留原有认证路径。
