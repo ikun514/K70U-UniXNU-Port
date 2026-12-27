@@ -5,6 +5,7 @@
 namespace RothkoUfs {
 // UFSHCI CAP describes support. MEM_CFG selects the active queue mode.
 constexpr unsigned kCap = 0x00;
+constexpr unsigned kVersion = 0x08;
 constexpr unsigned kHce = 0x34;
 constexpr unsigned kUtrlDoorbell = 0x58;
 constexpr unsigned kUtrlRunStop = 0x60;
@@ -100,6 +101,14 @@ constexpr ClockPlan clockPlan(uint32_t cfg)
 // F22 samples only powered devices. Repeat the checks at driver entry,
 // since the earlier snapshot cannot establish the current hardware state.
 constexpr uint32_t kRothkoCap = 0x55c7051f;
+// F22 is the qualified entry shape. Never apply the cold reset sequence to
+// an enabled controller, even if its legacy lists happen to be stopped.
+template <typename Read>
+constexpr bool coldEntry(Read read)
+{
+  return read(kCap) == kRothkoCap && read(kVersion) == 0x400 && read(kHce) == 0;
+}
+
 constexpr unsigned kPower = 0xe14;
 constexpr unsigned kPhyPower = 0xe18;
 constexpr uint32_t kPowerAck = 3U << 30;

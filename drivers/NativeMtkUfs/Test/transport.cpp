@@ -117,3 +117,20 @@ static_assert(allowedReads(top, 0, on, 0x40000000, 0, Access::phyOff, 3));
 static_assert(allowedReads(top, 0, on, on, 8, Access::pdnGated, 4));
 static_assert(allowedReads(top, 0, on, on, 0, Access::readable, 4));
 static_assert(inspect(phone, true, Registers{phone, 1, 0}) == State::disabled);
+
+// Captured on K70U-F22/boot.lab.bin at the development XNU cold entry.
+constexpr bool coldCase(uint32_t cap, uint32_t version, uint32_t hce, unsigned calls, bool expected)
+{
+  unsigned n = 0;
+  bool accept = coldEntry([&](unsigned reg) {
+    ++n;
+    return reg == 0 ? cap : reg == 8 ? version : reg == 0x34 ? hce : ~0U;
+  });
+  return n == calls && accept == expected;
+}
+static_assert(allowedReads(0x07050202, 0, 0xe2f3000d, 0xe2f3000d, 0, Access::readable, 4));
+static_assert(coldCase(0x55c7051f, 0x400, 0, 3, true));
+static_assert(coldCase(0x55c7051f, 0x400, 1, 3, false));
+static_assert(coldCase(0x55c7051f, 0x400, 2, 3, false));
+static_assert(coldCase(0x55c7051f, 0x310, 0, 2, false));
+static_assert(coldCase(0xffffffff, 0x400, 0, 1, false));

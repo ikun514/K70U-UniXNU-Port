@@ -166,7 +166,7 @@ constexpr bool kDirectDmaVerified = false;
 
 // Standard UFSHCI registers (spec §4.1).
 using RothkoUfs::kCap;
-constexpr unsigned kVersion = 0x08;
+using RothkoUfs::kVersion;
 constexpr unsigned kAhit = 0x18;
 constexpr unsigned kIs = 0x20;
 constexpr unsigned kIe = 0x24;
@@ -993,10 +993,8 @@ bool NativeMtkUfs::checkHandoff() const
           static_cast<unsigned>(access));
     return false;
   }
-  const auto queues = RothkoUfs::inspect(RothkoUfs::kRothkoCap, false,
-                                         [this](unsigned reg) { return readUfs(reg); });
-  if (queues != RothkoUfs::State::idle) {
-    IOLog("NativeMtkUfs: firmware queues unavailable, state=%u\n", static_cast<unsigned>(queues));
+  if (!RothkoUfs::coldEntry([this](unsigned reg) { return readUfs(reg); })) {
+    IOLog("NativeMtkUfs: not the F22 disabled-host handoff, refusing cold reset\n");
     return false;
   }
   return true;
@@ -2788,6 +2786,9 @@ bool NativeMtkUfs::start(IOService *provider)
   }
   // The vendor reads CAP/REG_UFS_VERSION in ufshcd_init(), after the clock and
   // reference-clock blocks (ufshcd_hba_init) have completed.  Keep that order.
+  // Re-check after firmware clock operations. The host must not have
+  // started while the driver was waiting for the reference clock.
+  if (!checkHandoff()) return false;
   readCapabilities();
   if (!queuesIdle(false)) return false;
 

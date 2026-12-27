@@ -1065,3 +1065,7 @@ F22:TOP07050202 F22:AO_00000000 F22:PWRe2f3000d F22:PHYe2f3000d F22:PDN00000000 
 THREAD PLATOK BSDINI UNLOCK VFSOUT IOBPUB BSDOUT ROOTIN IOBWAI TIMED! UNLOCK RDARGS CHOSEN RDXML! RDCAST RDWAIT TIMED!
 
 冷启动实测主机和 PHY 的两位供电应答均为 1，PDN 门位均已打开，CAP 与 Android 一致，UFSHCI 版本 4.0，HCE 为零。设备在此时没有正在运行的主机控制器可直接沿用。按设计没有继续读取 HCS、MEM_CFG 或请求列表。Android 运行中的 MCQ 选择不代表本次交接状态。尚未观察控制器启用后的模式、DMA 地址转换和链路，未写任何 UFS 寄存器，未执行存储命令。没有选中根设备或挂载。
+
+### 限定为 F22 观测到的冷启动状态
+
+驱动在改动时钟与供电之前、在参考时钟操作之后分别确认当前供电和门控可读，并要求 CAP 0x55c7051f、VER 0x400、HCE 全零。即使请求列表空闲，也不对已启用的主机执行冷复位。参考时钟与供电流程仍须根据本机固件验证。[MT6989 同 SoC 的 Linux 实现](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/e7320c9131c8fa539dc0e3899e7c81eba901da21/kernel/kernel_device_modules-6.1/drivers/ufs/ufs-mediatek.c)只能作为顺序参考。AArch64 测试用 F22 捕获值、不同控制器版本、异常 CAP 和两种非零 HCE 检查是否允许进入冷启动及实际读取次数。实机未启用驱动或重新编译完整 iPhone 目标。
