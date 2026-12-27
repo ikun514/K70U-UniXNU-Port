@@ -1294,3 +1294,11 @@ vfs_mountroot 成功。FSIOC_KERNEL_ROOTAUTH 在该根卷返回 EAUTH，未获�
 `scripts/entry/root_budget.py` 从标准输入读取一块 4096 字节的 SHNGROOT v1 清单。Android A 上只读核对 unixnu 指向 sdc93、分区容量及清单中的两个范围。按 UniXNU 的 `scripts/build-sheng-source-storage.py` 与 `scripts/unixnu/root_policies.py` 格式估算，OS 块表 82657280 字节，SystemOS 块表 49397760 字节，VROOTB01 含两个签名头的目录 1152 字节，合并为 132056192 字节。该长度大于当前 96 MiB 稀疏载荷区。分区内清单声明范围之后有 4571758592 字节，其用途未知。本次未写分区。重复卷条目被测试工具拒绝。
 
 这里只计算容量。SHNGROOT 布局检查不能代替签名策略和实际挂载设备绑定。现有 F35 介质驱动未接入 VerifiedRoot。原始 iPhone 配置的 root 节只列两卷 UUID。尚缺与这些卷对应的可信策略及内核的验证路径。
+
+### 24B156 双卷只读策略与传输测试
+
+`scripts/entry/signed_media.py IMAGES PRIVATE PUBLIC OUTPUT --generation 1` 用仓库自带的 VerifiedRoot 生成两个签名包并按上游 VROOTB01 编排。输入为本机已获得的 24B156 OS、SystemOS 和独立的 UFS 实验签名身份。与 boot、gki、root 签名角色隔离。私钥、公钥和载荷留在仓库外。容器 UUID 和卷 UUID 是两种标识。工具核对两容器的 NXSB、容量和容器 UUID，卷 UUID 取自该构建已识别的两个卷。签名描述本地输入，不能证明 Apple 来源。
+
+`drivers/RothkoRamMedia/Test/replay_verified.py BUNDLE PUBLIC IMAGES ZIG UCRT64` 用 Zig 0.13、OpenSSL 3.6.5 和 VerifiedRoot 的 C 实现实测。两卷分别有 2583040 和 1543680 个 4096 字节块。签名包 132056192 字节。VerifiedPair 只有在两个包同时通过、代次及卷身份符合时才允许读。一次最多读取 32 块到独立缓冲区，整批认证成功后才传给调用方。
+
+实际读两卷各自的首 32 块和最后一块，4 次成功交付。交换目录项、错误代次、破坏第二个签名、越界请求均被拒绝。只在内存中改变两卷各自最后一块传输的末字节，调用方缓冲区保持不变。测试不改变原始文件，不修改 APFS 认证决策。未测内核中的数据传输。
