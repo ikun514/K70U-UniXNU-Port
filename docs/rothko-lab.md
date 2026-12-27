@@ -930,3 +930,13 @@ check_f03.py --f19 通过 33 个位置的仿真，含 4 种合成服务名称及
 使用 service_inventory.py 读取 F15 至 F19 共用的 kernel.macho。IOStorageFamily 2.1 的 IOBlockStorageDriver 匹配 device-type 为 Generic 的 IOBlockStorageDevice。APFS 3288.42.1 的 AppleAPFSContainerSchemeWholeDisk 匹配 Whole 为真的 IOMedia。AppleAPFSVolumeBSDClient 匹配 AppleAPFSVolume，要求 IOBSD 资源。将 Whole 改为假、移除存储家族、改变资源名的内存负样本分别返回假。
 
 每个已验证的 APFS 容器应独立呈现为只读整盘。删除从 Android GPT 合成分区的遗留代码、按容量改写 IOMedia 属性、终止存量客户端和强制重新匹配的路径。SystemOS 诊断只统计设备提供者属于该实例的介质。未启用 UFS。现有旧版派发表不构成可用的 24B156 存储驱动，仍需匹配的原生 IOBlockStorageDevice 接口、经验证的 DMA 和实际卷。此处只验证了匹配声明，未证明介质已发布、APFS 已加载或挂载。
+
+### F19 真机结果
+
+[f272c74](https://github.com/ikun514/K70U-UniXNU-Port/commit/f272c74836842514503aecab2890dda73131c676)，K70U-F19/boot.lab.bin，内核 283db29，固件 3e0d77d，压缩 Image 40047257 字节。沿用 B 槽配套的 init_boot 和 vbmeta，仅写 boot_b。硬件 Fastboot 重新确认 B 活跃、有六次机会，A 成功可启动。未写 A 或 LK。253 秒后 Android A 启动完成，uid 0，SELinux Enforcing。核对 B 镜像头。pmsg 长 1072 字节，47 条记录。以下为保留顺序的诊断标签。
+
+THREAD TOPLST PLATOK CPUGOT BSDINI IOTIME R19:IORTC W19:IORTC UNLOCK VFSINI VFSOPV VNODE! NSPACE VFSOUT PTHINI C19:IOAESAccelerator W19:IOAESAccelerator SLEEP! DOMAIN CPUGOT CPUGOT KMINIT CPUGOT IOBSD! IOBPUB BSDOUT TIMEDR ROOTIN IOBWAI W19:IOResources TIMED! W19:AKSKernelServices SLEEP! C19:CoreAnalyticsHub C19:CoreAnalyticsHub N19:sep-endpoint W19:sep-endpoint SLEEP! C19:AppleCredentialManager W19:AppleCredentialManager SLEEP! UNLOCK RDARGS C19:IOMedia RDWAIT W19:IOMedia TIMED!
+
+首次确认 vfsinit 返回、IOKitBSDInit 返回和 IOFindBSDRoot 的根设备等待。跨线程记录可以交错。IOAESAccelerator 等服务的等待仍存在，没有证据说明它们已满足。恢复默认配置线程后，等待期间 BSD 可以继续执行。没有 ROOTOK 或 MOUNT!，也没有用户空间启动记录。主线第六阶段的存储和挂载仍未完成。
+
+F19 的 ADT 不含 root-matching，启动参数中没有 rd 或 rootdev。XNU 的 iokit/bsddev/IOKitBSDInit.cpp 在无匹配信息时请求 Content 为 Apple_HFS 的 IOMedia。IOMedia 类名本身不能确认实际筛选条件。接下来先验证设备树能否传入 24B156 候选卷的明确匹配条件。
