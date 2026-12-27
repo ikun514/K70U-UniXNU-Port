@@ -264,3 +264,11 @@ python scripts/entry/menu_volume.py ../K70U-M01-v1.menu.fat
 卷内只有 EFI/UniXNU/unixnu.toml 菜单配置，包含工具、重启和关机入口，标题 K70U M01。输出是 1 MiB FAT12 原始卷，无 Android 头部、UEFI 或 XNU，不得直接刷写。
 
 [固件 68e275f](https://github.com/ikun514/Silicium-Rothko/tree/68e275f1858886268703cbc23c3fdeaac8a2ad6f/Platforms/Xiaomi/rothkoPkg/Drivers/RothkoRamDiskDxe) 的驱动通过独立编译。用 Zig 0.13 构建 AndroidHarness.c，在目标机 Android 进程上执行，以 B 槽普通片段的长度构造前缀。驱动定位到偏移 41,094,836，暴露 2,048 个只读扇区，拒绝截断、重复卷、非法读和写入。此处使用模拟固件服务，未引导该固件，未替换 init_boot。
+
+### b17201 入口与取证
+
+以 c94ea72 的 arm64e 原生 XNU 为输入。新诊断页从实时 FDT 的 linux,initrd-start 和 linux,initrd-end 读取 32 位边界，要求与 K70U 的内存盘保留区相符。只在最后 64 KiB 中存在唯一的本次标记时进入 XNU。内核进入 0x4294E490，跳转到 0x4295005C，读取启动参数后从 0x4295008C 交回诊断页。在这里检查寄存器并把 x25 和实际异常级别合并，替换 8 字节 pending!。未切换 XNU 页表。
+
+lab_ramdisk.py 将两个文件装入 newc，用仅含原文字节的单个 legacy LZ4 块封装。PID 1 读取 /k70u-entry，向内核日志和通过 sysfs 获取设备号的 pmsg 输出结果，随后请求重启至 bootloader。不挂载持久化文件系统，不改槽位。日志缺失、pending! 或 missing! 都不能证明 XNU 入口执行。
+
+Unicorn 用本机 FDT 和合成内存盘分别执行 EL1 与 EL2 入口。唯一标记时观察到 14 个 XNU 程序计数器，内存盘解压后仅有标记改变。无标记和重复标记直接交回 Linux。2,584 字节的 PID 1 在模拟系统调用下验证了双日志和重启请求。此处没有验证真实的解压、日志留存或复位。

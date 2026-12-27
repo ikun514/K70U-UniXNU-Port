@@ -38,6 +38,30 @@ static int read_marker(const char *path) {
     return 1;
 }
 
+static void publish(const char *node, long dev) {
+    if (call(33, AT_FDCWD, (long)node, 0020600, dev, 0) != 0) return;
+    long out = call(56, AT_FDCWD, (long)node, 1, 0, 0);
+    if (out >= 0) {
+        call(64, out, (long)line, sizeof(line)-1, 0, 0);
+        call(57, out, 0, 0, 0, 0);
+    }
+}
+
+static void pmsg(void) {
+    long fd = call(56, AT_FDCWD, (long)"/sys/class/pmsg/pmsg0/dev", 0, 0, 0);
+    if (fd < 0) return;
+    long bytes = call(63, fd, (long)data, 10, 0, 0);
+    call(57, fd, 0, 0, 0, 0);
+    if (bytes < 4 || bytes > 7 || data[bytes-3] != ':' ||
+        data[bytes-2] != '0' || data[bytes-1] != '\n') return;
+    long major = 0;
+    for (long i = 0; i < bytes-3; i++) {
+        if (data[i] < '0' || data[i] > '9') return;
+        major = major * 10 + data[i] - '0';
+    }
+    if (major > 0 && major < 4096) publish("/lab-pmsg", major << 8);
+}
+
 void _start(void) {
     if (call(172, 0, 0, 0, 0, 0) != 1) {
         call(94, 1, 0, 0, 0, 0);
@@ -47,15 +71,12 @@ void _start(void) {
     call(34, AT_FDCWD, (long)"/sys", 0555, 0, 0);
     call(40, (long)"proc", (long)"/proc", (long)"proc", 14, 0);
     call(40, (long)"sysfs", (long)"/sys", (long)"sysfs", 14, 0);
-    if (!read_marker("/sys/firmware/devicetree/base/chosen/bootargs"))
+    if (!read_marker("/k70u-entry") &&
+        !read_marker("/sys/firmware/devicetree/base/chosen/bootargs"))
         read_marker("/proc/cmdline");
     // Linux major 1 minor 11 is kmsg. The node lives only in the initramfs.
-    call(33, AT_FDCWD, (long)"/lab-kmsg", 0020600, 0x10b, 0);
-    long out = call(56, AT_FDCWD, (long)"/lab-kmsg", 1, 0, 0);
-    if (out >= 0) {
-        call(64, out, (long)line, sizeof(line)-1, 0, 0);
-        call(57, out, 0, 0, 0, 0);
-    }
+    publish("/lab-kmsg", 0x10b);
+    pmsg();
     const long delay[2] = {1, 0};
     for (;;) {
         call(101, (long)delay, 0, 0, 0, 0);

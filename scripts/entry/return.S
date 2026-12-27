@@ -8,7 +8,7 @@ start:
   mov   x8, #0x42400000
   cmp   x19, x8
   b.ne  linux_return
-  // The probe only runs when a Linux command-line placeholder was supplied.
+  // The lab initrd includes a literal mailbox. Never write to storage.
   tst   x0, #7
   b.ne  linux_return
   mov   x8, #0x47c80000
@@ -25,7 +25,8 @@ start:
   b.lo  linux_return
   cmp   w9, #0x400000
   b.hi  linux_return
-  // Scan the FDT structure block only, byte by byte. The marker is 24 bytes.
+  // The FDT supplies the actual initrd bounds. Keep the structure bounds
+  // in x10 and x12 for the bounded property lookup below.
   ldr   w10, [x0, #8]
   rev   w10, w10
   ldr   w11, [x0, #36]
@@ -39,6 +40,8 @@ start:
   b.hi  linux_return
   add   x10, x0, x10
   add   x12, x0, x12
+  b     find_initrd
+mailbox:
   sub   x12, x12, #24
   adr   x13, token
   mov   x28, xzr
@@ -135,4 +138,99 @@ xnu_entry_branch:
   .long 0
 linux_entry_branch:
   .long 0
+
+.org 0x340
+find_initrd:
+  // K70U passes 32-bit initrd cells. Accept only one of each, and only
+  // within the independently reserved 113 MiB incoming initrd window.
+  ldr   w1, [x0, #12]
+  ldr   w2, [x0, #32]
+  rev   w1, w1
+  rev   w2, w2
+  add   x3, x1, x2
+  cmp   x3, x9
+  b.hi  linux_return
+  add   x1, x0, x1
+  cmp   x1, x12
+  b.lo  linux_return
+  mov   x4, xzr
+  mov   x5, xzr
+  mov   x6, x10
+  sub   x7, x12, #16
+  tst   x6, #3
+  b.ne  linux_return
+prop:
+  ldp   w8, w9, [x6]
+  rev   w8, w8
+  rev   w9, w9
+  cmp   w8, #3
+  b.ne  advance
+  cmp   w9, #4
+  b.ne  advance
+  ldp   w8, w9, [x6, #8]
+  rev   w8, w8
+  rev   w9, w9
+  add   x11, x8, #17
+  cmp   x11, x2
+  b.hi  advance
+  add   x8, x1, x8
+  adr   x13, start_name
+  mov   x14, xzr
+match_name:
+  ldrb  w15, [x8, x14]
+  ldrb  w16, [x13, x14]
+  cmp   w15, w16
+  b.ne  advance
+  add   x14, x14, #1
+  cmp   x14, #13
+  b.lo  match_name
+  ldrb  w15, [x8, #13]
+  cmp   w15, #'e'
+  b.eq  end_name_check
+  add   x11, x11, #2
+  cmp   x11, x2
+  b.hi  advance
+  ldrb  w15, [x8, x14]
+  cmp   w15, #'s'
+  b.ne  advance
+  add   x14, x14, #1
+  b     match_tail
+end_name_check:
+  adr   x13, end_name
+match_tail:
+  ldrb  w15, [x8, x14]
+  ldrb  w16, [x13, x14]
+  cmp   w15, w16
+  b.ne  advance
+  add   x14, x14, #1
+  cbnz  w15, match_tail
+  cbz   w9, linux_return
+  cmp   x14, #19
+  b.ne  got_end
+  cbnz  x4, linux_return
+  mov   x4, x9
+  b     advance
+got_end:
+  cbnz  x5, linux_return
+  mov   x5, x9
+advance:
+  add   x6, x6, #4
+  cmp   x6, x7
+  b.ls  prop
+  mov   x6, #0x66f00000
+  cmp   x4, x6
+  b.ne  linux_return
+  mov   x6, #0x6e000000
+  cmp   x5, x6
+  b.hi  linux_return
+  add   x6, x4, #0x10, lsl #12
+  cmp   x5, x6
+  b.lo  linux_return
+  sub   x10, x5, #0x10, lsl #12
+  mov   x12, x5
+  b     mailbox
+start_name:
+  .asciz "linux,initrd-start"
+end_name:
+  .asciz "linux,initrd-end"
 .org 4096,0
