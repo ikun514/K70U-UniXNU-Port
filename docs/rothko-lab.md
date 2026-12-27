@@ -865,3 +865,15 @@ CPU 登记返回后进入 TOPLST，第五次 NEWNUB 后有驱动开始启动。�
 THREAD STARTD RESOK! STARTD RESOK! DRVYES STARTD RESOK! CPUDRN DRVYES TOPLST STARTD RESOK! MATCHW SVCGET SUBSCR SLEEP!
 
 另有两条匹配名称记录 C17:IOAESAccelerator 和 W17:IOAESAccelerator。前者来自服务类匹配参数，后者来自开发内核为当前等待设置的线程名。服务查询后进入订阅和无截止时间等待，没有观察到 UNLOCK。两个记录指向同一项等待，未确定调用方身份，也没有证据表明服务已发布。尚未到 BSD 或根挂载。
+
+### F17 服务依赖核对
+
+在项目目录执行下列只读检查，参数为固定版本的主线和本次内核集合。
+
+```sh
+python scripts/entry/service_inventory.py /local/core /local/f15/kernel.macho
+```
+
+F15 到 F17 共用的预链接集合含 IOCryptoAcceleratorFamily 1.0.1。其扩展清单没有 IOClass 精确等于 IOAESAccelerator 的声明。该检查没有枚举子类或运行时动态注册，不能单独证明服务是否可用。F17 真机记录补充了实际等待证据。
+
+board.toml 选择 ArmDTPlatform、ArmCpu、XnuPrelink 和 DarwinBoot。[主线 988d8af 的组件目录](https://github.com/UniXNU/UniXNU/blob/988d8affbe863b62a4101cef5164b8acfd1e555e/components.toml#L234-L249)未在 SoftwareAES 的 os_abi 列出 ios-27.2.1-24B156。目录中列出的平板和桌面目标都没有在本机使用。后续验证要区分组件被选中、接口与 iPhone 目标匹配、实际发布服务及等待返回这四件事。当前实验不修改系统签名和设备密钥策略。
