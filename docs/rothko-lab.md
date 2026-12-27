@@ -1322,3 +1322,9 @@ F36 使用 `fileset_volume.py --f36` 和 966c370 固件。打包时需要策略�
 `python scripts/entry/var_input.py DITING OS.dmg OUTPUT.tar.gz` 从固定参考版本的 APFS 读取器访问原始 OS 文件。仅处理 24B156 的 private/var，沿用上游 make-data-seed.py 排除 staged_system_apps，不改动设置向导和激活状态。只处理原始镜像，不访问实验手机上的用户文件。
 
 本机导出包括根目录在内的 189 个目录、56 个文件和 1 个时区符号链接。检查归档得到 246 个唯一名称、29809634 字节文件内容、26046873 字节压缩输入。mobile 的属主是 501:501、模式 0711，tmp 为 01777。归档保留数字属主、权限和秒级修改时间，不包含 APFS 扩展属性或卷元数据。链接指向 iOS 文件系统的绝对路径。只在目标文件系统内按链接处理，不能在主机上跟随。该输入需要构造成可写 Data 文件系统并验证挂载，不能当作 RAMDisk 引导。
+
+### iPhone 恢复卷元数据
+
+`scripts/entry/volume_inputs.py IPSW_DIRECTORY` 读取 24B156 BuildManifest.plist 和同目录内三个原始 .root_hash 文件。按 V54AP 抹除安装和升级安装分别取路径和 Personalize 条件，检查独立 IM4P 容器的类型和长度。本机从 board.toml 指定的 Apple 恢复包按 ZIP 区间取得三个成员，每个 229 字节，内含 208 字节载荷。SystemVolume 为 isys，Cryptex1,SystemVolume 为 cssy，Cryptex1,AppVolume 为 casy。两种安装清单均要求个性化。
+
+三份 IM4P 本身都不包含个性化 IM4M。这里没有做签名认证，不能把独立介质签名当作 [Apple 系统卷封印](https://support.apple.com/guide/security/signed-system-volume-security-secd698747c9/web)。本地 OS 的 APFS 读取器报告 role 1、sealed False、快照数 0。仅凭这些输入无法判定 EAUTH 的具体内部原因。
