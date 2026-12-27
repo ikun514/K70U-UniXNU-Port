@@ -29,6 +29,12 @@ python scripts/entry/strict_fileset.py ../deps/core ../deps/diting /local/BuildM
 
 脚本从 Git 取出 XnuPrelink 0ac4483，临时应用 diting 的版本 14 匹配器。保留显式页大小和拆分 __TEXT 的头部空间计算。24B156 原厂 XNU 与开发内核源码版本不同，禁用依靠函数顺序及相邻数据偏移的推断。仅接受无缺失、无存根且完成映射的 4 KiB MH_FILESET。工具不会刷机。原厂组件和预链接产物只留在本地。
 
+### 3af42b1 栈对齐
+
+2927be7 的预链接器在处理原厂组件的栈余量检查时发现开发内核缺少 `_unixnu_kernel_stack_shift`，仅写出配对记录。根据 XNU stack_alloc_internal 使用的两个低端保护页和一个高端保护页，4 KiB 目标按整个分配范围对齐，再从对齐值计算偏移位数。保留保护页和原有检查。参考 [diting 的 4 KiB 适配](https://github.com/dddqmmx/UniXNU-diting/blob/54b7cd546edd1124323e92cfff363812d05beaa9/patches/xnu-ios27/ios27-4k-arm64e-userland.patch)。
+
+当前清单按架构、SoC、系统和设备顺序共应用 104 个补丁。设备补丁通过新的 patches/xnu/series 选取，旧版 18 项移至同目录的 series-legacy。Windows 的全系列应用检查通过。Ubuntu 增量开发内核链接完成，nm 在 0xfffffff0071a9850 找到栈位数符号。对照构建有 XNU_FILESET_REFERENCE 定义，保留原始栈实现，沿用已经构建的 RELEASE 对照内核。
+
 ## 2026-12-27 构建记录
 
 在 Ubuntu 24.04.5 x86_64 和 Python 3.12.3 下，以[设备提交 c94ea72](https://github.com/ikun514/K70U-UniXNU-Port/commit/c94ea7278c0257aaa2552c605efd46d8dc2d37ad)和已编译的工具链，从空的输出目录重新构建。使用下方环境变量后运行 `MAKEFLAGS=-j32 python3 scripts/build-iphone-linux.py ../deps ../full-b -j 48`。依赖版本见[源码检查记录](iphone-check.md)。

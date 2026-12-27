@@ -28,7 +28,7 @@
 | 范围 | 状态 |
 | --- | --- |
 | 固件与设备标识 | 已对照外部配置核对版本、机型、arm64e 和手机界面参数 |
-| 内核 | XNU 12377.121.6 应用 103 个补丁后完成[独立目录编译与链接](docs/linux-build.md)，无未解析符号 |
+| 内核 | XNU 12377.121.6 应用 104 个补丁后完成[开发内核链接](docs/linux-build.md)，已提供 24B156 所需的栈对齐符号。原厂扩展的预链接单独验证 |
 | 加载器 | [DarwinBoot 解析测试](docs/rothko-lab.md)在 Android 进程中通过，原生内核和测试 ADT 的布局占 23.75 MiB，b17202 的入口实测使用独立引导页，未验证 DarwinBoot 交接 |
 | CPU 与设备树 | K70U ArmCpu 和 ArmDTPlatform 通过编译检查，八个核心均在 Android 下测得 13 MHz，固件和 [iPhone ADT 对照](scripts/check-iphone-adt.py)通过 CPU 与中断检查，XNU 多核启动待验证 |
 | UEFI 与存储 | [68e275f 真机结果](docs/rothko-lab.md#68e275f-真机结果)已确认 UEFI 显示。未启用 UFS。旧 db63110 有三处内存冲突，禁止刷入 |
