@@ -104,6 +104,8 @@ def build(deps, work, jobs, prepare, reference):
         shutil.copyfile(ROOT / item, device / item)
     for item in ("configs", "dts"):
         shutil.copytree(ROOT / item, device / item)
+    shutil.copytree(ROOT / "patches/xnu/ios27", device / "patches/xnu/ios27")
+    shutil.copyfile(ROOT / "patches/xnu/series", device / "patches/xnu/series")
     # K70U supplies its own GIC/IPI implementation. Match the isolated catalog
     # to its startup header without importing other devices' display/sleep hooks.
     shutil.copytree(ROOT / "drivers/ArmCpu", device / "drivers/ArmCpu")
@@ -135,7 +137,9 @@ def build(deps, work, jobs, prepare, reference):
     require(status["configured"] and board["os"]["name"] == PROFILE
             and board["arch"]["name"] == "arm64e" and board["ipsw"]["product"] == "iPhone18,2"
             and xnu == [pins["iphone_reference"]["xnu_revision"]]
-            and len(status["patch_order"]) == 103, "Unexpected target or patch selection")
+            and len(status["patch_order"]) == 104 and
+            Path(status["patch_order"][-1]) == device / "patches/xnu/ios27/0001-guarded-stack-alignment.patch",
+            "Unexpected target or patch selection")
     (work / "status.json").write_text(json.dumps(status, indent=2), encoding="utf8")
     if prepare:
         print("Configured only. No kernel compiled.")

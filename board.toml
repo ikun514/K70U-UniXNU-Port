@@ -40,7 +40,7 @@ archives = [
 ]
 config_fragments = ["arch:configs/common.config", "soc:configs/mt6989.config", "os:configs/ios.config"]
 # The historical 18-patch sequence targets a different XNU release.
-patch_series = ["arch:patches/xnu/series", "soc:patches/xnu/series", "os:patches/xnu/series"]
+patch_series = ["arch:patches/xnu/series", "soc:patches/xnu/series", "os:patches/xnu/series", "device:patches/xnu/series"]
 
 [firmware]
 external_repository = "git@github.com:ChallengeThePeak/Silicium-Rothko.git"

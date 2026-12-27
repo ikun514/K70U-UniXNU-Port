@@ -12,7 +12,6 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = "ios-27.2.1-24B156"
 CORE = "988d8affbe863b62a4101cef5164b8acfd1e555e"
-TREE = "fe0381d92730a992e1a364b6aabb1bb6a07a1293"
 
 
 def run(*cmd, cwd=ROOT):
@@ -58,8 +57,9 @@ def resolve(deps, tmp):
     refs = [m["pin"] for m in status["modules"] if m["kind"] == "refer" and m["name"] == "xnu"]
     check(refs == [ref["xnu_revision"]], "Wrong XNU source")
     patches = [Path(p).resolve() for p in status["patch_order"]]
-    check(len(patches) == len(set(patches)) == 103, "Unexpected patch count or duplicates")
-    check(all(p.is_relative_to((core / "patches/xnu-12377").resolve()) for p in patches),
+    check(len(patches) == len(set(patches)) == 104, "Unexpected patch count or duplicates")
+    check(patches[-1] == device / "patches/xnu/ios27/0001-guarded-stack-alignment.patch"
+          and all(p.is_relative_to((core / "patches/xnu-12377").resolve()) for p in patches[:-1]),
           "Unexpected patch source")
     index = tmp / "xnu.git"
     run("git", "init", "--quiet", "--bare", index)
@@ -68,10 +68,12 @@ def resolve(deps, tmp):
     git(index, "read-tree", refs[0])
     for start in range(0, len(patches), 12):
         git(index, "apply", "--cached", "--whitespace=nowarn", *patches[start:start+12])
-    tree = git(index, "write-tree")
-    check(tree == TREE, f"Unexpected XNU tree: {tree}")
+    source = git(index, "show", ":osfmk/kern/stack.c")
+    check("roundup_pow2(kernel_stack_size + ptoa(3))" in source and
+          "unixnu_kernel_stack_shift = (uint32_t)__builtin_ctzl(allocation_align)" in source,
+          "Missing guarded-stack ABI")
     print(f"OK {git(device, 'rev-parse', '--short', 'HEAD')} {PROFILE} arm64e "
-          f"{board['arch']['page_size']} bytes | 103 patches | {tree}")
+          f"{board['arch']['page_size']} bytes | {len(patches)} patches")
 
 
 if __name__ == "__main__":

@@ -63,7 +63,7 @@ def legacy_series():
     xnu = load("iphone-reference.toml")["legacy_xnu"]
     for revision in (xnu["base"], xnu["final"]):
         require(re.fullmatch("[0-9a-f]{40}", revision), "Expected a full commit ID")
-    require(xnu["series"] == "patches/xnu/series", "Unexpected series path")
+    require(xnu["series"] == "patches/xnu/series-legacy", "Unexpected series path")
     series = ROOT / xnu["series"]
     names = [s.strip() for s in series.read_text(encoding="utf-8").splitlines()
              if s.strip() and not s.lstrip().startswith("#")]

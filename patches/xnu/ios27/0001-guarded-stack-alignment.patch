@@ -1,0 +1,26 @@
+diff --git a/osfmk/kern/stack.c b/osfmk/kern/stack.c
+--- a/osfmk/kern/stack.c
++++ b/osfmk/kern/stack.c
+@@ -155,4 +155,9 @@
+ static void stack_free_stack(vm_offset_t);
+ 
++#if !defined(XNU_FILESET_REFERENCE) && !defined(XNU_ARM64_16K_PAGES)
++/* 24B156 components use this shift to compute remaining space in a kernel stack. */
++__attribute__((used)) SECURITY_READ_ONLY_LATE(uint32_t) unixnu_kernel_stack_shift;
++#endif
++
+ static void
+ stack_init(void)
+@@ -174,5 +179,12 @@
+ 	}
+ 
++#if !defined(XNU_FILESET_REFERENCE) && !defined(XNU_ARM64_16K_PAGES)
++	/* Match stack_alloc_internal: include both lower guards and the upper guard. */
++	const vm_offset_t allocation_align = roundup_pow2(kernel_stack_size + ptoa(3));
++	stack_addr_mask = allocation_align - 1;
++	unixnu_kernel_stack_shift = (uint32_t)__builtin_ctzl(allocation_align);
++#else
+ 	stack_addr_mask = roundup_pow2(kernel_stack_size) - 1;
++#endif
+ 	kernel_stack_mask = ~stack_addr_mask;
+ }
