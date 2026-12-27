@@ -1075,3 +1075,14 @@ THREAD PLATOK BSDINI UNLOCK VFSOUT IOBPUB BSDOUT ROOTIN IOBWAI TIMED! UNLOCK RDA
 F22 已证实 HCE 为零。现在在前六项门控、供电、CAP 检查之后，再要求 VER 等于 0x400 且 HCE 整字为零。此时读取 REFCLK_CTRL、XOUFS_CTRL、MTK_IP_VER。三个偏移 0x144、0x140、0x2240 均落在本机 112b0000.ufshci 设备树的 0x2a00 窗口内，见[同 SoC 寄存器表](https://raw.githubusercontent.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/e7320c9131c8fa539dc0e3899e7c81eba901da21/kernel/kernel_device_modules-6.1/drivers/ufs/ufs-mediatek.h)。跳过队列和主机操作，不调用固件或写寄存器。保留 F20 根匹配逻辑。未加入 UFS 驱动和系统卷。
 
 python scripts/entry/check_f21.py FILESET NATIVE ZIG --f23 覆盖 12 个样本，检查 TCR 前启动参数、读取边界、零 MMIO 写和精确 pmsg 内容。LZ4 为 40047244 字节。与设备已有 b17201 完整父描述及 init_boot 配合，禁止刷入离线生成的简化父描述。
+
+### UFS 驱动和公开存储基类的部分链接
+
+在 Linux 生成 24B156 的 IOPlatformExpert 编译记录后，可指定 Apple ld64 进行主机测试。第三个位置参数为外部输出目录。未指定 --test-ld64 时仍只生成原驱动目标文件。
+
+```sh
+python3 drivers/NativeMtkUfs/Test/build-object.py "$TREE" "$STORAGE" "$OUT" \
+  --test-ld64 "$UNIXNU_TOOLCHAIN/CommandLineTools/usr/bin/ld"
+```
+
+测试在同一配置下编译公开的 IOBlockStorageDevice.cpp，以 ld64 -r 生成 UfsHostLinkTest.o。检查架构、文件类型及驱动原来需要的基类符号是否已在部分链接中解析。该对象包含额外的存储基类实现，只能在构建机测试，禁止放入内核集合。
