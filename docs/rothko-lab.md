@@ -857,3 +857,11 @@ CPU 登记返回后进入 TOPLST，第五次 NEWNUB 后有驱动开始启动。�
 ### F17 匹配名称
 
 保持 F15 内核和现有匹配流程。只在 pmsg 已出现本轮 TOPLST 后记录 IOService 公共匹配参数，C17、N17、R17 分别表示服务类、设备名、资源名。W17 读取开发内核为当前等待生成的名称。仅保留开头最多 27 个字母、数字、下划线、点或连字符，不记录指针或设备数据。合成匹配输入与冷启动共 24 个位置通过 --f17 检查。压缩 Image 长 40047157。
+
+### F17 真机结果
+
+[6f83805](https://github.com/ikun514/K70U-UniXNU-Port/commit/6f83805afd37012055c4cc675190a9f922330715)，内核 283db29，固件 3e0d77d，K70U-F17/boot.lab.bin。压缩长度 40047157，只写 boot_b。硬件 Fastboot 重新确认 B 可启动、剩余六次尝试，A 成功可启动。未写 A 槽分区或 LK。约 254 秒后 Android A 启动完成，uid 0，SELinux Enforcing。pmsg-ramoops-0 长 1664 字节，含 17 条阶段标记。
+
+THREAD STARTD RESOK! STARTD RESOK! DRVYES STARTD RESOK! CPUDRN DRVYES TOPLST STARTD RESOK! MATCHW SVCGET SUBSCR SLEEP!
+
+另有两条匹配名称记录 C17:IOAESAccelerator 和 W17:IOAESAccelerator。前者来自服务类匹配参数，后者来自开发内核为当前等待设置的线程名。服务查询后进入订阅和无截止时间等待，没有观察到 UNLOCK。两个记录指向同一项等待，未确定调用方身份，也没有证据表明服务已发布。尚未到 BSD 或根挂载。
