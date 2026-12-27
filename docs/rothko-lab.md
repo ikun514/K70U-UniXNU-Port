@@ -952,3 +952,11 @@ F19 的 ADT 不含 root-matching，启动参数中没有 rd 或 rootdev。XNU �
 以 iPhone 配置指定的 [IOStorageFamily-337.100.1](https://github.com/apple-oss-distributions/IOStorageFamily/blob/7edb88fbae296fb7c8ce2f64e115e116e566d51c/IOBlockStorageDevice.h) 为源接口。NativeMtkUfs 直接继承 IOBlockStorageDevice，移除旧版固定偏移的元类写入和 190 项手工派发表。两个实例都使用 Generic 类型，启动失败不注册。只接受读请求，拒绝格式化和释放块。
 
 从该版本公开头文件保留块设备类及其声明，设 TARGET_OS_OSX 为零，在最小类型和基类声明上编译驱动的 22 个存储方法声明或内联实现。Zig Clang 的 AArch64 C++17 编译通过 override 和非抽象类检查。此测试未编译整个驱动，没有验证二进制布局、继承符号链接、运行时加载顺序、I/O 或硬件。原生存储接口仍需在实际 iPhone 目标构建中集成。
+
+### F20 真机结果
+
+[10a94c9](https://github.com/ikun514/K70U-UniXNU-Port/commit/10a94c94c5192703779c57169b150182e558082e)，K70U-F20/boot.lab.bin，内核 283db29，固件 3e0d77d。压缩 Image 40046775 字节。核对了 B 的父描述和 init_boot，硬件 Fastboot 只写 boot_b 后重新进入，B 活跃且剩余六次，A 标记成功可启动。没有写 A 或 LK。253 秒后 Android A 启动完成，uid 0、SELinux Enforcing。回读 B 镜像头，pmsg 长 368 字节，17 条 F20 记录。
+
+THREAD PLATOK BSDINI UNLOCK VFSOUT IOBPUB BSDOUT ROOTIN IOBWAI TIMED! UNLOCK RDARGS CHOSEN RDXML! RDCAST RDWAIT TIMED!
+
+已到读取 /chosen、解析 XML、尝试字典转换以及开始等待根服务的调用点。没有记录 RDFALL 和 HFSTYP。结合主机回读，符合走显式匹配路径的预期。RDCAST 记录在转换前，没有直接记录返回对象。TIMED! 在定时等待调用前，不能推断已经超时。没有 ROOTOK 或 MOUNT!，没有证据表明目标卷存在。保持默认注册和显式 OS 选择器，后续优先解决只读介质发布。
