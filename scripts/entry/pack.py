@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a local, instrumented K70U XNU entry test that returns to Linux."""
+"""Offline reproduction only. The 842a7f6 image timed out on hardware. Do not flash."""
 import argparse
 from pathlib import Path
 import re
@@ -131,6 +131,7 @@ if __name__ == "__main__":
     a = p.parse_args()
     require(not a.out.resolve().is_relative_to(Path(__file__).resolve().parents[2]),
             "keep all artifacts outside the source tree")
+    require(a.out.name.endswith(".offline.bin"), "withdrawn hardware test, use *.offline.bin")
     data = pack(*(path.read_bytes() for path in (a.boot, a.shim, a.kernel, a.adt)), a.tag)
     with a.out.open("xb") as stream:
         stream.write(data)

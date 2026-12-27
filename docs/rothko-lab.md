@@ -198,3 +198,9 @@ adb exec-out su -c 'cat /sys/firmware/fdt' | python scripts/check-live-map.py ..
 `scripts/entry/emulate.py` 用 Unicorn 2.1.4 验证 EL1 和 EL2 下的路径。对于无标记或重复标记的设备树，诊断页直接交回 Linux。存在唯一标记时，原始入口和后续 12 条原生指令执行完毕，诊断页检查启动参数寄存器，把 x25 的页地址与异常级别组合为 8 个十六进制字符，写入替代 pending! 的字段。该值只在返回路径动态产生。仿真本身不证明实机执行。
 
 本测试不依赖 UEFI、B 槽逻辑分区或 XNU 的外设驱动。它不会启动 iOS 用户空间。测试样本含本地系统镜像和合成 ADT，仅供本机实验，不发布。
+
+### 入口样本首次上机
+
+**撤回实机使用。** [842a7f6](https://github.com/ikun514/K70U-UniXNU-Port/commit/842a7f6845c577320e87c4dadeca1376fc4059f8) 生成的 `xnu-return-02.img` 使用标记 c94ea7，文件大小 32,014,336 字节。内核区解压后大小 0x03BC0000。测试前确认 boot_a 的头部和原始压缩内核与本地配套 boot.img 一致。A 槽 Android 和 KernelSU 正常，未命中标记。
+
+硬件 Fastboot 对 boot_a 的写入与重启均返回 OKAY。观察窗口内没有检测到同一设备的 ADB 或 Fastboot 接口。没有取得预期的启动参数标记，尚不能判断内核是否解压、是否到达诊断页或 XNU 入口，也不能定位到具体指令。仿真只覆盖到交回 Linux 的第一条指令，未包含启动加载程序及后续 Linux 初始化。此次测试不含 UEFI。未写 LK、vbmeta、B 槽或分区表。
