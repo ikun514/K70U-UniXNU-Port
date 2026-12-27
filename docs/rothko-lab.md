@@ -833,3 +833,11 @@ THREAD MATCH! SYNCH! SEARCH PROBES STARTD NUBRES DRVRES RESOK! PLATIN MAPPER BUS
 按 283db29 的 105 项清单构建 4 KiB arm64e 开发内核，23773752 字节。使用 2927be7 的 RELEASE 对照内核和 24B156 原厂输入，严格预链接输出 93503488 字节，未解析依赖和存根均为零。新版 __LINKEDIT 增大 16 KiB，__BOOTDATA 末端变为 0x592c000。按符号重新定位 36 个调用，另在新生成的 IOService::_Dispatch 到 StateNotificationItemCreate_Impl 的调用处记录 INVOKE。平台启动和电源域调用较 F14 前移 24 字节。
 
 NOTIFY 对应 IOSystemStateNotification::initialize 的调用。ITEM01 到 ITEM04 跟踪首尾两次创建，INIMPL 表示已经进入处理函数，ITEMOK 在首次创建返回之后。NTDONE 在状态通知服务注册之后。同步异常记录 F15:Sxx: 后跟内核相对偏移，xx 为 ESR 的 EC 字段。panic 仍只记录内核内的调用偏移。主机 check_f03.py --f15 已验证冷启动页表、无效映射处理、合成异常和 37 个诊断点。压缩 Image 长 40046860。未加入存储驱动或系统卷。
+
+### F15 真机结果
+
+[e29b289](https://github.com/ikun514/K70U-UniXNU-Port/commit/e29b2898f6e2be75ef4a431fab0976e460c9d326)，内核 283db29，固件 3e0d77d，K70U-F15/boot.lab.bin。硬件 Fastboot 仅写 boot_b，重新进入后 B 剩余六次尝试，A 可启动且标记成功。未写 A 槽分区或 LK。250 秒后 Android A 完成启动，uid 0，SELinux Enforcing。pmsg-ramoops-0 长 2000 字节，含 42 条阶段记录和 77 条内核异常偏移。console-ramoops-0 长 259060 字节，未见项目记录。
+
+THREAD MATCH! STARTD PLATIN PLATPM NOTIFY ITEM01 INVOKE INIMPL ITEMOK INVOKE INIMPL INVOKE INIMPL ITEM04 INVOKE INIMPL NTDONE PMROOT PMINIT PMSYMS STARTD PMDONE SERIAL DTNVRM NVRMOK CPUCHK STARTD CPUINI GICMAP INTCNW CPUSET CPUREG CPUDRN CPUCHK CPUCHK CPUCHK CPUCHK CPUCHK CPUCHK CPUCHK STARTD
+
+末段有四组 INVOKE 和 INIMPL，平台通知注册已返回。PMDONE 在 PMInstantiatePowerDomains 返回之后。NVRMOK 表明结构和 NVRAM 代理检查通过。CPUDRN 位于启动核 ml_processor_register 成功、initCPU 和 registerService 之后，证实启动核登记成功。八次 CPUCHK 只代表八次 probe。当前未启用次级核。偏移 0x44bbe80 和 0x44bbea8 在 _bzero 中，早于 ITEMOK。未见 F15 的 panic 标记。最终 STARTD 只表明有另一个候选驱动进入启动流程。还需确认 IODTPlatformExpert::configure 返回、DTNUBS、PLATOK 和 BSDINI。

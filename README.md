@@ -3,19 +3,20 @@
 为 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）适配 iPhone 版 iOS。当前候选为 **iOS 27.2.1（24B156）**，参考固件为 `iPhone18,2`（V54AP），目标界面类型为 `phone`。
 
 > [!WARNING]
-> **[K70U F14 真机结果](docs/rothko-lab.md#f14-真机结果)。** 已进入 IOPlatformExpert::start，尚未确认 CPU 注册。此前 b1720b 通过独立路径到达 XNU 早期时钟初始化。尚未启动 iOS 用户空间，无可供刷入的完整系统。早期 K70U 参考项目曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
+> **[K70U F15 真机结果](docs/rothko-lab.md#f15-真机结果)。** 四次系统状态通知创建完成，启动核已注册。此前 b1720b 通过独立路径到达 XNU 早期时钟初始化。尚未启动 iOS 用户空间，无可供刷入的完整系统。早期 K70U 参考项目曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
 
 > [!CAUTION]
 > **请勿刷入 842a7f6 的入口测试样本。** 失败记录显示 boot_a 元数据头无效。已恢复配套 boot_a，Android A 槽和 Root 正常。该旧样本没有执行证据。详见[本次测试记录](docs/rothko-lab.md#入口样本首次上机)。
 
 ## 当前进度
 
-按 [UniXNU 移植顺序](https://unixnu.com/porting/bring-up) 对照，当前在第 5 阶段。F01 显示 UniXNU 菜单和 DarwinBoot 交接参数，F02 起有 XNU 执行记录。F08 修复 GIC 的设备树句柄后确认 PE_init_iokit 已返回。F11 已通过内核内存保护初始化，F14 已进入 IOPlatformExpert::start。还需完成平台配置和 CPU 注册，再验证第 6 阶段的存储和根挂载。
+按 [UniXNU 移植顺序](https://unixnu.com/porting/bring-up) 对照，当前在第 5 阶段。F01 显示 UniXNU 菜单和 DarwinBoot 交接参数，F02 起有 XNU 执行记录。F08 修复 GIC 的设备树句柄后确认 PE_init_iokit 已返回。F11 已通过内核内存保护初始化，F15 已完成通知初始化、电源域创建和启动核注册。还需确认平台配置返回和 BSD 初始化，再验证第 6 阶段的存储和根挂载。
 
 [rothko 参考机记录](https://unixnu.com/devices/rothko)中的 UFS 地址范围不适用于这台实验机。该机没有单独的 unixnu 分区，旧范围落在 Android userdata 内。当前镜像不访问 UFS，未包含 OS 或 SystemOS。命令模式面板需要 XNU 主动提交画面，UniXNU 标志和内核的屏幕初始化记录都不能证明已进入 iOS。
 
 | B 槽真机实验 | 实测结果 | 边界 |
 | --- | --- | --- |
+| [F15](docs/rothko-lab.md#f15-真机结果) | 已通过 ITEMOK、PMDONE、CPUDRN，末条 STARTD | 未见 PLATOK 或 BSDINI，A 已恢复 |
 | [F14](docs/rothko-lab.md#f14-真机结果) | 14 条阶段记录到 PLATPM，随后捕获异常与 panic | 未见 PMROOT，A 已恢复 |
 | [F13](docs/rothko-lab.md#f13-真机结果) | 8 条记录到 STARTD | 未确认平台配置、CPU 登记或 BSD，A 已恢复 |
 | [F12](docs/rothko-lab.md#f12-真机结果) | 11 条记录到 CPUSLP，vm_set_restrictions 已返回 | 未见 CPUSET 或 BSDINI，A 已恢复 |
