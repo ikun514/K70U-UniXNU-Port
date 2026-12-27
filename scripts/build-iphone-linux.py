@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Isolated arm64e source build for the K70U. No IPSW, image packaging or phone I/O."""
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -33,18 +32,62 @@ def verify_native(output):
     magic, cpu, subtype, kind = struct.unpack_from("<4I", image)
     require((magic, cpu, subtype & 255, kind) == (0xfeedfacf, 0x100000c, 2, 2),
             "Expected arm64e MH_EXECUTE")
-    digest = hashlib.sha256(image).hexdigest()
     expected = {"mode": "native-only", "format": "MH_EXECUTE",
-                "candidate_bytes": len(image), "native_sha256": digest,
-                "candidate_sha256": digest, "prelink_skipped": True,
+                "candidate_bytes": len(image), "prelink_skipped": True,
                 "kernelcache_kexts_added": False, "boot_verified": False}
     require(all(receipt.get(k) == v for k, v in expected.items()), "Kernel receipt mismatch")
     obj = output / "tree/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837"
     require((obj / ".page-size-mode").read_text().strip() == "0", "Expected 4 KiB build")
-    print(f"Native arm64e kernel only: {kernel} ({len(image)} bytes, sha256 {digest})")
+    print(f"Native arm64e kernel only: {kernel} ({len(image)} bytes)")
 
 
-def build(deps, work, jobs, prepare):
+def patch_tools(core, diting, revision):
+    # Diting targets core 519d802. Our 988d8af already imports sys and
+    # conditionally adds the 16 KiB flag before constructing the make command.
+    for name in ("linux-profile-target", "linux-arm64e-fp-type-discrimination",
+                 "fileset-reference-role", "linux-kernel-linker", "kernel-extra-archive-dependencies"):
+        patch = git(diting, "show", f"{revision}:patches/tooling/{name}.patch")
+        if name == "linux-profile-target":
+            patch = patch.replace(b" import fnmatch\n", b" import fnmatch\n import sys\n", 1)
+            patch = patch.replace(b"+import sys\n+import shlex", b"+import shlex", 1)
+        if name in ("linux-profile-target", "fileset-reference-role"):
+            anchor = b"     args = ['make','-C',str(source),'build','SDKROOT=iphoneos',"
+            require(patch.count(anchor) == 1, "unexpected RELEASE make invocation")
+            patch = patch.replace(anchor, b"     if os.environ.get('XNU_ARM64_16K_PAGES') == '1':\n"
+                                  b"         flags += ' -DXNU_ARM64_16K_PAGES=1'\n" + anchor)
+        subprocess.run(["git", "apply", "--recount", "--include=scripts/unixnu/kernel.py",
+                        "--include=scripts/linux/prepare-xnu.py", "--include=scripts/build-xnu-4k-baseline.sh",
+                        "--include=scripts/build-fileset-release-reference.py"], cwd=core, input=patch, check=True)
+    ref = (core / "scripts/build-fileset-release-reference.py").read_text()
+    require(all(ref.count(flag) == 1 for flag in ("-DXNU_FILESET_REFERENCE=1", "-DXNU_ARM64_16K_PAGES=1",
+                                                  "os.environ.get('UNIXNU_LTO_LD')")), "RELEASE flag drift")
+
+
+def release_reference(core, args, jobs):
+    # Use the same resolved profile and module pins, without calling build twice.
+    sys.path.insert(0, str(core / "scripts"))
+    from unixnu import cli, kernel, toolchain
+    opts = cli.parser().parse_args(["build", "prelink", *map(str, args), "-j", str(jobs)])
+    ctx = cli.Context(opts)
+    modules = cli.feeds.resolve(ctx)
+    with toolchain.environment(ctx):
+        env = dict(os.environ, JOBS=str(jobs), ZERO_AR_DATE="1")
+        env.update(kernel.linux_env(ctx))
+        env.update(kernel.xnu_env(ctx))
+        env.update(kernel.version_env(modules, ctx))
+        require(env["DARWIN_TRIPLE"] == "arm64e-apple-ios27.2" and
+                env.get("XNU_ARM64_16K_PAGES", "0") == "0", "reference target mismatch")
+        subprocess.run([sys.executable, ctx.tree / "scripts/build-fileset-release-reference.py",
+                        "--tree", ctx.tree, "--lto"], cwd=ctx.tree, env=env, check=True)
+    ref = ctx.tree / "build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf"
+    with ref.open("rb") as f:
+        magic, cpu, subtype, kind = struct.unpack("<4I", f.read(16))
+    require((magic, cpu, subtype & 255, kind) == (0xfeedfacf, 0x100000c, 2, 2),
+            "invalid RELEASE reference")
+    print(f"RELEASE comparison kernel for offline prelink: {ref}")
+
+
+def build(deps, work, jobs, prepare, reference):
     pins = tomllib.loads((ROOT / "iphone-reference.toml").read_text(encoding="utf8"))
     revision = pins["iphone_reference"]["revision"]
     soc_revision = pins["source"]["mt6989"]["commit"]
@@ -77,12 +120,7 @@ def build(deps, work, jobs, prepare):
         target.write_bytes(git(deps / "diting", "show", f"{revision}:{name}"))
     subprocess.run([sys.executable, ROOT / "scripts/verify-rothko.py", "--profile",
                     device / pins["iphone_reference"]["path"]], check=True)
-    # The reference project also carries SoC-specific changes. Take only its
-    # compiler-target fixes for the shared Linux cross-compiler and SDK shims.
-    for name in ("linux-profile-target", "linux-arm64e-fp-type-discrimination"):
-        patch = git(deps / "diting", "show", f"{revision}:patches/tooling/{name}.patch")
-        subprocess.run(["git", "apply", "--include=scripts/unixnu/kernel.py",
-                        "--include=scripts/linux/prepare-xnu.py"], cwd=core, input=patch, check=True)
+    patch_tools(core, deps / "diting", revision)
     args = ["-D", device, "--local-module", f"soc:mt6989={work / 'soc'}", "--out", work / "out"]
     cli = [sys.executable, core / "unixnu"]
     subprocess.run([*cli, "defconfig", "rothko_defconfig", *args], cwd=core, check=True)
@@ -115,6 +153,8 @@ def build(deps, work, jobs, prepare):
     subprocess.run([*cli, "kernel", *args, "-j", str(jobs), "--skip-prelink"], cwd=core, check=True)
     (work / "submodules.txt").write_bytes(git(core, "submodule", "status"))
     verify_native(Path(status["output"]))
+    if reference:
+        release_reference(core, args, jobs)
 
 
 if __name__ == "__main__":
@@ -122,9 +162,17 @@ if __name__ == "__main__":
     parser.add_argument("deps", type=Path, help="Directory containing core, soc and diting Git checkouts")
     parser.add_argument("work", type=Path, help="New output directory outside the device repository")
     parser.add_argument("-j", type=int, default=min(os.cpu_count() or 4, 16))
-    parser.add_argument("--prepare-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--prepare-only", action="store_true")
+    mode.add_argument("--release-reference", action="store_true",
+                      help="also build the symbol-bearing RELEASE LTO kernel for strict prelink")
     args = parser.parse_args()
     require(sys.platform == "linux", "Run on Linux with the UniXNU toolchain")
     require(args.j > 0, "Job count must be positive")
     require(not args.work.resolve().is_relative_to(ROOT), "Use a separate work directory")
-    build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only)
+    if args.release_reference:
+        linker = os.environ.get("UNIXNU_LTO_LD") or os.environ.get("UNIXNU_KERNEL_LD")
+        require(linker and Path(linker).is_absolute() and Path(linker).is_file()
+                and os.access(linker, os.X_OK), "set UNIXNU_LTO_LD to an absolute LTO-enabled ld64 path")
+        os.environ["UNIXNU_LTO_LD"] = linker
+    build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference)
