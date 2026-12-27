@@ -53,6 +53,8 @@ def resolve(deps, tmp):
           and board["ipsw"]["product"] == "iPhone18,2"
           and board["adt"]["product"]["string"]["artwork-device-idiom"] == "phone",
           "Resolved identity mismatch")
+    check("root_match_volume_uuid" not in board["payload"]["adt"],
+          "CPU-only ADT inherited a root volume selector")
     refs = [m["pin"] for m in status["modules"] if m["kind"] == "refer" and m["name"] == "xnu"]
     check(refs == [ref["xnu_revision"]], "Wrong XNU source")
     patches = [Path(p).resolve() for p in status["patch_order"]]

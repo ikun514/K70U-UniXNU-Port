@@ -88,6 +88,8 @@ def build(deps, work, jobs, prepare):
     subprocess.run([*cli, "defconfig", "rothko_defconfig", *args], cwd=core, check=True)
     status = json.loads(subprocess.check_output([*cli, "status", "--json", *args], cwd=core))
     board = status["board"]
+    require("root_match_volume_uuid" not in board["payload"]["adt"],
+            "CPU-only ADT inherited a root volume selector")
     cpu = [m for m in status["modules"] if m["name"] == "ArmCpu" and m["kind"] == "driver"]
     require(len(cpu) == 1 and Path(cpu[0]["path"]) == device / "drivers/ArmCpu",
             "Expected the K70U CPU driver")

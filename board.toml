@@ -72,6 +72,11 @@ soc = "rothko"
 chip_id = "0x8150"
 unique_chip_id = "required"
 
+# Keep OS build metadata intact, but do not request an IOMedia root in the
+# CPU-only device tree. No K70U storage path is active in this target.
+[os_overrides."ios-27.2.1-24B156"]
+remove = ["payload.adt.root_match_volume_uuid"]
+
 [package]
 unixnu = "../UniXNU"
 
