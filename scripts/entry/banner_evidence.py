@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Correlate a previous Linux console with the b17202 entry carrier. No device writes."""
+"""Correlate the previous Linux console with the K70U entry carrier. No device writes."""
 import argparse
 from pathlib import Path
 import re
@@ -7,11 +7,40 @@ import struct
 import sys
 
 from pack import (BASE, BANNER, BANNER_TEMPLATE, EXIT, LINUX_PC, PC, START,
-                  STUB, XNU, branch, decode, require, stage)
+                  STUB, VM, XNU, TABLE_EXIT, TRANSLATE_EXIT, branch, decode, require, stage)
+
+
+def table_evidence(body, kernel, console):
+    from table_probe import expected_tables, exit_point, payload
+    raw, label = payload(body, kernel)
+    tag = label[9:15]
+    n, = struct.unpack_from("<I", body, 8)
+    stop = exit_point(raw)
+    if stop == TRANSLATE_EXIT:
+        require(tag == b"b17204" and n == 32009554, "different translation carrier")
+        require(struct.unpack_from("<4I", raw, STUB-BASE+0x500) ==
+                (0xd5033f9f, 0xd518100a, 0xd5033fdf, 0xd61f01c0), "MMU branch")
+        require(struct.unpack_from("<5I", raw, STUB-BASE+0x680) ==
+                (0x10000009, 0xd538100a, 0xb94002cc, 0x52800906, 0xd61f00a0), "high code")
+        stage_code = b"H"
+        value = (VM - (XNU-STUB) + 0x680) | 1
+    else:
+        require(stop == TABLE_EXIT and tag == b"b17203" and n == 32009174, "different table carrier")
+        stage_code = b"T"
+        value, = struct.unpack_from("<Q", expected_tables(), 0x31c0 + 11*8)
+    marker = b"K70U-XNU %s:%s:%08x" % (tag, stage_code, value & 0xffffffff)
+    rows = [line for line in console.splitlines() if b"Linux version " in line]
+    require(marker not in raw and len(rows) == 1 and
+            b"Linux version 6.1.162-android14-11-gddab21e1a7ae " in rows[0] and
+            rows[0].rstrip().endswith(b" SMP PREEMPT " + marker), "missing matching stage")
+    require(b"All CPU(s) started at EL1" in console, "Linux EL disagrees")
+    return f"{marker.decode()}, native exit {XNU+stop:#x}, EL1"
 
 
 def evidence(body, kernel, console):
     require(body.startswith(b"ANDROID!") and len(body) >= 32014336, "boot v4 body")
+    if body[44:68] in (b"k70u.xnu=b17203:pending!", b"k70u.xnu=b17204:pending!"):
+        return table_evidence(body, kernel, console)
     n, = struct.unpack_from("<I", body, 8)
     require(n == 32007866 and body[44:68] == b"k70u.xnu=b17202:pending!", "unexpected build")
     raw = decode(body[4096:4096+n])

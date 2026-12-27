@@ -325,3 +325,18 @@ K70U-b17202/boot.lab.bin 长 67,108,864 字节，压缩内核 32,007,866 字节�
 两套表项、转换寄存器及内存属性检查通过后，在恒等映射内设置临时异常向量。仅置位 SCTLR_EL1.M 并执行 ISB，跳往 0xfffffff007000680。在该高地址上执行 ADR、读取 SCTLR_EL1、从内核高虚拟地址加载 Mach-O 首字，再回到恒等映射。还原 SCTLR，核对 ADR 结果、实际 M 位和内核头部，随后恢复转换寄存器、异常向量与中断掩码。H 返回高地址 PC 低 32 位与 M 位的组合。F 为临时异常向量捕获的 ESR 低位。本检查不执行 XNU 后续的完整 SCTLR 初始化或虚拟地址 C 入口。
 
 主机仿真最初缺少 AArch64 EL1 启动环境，在设置 M 后出现 CPU 异常。对齐原入口仿真器的 SCR_EL3 和 HCR_EL2 配置后，用 Unicorn 的实际 CPU 地址转换在高地址观察到连续五条指令，执行时 M 为 1、两个 TTBR 分别为 0x425b7000 和 0x425b8000。结果为 H:07000681，返回时寄存器检查通过。破坏高地址表后，诊断停于 B:pending!，没有发生高地址取指。
+
+### b17204 真机结果
+
+[ca41c42](https://github.com/ikun514/K70U-UniXNU-Port/commit/ca41c4274d9a9fadfd60dcab500728a41598e557) 的 K70U-b17204/boot.lab.bin，沿用 b17201 的 init_boot_b、vbmeta_b 和 c94ea72 的 XNU。指定的 12 GiB 机型只更新 boot_b。确认切到 B 后从硬件 Fastboot 启动。实机读回的压缩内核为 32,009,554 字节（0x01e86d52），厂商记录出现六组对应长度。启动前控制台无此标记，恢复后的 A 内核也不含该标记。
+
+```text
+[0.000000] Linux version 6.1.162-android14-11-gddab21e1a7ae […] K70U-XNU b17204:H:07000681
+[0.040334] CPU: All CPU(s) started at EL1
+[0.266041] rootfs image is not initramfs (Decoding failed); looks like an initrd
+[1.292798] reboot: Restarting system with command 'bootloader'
+```
+
+读取 boot_b 的 Android 主体和上次启动的 42,418 字节 console-ramoops-0，使用 scripts/entry/banner_evidence.py 对照原内核。镜像版本行初值为 b17204:0:pending!。实测 H:07000681 对应高地址 PC 0xfffffff007000680 低 32 位与 SCTLR.M 的组合。检查器还核对高地址的五条指令，拒绝把 M 改成 0 或把阶段改成 V:pending! 的样本。运行时比较的是完整 64 位 PC，实际日志只保存低位。没有实机逐指令跟踪。
+
+原生 XNU 在 0x42950348 主动交回诊断页。高地址读和取指由诊断代码完成，原生 XNU 的 SCTLR 写入与后续 C 入口尚未执行。未观察到 XNU 故障。Linux 的内存盘解码警告、旧 b17201 日志和自动返回 Fastboot 问题仍在。A/B 重试耗尽后自动恢复 A，启动完成，Root 返回 uid 0，SELinux Enforcing。B 优先级和重试次数为 0，未写 A 或 LK。
