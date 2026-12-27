@@ -94,3 +94,7 @@ python scripts/verify-rothko.py --profile .reference-iphone.toml
 提交问题时请附上源码提交号、环境、复现命令和脱敏后的首个错误。请勿上传设备标识、原始日志、固件、密钥或分区镜像。
 
 本项目派生自 [woaphone/UniXNU-rothko](https://github.com/woaphone/UniXNU-rothko)，保留原始历史及 [BSD-2-Clause-Patent 许可证](LICENSE)。感谢 UniXNU、MT6989 和各设备项目的贡献者。
+
+### 贡献者
+
+- **Antigravity**：完成 F27–F34 阶段（[交接说明](docs/handover-f27-f34.md)）——打通 MT6989 UFS 4.0 直通物理 DMA 只读（`MTK_SIP_UFS_CONTROL DEVICE_RESET`）、规划并校验独立 `unixnu` 分区（`SHNGROOT` v1）、实现 512 KiB `pmsg-ramoops-0` 控制台与 `panic()` 抓取、完成 24B156 `OS` 根卷与 `SystemOS` 只读联合挂载，并推进至 `/sbin/launchd` 签名校验通过及 EL0 `/usr/lib/dyld` 缺页执行（4 次 `UABORT` 观测）。
