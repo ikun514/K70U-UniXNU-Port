@@ -82,4 +82,18 @@ constexpr bool buffersFit(uint64_t host, uint64_t hostBytes,
   return bufferFits(host, hostBytes, wide) && bufferFits(data, dataBytes, wide) &&
          (host + hostBytes <= data || data + dataBytes <= host);
 }
+
+// MT6989 CLK_CFG_11. The UFS mux has eight sources, the UFS FDE mux six.
+struct ClockPlan {
+  uint32_t ufs, fde, clear, update;
+  constexpr bool known() const { return ufs < 8 && fde < 6; }
+};
+
+constexpr ClockPlan clockPlan(uint32_t cfg)
+{
+  const uint32_t ufsGate = cfg & (1U << 31);
+  const uint32_t fdeGate = cfg & (1U << 23);
+  return {(cfg >> 24) & 7U, (cfg >> 16) & 7U, ufsGate | fdeGate,
+          (ufsGate ? 1U << 16 : 0U) | (fdeGate ? 1U << 15 : 0U)};
+}
 }  // namespace RothkoUfs

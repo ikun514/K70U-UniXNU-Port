@@ -87,3 +87,13 @@ static_assert(!buffersFit(0x100000000ULL, 69632, 0x100010000ULL, 131072, true));
 static_assert(!buffersFit(0x100000000ULL, 69632, 0x100011000ULL, 131072, false));
 static_assert(buffersFit(0x100020000ULL, 69632, 0x100000000ULL, 131072, true));
 static_assert(!buffersFit(0x10001F000ULL, 69632, 0x100000000ULL, 131072, true));
+
+static_assert(clockPlan(0x07050000).known());
+static_assert(!clockPlan(0x00060000).known());
+static_assert(!clockPlan(0x00070000).known());
+static_assert(clockPlan(0x0705ffff).clear == 0);
+static_assert(clockPlan(0x0705ffff).update == 0);
+static_assert(clockPlan(0x80000000).update == 0x10000);
+static_assert(clockPlan(0x00800000).update == 0x8000);
+static_assert(clockPlan(0x87850000).clear == 0x80800000);
+static_assert(clockPlan(0x87850000).update == 0x18000);

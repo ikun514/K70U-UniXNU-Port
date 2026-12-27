@@ -1031,3 +1031,7 @@ Test/transport.cpp 新增 19 个编译期断言，覆盖 32 位及 36 位末页�
 保留 F20 的内核、调度、OS 卷选择器和后续观察点。在自编开发内核 283db29 的冷启动清表前，确认 EL1、MMU 和数据缓存关闭、pmsg 头有效且留有空间，再读取 TOPCKGEN 的 CLK_CFG_11（0x100000c0），记录 F21:TOP 及 8 位十六进制数。仅在位 31、23 都为零时读取 UFSCFG_AO 状态（0x112b8004）并记录 F21:AO_。不访问 UFSCFG_PDN、UFS 控制器或时钟写寄存器。pmsg 是原有保留 RAM 日志。没有将新 UFS 驱动接入镜像。
 
 python scripts/entry/check_f21.py FILESET NATIVE ZIG 在 Unicorn 中启动至 TCR 前，6 个样本覆盖双读取、两个门控位、错误签名、不一致计数和空间不足。观察到预期 MMIO 读取且没有 MMIO 写入，核对原启动参数和 pmsg 字节。fileset_volume.py --f21 构建的 LZ4 负载为 40047014 字节。仅使用实验机已有完整的 b17201 父描述和 init_boot，禁止使用签名脚本生成的简化父描述刷机。
+
+### MT6989 时钟源和门控
+
+同 SoC 的[时钟源表和更新位](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/e7320c9131c8fa539dc0e3899e7c81eba901da21/kernel/kernel_device_modules-6.1/drivers/clk/mediatek/clk-mt6989.c)中，ufs_sel 有 8 个输入，编号 7 对应 univpll_d5，aes_ufsfde_sel 只有 6 个输入。旧驱动错误地将两者的 7 都标成保留，还忽略了后者的 6。现在对于未知选择值在写入前退出。保留固件选择的时钟源，只请求清除被关闭的门位并更新对应字段。回读若发现源变化或仍有门控则停止。同样按[UFSAO 和 UFSPDN 表](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/e7320c9131c8fa539dc0e3899e7c81eba901da21/kernel/kernel_device_modules-6.1/drivers/clk/mediatek/clk-mt6989-peri.c)保留已打开的门位。AArch64 编译期测试覆盖时钟源边界与独立更新位，未在设备执行门控写入。

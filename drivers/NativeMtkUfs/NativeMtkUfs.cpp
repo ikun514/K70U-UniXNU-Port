@@ -222,11 +222,6 @@ constexpr uint32_t kRefClkAck = 1U << 1;
 constexpr unsigned kTopCfgUpdate1 = 0x0008;
 constexpr unsigned kTopCfg11 = 0x00C0;
 constexpr unsigned kTopCfg11Clr = 0x00C8;
-constexpr uint32_t kTopMuxGateUfs = 1U << 31;
-constexpr uint32_t kTopMuxGateAes = 1U << 23;
-constexpr uint32_t kTopMuxUpdateUfs = 1U << 16;
-constexpr uint32_t kTopMuxUpdateAes = 1U << 15;
-
 static_assert(kTopCfg11Clr + sizeof(uint32_t) <= kClockWindow, "TOPCKGEN range");
 
 // MediaTek SiP / SMCCC (spec §5.2).  a0 = function ID, a1 = command bitmask,
@@ -975,43 +970,38 @@ void NativeMtkUfs::readCapabilities()
 }
 
 // ---------------------------------------------------------------------------
-// Stage 3: raw clock-gate writes
+// Stage 3: preserve firmware clock parents and already open gates.
 // ---------------------------------------------------------------------------
 bool NativeMtkUfs::enableClocks()
 {
   const uint32_t configuration = readClock(kTopCfg11);
-  const uint32_t ufsParent = (configuration >> 24) & 0x7U;
-  const uint32_t aesParent = (configuration >> 16) & 0x7U;
-
-  // TODO(spec §2.6, §6 #2): the bootloader-selected mux parents and the state of
-  // the selected PLL are unknown.  Do not change the parent and do not touch the
-  // PLLs; only the two mux gates are enabled.  If a cold boot leaves the selected
-  // PLL off, this gate-only sequence is insufficient.
-  writeClock(kTopCfg11Clr, kTopMuxGateUfs | kTopMuxGateAes);
-  writeClock(kTopCfgUpdate1, kTopMuxUpdateUfs | kTopMuxUpdateAes);
-  const bool muxGatesOk = waitClockMask(kTopCfg11, kTopMuxGateUfs | kTopMuxGateAes,
-                                        0, 10000, 10);
-
-  // MT6989 UFSAO/PDN: SET=8, CLR=c, STA=4 (vendor clk + rothko DT).
-  *reinterpret_cast<volatile uint32_t *>(ao + 0xc) = 0x30f;
-  *reinterpret_cast<volatile uint32_t *>(pdn + 0xc) = 0x2b;
-  __asm__ volatile("dsb sy" ::: "memory");
-  const bool gatesOk = ((*reinterpret_cast<volatile uint32_t *>(ao + 4) & 0x30f) == 0) &&
-                       ((*reinterpret_cast<volatile uint32_t *>(pdn + 4) & 0x2b) == 0);
-  if (!muxGatesOk || !gatesOk) { IOLog("NativeMtkUfs: MT6989 clock gates failed\n"); return false; }
-  IOLog("NativeMtkUfs: stage 3 clocks: ufs_sel=%u aes_ufsfde_sel=%u "
-          "mux-gates=%s ufs-gates=%s (MT6989_CFG11=0x%08x PDN_STA=0x%08x)\n",
-          ufsParent, aesParent, muxGatesOk ? "ok" : "not-clear",
-          gatesOk ? "ok" : "not-clear", readClock(kTopCfg11),
-          *reinterpret_cast<volatile uint32_t *>(pdn + 4));
-  if (ufsParent == 7 || aesParent == 7) {
-    // Index 7 is reserved in both parent tables (spec §1.4).  Do not program a
-    // replacement parent from here; report it so a later stage can derive the
-    // correct PLL/mux setup.
-    IOLog("NativeMtkUfs: WARNING reserved TOPCKGEN parent index (ufs=%u aes=%u)\n",
-            ufsParent, aesParent);
+  const auto plan = RothkoUfs::clockPlan(configuration);
+  if (!plan.known()) {
+    IOLog("NativeMtkUfs: unknown clock source ufs=%u fde=%u\n", plan.ufs, plan.fde);
+    return false;
   }
-  // Gate checks are required. Settling time on rothko is still unverified.
+  if (plan.clear) {
+    writeClock(kTopCfg11Clr, plan.clear);
+    writeClock(kTopCfgUpdate1, plan.update);
+    if (!waitClockMask(kTopCfg11, plan.clear, 0, 10000, 10)) return false;
+  }
+  const auto current = RothkoUfs::clockPlan(readClock(kTopCfg11));
+  if (current.clear || current.ufs != plan.ufs || current.fde != plan.fde) return false;
+
+  // MT6989 UFSAO/PDN: SET=8, CLR=c, STA=4. Never clear unrelated bits.
+  auto ensureOpen = [](uintptr_t base, uint32_t mask) {
+    const uint32_t gated = readRegister(base, 4) & mask;
+    if (!gated) return true;
+    writeRegister(base, 0xc, gated);
+    dmaBarrier();
+    return !(readRegister(base, 4) & mask);
+  };
+  if (!ensureOpen(ao, 0x30f) || !ensureOpen(pdn, 0x2b)) {
+    IOLog("NativeMtkUfs: MT6989 clock gates failed\n");
+    return false;
+  }
+  IOLog("NativeMtkUfs: stage 3 ufs=%u fde=%u original=0x%08x cleared=0x%08x\n",
+        plan.ufs, plan.fde, configuration, plan.clear);
   native_mtkufs_stage = 3;  // stage 3: clocks enabled
   return true;
 }
