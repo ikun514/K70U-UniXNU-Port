@@ -18,7 +18,7 @@ include = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot"]
 source = "device:dts/rothko.dts"
 include_dirs = ["soc:dts"]
 
-# Firmware identity from the reference identified in unixnu.lock.
+# Firmware identity from the reference identified in iphone-reference.toml.
 [ipsw]
 product = "iPhone18,2"
 version = "27.2.1"

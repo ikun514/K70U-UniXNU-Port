@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Resolve a clean iPhone config and replay the selected patches without a phone."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import tomllib
+
+ROOT = Path(__file__).resolve().parents[1]
+PROFILE = "ios-27.2.1-24B156"
+CORE = "988d8affbe863b62a4101cef5164b8acfd1e555e"
+TREE = "fe0381d92730a992e1a364b6aabb1bb6a07a1293"
+
+
+def run(*cmd, cwd=ROOT):
+    return subprocess.check_output(cmd, cwd=cwd)
+
+
+def git(repo, *args):
+    return run("git", "-C", repo, *args).decode("utf-8").strip()
+
+
+def check(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def resolve(deps, tmp):
+    pins = tomllib.loads((ROOT / "iphone-reference.toml").read_text(encoding="utf-8"))
+    ref = pins["iphone_reference"]
+    core, soc, donor, xnu = (deps / name for name in ("core", "soc", "diting", "iphone-xnu.git"))
+    for repo, pin in ((core, CORE), (soc, pins["source"]["mt6989"]["commit"]),
+                      (donor, ref["revision"]), (xnu, ref["xnu_revision"])):
+        check(git(repo, "rev-parse", "HEAD") == pin, f"Wrong revision: {repo}")
+    # Stage only the three OS profile files in a temporary device checkout.
+    device = tmp / "device"
+    run("git", "clone", "-q", "--no-hardlinks", "--depth=1", ROOT.as_uri(), device)
+    for name in ("profile.toml", "configs/ios.config", "patches/xnu/series"):
+        path = f"os-profiles/{PROFILE}/{name}"
+        dest = device / path
+        dest.parent.mkdir(exist_ok=True, parents=True)
+        dest.write_bytes(run("git", "-C", donor, "show", f"HEAD:{path}"))
+    run(sys.executable, device / "scripts/verify-rothko.py", "--profile", device / ref["path"])
+    args = ["-D", device, "--local-module", f"soc:mt6989={soc}", "--out", tmp / "out"]
+    run(sys.executable, core / "unixnu", "defconfig", "rothko_defconfig", *args)
+    status = json.loads(run(sys.executable, core / "unixnu", "status", "--json", *args))
+    board = status["board"]
+    check(status["configured"] and status["name"] == "rothko", "Wrong device")
+    check(board["os"]["name"] == PROFILE and board["arch"]["name"] == "arm64e"
+          and board["ipsw"]["product"] == "iPhone18,2"
+          and board["adt"]["product"]["string"]["artwork-device-idiom"] == "phone",
+          "Resolved identity mismatch")
+    refs = [m["pin"] for m in status["modules"] if m["kind"] == "refer" and m["name"] == "xnu"]
+    check(refs == [ref["xnu_revision"]], "Wrong XNU source")
+    patches = [Path(p).resolve() for p in status["patch_order"]]
+    check(len(patches) == len(set(patches)) == 103, "Unexpected patch count or duplicates")
+    check(all(p.is_relative_to((core / "patches/xnu-12377").resolve()) for p in patches),
+          "Unexpected patch source")
+    index = tmp / "xnu.git"
+    run("git", "init", "--quiet", "--bare", index)
+    (index / "objects/info/alternates").write_text(
+        (xnu / "objects").as_posix() + "\n", encoding="utf-8", newline="\n")
+    git(index, "read-tree", refs[0])
+    for start in range(0, len(patches), 12):
+        git(index, "apply", "--cached", "--whitespace=nowarn", *patches[start:start+12])
+    tree = git(index, "write-tree")
+    check(tree == TREE, f"Unexpected XNU tree: {tree}")
+    print(f"OK {git(device, 'rev-parse', '--short', 'HEAD')} {PROFILE} arm64e "
+          f"{board['arch']['page_size']} bytes | 103 patches | {tree}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("deps", type=Path, help="Folder containing the four pinned checkouts")
+    args = parser.parse_args()
+    for key in list(os.environ):
+        if key.startswith("GIT_"):
+            del os.environ[key]
+    try:
+        with tempfile.TemporaryDirectory(prefix="rothko-") as folder:
+            resolve(args.deps.resolve(), Path(folder))
+    except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"FAIL: {error}")

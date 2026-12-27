@@ -29,7 +29,7 @@ def check_inputs():
     for key in ("name", "soc", "os_profile"):
         require(board[key] == record[key], f"Board / record mismatch: {key}")
     require((board["name"], board["soc"]) == ("rothko", "MT6989"), "Wrong target")
-    lock = load("unixnu.lock")
+    lock = load("iphone-reference.toml")
     xnu = lock["legacy_xnu"]
     feeds = {item["name"]: item for item in load("feeds.toml")["source"]}
     soc = board["soc_source"]
@@ -60,7 +60,7 @@ def check_inputs():
 
 
 def legacy_series():
-    xnu = load("unixnu.lock")["legacy_xnu"]
+    xnu = load("iphone-reference.toml")["legacy_xnu"]
     for revision in (xnu["base"], xnu["final"]):
         require(re.fullmatch("[0-9a-f]{40}", revision), "Expected a full commit ID")
     require(xnu["series"] == "patches/xnu/series", "Unexpected series path")
@@ -127,7 +127,7 @@ def main():
                             f"External ADT: {key}")
             require(reference["os"]["name"] == cfg["board"]["os_profile"] and
                     reference["os"]["arch"] == "arm64e" and reference["os"]["xnu_revision"]
-                    == load("unixnu.lock")["iphone_reference"]["xnu_revision"],
+                    == load("iphone-reference.toml")["iphone_reference"]["xnu_revision"],
                     "External OS or kernel revision mismatch")
             print("OK external iPhone identity and source revision")
         if args.xnu:

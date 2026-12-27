@@ -4,20 +4,20 @@ schema_version = 1
 name = "rothko"
 soc = "MT6989"
 os_profile = "ios-27.2.1-24B156"
-summary = "Redmi K70 Ultra iPhone iOS 27.2.1 candidate. Configuration only. No iOS kernel build, package or device boot verified."
+summary = "Redmi K70 Ultra iPhone iOS 27.2.1 candidate. Host config and patch replay only. No iOS kernel build, package or device boot verified."
 
 [[area]]
 id = "configuration"
 status = "implemented"
 components = ["ArmDTPlatform", "ArmCpu", "XnuPrelink"]
-paths = ["board.toml", "feeds.toml", "configs/**", "dts/**", "patches/xnu/series", "unixnu.lock", "scripts/verify-rothko.py", ".gitattributes"]
+paths = ["board.toml", "feeds.toml", "configs/**", "dts/**", "patches/xnu/series", "unixnu.lock", "scripts/verify-rothko.py", "scripts/resolve-iphone.py", "iphone-reference.toml", ".gitattributes"]
 inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
-findings = ["Local identity declared. The reference profile is external to UniXNU main."]
+findings = ["The main resolver selects arm64e and 103 patches for the external iPhone profile."]
 completion = ["Resolve a complete arm64e source tree with no legacy device patches."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
-next_action = ["Resolve a complete arm64e source tree with no legacy device patches."]
+next_action = ["Audit the MT6989 driver ABI and page size before compiling the kernel."]
 evidence = [{kind = "source", reference = "board.toml", result = "The device selects the iPhone18,2 firmware identity and phone idiom."}]
 
 [[area]]
@@ -171,7 +171,7 @@ paths = ["scripts/**", "package/**", "board.toml", "unixnu.lock", "patches/**", 
 inputs = ["External iPhone profile and K70U firmware adapter"]
 configuration = ["scripts/package.sh --check runs only the source configuration check."]
 procedure = ["Check the candidate configuration and ensure the old package entry fails closed."]
-findings = ["Only the configuration check is available. No device image is produced."]
+findings = ["The isolated resolver checks configuration and source patches. No device image is produced."]
 completion = ["Reproduce a complete iPhone package with tracked inputs."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
 next_action = ["Check the candidate configuration and ensure the old package entry fails closed."]
@@ -184,7 +184,7 @@ paths = ["docs/**", "scripts/**", "unixnu.lock", ".github/workflows/**"]
 inputs = ["UEFI handoff and kernel progress markers"]
 configuration = ["The previous 18-patch replay is historical evidence only."]
 procedure = ["Assign a source revision and image digest to every captured boot stage."]
-findings = ["The previous 18-patch replay is historical evidence only."]
+findings = ["The resolver compares the patched source tree with the pinned result. The 18-patch replay is historical only."]
 completion = ["Reproduce early kernel checkpoints with redacted evidence."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
 next_action = ["Assign a source revision and image digest to every captured boot stage."]
