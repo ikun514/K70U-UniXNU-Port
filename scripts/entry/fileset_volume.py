@@ -19,8 +19,8 @@ from strict_fileset import git, require, verify
 ROOT = Path(__file__).resolve().parents[2]
 MIB = 1 << 20
 BASE = "/EFI/UniXNU/"
-TAGS = tuple(f"F{n:02d}" for n in range(1, 27)) + ("F35",)
-SPARSE_TAGS = ("F24", "F25", "F26", "F35")
+TAGS = tuple(f"F{n:02d}" for n in range(1, 27)) + ("F35", "F36")
+SPARSE_TAGS = ("F24", "F25", "F26", "F35", "F36")
 CONFIG = b"""version = 1
 [boot]
 timeout = 8
@@ -167,6 +167,8 @@ def main():
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
     mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--f36", action="store_true",
+                      help="signed UFS read-only media with independent APFS diagnostics")
     mode.add_argument("--f35", action="store_true",
                       help="read-only OS and SystemOS with root and PID 1 diagnostics")
     mode.add_argument("--f26", action="store_true",
@@ -233,14 +235,17 @@ def main():
     config = CONFIG
     adt, trust = inputs(args.deps, args.dtb, args.manifest, xnu_handle=tag >= "F08",
                         match_os=tag >= "F20", ramdisk=tag in SPARSE_TAGS)
-    if tag == "F35":
+    if tag in ("F35", "F36"):
+        if tag == "F36":
+            for name in ("VRLOAD", "VRREAD", "VRFAIL", "VROK!!"):
+                require(f"K70U-F36:{name}\n".encode() in kernel, "missing F36 marker " + name)
         for name in ("UFSIN!", "APPHDR", "CLASOK", "GPTOK!", "MANOK!", "CNTOK!",
                      "OSSUB!", "SYSSUB", "OSUUID", "SYSUUI"):
-            require(f"K70U-F35:{name}\n".encode() in kernel, "missing F35 marker " + name)
+            require(f"K70U-{tag}:{name}\n".encode() in kernel, f"missing {tag} marker " + name)
         require(b"ROOTAUTH_RO_ALLOW" not in kernel and
                 b"rootvp not authenticated after mounting" in kernel, "unexpected root policy")
         for name in (b"AUTH", b"ACCEPT", b"SWITCH", b"FAULT", b"RETURN"):
-            require(name + b"\0" in kernel, "missing F35 event " + name.decode())
+            require(name + b"\0" in kernel, f"missing {tag} event " + name.decode())
     elif tag == "F26":
         # Source instrumentation only. F25 trace addresses do not apply to this build.
         for name in ("RAMIN!", "APPHDR", "BASEOK", "CLASOK", "WHOLER", "READOK", "APPUUI"):
@@ -285,7 +290,7 @@ def main():
             offset += size
         ramdisk = ((end - 0xfffffff007004000 + 0x3fff) & ~0x3fff) + 0x8000
         require(0 < len(adt) <= 0x4000, "unexpected ADT size")
-        if tag in ("F26", "F35"):
+        if tag in ("F26", "F35", "F36"):
             require(len(kernel) <= ramdisk and ramdisk + 16 * MIB + 0x4000 <= 256 * MIB,
                     f"{tag} kernel and AppOS exceed placement window")
         else:

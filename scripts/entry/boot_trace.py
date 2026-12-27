@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decode F35 pmsg records without printing unrelated console or userspace data."""
+"""Decode F35 and F36 pmsg records without printing unrelated console or userspace data."""
 import argparse
 from pathlib import Path
 import re
@@ -12,18 +12,21 @@ FIELDS = {
     "RESUME": "syscall error", "FAULT": "pc esr far", "RESULT": "fault result",
     "FAIL": "pc result far", "BREAK": "pc esr",
 }
-MARK = b"K70U-F35:UFSIN!\n"
+START = re.compile(rb"K70U-(F35|F36):UFSIN!\n")
 EVENT = re.compile(rb"\[S\]([A-Z]+): ((?:0x[0-9a-f]{1,16} ){3}0x[0-9a-f]{1,16})\r?\n")
 
 
 def decode(log):
-    if MARK not in log:
-        raise ValueError("no F35 UFS start marker")
-    # A retry can leave earlier attempts in the persistent RAM region.
-    log = MARK + log.rsplit(MARK, 1)[1]
-    if re.search(rb"K70U-F(?!35:)\d\d:", log):
-        raise ValueError("mixed image markers after last F35 start")
-    yield "media " + " ".join(m.decode() for m in re.findall(rb"K70U-F35:([A-Z0-9!]{6})\n", log))
+    starts = list(START.finditer(log))
+    if not starts:
+        raise ValueError("no F35 or F36 UFS start marker")
+    latest = starts[-1]
+    tag = latest[1]
+    log = log[latest.start():]
+    if any(t != tag for t in re.findall(rb"K70U-(F\d\d):", log)):
+        raise ValueError("mixed image markers after last start")
+    pattern = rb"K70U-" + tag + rb":([A-Z0-9!]{6})\n"
+    yield tag.decode() + " media " + " ".join(m.decode() for m in re.findall(pattern, log))
     pending = {"CALL": {}, "FAULT": {}}
     responses = {"RETURN": "CALL", "RESULT": "FAULT"}
     for record in EVENT.finditer(log):
