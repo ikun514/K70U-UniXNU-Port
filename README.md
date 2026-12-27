@@ -10,6 +10,8 @@
 
 ## 当前进度
 
+[真机 b17203](docs/rothko-lab.md#b17203-真机结果) 在 XNU 原生代码生成两套启动页表后读回 `T:43a00601`。测试在写入 TCR_EL1 前主动返回。
+
 [实验机记录](docs/rothko-lab.md)已确认本机使用 FocalTech 触控和 N12 36 面板。引导加载程序拒绝一次性启动命令。[启动镜像结构检查](scripts/entry/boot_layout.py)识别配套 ROM 的 GKI 证书区和 AVB 链。[40 MiB FAT32 测试卷](docs/rothko-lab.md)已完成菜单与文件布局验证，不能直接刷入。
 
 | 范围 | 状态 |

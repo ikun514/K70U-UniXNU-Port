@@ -302,3 +302,18 @@ K70U-b17202/boot.lab.bin 长 67,108,864 字节，压缩内核 32,007,866 字节�
 诊断分支从 0x4295008C 后移到 0x42950294。原生 XNU 执行完 dsb ish，在写 TCR_EL1 前返回。实验页只接受 EL1h。保存并还原两套栈指针、线程寄存器、VBAR_EL1 和 DAIF。物理映射与高地址映射的首级表位于 0x425b7000 和 0x425b8000。检查两个表指针、各 12 个块和紧随其后的空项，通过才把最后一个高地址块描述符的低 32 位写入版本行。
 
 主机检查命令为 python scripts/entry/table_probe.py /local/boot.lab.bin /local/clean-native.macho。Unicorn 预填 34 页非零数据，只开放表页、状态暂存页、版本行所在页写入。原生清零循环执行 17,408 次，两套映射各写入 12 个 2 MiB 块，表内容与独立计算结果一致。成功标记为 T:43a00601。人为破坏第六个高地址块时只出现 B:pending!。这一步没有打开 MMU。
+
+### b17203 真机结果
+
+[设备提交 622293d](https://github.com/ikun514/K70U-UniXNU-Port/commit/622293df7b1751afc1961a3370450947baf517bd)，Redmi K70 至尊版 12 GiB。iPhone 27.2.1 原生内核来源 c94ea72。仅向 boot_b 写入 K70U-b17203/boot.lab.bin，保留 b17201 的 init_boot_b 与 vbmeta_b、原有 vendor_boot_b 及其余分区。写入后在全新 Fastboot 会话确认 B。实机读回的 Android 头部压缩内核长度为 32,009,174 字节（0x01e86bd6），厂商环中有六组对应长度。B 镜像内版本行初值为 b17203:0:pending!，A 的 /proc/version 没有该标记。
+
+恢复后从 42,418 字节 console-ramoops-0 取得以下脱敏字段。
+
+```text
+[0.000000] Linux version 6.1.162-android14-11-gddab21e1a7ae […] K70U-XNU b17203:T:43a00601
+[0.040568] CPU: All CPU(s) started at EL1
+[0.251552] rootfs image is not initramfs (Decoding failed); looks like an initrd
+[1.278238] reboot: Restarting system with command 'bootloader'
+```
+
+实机已越过 b17202 停点。T 代表两个根表指针、两组对应块与下一项都通过诊断页检查。最后一块完整描述符预期为 0x0040000043a00601。实测返回其中低 32 位。只核对指定表项，整张表内容的检查在主机完成。XNU 主动止于 0x42950294，尚未装入 TCR 或打开 MMU。无 XNU 异常证据。Linux 侧仍见内存盘解码警告和旧 b17201 取证程序输出。Fastboot 未自动枚举。B 重试耗尽，A 自动恢复，启动成功标志为 1，Root 为 uid 0，SELinux Enforcing。没有刷写 A 或 LK。
