@@ -1,0 +1,109 @@
+"""Run cold startup and isolated F03 marker paths, modeling system registers."""
+import argparse
+from pathlib import Path
+import struct
+
+import capstone
+from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE
+import unicorn.arm64_const as ac
+
+from check_f02 import BASE, ARGS, RING, STOP
+from f03_trace import ENTRY, SITES, PAD, trace
+from strict_fileset import require
+
+ROOT = BASE + 0xdf7000
+HIGH = 0xfffffff007004000
+LEAF = 0x00600000480f0f07
+
+
+def tables(mapped):
+    expected = bytearray(34*4096)
+    for high, start in enumerate((BASE, HIGH)):
+        table = (2+high)*4096
+        struct.pack_into("<Q", expected, high*4096+8*((start >> 30) & 255), (ROOT+table)|3)
+        for j in range(128):
+            block = ((start >> 21) & 511) + j
+            desc = (BASE & ~0x1fffff) + j*0x200000
+            struct.pack_into("<Q", expected, table+block*8, desc | 0x40000000000601)
+    if mapped:
+        struct.pack_into("<Q", expected, 2*4096+512, (ROOT+4*4096)|3)
+        struct.pack_into("<Q", expected, 4*4096+1920, LEAF)
+    return expected
+
+
+def run(image):
+    u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+    u.mem_map(BASE, 0x10000000)
+    u.mem_map(RING, 4096)
+    u.mem_write(BASE, image)
+    u.mem_write(ARGS+8, struct.pack("<QQQ", HIGH, BASE, 0x10000000))
+    u.reg_write(ac.UC_ARM64_REG_X0, ARGS)
+    u.mem_write(RING, struct.pack("<III", 0x43474244, 3, 3)+b"old")
+    u.emu_start(BASE+ENTRY, STOP, count=150000)
+    require(u.reg_read(ac.UC_ARM64_REG_PC) == STOP, "failed cold path")
+    require(u.mem_read(ROOT, 34*4096) == tables(True), "unexpected bootstrap mappings")
+
+    # The post-MMU test invokes each marker on its own. Model the translation
+    # result from the table checked above, without pretending to run arm_init.
+    # Use a second address for the high alias in the Unicorn flat memory model.
+    alias = 0x87004000
+    u.mem_map(alias, 0x6000000)
+    u.mem_write(alias, bytes(u.mem_read(BASE, len(image))))
+    cs = capstone.Cs(capstone.CS_ARCH_ARM64, 0)
+    regs = {"sctlr_el1": 1, "ttbr0_el1": ROOT, "par_el1": 0}
+    def model(emu, pc, size, user):
+        ins = next(cs.disasm(bytes(emu.mem_read(pc, 4)), pc))
+        if ins.mnemonic == "mrs" and ins.op_str.split(", ")[1] in regs:
+            dst, name = ins.op_str.split(", ")
+            emu.reg_write(getattr(ac, "UC_ARM64_REG_"+dst.upper()), regs[name])
+        elif ins.mnemonic == "at":
+            require(emu.reg_read(ac.UC_ARM64_REG_X9) == RING, "unexpected translation request")
+            regs["par_el1"] = result
+        elif ins.mnemonic == "msr" and ins.op_str.startswith("par_el1"):
+            regs["par_el1"] = emu.reg_read(ac.UC_ARM64_REG_X12)
+        elif ins.mnemonic != "tlbi":
+            return
+        emu.reg_write(ac.UC_ARM64_REG_PC, pc+4)
+    for address in (BASE, alias):
+        u.hook_add(UC_HOOK_CODE, model, begin=address+PAD, end=address+PAD+0x9ff)
+
+    def one(i):
+        site, word, name = SITES[i]
+        start = BASE if i == 1 else alias
+        stop = start+site+4
+        if i >= 3:
+            stop = start+site+(((word & 0x3ffffff) ^ 0x2000000)-0x2000000)*4
+        keep = [getattr(ac, f"UC_ARM64_REG_X{j}") for j in (*range(9), *range(18, 31))]
+        initial = {reg: u.reg_read(reg) for reg in keep}
+        initial[ac.UC_ARM64_REG_NZCV] = 0xa0000000
+        u.reg_write(ac.UC_ARM64_REG_NZCV, 0xa0000000)
+        if i == 1:
+            initial[ac.UC_ARM64_REG_X0] = (initial[ac.UC_ARM64_REG_X20]+initial[ac.UC_ARM64_REG_X22]) % 2**64
+        elif i == 2:
+            initial[ac.UC_ARM64_REG_X19] = initial[ac.UC_ARM64_REG_X0]
+        else:
+            initial[ac.UC_ARM64_REG_X30] = start+site+4
+        u.emu_start(start+site, stop, count=512)
+        require(u.reg_read(ac.UC_ARM64_REG_PC) == stop, "wrong destination "+name)
+        require(all(u.reg_read(r) == v for r, v in initial.items()), "register mismatch "+name)
+
+    before = u.mem_read(RING, 4096)
+    for result in (1, RING+4096):
+        one(2)
+        require(u.mem_read(RING, 4096) == before, "invalid mapping wrote a record")
+    result = RING
+    for i in range(1, len(SITES)):
+        one(i)
+    content = b"old"+b"".join(f"K70U-F03:{name}\n".encode() for _, _, name in SITES)
+    expected = struct.pack("<III", 0x43474244, len(content), len(content))+content
+    require(u.mem_read(RING, 4096) == expected.ljust(4096, b"\0"), "bad pmsg output")
+    require(u.mem_read(alias+0xdf7000, 34*4096) == tables(False), "temporary mapping retained")
+    print("Cold tables, one NX page, two translation failures, 14 slots and removal passed.")
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    for arg in ("kernel", "native", "zig"):
+        cli.add_argument(arg, type=Path)
+    a = cli.parse_args()
+    run(trace(a.kernel.read_bytes(), a.native.read_bytes(), a.zig))

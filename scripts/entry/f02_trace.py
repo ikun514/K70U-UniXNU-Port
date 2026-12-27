@@ -29,7 +29,7 @@ def assemble(zig):
     return code
 
 
-def trace(kernel, native, zig):
+def validate(kernel, native):
     require(len(kernel) == 93487104 and len(native) == 23770408, "F01 input sizes")
     require(struct.unpack_from("<Q", kernel, 0x160)[0] == 0xfffffff00ade3490 and
             struct.unpack_from("<I", kernel, ENTRY)[0] == 0x140006f3, "F01 entry")
@@ -45,6 +45,10 @@ def trace(kernel, native, zig):
         struct.pack_into("<I", expected, addr-ENTRY, after)
     require(kernel[ENTRY:ENTRY+span] == expected, "not the matched development startup code")
     require(not any(kernel[PAD:PAD+512]), "occupied startup padding")
+
+
+def trace(kernel, native, zig):
+    validate(kernel, native)
     out = bytearray(kernel)
     out[PAD:PAD+512] = assemble(zig)
     for i, (site, instruction) in enumerate(SITES):

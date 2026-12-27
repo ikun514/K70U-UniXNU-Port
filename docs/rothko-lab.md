@@ -604,3 +604,9 @@ F02 回到 A 后，只读查询 Android 的 /sys/class/block、/sys/class/scsi_h
 check_f02.py 使用 0x4b004000 的模拟物理基址，将启动参数从早期的合成位置改为按 DarwinBoot PlaceImage 计算的 __BOOTDATA 结束位置 0x5092c000。运行到 TCR_EL1 写入前，读取自编内核在仿真内存中生成的两张一级表。TCR 输入为 0x80022a51a251a，T0SZ 和 T1SZ 均为 26，38 位地址的第一级索引只有 8 位。两套地址都检查了内核入口、开启 MMU 后的第一条屏障、arm_init、栈、启动参数及 ADT。高地址 arm_init 为 0xfffffff00b4b8608，指向 0x4f4b8608。
 
 下半地址空间未映射 0x480f0000。不能把 F02 的物理日志代码直接移到启用 MMU 之后。若能到达 arm_vm_init 返回点，可在内核映射可用后单独申请日志映射。这次仿真只检查地址转换所需的数据结构，不执行 TCR_EL1 写入，不证明实机已进入 arm_init。
+
+### F03 早期虚拟地址记录
+
+fileset_volume.py 增加互斥选项 `--f03 NATIVE ZIG`。沿用 F01 预链接输入，诊断代码限定于匹配的 3af42b1 自编启动代码。首次建立页表后，核对启动核、页表用量、空闲页和目标槽。临时在 TTBR0 下映射 pmsg 首个 4 KiB 页，EL1 读写、不可执行、非全局、普通非缓存内存。仅对未回绕且首个页面可容纳记录的缓冲区追加。开启 MMU 后先确认根表并通过 AT S1E1W 核对物理地址。进入 arm_vm_init 前匹配并撤销临时映射，后续代码不再依赖此页。
+
+`python scripts/entry/check_f03.py FILESET NATIVE ZIG` 仿真至 TCR_EL1 写入前并比较完整的 34 页。后半段用独立别名和模拟系统寄存器逐个运行记录点，检查 14 条标记、参数和目标地址、两种转换失败及移除映射。未执行平台函数或实际开启 MMU。记录点列表在 [f03_trace.py](../scripts/entry/f03_trace.py)，调用前的记录只能证明到达该位置，不能证明被调函数返回。F03 主体 40050688 字节，压缩 Image 40046162 字节。

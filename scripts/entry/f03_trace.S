@@ -1,0 +1,183 @@
+// K70U 3af42b1 cold path only. No storage controller or firmware calls.
+// Trace calls take scratch x9-x17. x0-x8, x18-x30, SP and NZCV survive.
+// 128-byte slots, with the original branch destination filled by f03_trace.py.
+.text
+.macro point label, mode=call
+  mrs x17, nzcv
+  adr x15, 1f
+  adr x16, 2f
+  .ifc \mode,map
+  b install
+  .else
+  b translated
+  .endif
+1:
+  .ascii "K70U-F03:\label\n"
+  .if (. - 1b) != 16
+    .error "marker length"
+  .endif
+2:
+  .ifc \mode,drop
+  b remove_page
+  .endif
+  .ifc \mode,low
+  add x0, x20, x22
+  .endif
+  .ifc \mode,high
+  mov x19, x0
+  .endif
+  b 3f
+  .balign 64
+3:
+  msr nzcv, x17
+  .long 0x14000000
+  .balign 64
+.endm
+
+start_slots:
+point MAPPED,map
+point MMU-ON,low
+point HIGHVA,high
+point HEADER
+point SIGNIN
+point KCDONE
+point PEINIT
+point PEDONE
+point TOPOIN
+point CPUSET
+point CLOCKD
+point CPUINI
+point CPUDON
+point VMINIT,drop
+
+// F02 established x25 as the first of 34 cleared pages. Require exactly
+// two L2s, the cold path and an empty spare L3. Publish the L2 entry last.
+install:
+  mrs x9, CurrentEL
+  cmp x9, #4
+  b.ne skip
+  mrs x9, sctlr_el1
+  tst x9, #1
+  b.ne skip
+  tbnz x9, #2, skip
+  cbnz x21, skip
+  add x10, x25, #3, lsl #12
+  cmp x2, x10
+  b.ne skip
+  add x10, x25, #2, lsl #12
+  ldr x11, [x25, #8]
+  orr x12, x10, #3
+  cmp x11, x12
+  b.ne skip
+  ldr x11, [x10, #512]
+  cbnz x11, skip
+  add x11, x25, #4, lsl #12
+  mov x12, #512
+  mov x13, x11
+1:
+  ldr x14, [x13], #8
+  cbnz x14, skip
+  subs x12, x12, #1
+  b.ne 1b
+  // EL1 RW, UXN+PXN, nG, inner-shareable, MAIR[1] = normal non-cacheable.
+  ldr x12, leaf
+  str x12, [x11, #1920]
+  dsb ishst
+  orr x11, x11, #3
+  str x11, [x10, #512]
+  dsb sy
+  adr x12, owner
+  str x25, [x12]
+  dsb sy
+  b append
+.balign 8
+leaf:  .quad 0x00600000480f0f07
+owner: .quad 0
+
+// Never dereference an unverified alias. Preserve the old translation result.
+translated:
+  mrs x9, sctlr_el1
+  tbz x9, #0, skip
+  ldr x10, owner
+  cbz x10, skip
+  mrs x9, ttbr0_el1
+  ubfx x9, x9, #0, #48
+  cmp x9, x10
+  b.ne skip
+  mrs x12, par_el1
+  mov x9, #0x480f0000
+  at s1e1w, x9
+  isb
+  mrs x10, par_el1
+  msr par_el1, x12
+  tbnz x10, #0, skip
+  ubfx x10, x10, #12, #36
+  cmp x9, x10, lsl #12
+  b.ne skip
+append:
+  mov x9, #0x480f0000
+  ldr w10, [x9]
+  movz w11, #0x4244
+  movk w11, #0x4347, lsl #16
+  cmp w10, w11
+  b.ne skip
+  ldr w10, [x9,#4]
+  ldr w11, [x9,#8]
+  cmp w10, w11
+  b.ne skip
+  cmp w10, #4068
+  b.hi skip
+  add x11, x9, x10
+  add x11, x11, #12
+  mov w12, #16
+1:
+  ldrb w13, [x15], #1
+  strb w13, [x11], #1
+  subs w12, w12, #1
+  b.ne 1b
+  dsb sy
+  add w10, w10, #16
+  str w10, [x9,#4]
+  str w10, [x9,#8]
+  dsb sy
+skip:
+  br x16
+
+// Before the original arm_vm_init call, remove only our own temporary
+// entry from the same bootstrap root. Access the tables via their high VA.
+remove_page:
+  ldr x10, owner
+  cbz x10, finish
+  mrs x9, ttbr0_el1
+  ubfx x9, x9, #0, #48
+  cmp x9, x10
+  b.ne finish
+  adr x9, start_slots
+  ldr x11, root_delta
+  sub x9, x9, x11
+  add x11, x9, #2, lsl #12
+  add x12, x9, #4, lsl #12
+  add x13, x10, #4, lsl #12
+  orr x13, x13, #3
+  ldr x14, [x11, #512]
+  cmp x13, x14
+  b.ne finish
+  ldr x13, [x12, #1920]
+  ldr x14, leaf
+  cmp x13, x14
+  b.ne finish
+  str xzr, [x11, #512]
+  dsb ishst
+  mov x13, #0x480f0000
+  lsr x13, x13, #12
+  tlbi vaae1is, x13
+  dsb ish
+  isb
+  str xzr, [x12, #1920]
+  dsb ishst
+finish:
+  add x16, x16, #4
+  br x16
+.balign 8
+root_delta: .quad (0x3ddf500 - 0xdf7000)
+.org 0xa00, 0
