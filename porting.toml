@@ -70,10 +70,11 @@ paths = ["drivers/NativeMtkUfs/**", "drivers/NativeAES/**", "drivers/NativeRamBl
 inputs = ["UFS4 controller, root volume and read-only policy"]
 configuration = ["Storage remains disabled and no GPT range has been selected."]
 procedure = ["Audit DMA ownership, bounds and all storage operations before testing reads."]
-findings = ["The 24B156 manifest lists AEA containers for OS and SystemOS. Neither root nor cryptex volumes have been mounted. The source-only build omits storage archives and does not fetch an IPSW. Android binds the host at 0x112b0000. XNU UFS is disabled and no GPT range is selected. All ten B logical partitions lack extents in the inspected Virtual A/B metadata. The board removes the inherited ADT root selector without discarding the OS build metadata."]
+findings = ["The 4 KiB LU2 has 92 partitions and no unixnu partition. The legacy interval is entirely inside userdata on this unit.", "The 24B156 manifest lists AEA containers for OS and SystemOS. Neither root nor cryptex volumes have been mounted. The source-only build omits storage archives and does not fetch an IPSW. Android binds the host at 0x112b0000. XNU UFS is disabled and no GPT range is selected. All ten B logical partitions lack extents in the inspected Virtual A/B metadata. The board removes the inherited ADT root selector without discarding the OS build metadata."]
 completion = ["Establish a verified read-only path and identify the matching root volume."]
-limits = ["No iOS 27.2.1 device evidence for this area."]
-next_action = ["Audit DMA ownership, bounds and all storage operations before testing reads."]
+limits = ["Only Android sysfs geometry was observed. No XNU UFS access or APFS mount."]
+next_action = ["Require an explicit read-only volume boundary and fail closed without it. Audit DMA before controller access."]
+evidence = [{kind = "device", reference = "docs/rothko-lab.md", command = "Read sysfs SCSI addresses, queue geometry and sdc partition start and size after F02", revision = "93818f02f74dc3f34da99fbeee1ec841218b909e", result = "LU2 uses 4096-byte blocks. The reference unixnu range overlaps userdata. No storage selected."}]
 
 [[area]]
 id = "display"

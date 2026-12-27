@@ -581,3 +581,20 @@ K70U-F02:TABLES
 ```
 
 对照 [F02 代码](../scripts/entry/f02_trace.py)和 [DarwinBoot 的退出与跳转](https://github.com/UniXNU/DarwinBoot/blob/e27fa7b0708023282b7bc9850e2b913efe96b51c/DarwinBootPkg/Driver/DarwinBoot.c#L1452-L1466)，证实固件交接后自编 XNU 在 EL1 运行，并执行到建立启动页表之后。第二个记录点位于 TCR_EL1 写入之前。不能从这两条记录推断 MMU 已启用或故障就发生在 TCR。此次没有 console-ramoops-0。下一步需要在此路径采集开启 MMU 后的执行证据，独立入口 b1720b 的回执不能替代它。
+
+### 本机 LU2 与旧版 unixnu 布局
+
+F02 回到 A 后，只读查询 Android 的 /sys/class/block、/sys/class/scsi_host 和分区名称链接。112b0000.ufshci 绑定 ufshcd-mtk。sda、sdb、sdc 分别是 0:0:0:0、0:0:0:1、0:0:0:2，逻辑块和物理块均为 4096 字节。LU2 上限为 129155072 个 4 KiB 块。sysfs 的 start 和 size 以 512 字节为单位，检查能被 8 整除后才换算。sdc 有 92 个分区，按起点排序后均不交叠，无 unixnu 条目。
+
+| 分区 | 节点 | 起始块 | 结束块（不含） |
+| --- | --- | ---: | ---: |
+| lk_a（禁止写入） | sdc36 | 255232 | 259328 |
+| boot_a（保留） | sdc37 | 259328 | 275712 |
+| lk_b（禁止写入） | sdc69 | 441600 | 445696 |
+| boot_b | sdc70 | 445696 | 462080 |
+| super | sdc81 | 505856 | 2865152 |
+| userdata | sdc91 | 2963712 | 129150968 |
+
+[旧版 NativeMtkUfs](../drivers/NativeMtkUfs/NativeMtkUfs.cpp) 的固定区间 [81964800, 129150720) 完全位于本机 userdata 内。旧驱动要求独立 GPT 条目，失败时存在 raw LU2 回退。禁止拿这些常量直接定位系统卷。继续关闭该驱动。只读适配需要在缺少目标分区时停止发布介质，并限制所有请求的起止块。没有重分区、挂载卷或发出控制器命令。
+
+本地 24B156 BuildManifest 与 ZIP64 目录给出的 OS 和 Cryptex1,SystemOS 归档成员分别为 9261023232 与 2415919104 字节。它们是 AEA 容器，大小不能当作解包后 APFS 的几何参数。两个容器均无法放入 96 MiB 引导卷。
