@@ -1,4 +1,38 @@
-# UniXNU-rothko
+# K70U UniXNU Port
+
+Redmi K70 至尊版（`rothko`，天玑 9300+ / MT6989）的实验性 UniXNU 移植。目标系统为 **iPadOS 17.7.11（21H461，iPad7,1）**。本仓库从 [woaphone/UniXNU-rothko](https://github.com/woaphone/UniXNU-rothko) 派生，保留原始提交和 [BSD-2-Clause-Patent 许可证](LICENSE)。
+
+> [!WARNING]
+> **目前没有可推荐刷入的版本。** 上游测试 unx17 后报告设备只能进入联发科 Boot ROM（BROM），原因尚未查明。unx18 只做过离线检查，存储安全和恢复能力仍待验证。请勿将这些构建用于主力机。详见[事故审计](docs/offline-audit-2026-11-07.md)。
+
+### 当前进度
+
+| 范围 | 已有证据 | 尚待验证 |
+| --- | --- | --- |
+| 本分支，主机检查 | 18 个 XNU 补丁逐个重放，每一步的 Git 文件树均匹配。UniXNU 检查器通过 14 项记录检查 | 完整编译、打包和本分支真机启动 |
+| 上游，显示与输入 | unx7 到达激活页，unx8 记录到八核启动及 Goodix/HID 输入事件 | 界面实际响应触控、锁屏唤醒和稳定桌面 |
+| 上游，存储 | unx16 有 UFS 持续读取和根卷匹配记录 | UEFI 存储交接、写入保护与 BROM 事故原因 |
+| 外设 | 已整理硬件信息 | GPU 加速、Wi-Fi、蓝牙、蜂窝、音频及电池服务 |
+
+[上游分版本验证记录](docs/verification.md) · [机器可读进度](porting.toml) · [同芯片项目和开发路线](docs/mt6989.md) · [English device notes](#unixnu-rothko)
+
+### 复现源码检查
+
+在仓库根目录运行，依赖 Python 3.11+ 和 Git。第一条命令离线检查板级配置、源码版本和补丁顺序。后两条用于下载公开 XNU 源码并在临时 Git 索引中逐个比对，不需要手机或 IPSW。
+
+```sh
+python scripts/verify-rothko.py
+git clone --bare --single-branch --branch rothko https://github.com/woaphone/xnu-mtk.git ../xnu-mtk.git
+python scripts/verify-rothko.py --xnu ../xnu-mtk.git
+```
+
+当前预期的最终文件树为 `31ccd3607150c341acdd4da7ee6341716a95969f`。补丁只覆盖设备层，完整发行构建另需核对 XNU 基线、驱动编译和 UEFI 打包流程。
+
+欢迎通过 [Issues](https://github.com/ikun514/K70U-UniXNU-Port/issues) 提交复现结果。请提供源码提交号、环境、命令和脱敏后的首个错误。请勿上传设备标识、原始日志、固件、密钥或分区镜像。
+
+## UniXNU-rothko
+
+Experimental fork. The device observations below are from the upstream project. This fork has verified the device patch series on a host only. No image is recommended for installation.
 
 Device repository for the Xiaomi Redmi K70 Ultra (`rothko`, MediaTek MT6989 / Dimensity 9300).
 It follows UniXNU's [Port a device](https://unixnu.com/porting/) and [device repository](https://unixnu.com/porting/device-repository) format 2. The public repository contains the board contract, XNU patch series, board drivers, package kit and verification record. UEFI remains in the separate [`ChallengeThePeak/Silicium-Rothko`](https://github.com/ChallengeThePeak/Silicium-Rothko) repository and is selected through `board.toml`.
