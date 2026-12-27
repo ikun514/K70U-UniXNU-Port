@@ -1043,3 +1043,11 @@ python scripts/entry/check_f21.py FILESET NATIVE ZIG 在 Unicorn 中启动至 TC
 F21:TOP07050202 F21:AO_00000000 THREAD PLATOK BSDINI UNLOCK VFSOUT IOBPUB BSDOUT ROOTIN IOBWAI TIMED! UNLOCK RDARGS CHOSEN RDXML! RDCAST RDWAIT TIMED!
 
 首次直接观察到 XNU 入口的两个顶层门位均已打开，ufs_sel 为 7，aes_ufsfde_sel 为 5。UFSCFG_AO 状态为零，掩码 0x30f 内的 6 个门位均打开。这与修正后的时钟表相符，不能推断频率、供电、PDN 门控、控制器运行模式或 DMA 所有权。未写时钟、UFS 或其他控制寄存器。仍在匹配根服务，未见 ROOTOK 或 MOUNT!。
+
+### F22 观察冷启动交接时的供电与控制器
+
+实机设备树 /power-controller@1c001000 和 /syscon@112bb000 的长度均为 0x1000。[同 SoC 时钟检查表](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/e7320c9131c8fa539dc0e3899e7c81eba901da21/kernel/kernel_device_modules-6.1/drivers/clk/mediatek/clkchk-mt6989.c)列出 UFS0_PWR_CON、UFS0_PHY_PWR_CON、UFS_PDN_CG_0 及通用供电应答掩码。沿用 F21 的启动入口、系统卷选择器和后续标记，仅在自编内核的空白区域增加有条件的 32 位读取。
+
+依次检查 TOP、AO、两组供电应答高位和 PDN 门位 0x2b。若有条件未满足，记录已取得的数值后返回。控制器 CAP 与本机 Android 的 0x55c7051f 完全相同时才继续读取版本和 HCE，HCE 位 0 为零时不继续查看列表。MCQ 模式下不读取旧式队列。只记录寄存器状态，不取地址、数据或密钥。没有寄存器写入、SMC、存储命令和 DMA。
+
+python scripts/entry/check_f21.py FILESET NATIVE ZIG --f22 覆盖 11 个仿真场景，逐个核对 MMIO 读取序列、零 MMIO 写入、pmsg 内容和 TCR 前启动参数。LZ4 为 40047282 字节。

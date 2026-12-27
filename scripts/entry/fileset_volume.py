@@ -19,7 +19,7 @@ from strict_fileset import git, require, verify
 ROOT = Path(__file__).resolve().parents[2]
 MIB = 1 << 20
 BASE = "/EFI/UniXNU/"
-TAGS = tuple(f"F{n:02d}" for n in range(1, 22))
+TAGS = tuple(f"F{n:02d}" for n in range(1, 23))
 CONFIG = b"""version = 1
 [boot]
 timeout = 8
@@ -74,7 +74,7 @@ def inputs(deps, dtb, manifest, *, xnu_handle=False, match_os=False):
     reference = tomllib.loads(profile.decode())
     config = merge(reference, board)
     options = config["payload"]["adt"]
-    # F20 and F21 exercise the pinned OS selector. It never enables storage.
+    # F20 through F22 exercise the pinned OS selector. It never enables storage.
     root_uuid = None
     if match_os:
         root_uuid = reference["root"]["os_volume_uuid"]
@@ -145,6 +145,8 @@ def main():
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
     mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--f22", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
+                      help="read powered UFS queue status only after clock and power checks")
     mode.add_argument("--f21", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
                       help="observe TOPCKGEN and UFSCFG_AO at XNU entry without enabling storage")
     mode.add_argument("--f20", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
@@ -197,9 +199,9 @@ def main():
     config = CONFIG
     tag = next((t for t in TAGS[1:] if getattr(args, t.lower())), "F01")
     adt, trust = inputs(args.deps, args.dtb, args.manifest, xnu_handle=tag >= "F08",
-                        match_os=tag in ("F20", "F21"))
+                        match_os=tag >= "F20")
     if tag != "F01":
-        if tag == "F21":
+        if tag in ("F21", "F22"):
             from f21_trace import trace
         elif tag == "F02":
             from f02_trace import trace
@@ -209,6 +211,8 @@ def main():
         options = {"F04": {"vm": True}, "F05": {"boot": True}, "F06": {"io": True}}.get(tag, {})
         if "F07" <= tag <= "F20":
             options = {"dt": True, "dt_tag": tag}
+        if tag == "F22":
+            options = {"power": True}
         kernel = trace(kernel, native.read_bytes(), zig, **options)
         config = CONFIG.replace(b"F01", tag.encode()).replace(b"timeout = 8", b"timeout = 2")
     if tag >= "F11":
