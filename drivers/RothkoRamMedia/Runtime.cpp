@@ -5,6 +5,7 @@
 #include <libkern/OSKextLib.h>
 #include <libkern/c++/OSSymbol.h>
 #include <mach/kmod.h>
+#include "LabLog.h"
 
 extern "C" {
 extern kmod_info_t g_kernel_kmod_info;
@@ -26,11 +27,13 @@ static const OSMetaClass *lookupClass(const char *text)
 
 // Called once from IOFindBSDRoot on its didRam path. Never alias the
 // read-only transport through the normal, writable mdevadd path.
-void rothkoStartRamMedia(uintptr_t base, uintptr_t size)
+extern "C" void rothkoStartRamMedia(uintptr_t base, uintptr_t size)
 {
     static bool attempted;
     if (attempted) return;
     attempted = true;
+    rothkoMapLabLog();
+    ROTHKO_MARK("RAMIN!");
     if (!base || (base & 4095) || size != 16 * 1024 * 1024 || base > UINTPTR_MAX - size)
         return;
     const auto *data = reinterpret_cast<const unsigned char *>(base);
@@ -41,20 +44,26 @@ void rothkoStartRamMedia(uintptr_t base, uintptr_t size)
     };
     if (memcmp(data + 32, geometry, sizeof(geometry)) ||
         memcmp(data + 72, container, sizeof(container))) return;
+    ROTHKO_MARK("APPHDR");
     if (OSKextLoadKextWithIdentifier("com.apple.iokit.IOStorageFamily") != kOSReturnSuccess)
         return;
+    ROTHKO_MARK("FAMILY");
     storageParent = lookupClass("IOBlockStorageDevice");
     if (!storageParent || storageParent->getClassSize() != sizeof(IOBlockStorageDevice)) return;
+    ROTHKO_MARK("BASEOK");
     IOLog("RothkoRamMedia storage parent ready\n");
     void *handle = OSMetaClass::preModLoad(g_kernel_kmod_info.name);
     if (!handle) return;
     initBase();
     initMedia();
+    ROTHKO_MARK("CTOROK");
     if (OSMetaClass::postModLoad(handle) != kOSReturnSuccess) return;
     const auto *registered = lookupClass("RothkoRamMedia");
     const auto *bridge = lookupClass("RothkoBlockBase");
     if (!registered || !bridge || registered->getSuperClass() != bridge ||
         bridge->getSuperClass() != storageParent) return;
+    ROTHKO_MARK("CLASOK");
     IOLog("RothkoRamMedia classes ready\n");
-    if (rothkoPublishMedia(data)) IOLog("RothkoRamMedia submitted\n");
+    if (rothkoPublishMedia(data)) ROTHKO_MARK("SUBMIT");
+    else ROTHKO_MARK("FAILED");
 }

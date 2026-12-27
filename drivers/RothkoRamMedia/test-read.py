@@ -15,7 +15,7 @@ using UInt64 = uint64_t;
 using IOReturn = int;
 enum { kIOReturnSuccess, kIOReturnIOError, kIOReturnBadArgument,
        kIOReturnNotWritable, kIODirectionIn };
-void IOLog(const char *) {}
+#define ROTHKO_MARK(label) ((void)0)
 struct IOStorageAttributes {};
 struct IOStorageCompletion {
     void (*action)(void *, void *, IOReturn, UInt64);
@@ -87,7 +87,7 @@ int main(int argc, char **argv) {
 if __name__ == "__main__":
     source = (HERE / "RothkoRamMedia.cpp").read_text()
     constants = source[source.index("static constexpr"):source.index("class RothkoRamMedia")]
-    callback = source[source.index("IOReturn RothkoRamMedia::"):source.index("bool rothkoPublishMedia")]
+    callback = source[source.index("IOReturn RothkoRamMedia::"):source.index("// Only report media")]
     with tempfile.TemporaryDirectory() as tmp:
         cpp, exe = Path(tmp) / "read.cpp", Path(tmp) / "read.exe"
         cpp.write_text(STUBS + constants + callback + TEST)

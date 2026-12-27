@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // 24B156 AppOS transport. There is deliberately no backing device or DMA.
 #include <IOKit/IOLib.h>
+#include <libkern/c++/OSString.h>
+#include "LabLog.h"
 #include <IOKit/IOMemoryDescriptor.h>
 #include <IOKit/storage/IOBlockStorageDevice.h>
 
@@ -56,9 +58,27 @@ IOReturn RothkoRamMedia::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 blo
     const UInt64 done = buffer->writeBytes(0, bytes + block * blockBytes, length);
     const IOReturn status = done == length ? kIOReturnSuccess : kIOReturnIOError;
     if (status == kIOReturnSuccess && !__atomic_exchange_n(&firstRead, 1u, __ATOMIC_RELAXED))
-        IOLog("RothkoRamMedia first read complete\n");
+        ROTHKO_MARK("READOK");
     completion->action(completion->target, completion->parameter, status, done);
     return kIOReturnSuccess;
+}
+
+// Only report media descending from the RAM transport, never other disks.
+static bool mediaPublished(void *target, void *, IOService *service, IONotifier *)
+{
+    IOService *node = service;
+    for (unsigned depth = 0; node && depth < 12; ++depth) {
+        node = node->getProvider();
+        if (node != target) continue;
+        if (service->getProperty("Whole") == kOSBooleanTrue &&
+            service->getProperty("Writable") == kOSBooleanFalse)
+            ROTHKO_MARK("WHOLER");
+        auto *uuid = OSDynamicCast(OSString, service->getProperty("UUID"));
+        if (uuid && uuid->isEqualTo("3A8063C9-676F-44A3-B140-FE3C61DD90AE"))
+            ROTHKO_MARK("APPUUI");
+        break;
+    }
+    return true;
 }
 
 bool rothkoPublishMedia(const unsigned char *bytes)
@@ -70,8 +90,13 @@ bool rothkoPublishMedia(const unsigned char *bytes)
     bool ok = disk->init(nullptr) && disk->configure(bytes) && disk->attach(parent);
     if (ok) {
         ok = disk->start(parent);
-        if (ok) disk->registerService();
-        else disk->detach(parent);
+        if (ok) {
+            OSDictionary *match = IOService::serviceMatching("IOMedia");
+            if (match && IOService::addMatchingNotification(gIOPublishNotification, match,
+                                                           mediaPublished, disk))
+                ROTHKO_MARK("LISTEN");
+            disk->registerService();
+        } else disk->detach(parent);
     }
     disk->release();
     return ok;

@@ -36,13 +36,13 @@ def build(tree, storage, output):
             raise ValueError("unexpected IOStorageFamily source")
         base.write_text(source.replace(macro, BRIDGE))
         objects = []
-        for path in (base, HERE / "RothkoRamMedia.cpp", HERE / "Runtime.cpp"):
+        for path in (base, HERE / "RothkoRamMedia.cpp", HERE / "Runtime.cpp", HERE / "LabLog.cpp"):
             dest = root / (path.stem + ".o")
             flags = ["-fno-lto", "-Wno-error=missing-designated-field-initializers"]
             if path == base:
                 flags.append("-Wno-error=deprecated-declarations")
             cmd = compiler(record, path, dest, ["-I", str(root)], flags)
-            if path.name == "Runtime.cpp":
+            if path.name in ("Runtime.cpp", "LabLog.cpp"):
                 subprocess.run(cmd, cwd=record["directory"], check=True)
             else:
                 # Ubuntu 24.04 llvm-objcopy cannot globalize Mach-O symbols.

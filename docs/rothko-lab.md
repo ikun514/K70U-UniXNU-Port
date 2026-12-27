@@ -1178,3 +1178,9 @@ NativeMtkUfs 新增编译期 sizeof 检查，基类须为 144 字节。尚未在
 参照 [diting 54b7cd5](https://github.com/dddqmmx/UniXNU-diting/blob/54b7cd546edd1124323e92cfff363812d05beaa9/scripts/build-diting-ios27-drivers.py#L735-L752) 的延迟注册方式，以本机型自己的 RothkoBlockBase 跨接公开的 IOBlockStorageDevice 源码与系统元类。先按系统接口请求 IOStorageFamily，验证基类大小 144、postModLoad 返回值及两级父类关系。通过后才尝试在 IOResources 下注册 Generic 类型的只读块设备。Ubuntu 24.04 自带 llvm-objcopy 不支持参考脚本的 Mach-O 操作，构建器只在新编译的两个源文件的汇编中移除各自唯一的自动初始化入口，导出对应构造函数，检查三个目标文件均无提前初始化。没有修改系统扩展，未启用 UFS 或 DMA。
 
 在 Ubuntu 24.04 的 iPhone arm64e 配置上，基线内核 23771504 字节，NativeMtkUfs.o 374296 字节，144 字节断言通过。libRothkoRamMedia.a 单独编译成功。Windows 上运行 `python drivers/RothkoRamMedia/test-read.py APPOS zig cc -x c++`，使用真实 141-08824-252.dmg 及模拟 IOMemoryDescriptor 验证完整读取、尾块、越界与溢出、短目标、拒绝写入、短拷贝和回调次数。尚未验证真机运行、子介质发布或 APFS 挂载。
+
+### F26 诊断与打包
+
+[69349dd](https://github.com/ikun514/K70U-UniXNU-Port/commit/69349dd81e8d099b81debdc799e75bb045495606) 的 106 个补丁通过本地重放。云端的 IOKitBSDInit.cpo 以 C 链接名引用入口，驱动已改用相同的 _rothkoStartRamMedia。四个目标文件组成的驱动归档没有提前初始化节。fileset_volume.py --f26 要求内核集合含本版本驱动标识和固定日志标记，不使用旧版调用地址。沿用 966c370、真实 AppOS 和 OS 选择器。
+
+只向本机预留 pmsg 首页追加固定 16 字节标记。主机用模拟页和空屏障替代硬件映射与 dsb，核对签名不符、首尾不一致、最后一个可容纳记录和页满四种情形。并发记录可能丢弃。RAMIN! 为入口，APPHDR 为容器头和几何通过，FAMILY 为加载请求成功，BASEOK 为元类大小一致，CTOROK 为两个构造函数返回，CLASOK 为类注册和父类链检查通过。LISTEN 为通知安装成功，SUBMIT 为提交注册，FAILED 为设备创建或启动失败。READOK 为首次完整读请求。WHOLER 和 APPUUI 仅对该设备的后代 IOMedia 记录，分别表示 Whole 且只读、UUID 与 AppCryptex 卷相同。均不代表 OS 挂载或启动用户空间。

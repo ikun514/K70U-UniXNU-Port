@@ -19,7 +19,7 @@ from strict_fileset import git, require, verify
 ROOT = Path(__file__).resolve().parents[2]
 MIB = 1 << 20
 BASE = "/EFI/UniXNU/"
-TAGS = tuple(f"F{n:02d}" for n in range(1, 26))
+TAGS = tuple(f"F{n:02d}" for n in range(1, 27))
 CONFIG = b"""version = 1
 [boot]
 timeout = 8
@@ -89,7 +89,7 @@ def inputs(deps, dtb, manifest, *, xnu_handle=False, match_os=False, ramdisk=Fal
     reference = tomllib.loads(profile.decode())
     config = merge(reference, board)
     options = config["payload"]["adt"]
-    # F20 through F25 exercise the pinned OS selector. It never enables storage.
+    # F20 and later keep the OS selector independent of any test medium.
     root_uuid = None
     if match_os:
         root_uuid = reference["root"]["os_volume_uuid"]
@@ -151,8 +151,8 @@ def pack(images, shim, fd, disk, *, tag="F01"):
         header = bytearray(f.read(4096))
     require(not any(header[44:]) and not any(header[12:16]), "unexpected Android v4 reference")
     require(tag in TAGS, "unknown build")
-    version = "966c370" if tag in ("F24", "F25") else "3e0d77d"
-    require((disk[:8] == b"K70USP01") == (tag in ("F24", "F25")), "FAT encoding mismatch")
+    version = "966c370" if tag in ("F24", "F25", "F26") else "3e0d77d"
+    require((disk[:8] == b"K70USP01") == (tag in ("F24", "F25", "F26")), "FAT encoding mismatch")
     token = f"k70u.uefi={version}:{tag.lower()}".encode()
     header[44:44+len(token)] = token
     struct.pack_into("<I", header, 8, len(payload))
@@ -166,6 +166,8 @@ def main():
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
     mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--f26", action="store_true",
+                      help="use the source-built read-only AppOS provider with native diagnostics")
     mode.add_argument("--f25", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
                       help="observe selected IOStorageFamily and APFS classes with the F24 input")
     mode.add_argument("--f24", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
@@ -217,7 +219,7 @@ def main():
     args = cli.parse_args()
     require(not args.output.resolve().is_relative_to(ROOT) and args.output.name.endswith(".offline.bin"),
             "use an external *.offline.bin")
-    version = "966c370" if args.f24 or args.f25 else "3e0d77d"
+    version = "966c370" if args.f24 or args.f25 or args.f26 else "3e0d77d"
     require(args.fd.name == f"SILICIUM_UEFI-{version}-release.fd", "use the matched board RELEASE FD")
     report = json.loads(args.kernel.with_suffix(".json").read_text("utf8"))
     verify(report, args.kernel)
@@ -227,8 +229,14 @@ def main():
     config = CONFIG
     tag = next((t for t in TAGS[1:] if getattr(args, t.lower())), "F01")
     adt, trust = inputs(args.deps, args.dtb, args.manifest, xnu_handle=tag >= "F08",
-                        match_os=tag >= "F20", ramdisk=tag in ("F24", "F25"))
-    if tag != "F01":
+                        match_os=tag >= "F20", ramdisk=tag in ("F24", "F25", "F26"))
+    if tag == "F26":
+        # Source instrumentation only. F25 trace addresses do not apply to this build.
+        for name in ("RAMIN!", "APPHDR", "BASEOK", "CLASOK", "WHOLER", "READOK", "APPUUI"):
+            require(f"K70U-F26:{name}\n".encode() in kernel, "missing F26 marker " + name)
+        require(b"RothkoBlockBase\0" in kernel and b"RothkoRamMedia\0" in kernel,
+                "missing F26 storage classes")
+    elif tag != "F01":
         if tag in ("F21", "F22", "F23"):
             from f21_trace import trace
         elif tag == "F02":
@@ -242,6 +250,7 @@ def main():
         if tag in ("F22", "F23"):
             options = {"power": True, "refclk": tag == "F23"}
         kernel = trace(kernel, native.read_bytes(), zig, **options)
+    if tag != "F01":
         config = CONFIG.replace(b"F01", tag.encode()).replace(b"timeout = 8", b"timeout = 2")
     if tag >= "F11":
         # The kernel __TEXT overlaps the fileset __PRELINK_TEXT. Keep
@@ -251,7 +260,7 @@ def main():
                 "expected F11 kernel arguments")
     files = {"unixnu.toml": config, "Payloads/kernel.macho": kernel,
              "Payloads/kernel.macho.adt": adt, "Payloads/kernel.macho.trustcache": trust}
-    if tag in ("F24", "F25"):
+    if tag in ("F24", "F25", "F26"):
         # DarwinBoot PlaceImage aligns kernel end, arguments and ADT to 16 KiB.
         # The F24 mdevadd observer checks this displacement against its own PC.
         from f02_trace import PAD
@@ -264,15 +273,19 @@ def main():
                 end = max(end, start + length)
             offset += size
         ramdisk = ((end - 0xfffffff007004000 + 0x3fff) & ~0x3fff) + 0x8000
-        require(0 < len(adt) <= 0x4000 and ramdisk - (PAD & ~4095) == 0x1b55000,
-                "RAMDisk layout mismatch")
+        require(0 < len(adt) <= 0x4000, "unexpected ADT size")
+        if tag == "F26":
+            require(len(kernel) <= ramdisk and ramdisk + 16 * MIB + 0x4000 <= 256 * MIB,
+                    "F26 kernel and AppOS exceed placement window")
+        else:
+            require(ramdisk - (PAD & ~4095) == 0x1b55000, "RAMDisk layout mismatch")
         files["Payloads/AppOS.img"] = app_disk(args.manifest)
         files["unixnu.toml"] = config.replace(b'args = ', b'initrd = "Payloads/AppOS.img"\nargs = ')
         selected = tomllib.loads(files["unixnu.toml"].decode())["entry"][0]
         require(selected["initrd"] == "Payloads/AppOS.img" and
                 selected["args"] == "-v use_contiguous_hint=0", "non-root AppOS handoff")
     with tempfile.TemporaryDirectory() as temp:
-        disk = volume(Path(temp) / "fileset.fat", files, sparse=tag in ("F24", "F25"))
+        disk = volume(Path(temp) / "fileset.fat", files, sparse=tag in ("F24", "F25", "F26"))
         body = pack(args.images, args.shim.read_bytes(), args.fd.read_bytes(), disk, tag=tag)
     with args.output.open("xb") as f:
         f.write(body)
