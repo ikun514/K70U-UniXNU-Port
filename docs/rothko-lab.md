@@ -1164,3 +1164,9 @@ SCHEME MDGOOD RDWAIT
 两组对照和全部十个存储标记均出现。IOStorageFamily 与四个类名在 PLATOK 前已出现，APFS 与四个类名出现在 ROOTIN 和 MDGOOD 之间。并发日志只能说明观察顺序。两组都走到了 postModLoad 的名称处理，无法单凭这些记录确认类已成功插入字典、IOMedia 实例发布或 APFS 挂载。MDGOOD 仍为 BSD 内存设备创建成功路径。RDWAIT 是调用等待根服务，未观察到 ROOTOK 或 MOUNT!。
 
 [diting 的 iPhone 存储实现](https://github.com/dddqmmx/UniXNU-diting/blob/54b7cd546edd1124323e92cfff363812d05beaa9/scripts/build-diting-ios27-drivers.py#L51-L83)在 vfsinit 后请求加载 IOStorageFamily，再查询 IOBlockStorageDevice 元类并检查类大小。K70U 已在更早的记录中看到该模块处理类名，下一步直接验证元类和布局，再为只读内存介质准备提供者。保留真实 OS UUID，禁止将 AppOS 用作根。没有启用 UFS 或写入系统卷。
+
+### F25 存储类大小对照
+
+`python scripts/entry/service_inventory.py CORE FILESET --compare-storage ORIGINAL_KC` 从原始 24B156 解压集合和 F25 所用 f15/kernel.macho 中分别定位 IOStorageFamily。按 arm64e 的 64 字节 kalloc_type_view 记录，取 zone_view 中的名称和 kt_size。两边 IOBlockStorageDevice、IOBlockStorageDriver、IOMedia、IOMediaBSDClient 的分配大小依次为 144、344、208、176 字节。仅在主机进程内将开发集合的基类大小模拟为 152 后，读回值偏离原始集合，未修改镜像文件。
+
+NativeMtkUfs 新增编译期 sizeof 检查，基类须为 144 字节。尚未在 Linux 重新编译此断言。对照仅覆盖静态分配大小，不能证明虚表、字段位置、运行时元类或只读介质可用。驱动仍禁用。

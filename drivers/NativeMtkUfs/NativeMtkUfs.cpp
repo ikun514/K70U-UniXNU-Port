@@ -516,6 +516,10 @@ uint64_t mtkSip(uint64_t command, uint64_t arg0, uint64_t arg1)
 
 }  // namespace
 
+// 24B156 IOStorageFamily's site.IOBlockStorageDevice allocation size.
+// A runtime metaclass check is still needed before attaching a provider.
+static_assert(sizeof(IOBlockStorageDevice) == 144, "24B156 storage base size mismatch");
+
 class NativeMtkUfs : public IOBlockStorageDevice {
   OSDeclareDefaultStructors(NativeMtkUfs)
 
