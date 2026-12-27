@@ -252,3 +252,15 @@ python scripts/entry/lab_sign.py /local/0a4875.offline.bin /local/lab-keys /loca
 ### 对照上游原生入口日志
 
 本机 FDT 保留的 pstore 与 4dffe3f 固件表均为 [0x48090000, 0x48170000)。启动参数显示 console_size 为 0x40000，pmsg_size 为 0x80000。按该布局推算 pmsg 为 [0x480f0000, 0x48170000)。只读脚本 scripts/check-live-map.py 已接受真实 FDT，并拒绝内存中改小 pmsg 或移除 pstore 名称的两个样本。没有读写物理环形缓冲区。头部状态、跨重启保留及 24B156 入口记录仍需实测。详见[参考方案差异](mt6989.md#把可复现的步骤和实机记录分开)。
+
+### 可选的 M01 外部菜单
+
+主仓库最小菜单不要求 FAT 卷。本次按 K70U 固件作者的早期分卷实验另做可选的配置读取测试。使用 pyfatfs 1.0.5 运行以下命令。
+
+```sh
+python scripts/entry/menu_volume.py ../K70U-M01-v1.menu.fat
+```
+
+卷内只有 EFI/UniXNU/unixnu.toml 菜单配置，包含工具、重启和关机入口，标题 K70U M01。输出是 1 MiB FAT12 原始卷，无 Android 头部、UEFI 或 XNU，不得直接刷写。
+
+[固件 68e275f](https://github.com/ikun514/Silicium-Rothko/tree/68e275f1858886268703cbc23c3fdeaac8a2ad6f/Platforms/Xiaomi/rothkoPkg/Drivers/RothkoRamDiskDxe) 的驱动通过独立编译。用 Zig 0.13 构建 AndroidHarness.c，在目标机 Android 进程上执行，以 B 槽普通片段的长度构造前缀。驱动定位到偏移 41,094,836，暴露 2,048 个只读扇区，拒绝截断、重复卷、非法读和写入。此处使用模拟固件服务，未引导该固件，未替换 init_boot。
