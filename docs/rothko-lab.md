@@ -538,3 +538,9 @@ python scripts/build-uefi-lab.py --builtin-menu /local/images /local/rothko-shim
 固件 [3e0d77d](https://github.com/ikun514/Silicium-Rothko/commit/3e0d77d62667c730785db3692c39c295efa38396) 支持将卷放在解压 Image 的最后 96 MiB，起点 0x41800000。启动日志显示 mb_kernel 位于 0x40000000，长度 0x7c80000。扩展 Image 结束于 0x47800000，距 DTB 还有 0x480000。check-live-map.py 检查整个解压区域，最新 57 个固定保留区均无交集。AndroidHarness 在实验机的进程私有映射中通过末扇区读取、拒绝写入、越界读取、错误标记及错误卷长度检查。
 
 Ubuntu 24.04 已构建 SILICIUM_UEFI-3e0d77d-release.fd，共 2097152 字节，报告含 54 个模块，仍无 UFS 和 SCSI。使用 ROTHKO_FILESET 引导页仿真时，SEC 为 0x40402404，保存的 DTB 在 HOB 0x40681718，ArmGicDxe 首次读取 GICD_TYPER 时 PC 为 0x40ae8dbc。该仿真只映射引导页和 FD，未加载 FAT 内容。尚无实机扩展 Image 交接证据。
+
+### F01 封装与 DarwinBoot 解析
+
+scripts/entry/fileset_volume.py 只接受带有完整映射报告的严格预链接结果。只读卷的 EFI/UniXNU/unixnu.toml 选择类型 xnu，默认条目为 K70U F01 - DarwinBoot 24B156，等待 8 秒。内核和 .adt、.trustcache 同名文件位于 Payloads。ADT 继续使用实验标识，加上 TrustCache 地址和长度的占位字段。三个原厂信任缓存按清单顺序打包，共 97432 字节。当前未设置根卷选择器，无 OS、SystemOS 或 Data 卷。
+
+构建 scripts/build-loader-check.py 的 Android 检查程序时使用 DarwinBoot e27fa7b 的源文件目录。以 --fileset 运行检查程序时，标准输入为三个小端 32 位长度，后接完整 MH_FILESET、ADT 和信任缓存。直接使用上游 ParseKernel、AdtNode、ValidTrustCaches 和 PlaceImage。检查程序只在进程中解析和复制这些数据。

@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Build a K70U 120 MiB extended Image with a read-only DarwinBoot fileset volume."""
+import argparse
+import json
+from pathlib import Path
+import plistlib
+import runpy
+import struct
+import sys
+import tempfile
+import tomllib
+
+import lz4.block
+from pyfatfs.PyFat import PyFat
+from pyfatfs.PyFatFS import PyFatFS
+
+from strict_fileset import git, require, verify
+
+ROOT = Path(__file__).resolve().parents[2]
+MIB = 1 << 20
+BASE = "/EFI/UniXNU/"
+CONFIG = b"""version = 1
+[boot]
+timeout = 8
+default = "phone"
+[ui]
+title = "K70U F01"
+[[entry]]
+id = "phone"
+title = "K70U F01 - DarwinBoot 24B156"
+type = "xnu"
+path = "Payloads/kernel.macho"
+args = "-v"
+[[entry]]
+id = "reset"
+title = "Restart"
+type = "action"
+action = "reset"
+"""
+
+
+def caches(manifest, im4p_payload):
+    info = plistlib.loads(manifest.read_bytes())
+    require(info["ProductBuildVersion"] == "24B156" and "iPhone18,2" in info["SupportedProductTypes"],
+            "restore build")
+    matches = [x for x in info["BuildIdentities"] if x["Info"]["DeviceClass"] == "v54ap"
+               and x["Info"]["Variant"] == "Customer Erase Install (IPSW)"]
+    require(len(matches) == 1, "unique V54AP identity required")
+    items = []
+    for part in ("StaticTrustCache", "Cryptex1,SystemTrustCache", "Cryptex1,AppTrustCache"):
+        name = matches[0]["Manifest"][part]["Info"]["Path"]
+        src = (manifest.parent / name).resolve()
+        if not src.exists():
+            src = (manifest.parent / Path(name).name).resolve()
+        require(src.is_relative_to(manifest.parent.resolve()), "component path outside restore")
+        data = im4p_payload(src.read_bytes())
+        version, count = struct.unpack_from("<I16xI", data)
+        require(version == 2 and len(data) == 24 + count*24, "unsupported cache")
+        items.append(data)
+    offsets = [16, 16 + len(items[0]), 16 + len(items[0]) + len(items[1])]
+    return struct.pack("<4I", 3, *offsets) + b"".join(items)
+
+
+def inputs(deps, dtb, manifest):
+    sys.path.insert(0, str(deps / "core/scripts"))
+    from unixnu.devicetree import generate, read_fdt
+    from unixnu.ipsw import im4p_payload
+    from unixnu.profiles import merge
+    helper = runpy.run_path(str(ROOT / "scripts/check-iphone-adt.py"))
+    pins = tomllib.loads((ROOT / "iphone-reference.toml").read_text("utf8"))["iphone_reference"]
+    profile = git(deps / "diting", "show", pins["revision"] + ":" + pins["path"])
+    board = tomllib.loads((ROOT / "board.toml").read_text("utf8"))
+    config = merge(tomllib.loads(profile.decode()), board)
+    options = config["payload"]["adt"]
+    options.pop("root_match_volume_uuid", None)
+    # This stage has no storage driver. Keep the lab identity and no root selector.
+    adt = generate(dtb, config, unique_chip_id=helper["TEST_ID"], trust=True)
+    helper["verify"](read_fdt(dtb.read_bytes()), adt, trust=True)
+    return adt, caches(manifest, im4p_payload)
+
+
+def volume(path, files):
+    require(sum(map(len, files.values())) < 94*MIB, "fileset exceeds FAT32 budget")
+    with path.open("xb") as f:
+        f.truncate(96*MIB)
+    fat = PyFat()
+    fat.mkfs(str(path), PyFat.FAT_TYPE_FAT32, size=96*MIB, label="K70UTEST")
+    fat.close()
+    with PyFatFS(str(path)) as fs:
+        fs.makedirs(BASE + "Payloads")
+        for name, data in files.items():
+            fs.writebytes(BASE + name, data)
+    with PyFatFS(str(path), read_only=True) as fs:
+        for name, data in files.items():
+            require(fs.getsize(BASE + name) == len(data), "bad volume entry " + name)
+    raw = path.read_bytes()
+    require(len(raw) == 96*MIB and raw[71:90] == b"K70UTEST   FAT32   " and raw[13] == 1,
+            "unexpected FAT32 geometry")
+    return raw
+
+
+def pack(images, shim, fd, disk):
+    helper = runpy.run_path(str(ROOT / "scripts/build-uefi-lab.py"))
+    helper["reference"](images)
+    require(len(shim) == 4096 and shim[56:60] == b"ARMd" and
+            struct.unpack_from("<3Q", shim, 8) == (0, 120*MIB, 10) and
+            shim[4080:] == struct.pack("<8sII", b"K70UFAT1", 24*MIB, 96*MIB), "extended shim required")
+    require(len(fd) == 2*MIB and struct.unpack_from("<Q4s", fd, 32) == (len(fd), b"_FVH"), "FD header")
+    require(len(disk) == 96*MIB, "payload volume size")
+    raw = (shim + fd).ljust(24*MIB, b"\0") + disk
+    payload = bytearray(helper["MAGIC"])
+    for at in range(0, len(raw), 8*MIB):
+        block = raw[at:at+8*MIB]
+        compressed = lz4.block.compress(block, store_size=False)
+        require(lz4.block.decompress(compressed, uncompressed_size=len(block)) == block, "LZ4 extent")
+        payload.extend(struct.pack("<I", len(compressed)))
+        payload.extend(compressed)
+    with (images / "boot.img").open("rb") as f:
+        header = bytearray(f.read(4096))
+    require(not any(header[44:]) and not any(header[12:16]), "unexpected Android v4 reference")
+    token = b"k70u.uefi=3e0d77d:f01"
+    header[44:44+len(token)] = token
+    struct.pack_into("<I", header, 8, len(payload))
+    body = header + payload + bytes(-len(payload) % 4096)
+    require(len(body) + 16384 + 69632 <= 64*MIB, "no room for GKI and boot metadata")
+    return body
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
+        cli.add_argument(arg, type=Path)
+    args = cli.parse_args()
+    require(not args.output.resolve().is_relative_to(ROOT) and args.output.name.endswith(".offline.bin"),
+            "use an external *.offline.bin")
+    require(args.fd.name == "SILICIUM_UEFI-3e0d77d-release.fd", "use the matched board RELEASE FD")
+    report = json.loads(args.kernel.with_suffix(".json").read_text("utf8"))
+    verify(report, args.kernel)
+    require(report["matcher_version"] == 14 and Path(report["output"]).resolve() == args.kernel.resolve(),
+            "mismatched prelink report")
+    adt, trust = inputs(args.deps, args.dtb, args.manifest)
+    files = {"unixnu.toml": CONFIG, "Payloads/kernel.macho": args.kernel.read_bytes(),
+             "Payloads/kernel.macho.adt": adt, "Payloads/kernel.macho.trustcache": trust}
+    with tempfile.TemporaryDirectory() as temp:
+        disk = volume(Path(temp) / "fileset.fat", files)
+        body = pack(args.images, args.shim.read_bytes(), args.fd.read_bytes(), disk)
+    with args.output.open("xb") as f:
+        f.write(body)
+    print(f"F01 body {len(body)}, LZ4 {struct.unpack_from('<I', body, 8)[0]}, "
+          f"ADT {len(adt)}, trust caches {len(trust)}. No OS or Data volume.")
+
+
+if __name__ == "__main__":
+    main()

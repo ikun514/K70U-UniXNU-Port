@@ -50,15 +50,19 @@ static UINT64 U64(const void *p) { UINT64 v; memcpy(&v,p,8); return v; }
 """
 
 MAIN = r"""
-// Read two little-endian lengths, kernel.macho and the test ADT, from stdin.
-int main(void) {
-    UINT32 sizes[2];
-    if(fread(sizes, sizeof(sizes), 1, stdin)!=1 || !sizes[0] || sizes[0]>KERNEL_LIMIT ||
+// With --fileset the third size and last blob describe the original trust caches.
+int main(int argc, char **argv) {
+    int fileset=argc==2 && !strcmp(argv[1],"--fileset");
+    if(argc!=1 && !fileset) return 1;
+    UINT32 sizes[3]={0};
+    if(fread(sizes, (fileset ? 3 : 2)*sizeof(UINT32), 1, stdin)!=1 ||
+       sizes[0]<32 || sizes[0]>KERNEL_LIMIT ||
        !sizes[1] || sizes[1]>0x1000000) return 2;
     UINT8 *image=malloc(sizes[0]), *tree=malloc(sizes[1]);
     if(!image || !tree || fread(image,1,sizes[0],stdin)!=sizes[0] ||
        fread(tree,1,sizes[1],stdin)!=sizes[1]) return 3;
     KERNEL kernel;
+    if(fileset && U32(image+12)!=12) return 11;
     if(ParseKernel(image,sizes[0],&kernel)!=EFI_SUCCESS) return 4;
     UINTN at=0, rd=MAX_UINTN, tc=MAX_UINTN, addon=MAX_UINTN, policy=MAX_UINTN;
     UINTN excluded=MAX_UINTN, capacity=0, inputs=MAX_UINTN;
@@ -67,14 +71,22 @@ int main(void) {
     if(!AdtNode(tree,sizes[1],&at,0,3,&rd,&tc,&addon,&policy,&window,&floor,
                 &packed,&excluded,&capacity,&inputs) || at!=sizes[1] ||
        !AdtWindowConsistent(floor,excluded)) return 5;
-    if(rd!=MAX_UINTN || tc!=MAX_UINTN || addon!=MAX_UINTN || policy!=MAX_UINTN ||
+    if(rd!=MAX_UINTN || (!fileset && tc!=MAX_UINTN) || addon!=MAX_UINTN || policy!=MAX_UINTN ||
        packed || inputs!=MAX_UINTN || excluded!=MAX_UINTN || floor) return 6;
+    UINT8 *trust=NULL;
+    if(fileset) {
+        if(sizes[1]<16 || tc>sizes[1]-16 || !IsZeroBuffer(tree+tc,16) ||
+           !sizes[2] || sizes[2]>0x1000000) return 12;
+        trust=malloc(sizes[2]);
+        if(!trust || fread(trust,1,sizes[2],stdin)!=sizes[2] ||
+           !ValidTrustCaches(trust,sizes[2])) return 13;
+    }
     if(!window) window=WINDOW_SIZE;
     if(kernel.Base>MAX_UINT64-window) return 7;
     // An offset in a fictitious aligned window, never a physical address.
     UINT64 bias=kernel.Base & (BLOCK_SIZE-1);
     LAYOUT layout;
-    PlaceImage(bias,&kernel,sizes[1],0,0,0,0,&layout);
+    PlaceImage(bias,&kernel,sizes[1],0,sizes[2],0,0,&layout);
     if(layout.Used>window-BLOCK_SIZE) return 8;
     UINT8 *span=calloc(1,layout.Used);
     if(!span) return 9;
@@ -85,6 +97,13 @@ int main(void) {
         memcpy(span+offset,image+s->FileOffset,s->FileSize);
     }
     memcpy(span+(layout.Tree-bias),tree,sizes[1]);
+    if(fileset) {
+        if(layout.TrustCache<bias || sizes[2]>layout.Used ||
+           layout.TrustCache-bias>layout.Used-sizes[2]) return 14;
+        memcpy(span+layout.TrustCache-bias,trust,sizes[2]);
+        printf("trust caches=%u bytes=%u\n",U32(trust),sizes[2]);
+        free(trust);
+    }
     printf("segments=%zu entry_offset=%#llx entry_word=%#x\n",kernel.Count,
            (unsigned long long)(kernel.Entry-kernel.Base),U32(span+(kernel.Entry-kernel.Base)));
     printf("args=%#llx tree=%#llx used=%#llx window=%#llx bias=%#llx\n",
@@ -105,7 +124,7 @@ def build(driver, zig, output):
         return src[offset:src.index(stop, offset)]
 
     definitions = part("#define WINDOW_SIZE", "STATIC EFI_HANDLE")
-    parsers = part("STATIC\nEFI_STATUS\nParseKernelHeader", "STATIC\nBOOLEAN\nValidTrustCaches")
+    parsers = part("STATIC\nEFI_STATUS\nParseKernelHeader", "STATIC\nEFI_STATUS\nGetMap (")
     layout = part("STATIC\nVOID\nPlaceImage (", "// The table for free memory outside")
     source = "\n".join((PRELUDE, definitions, parsers, layout, MAIN))
     subprocess.run([zig, "cc", "-target", "aarch64-linux-musl", "-static", "-O2", "-s",

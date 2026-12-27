@@ -51,7 +51,7 @@ def read_adt(blob):
     return nodes
 
 
-def verify(tree, blob):
+def verify(tree, blob, *, trust=False):
     nodes = read_adt(blob)
     root = "/device-tree"
     paths = {path.removeprefix(root): props for path, props in nodes.items()}
@@ -65,7 +65,10 @@ def verify(tree, blob):
             and chosen["unique-chip-id"] == struct.pack("<Q", int(TEST_ID, 16))
             and chosen["chip-id"] == struct.pack("<I", 0x8150)
             and chosen["board-id"] == struct.pack("<I", 14), "Unexpected /chosen identity")
-    require("root-matching" not in chosen and set(paths["/chosen/memory-map"]) == {"name"}
+    memory_map = paths["/chosen/memory-map"]
+    if trust:
+        require(memory_map.get("TrustCache") == bytes(16), "Expected empty trust cache handoff")
+    require("root-matching" not in chosen and set(memory_map) == ({"name", "TrustCache"} if trust else {"name"})
             and not any(k.startswith("darwinboot-") for k in chosen), "Unexpected boot mapping")
 
     hw = {entry.name: entry for entry in tree.children if entry.enabled()}

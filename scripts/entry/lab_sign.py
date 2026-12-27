@@ -33,8 +33,10 @@ def build(body, keys, avbtool, out):
     label = re.fullmatch(rb"k70u\.xnu=([0-9a-f]{6}):pending!", payload[44:68])
     if payload[44:PAGE] == b"k70u.uefi=68e275f:menu".ljust(PAGE-44, b"\0"):
         tag = "uefi-68e275f"
+    elif payload[44:PAGE] == b"k70u.uefi=3e0d77d:f01".ljust(PAGE-44, b"\0"):
+        tag = "uefi-3e0d77d-f01"
     else:
-        require(label and not any(payload[68:PAGE]), "expected a tagged return probe or menu")
+        require(label and not any(payload[68:PAGE]), "unrecognized lab image")
         tag = label[1].decode()
 
     def avb(role, operation, *args):
