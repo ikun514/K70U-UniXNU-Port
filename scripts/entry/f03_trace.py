@@ -1,4 +1,4 @@
-"""F03 to F12 early-boot diagnostics for the local K70U development kernel only."""
+"""F03 to F13 early-boot diagnostics for the local K70U development kernel only."""
 from pathlib import Path
 import struct
 import subprocess
@@ -346,6 +346,13 @@ CPU_SITES = (
     (0x40da16c, 0x97f5c9b9, "MOUNT!"),
     (0x40da424, 0x94000041, "UTASK!"),
 )
+SYNC_SITES = CPU_SITES[:4] + (
+    (0x433eaf0, 0x940000e0, "SYNCH!"),
+    (0x433eee0, 0x9400d54c, "SEARCH"),
+    (0x433f48c, 0x940026fa, "PROBES"),
+    (0x434a8c0, 0x9400042a, "STARTD"),
+    (0x433eba0, 0x97e2cb8a, "SYWAIT"),
+) + CPU_SITES[4:]
 ALIAS_CELL = 0x474d380
 
 
@@ -424,12 +431,12 @@ def validate_vm(kernel, native, boot, io, dt, bsd, final):
 def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_tag="F07"):
     validate(kernel, native)
     require(sum((boot, vm, io, dt)) <= 1, "choose one diagnostic mode")
-    require(dt_tag == "F07" or (dt and dt_tag in ("F08", "F09", "F10", "F11", "F12")), "unexpected DT marker")
+    require(dt_tag == "F07" or (dt and dt_tag in ("F08", "F09", "F10", "F11", "F12", "F13")), "unexpected DT marker")
     final = dt_tag in ("F10", "F11")
     bsd = final or dt_tag == "F09"
     io = io or dt
-    cpu = dt_tag == "F12"
-    sites = CPU_SITES if cpu else FINAL_SITES if final else BSD_SITES if bsd else DT_SITES if dt else IO_SITES if io else BOOT_SITES if boot else VM_SITES if vm else SITES
+    cpu = dt_tag in ("F12", "F13")
+    sites = SYNC_SITES if dt_tag == "F13" else CPU_SITES if cpu else FINAL_SITES if final else BSD_SITES if bsd else DT_SITES if dt else IO_SITES if io else BOOT_SITES if boot else VM_SITES if vm else SITES
     flags = ["-DK70U_F07"] if dt else ["-DK70U_F06"] if io else ["-DK70U_F05"] if boot else ["-DK70U_F04"] if vm else []
     if cpu:
         check_alias_cell(kernel, native)
@@ -461,6 +468,15 @@ def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_t
     require(len(code) == 0xa00 and not any(kernel[PAD:PAD+len(code)]) and
             not any(native[NATIVE+PAD-ENTRY:NATIVE+PAD-ENTRY+len(code)]), "startup padding")
     out = bytearray(kernel)
+    if dt_tag == "F13":
+        # IOPlatformExpertDevice::startIOServiceMatching in the locally
+        # compiled kernel. Use registerService(kIOServiceSynchronous).
+        start = 0x43a8f4c
+        orig = bytes.fromhex("08820a91095241f9e00314aa01008052f10308aa31abeff231093fd7")
+        ref = NATIVE + start - ENTRY
+        require(kernel[start:start+len(orig)] == native[ref:ref+len(orig)] == orig,
+                "platform registerService call")
+        struct.pack_into("<I", out, start+12, 0x52800041)  # mov w1, #2
     out[PAD:PAD+len(code)] = code
     if vm or boot or io:
         require(struct.unpack_from("<I", out, MAP_CALL)[0] == 0x94000000, "map call")

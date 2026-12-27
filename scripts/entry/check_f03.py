@@ -1,4 +1,4 @@
-"""Run cold startup and isolated F03 to F12 marker paths, modeling system registers."""
+"""Run cold startup and isolated F03 to F13 marker paths, modeling system registers."""
 import argparse
 from pathlib import Path
 import struct
@@ -8,7 +8,7 @@ from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE
 import unicorn.arm64_const as ac
 
 from check_f02 import BASE, ARGS, RING, STOP
-from f03_trace import ENTRY, SITES, VM_SITES, BOOT_SITES, IO_SITES, DT_SITES, BSD_SITES, FINAL_SITES, CPU_SITES, ALIAS_CELL, PARENT, STACK_OFFSETS, IO_MAP, PAD, trace
+from f03_trace import ENTRY, SITES, VM_SITES, BOOT_SITES, IO_SITES, DT_SITES, BSD_SITES, FINAL_SITES, CPU_SITES, SYNC_SITES, ALIAS_CELL, PARENT, STACK_OFFSETS, IO_MAP, PAD, trace
 from strict_fileset import require
 
 ROOT = BASE + 0xdf7000
@@ -34,8 +34,8 @@ def tables(mapped):
 def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
     iokit = iokit or dt
     boot = boot or iokit
-    cpu = dt_tag == "F12"
-    sites = CPU_SITES if cpu else FINAL_SITES if dt_tag in ("F10", "F11") else BSD_SITES if dt_tag == "F09" else DT_SITES if dt else IO_SITES if iokit else BOOT_SITES if boot else VM_SITES if vm else SITES
+    cpu = dt_tag in ("F12", "F13")
+    sites = SYNC_SITES if dt_tag == "F13" else CPU_SITES if cpu else FINAL_SITES if dt_tag in ("F10", "F11") else BSD_SITES if dt_tag == "F09" else DT_SITES if dt else IO_SITES if iokit else BOOT_SITES if boot else VM_SITES if vm else SITES
     tag = dt_tag if dt else "F06" if iokit else "F05" if boot else "F04" if vm else "F03"
     vm = vm or boot
     u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
@@ -122,6 +122,11 @@ def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
         if saved:
             u.reg_write(ac.UC_ARM64_REG_X28, io)
 
+    if tag == "F13":
+        u.reg_write(ac.UC_ARM64_REG_X20, 0x1234)
+        u.emu_start(alias+0x43a8f54, alias+0x43a8f64, count=4)
+        require(u.reg_read(ac.UC_ARM64_REG_X0) == 0x1234 and u.reg_read(ac.UC_ARM64_REG_X1) == 2,
+                "unexpected root service registration arguments")
     before = u.mem_read(RING, 4096)
     for result in (() if boot else (1, RING+4096)):
         one(2)
@@ -158,7 +163,7 @@ if __name__ == "__main__":
     mode.add_argument("--f04", action="store_true")
     mode.add_argument("--f05", action="store_true")
     mode.add_argument("--f06", action="store_true")
-    for tag in ("F07", "F08", "F09", "F10", "F11", "F12"):
+    for tag in ("F07", "F08", "F09", "F10", "F11", "F12", "F13"):
         mode.add_argument("--" + tag.lower(), dest="dt_tag", action="store_const", const=tag)
     a = cli.parse_args()
     opts = dict(dt=bool(a.dt_tag), dt_tag=a.dt_tag or "F07")

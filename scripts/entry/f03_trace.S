@@ -33,6 +33,7 @@
 start_slots:
 #endif
 #include "post_slots.inc"
+#ifndef K70U_F12
 #ifdef K70U_F07
 #ifdef K70U_F09
 #ifdef K70U_F10
@@ -66,6 +67,7 @@ parent_tree:
 parent_uuid:
   ldr x14, [sp, #0xb0]
   b checked_alias
+#endif
 #endif
 #else
 #ifdef K70U_F04

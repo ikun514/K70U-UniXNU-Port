@@ -795,3 +795,9 @@ check_f03.py 的 --f12 模式对 46 个位置执行仿真，逐个改变 x28，�
 THREAD LOCKOK PELOCK MATCH! MATCHD VMLIM! LIMITS KPERF! MAXCPU CPULCK CPUSLP
 
 KPERF! 证实 vm_set_restrictions 返回。启动线程进入 ml_wait_max_cpus，在 lck_mtx_sleep 调用前写出 CPUSLP。没有 CPUSET、CPUWAK、CPUGOT，也没有 DTNVRM、CPUINI、NOPLAT。无法仅凭缺失记录判断匹配线程是否有运行机会。
+
+### F13 平台同步匹配对照
+
+自编内核 IOPlatformExpertDevice::startIOServiceMatching 在 0x43a8f58 给 registerService 传入零。仅 F13 在核对开发内核和 fileset 中的相同调用序列后传入 kIOServiceSynchronous（IOService.h 中为 2）。IOService::startMatching 在同步状态下可以直接调用 doServiceMatch，子服务可继承该状态。此轮为定位 CPU 等待的对照，未改变常规源码构建或取消等待。
+
+SYNCH! 在直接匹配前，SEARCH、PROBES 和 STARTD 分别表示查找驱动、探测和尝试启动候选。SYWAIT 表示同步匹配进入等待分支。check_f03.py 的 --f13 模式验证 51 个位置和调用参数，不运行驱动。压缩 Image 40046601 字节，主体 40054784 字节。
