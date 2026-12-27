@@ -3,7 +3,7 @@
 为 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）适配 iPhone 版 iOS。当前候选为 **iOS 27.2.1（24B156）**，参考固件为 `iPhone18,2`（V54AP），目标界面类型为 `phone`。
 
 > [!WARNING]
-> **[已在 K70U 真机确认原生 XNU 入口](docs/entry-b17202.md)。** B 槽实验版本 b17202 读取启动参数后主动返回 Linux，控制台记录为 `K70U-XNU b17202:X:425b7001`。尚未启动 iOS 用户空间，无可供刷入的完整系统。早期 K70U 参考项目曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
+> **[K70U 真机已执行到 XNU 早期平台初始化](docs/rothko-lab.md#b17207-真机结果)。** B 槽实验版本 b17207 在第一次 PE_init_platform 返回后主动交还 Linux。尚未启动 iOS 用户空间，无可供刷入的完整系统。早期 K70U 参考项目曾报告设备只能进入 BROM，原因尚未查明。详见[历史事故审计](docs/offline-audit-2026-11-07.md)。
 
 > [!CAUTION]
 > **请勿刷入 842a7f6 的入口测试样本。** 失败记录显示 boot_a 元数据头无效。已恢复配套 boot_a，Android A 槽和 Root 正常。该旧样本没有执行证据。详见[本次测试记录](docs/rothko-lab.md#入口样本首次上机)。
@@ -12,6 +12,7 @@
 
 | B 槽真机实验 | 实测结果 | 边界 |
 | --- | --- | --- |
+| [b17207](docs/rothko-lab.md#b17207-真机结果) | `P:087bc001`，XNU 首次 PE_init_platform 返回，启动参数副本和 SecureDT 边界匹配 | 使用合成设备树，尚未验证 CPU 拓扑和外设 |
 | [b17206](docs/rothko-lab.md#b17206-真机结果) | `N:07e53ff1`，XNU 启用 MMU、执行 arm_init 序言与 EL1t 同步异常向量前段 | 诊断代码完成 ERET，尚未初始化平台 |
 | [b17205](docs/rothko-lab.md#b17205-真机结果) | `S:56007205`，高地址同步异常和 ERET 返回 | 诊断页向量，尚未测试 XNU 原生异常处理 |
 | [b17204](docs/rothko-lab.md#b17204-真机结果) | `H:07000681`，高虚拟地址取指与内核头读取 | XNU 设置转换寄存器，诊断页短暂启用 MMU |

@@ -399,3 +399,23 @@ XNU 在写入原生向量基址前的 0x42950348 主动返回。这里确认的�
 编译参数为 LAB_BANNER、LAB_TABLES、LAB_TRANSLATE、LAB_PLATFORM。thread_starts.py 在 0x42402000 放置 369 条链的起点及步长头，共 1480 字节。转换 72766 个普通偏移到分段编码的链接地址，30562 条认证记录保持原样。引导时由 XNU 原有代码完成重定位和指针认证相关初始化。只修改装载副本中引用表首尾的两对指令及一个诊断出口。原生向量未插入分支。
 
 原生代码复制 0x480 字节 boot_args，执行 cpu_data_init 和第一次 PE_init_platform，包含 SecureDTInit。0xfffffff007c23c90 在平台调用返回后转入探针，比较 BootArgs 指针与完整副本，核对 PE_state 初始化标志、参数指针、设备树地址和长度，以及 SecureDT 的根、长度、末尾和初始化标志。主机正常回执 P:087bc001。清空 SecureDT 末尾后得到 D:087bc000。返回前按 CTR_EL0 的数据缓存行大小清理本轮内核映射。此实验仍使用 13960 字节合成 ADT，没有验证真实外设驱动。
+
+### b17207 真机结果
+
+[源码 13e5c84](https://github.com/ikun514/K70U-UniXNU-Port/commit/13e5c840465f733cf2a9e068ba4f7119230e98a5)，K70U-b17207/boot.lab.bin，64 MiB。沿用独立的 B 槽签名环境，只写 boot_b。新的硬件 Fastboot 会话确认 B 已激活、剩余 6 次、A 可启动。保留 A 系统、init_boot_b、vbmeta_b 和 LK。
+
+实验前控制台无此标签。恢复后读回 32,018,432 字节 boot_b 主体，核对原生 Mach-O 经装载适配后的所有段、369 个链起点以及诊断分支。压缩内核长 32,010,997 字节（0x01e872f5），厂商日志中有六条匹配记录。静态版本行只含 b17207:0:pending!。以下内容摘自 42,418 字节的上一轮控制台。
+
+```text
+[0.000000] Linux version 6.1.162-android14-11-gddab21e1a7ae […] K70U-XNU b17207:P:087bc001
+[0.040157] CPU: All CPU(s) started at EL1
+[0.248885] rootfs image is not initramfs (Decoding failed); looks like an initrd
+[0.273556] K70U-ENTRY b17201 pending!
+[1.275189] reboot: Restarting system with command 'bootloader'
+```
+
+回执取自 SecureDT 根地址 0xfffffff0087bc000 低 32 位与其初始化标志 1。它表明原生 XNU 在第一次 PE_init_platform 返回后通过了参数复制和 ADT 边界检查。banner_evidence.py 接受实机记录，拒绝初始化标志清零和阶段为 D 的对照样本。Linux 的内存盘告警和旧 PID 1 标记仍在。设备重试耗尽后回到原 A，A 已标记成功且 sys.boot_completed 为 1，当前内核没有实验标记，KernelSU 返回 uid 0，SELinux Enforcing。B 保留本版镜像，优先级和重试数均为 0。
+
+#### 后续主机观察
+
+只在模拟器内将 0x43023c90 还原为原指令 0x97e4cc05，继续运行并跟踪后续调用。ml_parse_cpu_topology 和 ml_get_boot_cpu_number 均返回。跟踪进入 cpu_init 后从 kern_timeout_try_panic 到达 panic，诊断为 preemption disable timeout exceeded，一次记录为 26.961 ms 对 9.230 ms。逐指令跟踪会影响耗时，尚无设备端同类故障证据。下一处真机停点选在 0x43023d68，读取已解析的 CPU、簇和启动核编号，先于这段计时路径。
