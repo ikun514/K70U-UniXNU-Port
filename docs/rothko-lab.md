@@ -190,3 +190,11 @@ adb exec-out su -c 'cat /sys/firmware/fdt' | python scripts/check-live-map.py ..
 | Free 15 | MET | 0x9F17F000–0x9FC6F000 |
 
 [固件修正 4dffe3f](https://github.com/ikun514/Silicium-Rothko/commit/4dffe3f422f856a3cfbe9d183fc0dc051ea57dd7)截短三个范围。对照本次开机的 57 个固定保留区和 FDT 保留表，26 个系统内存范围均无交集。检查不涵盖后续动态分配，其他固件或其他启动时的保留区可能变化。
+
+### XNU 入口返回测试
+
+该实验单独测试 c94ea72 构建的原生内核。使用 Zig 0.13 汇编 `scripts/entry/return.S`，由 `scripts/entry/pack.py` 将十个非空 Mach-O 段装入实验窗口，并将 K70U 配套 Linux 的入口分支指向诊断页。原生 XNU 的 LC_UNIXTHREAD 入口为 0x4294E490，分支到 0x4295005C。原始代码在这里读取 boot_args、计算页地址，随后 0x4295008C 的一条指令被替换成诊断返回分支。测试在切换 XNU 页表之前结束，保留 Linux 的设备树指针和原始入口 0x41BFA460。
+
+`scripts/entry/emulate.py` 用 Unicorn 2.1.4 验证 EL1 和 EL2 下的路径。对于无标记或重复标记的设备树，诊断页直接交回 Linux。存在唯一标记时，原始入口和后续 12 条原生指令执行完毕，诊断页检查启动参数寄存器，把 x25 的页地址与异常级别组合为 8 个十六进制字符，写入替代 pending! 的字段。该值只在返回路径动态产生。仿真本身不证明实机执行。
+
+本测试不依赖 UEFI、B 槽逻辑分区或 XNU 的外设驱动。它不会启动 iOS 用户空间。测试样本含本地系统镜像和合成 ADT，仅供本机实验，不发布。

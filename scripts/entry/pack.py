@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Build a local, instrumented K70U XNU entry test that returns to Linux."""
+import argparse
+from pathlib import Path
+import re
+import struct
+
+import lz4.block
+
+BASE, STUB, XNU = 0x40000000, 0x42400000, 0x42404000
+VM = 0xfffffff007004000
+PC, START, EXIT = 0x54a490, 0x54c05c, 0x54c08c
+LINUX_PC = 0x41bfa460
+BLOCK = 8 << 20
+MAGIC = b"\x02\x21\x4c\x18"
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def decode(src):
+    require(src.startswith(MAGIC), "legacy LZ4 required")
+    data = bytearray()
+    off = 4
+    while off < len(src):
+        n, = struct.unpack_from("<I", src, off)
+        off += 4
+        require(0 < n <= len(src)-off, "block size")
+        data.extend(lz4.block.decompress(src[off:off+n], uncompressed_size=BLOCK))
+        off += n
+        require(len(data) <= 64 << 20, "kernel extent")
+    return data
+
+
+def branch(src, dst):
+    diff = dst - src
+    require(diff % 4 == 0 and -(1 << 27) <= diff < (1 << 27), "branch range")
+    return struct.pack("<I", 0x14000000 | (diff >> 2 & 0x3ffffff))
+
+
+def stage(kernel):
+    magic, cpu, sub, kind, n, length = struct.unpack_from("<6I", kernel)
+    require((magic, cpu, sub & 255, kind) == (0xfeedfacf, 0x100000c, 2, 2), "arm64e executable")
+    image = bytearray()
+    off = 32
+    entries = []
+    segments = 0
+    for _ in range(n):
+        cmd, size = struct.unpack_from("<II", kernel, off)
+        require(8 <= size <= len(kernel)-off, "load command bounds")
+        if cmd == 0x19:
+            va, mem, start, count = struct.unpack_from("<4Q", kernel, off+24)
+            if mem:
+                require(va == VM+len(image) and count <= mem and start+count <= len(kernel)
+                        and va+mem <= VM+0x1800000, "unexpected segment")
+                image.extend(kernel[start:start+count])
+                image.extend(bytes(mem-count))
+                segments += 1
+        if cmd == 5:
+            require(struct.unpack_from("<II", kernel, off+8) == (6, 68), "thread state")
+            entries.append(struct.unpack_from("<Q", kernel, off+272)[0])
+        off += size
+    require(off == length+32 and segments == 10 and entries == [VM+PC], "native entry")
+    require(image[PC:PC+4] == branch(PC, START), "entry branch changed")
+    # Match the native c94ea72 instructions through the first boot_args loads.
+    require(struct.unpack_from("<13I", image, START) == (
+        0xd510109f, 0xd5034fdf, 0xaa0003f4, 0xd2800015, 0xf0ffffe0, 0x91000000,
+        0xd518c000, 0xf9400696, 0xf9400a97, 0xf9400e98, 0xf0ffe339, 0xf9423a9a,
+        0xd51bd07f), "startup sequence changed")
+    # One diagnostic branch at the next instruction, before clearing TPIDRRO_EL0.
+    image[EXIT:EXIT+4] = branch(XNU+EXIT, STUB+0x200)
+    return image
+
+
+def pack(boot, shim, kernel, adt, tag):
+    require(re.fullmatch("[0-9a-f]{6}", tag), "six hex digits required")
+    require(len(boot) == 64 << 20 and boot[:8] == b"ANDROID!" and
+            struct.unpack_from("<4I", boot, 8) == (16645057, 0, 0, 1584) and
+            struct.unpack_from("<I", boot, 40)[0] == 4 and not any(boot[44:4096]),
+            "unexpected Android v4 reference")
+    raw = decode(boot[4096:4096+16645057])
+    require(len(raw) == 0x220da00 and raw[56:60] == b"ARMd" and
+            b"Linux version 6.1.162-android14-11-gddab21e1a7ae " in raw and
+            struct.unpack_from("<3Q", raw, 8) == (0, 0x22b0000, 10) and
+            raw[4:8] == branch(BASE+4, LINUX_PC), "unexpected Linux Image")
+    require(len(shim) == 4096 and shim[4:8] == struct.pack("<I", 0x10fffff3)
+            and shim[0x300:0x318] == b"k70u.xnu=000000:pending!"
+            and shim[0x320:0x328] == bytes(8), "wrong return shim")
+    require(0 < len(adt) <= 0x4000 and b"iPhone18,2" in adt, "expected lab ADT")
+    token = f"k70u.xnu={tag}:pending!".encode()
+    raw[4:8] = branch(BASE+4, STUB)
+    raw.extend(bytes(STUB-BASE-len(raw)))
+    code = bytearray(shim)
+    code[0x300:0x318] = token
+    code[0x320:0x324] = branch(STUB+0x320, XNU+PC)
+    code[0x324:0x328] = branch(STUB+0x324, LINUX_PC)
+    raw.extend(code)
+    image = stage(kernel)
+    used = len(image) + 0x4000
+    args = bytearray(XNU-STUB-4096)
+    struct.pack_into("<HH4x4Q", args, 0, 2, 2, VM, XNU, used, XNU+used)
+    struct.pack_into("<QI", args, 96, VM+len(image), len(adt))
+    struct.pack_into("<QQ", args, 0x470, 0, used)
+    raw.extend(args)
+    require(BASE+len(raw) == XNU, "placement")
+    raw.extend(image)
+    raw.extend(adt.ljust(0x4000, b"\0"))
+    require(len(raw) < 64 << 20 and BASE+len(raw) < 0x47c80000, "image overflow")
+    struct.pack_into("<Q", raw, 16, len(raw))
+    compressed = bytearray(MAGIC)
+    for off in range(0, len(raw), BLOCK):
+        chunk = lz4.block.compress(bytes(raw[off:off+BLOCK]), store_size=False)
+        compressed.extend(struct.pack("<I", len(chunk)))
+        compressed.extend(chunk)
+    header = bytearray(boot[:4096])
+    struct.pack_into("<I", header, 8, len(compressed))
+    header[44:44+len(token)] = token
+    result = header + compressed + bytes(-len(compressed) % 4096)
+    require(len(result) < len(boot), "transport overflow")
+    print(f"Image {len(raw):#x}, boot {len(result)}, entry {XNU+PC:#x}, return {LINUX_PC:#x}")
+    return result
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    for key in ["boot", "shim", "kernel", "adt", "out"]:
+        p.add_argument(key, type=Path)
+    p.add_argument("--tag", required=True)
+    a = p.parse_args()
+    require(not a.out.resolve().is_relative_to(Path(__file__).resolve().parents[2]),
+            "keep all artifacts outside the source tree")
+    data = pack(*(path.read_bytes() for path in (a.boot, a.shim, a.kernel, a.adt)), a.tag)
+    with a.out.open("xb") as stream:
+        stream.write(data)
