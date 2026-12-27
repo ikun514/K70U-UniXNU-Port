@@ -29,9 +29,9 @@ constexpr State inspect(uint32_t expectedCap, bool requireEnabled, Read read)
   if (!expectedCap || read(kCap) != expectedCap || transferSlots(expectedCap) < 2)
     return State::invalid;
   if (expectedCap & kNoSingleDoorbell) return State::singleUnavailable;
+  if (!(read(kHce) & 1U)) return requireEnabled ? State::disabled : State::idle;
   if ((expectedCap & kMcqSupported) && (read(kMemCfg) & kMcqSelected))
     return State::multiActive;
-  if (!(read(kHce) & 1U)) return requireEnabled ? State::disabled : State::idle;
   if ((read(kUtrlRunStop) | read(kUtmrRunStop)) & 1U) return State::running;
   if (read(kUtrlDoorbell) || read(kUtmrDoorbell)) return State::pending;
   return State::idle;
@@ -95,5 +95,27 @@ constexpr ClockPlan clockPlan(uint32_t cfg)
   const uint32_t fdeGate = cfg & (1U << 23);
   return {(cfg >> 24) & 7U, (cfg >> 16) & 7U, ufsGate | fdeGate,
           (ufsGate ? 1U << 16 : 0U) | (fdeGate ? 1U << 15 : 0U)};
+}
+
+// F22 samples only powered devices. Repeat the checks at driver entry,
+// since the earlier snapshot cannot establish the current hardware state.
+constexpr uint32_t kRothkoCap = 0x55c7051f;
+constexpr unsigned kPower = 0xe14;
+constexpr unsigned kPhyPower = 0xe18;
+constexpr uint32_t kPowerAck = 3U << 30;
+
+enum class Access { unknownClock, topGated, aoGated, hostOff, phyOff, pdnGated, readable };
+
+template <typename ReadAo, typename ReadPower, typename ReadPdn>
+constexpr Access accessState(uint32_t cfg, ReadAo ao, ReadPower power, ReadPdn pdn)
+{
+  const auto plan = clockPlan(cfg);
+  if (!plan.known()) return Access::unknownClock;
+  if (plan.clear) return Access::topGated;
+  if (ao() & 0x30fU) return Access::aoGated;
+  if ((power(kPower) & kPowerAck) != kPowerAck) return Access::hostOff;
+  if ((power(kPhyPower) & kPowerAck) != kPowerAck) return Access::phyOff;
+  if (pdn() & 0x2bU) return Access::pdnGated;
+  return Access::readable;
 }
 }  // namespace RothkoUfs

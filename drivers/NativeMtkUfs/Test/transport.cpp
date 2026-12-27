@@ -97,3 +97,23 @@ static_assert(clockPlan(0x80000000).update == 0x10000);
 static_assert(clockPlan(0x00800000).update == 0x8000);
 static_assert(clockPlan(0x87850000).clear == 0x80800000);
 static_assert(clockPlan(0x87850000).update == 0x18000);
+
+constexpr bool allowedReads(uint32_t top, uint32_t ao, uint32_t pwr, uint32_t phy,
+                            uint32_t pdn, Access expected, unsigned calls)
+{
+  unsigned n = 0;
+  auto state = accessState(top, [&] { ++n; return ao; },
+      [&](unsigned offset) { ++n; return offset == 0xe14 ? pwr : phy; },
+      [&] { ++n; return pdn; });
+  return state == expected && n == calls;
+}
+
+constexpr uint32_t top = 0x07050202, on = 0xc000000d;
+static_assert(allowedReads(0x07060000, 0, on, on, 0, Access::unknownClock, 0));
+static_assert(allowedReads(top | (1U << 31), 0, on, on, 0, Access::topGated, 0));
+static_assert(allowedReads(top, 0x200, on, on, 0, Access::aoGated, 1));
+static_assert(allowedReads(top, 0, 0x80000000, on, 0, Access::hostOff, 2));
+static_assert(allowedReads(top, 0, on, 0x40000000, 0, Access::phyOff, 3));
+static_assert(allowedReads(top, 0, on, on, 8, Access::pdnGated, 4));
+static_assert(allowedReads(top, 0, on, on, 0, Access::readable, 4));
+static_assert(inspect(phone, true, Registers{phone, 1, 0}) == State::disabled);

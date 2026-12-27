@@ -1051,3 +1051,7 @@ F21:TOP07050202 F21:AO_00000000 THREAD PLATOK BSDINI UNLOCK VFSOUT IOBPUB BSDOUT
 依次检查 TOP、AO、两组供电应答高位和 PDN 门位 0x2b。若有条件未满足，记录已取得的数值后返回。控制器 CAP 与本机 Android 的 0x55c7051f 完全相同时才继续读取版本和 HCE，HCE 位 0 为零时不继续查看列表。MCQ 模式下不读取旧式队列。只记录寄存器状态，不取地址、数据或密钥。没有寄存器写入、SMC、存储命令和 DMA。
 
 python scripts/entry/check_f21.py FILESET NATIVE ZIG --f22 覆盖 11 个仿真场景，逐个核对 MMIO 读取序列、零 MMIO 写入、pmsg 内容和 TCR 前启动参数。LZ4 为 40047282 字节。
+
+### 在参考时钟与复位操作前检查当前控制器
+
+原顺序在检查请求列表前已调用固件电源接口。新增 checkHandoff，先读取顶层、AO、UFS 主机和 PHY 供电状态，再按条件读取 PDN 与控制器状态。映射失败或状态不允许时停止。即使 DMA 和分区条件将来满足，也不能仅凭一次启动的记录执行后续例程。HCE 关闭时不读 MEM_CFG。对于运行中的请求列表或 MCQ，在写时钟和调用电源管理固件之前退出。AArch64 判定测试验证各停止位置和后续读取次数。没有加载驱动。

@@ -150,6 +150,8 @@ namespace {
 // ---------------------------------------------------------------------------
 // MT6989 resources from the live rothko device tree (docs/rothko-lab.md).
 // UFSHCI, TOPCKGEN, UFSCFG_AO and UFSCFG_PDN have separate ranges.
+constexpr uint64_t kSpmBase = 0x1C001000ULL;
+constexpr IOByteCount kSpmWindow = 0x1000;
 constexpr uint64_t kUfsBase = 0x112B0000ULL;     // UFSHCI host (rothko)
 constexpr IOByteCount kUfsWindow = 0x2A00;
 constexpr uint64_t kClockBase = 0x10000000ULL;
@@ -525,6 +527,7 @@ class NativeMtkUfs : public IOBlockStorageDevice {
 
   IOMemoryMap *ufsMapping = nullptr;
   IOMemoryMap *clockMapping = nullptr;
+  IOMemoryMap *powerMapping = nullptr;
   IOMemoryMap *aoMapping = nullptr, *pdnMapping = nullptr;
   uintptr_t ao = 0, pdn = 0;
   IOBufferMemoryDescriptor *hostMemory = nullptr;
@@ -576,6 +579,7 @@ class NativeMtkUfs : public IOBlockStorageDevice {
   bool mapRegisters();
   void readCapabilities();
   bool queuesIdle(bool requireEnabled) const;
+  bool checkHandoff() const;
   bool enableClocks();
   bool requestReferenceClock();
   bool resetDeviceAndHost();
@@ -897,7 +901,7 @@ IOService *NativeMtkUfs::probe(IOService *provider, SInt32 *score)
 }
 
 // ---------------------------------------------------------------------------
-// Stage 2: map the four MT6989 resources
+// Stage 2: map the five MT6989 resources
 // ---------------------------------------------------------------------------
 bool NativeMtkUfs::mapRegisters()
 {
@@ -928,6 +932,11 @@ bool NativeMtkUfs::mapRegisters()
   a->release(); p->release();
   if (!aoMapping || !pdnMapping) return false;
   ao = aoMapping->getVirtualAddress(); pdn = pdnMapping->getVirtualAddress();
+  IODeviceMemory *power = IODeviceMemory::withRange(kSpmBase, kSpmWindow);
+  if (!power) return false;
+  powerMapping = power->map(kIOMapAnywhere | kIOMapInhibitCache);
+  power->release();
+  if (!powerMapping) return false;
   native_mtkufs_stage = 2;  // stage 2: MMIO mapped
   IOLog("NativeMtkUfs: stage 2 mapped UFS 0x%llx at %p, TOPCKGEN 0x%llx at %p\n",
           static_cast<unsigned long long>(kUfsBase), reinterpret_cast<void *>(ufs),
@@ -972,6 +981,27 @@ void NativeMtkUfs::readCapabilities()
 // ---------------------------------------------------------------------------
 // Stage 3: preserve firmware clock parents and already open gates.
 // ---------------------------------------------------------------------------
+bool NativeMtkUfs::checkHandoff() const
+{
+  const uintptr_t spm = powerMapping->getVirtualAddress();
+  const auto access = RothkoUfs::accessState(readClock(kTopCfg11),
+      [this] { return readRegister(ao, 4); },
+      [spm](unsigned offset) { return readRegister(spm, offset); },
+      [this] { return readRegister(pdn, 4); });
+  if (access != RothkoUfs::Access::readable) {
+    IOLog("NativeMtkUfs: cannot qualify firmware clocks and power, state=%u\n",
+          static_cast<unsigned>(access));
+    return false;
+  }
+  const auto queues = RothkoUfs::inspect(RothkoUfs::kRothkoCap, false,
+                                         [this](unsigned reg) { return readUfs(reg); });
+  if (queues != RothkoUfs::State::idle) {
+    IOLog("NativeMtkUfs: firmware queues unavailable, state=%u\n", static_cast<unsigned>(queues));
+    return false;
+  }
+  return true;
+}
+
 bool NativeMtkUfs::enableClocks()
 {
   const uint32_t configuration = readClock(kTopCfg11);
@@ -2747,7 +2777,7 @@ bool NativeMtkUfs::start(IOService *provider)
     if (!gUtpGate) return false;
   }
 
-  if (!mapRegisters()) {
+  if (!mapRegisters() || !checkHandoff()) {
     return false;
   }
   if (!enableClocks()) {
@@ -2859,6 +2889,7 @@ void NativeMtkUfs::free()
   }
   if (aoMapping) { aoMapping->release(); aoMapping = nullptr; }
   if (pdnMapping) { pdnMapping->release(); pdnMapping = nullptr; }
+  OSSafeReleaseNULL(powerMapping);
   if (clockMapping) {
     clockMapping->release();
     clockMapping = nullptr;
