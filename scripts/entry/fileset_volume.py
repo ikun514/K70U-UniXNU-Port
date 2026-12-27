@@ -61,7 +61,7 @@ def caches(manifest, im4p_payload):
     return struct.pack("<4I", 3, *offsets) + b"".join(items)
 
 
-def inputs(deps, dtb, manifest):
+def inputs(deps, dtb, manifest, *, xnu_handle=False):
     sys.path.insert(0, str(deps / "core/scripts"))
     from unixnu.devicetree import generate, read_fdt
     from unixnu.ipsw import im4p_payload
@@ -75,6 +75,8 @@ def inputs(deps, dtb, manifest):
     options.pop("root_match_volume_uuid", None)
     # This stage has no storage driver. Keep the lab identity and no root selector.
     adt = generate(dtb, config, unique_chip_id=helper["TEST_ID"], trust=True)
+    if xnu_handle:
+        adt = helper["gic_handle"](adt)
     helper["verify"](read_fdt(dtb.read_bytes()), adt, trust=True)
     return adt, caches(manifest, im4p_payload)
 
@@ -118,7 +120,7 @@ def pack(images, shim, fd, disk, *, tag="F01"):
     with (images / "boot.img").open("rb") as f:
         header = bytearray(f.read(4096))
     require(not any(header[44:]) and not any(header[12:16]), "unexpected Android v4 reference")
-    require(tag in ("F01", "F02", "F03", "F04", "F05", "F06", "F07"), "unknown build")
+    require(tag in ("F01", "F02", "F03", "F04", "F05", "F06", "F07", "F08"), "unknown build")
     token = ("k70u.uefi=3e0d77d:" + tag.lower()).encode()
     header[44:44+len(token)] = token
     struct.pack_into("<I", header, 8, len(payload))
@@ -132,6 +134,8 @@ def main():
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
     mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--f08", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
+                      help="use the XNU GIC handle with the F07 trace sites")
     mode.add_argument("--f07", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
                       help="trace the device tree and startup extension registration")
     mode.add_argument("--f06", nargs=2, type=Path, metavar=("NATIVE", "ZIG"),
@@ -152,17 +156,18 @@ def main():
     verify(report, args.kernel)
     require(report["matcher_version"] == 14 and Path(report["output"]).resolve() == args.kernel.resolve(),
             "mismatched prelink report")
-    adt, trust = inputs(args.deps, args.dtb, args.manifest)
+    adt, trust = inputs(args.deps, args.dtb, args.manifest, xnu_handle=bool(args.f08))
     kernel = args.kernel.read_bytes()
     config = CONFIG
-    tag = next((t for t in ("F02", "F03", "F04", "F05", "F06", "F07") if getattr(args, t.lower())), "F01")
+    tag = next((t for t in ("F02", "F03", "F04", "F05", "F06", "F07", "F08") if getattr(args, t.lower())), "F01")
     if tag != "F01":
         if tag == "F02":
             from f02_trace import trace
         else:
             from f03_trace import trace
         native, zig = getattr(args, tag.lower())
-        options = {"F04": {"vm": True}, "F05": {"boot": True}, "F06": {"io": True}, "F07": {"dt": True}}.get(tag, {})
+        options = {"F04": {"vm": True}, "F05": {"boot": True}, "F06": {"io": True}, "F07": {"dt": True},
+                   "F08": {"dt": True, "dt_tag": "F08"}}.get(tag, {})
         kernel = trace(kernel, native.read_bytes(), zig, **options)
         config = CONFIG.replace(b"F01", tag.encode()).replace(b"timeout = 8", b"timeout = 2")
     files = {"unixnu.toml": config, "Payloads/kernel.macho": kernel,

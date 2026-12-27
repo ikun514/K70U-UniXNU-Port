@@ -51,6 +51,36 @@ def read_adt(blob):
     return nodes
 
 
+def gic_handle(blob):
+    """Publish the K70U GIC handle under both the FDT and XNU property names."""
+    from unixnu.devicetree import node
+
+    nodes = read_adt(blob)
+    path = "/device-tree/arm-io/intc"
+    intc = nodes[path]
+    handle = intc.get("phandle", b"")
+    require(len(handle) == 4 and any(handle) and handle == intc.get("interrupt-parent")
+            and intc.get("compatible") == b"arm,gic-v3\0" and "interrupt-controller" in intc
+            and intc.get("#interrupt-cells") == struct.pack("<I", 4)
+            and len(intc.get("interrupts", b"")) == 16, "Unexpected K70U GIC interrupt topology")
+    require(intc.get("AAPL,phandle", handle) == handle and
+            all(p == path or props.get("AAPL,phandle") != handle for p, props in nodes.items()),
+            "Conflicting XNU interrupt handle")
+    require(not any(p.startswith(path + "/") for p in nodes), "Expected a GIC leaf")
+    if "AAPL,phandle" in intc:
+        return blob
+
+    def encode():
+        return node("intc", [(k, v) for k, v in intc.items() if k != "name"])
+
+    original = encode()
+    require(blob.count(original) == 1, "Expected one encoded GIC node")
+    intc["AAPL,phandle"] = handle
+    result = blob.replace(original, encode(), 1)
+    require(read_adt(result) == nodes, "Unexpected change outside GIC handle")
+    return result
+
+
 def verify(tree, blob, *, trust=False):
     nodes = read_adt(blob)
     root = "/device-tree"
@@ -224,7 +254,7 @@ def check(deps, dtb, output, images):
     config["payload"]["adt"].pop("root_match_volume_uuid", None)
     try:
         tree = read_fdt(dtb.read_bytes())
-        blob = generate(dtb, config, unique_chip_id=TEST_ID)
+        blob = gic_handle(generate(dtb, config, unique_chip_id=TEST_ID))
         count = verify(tree, blob)
         if images:
             compare_android(images, tree, blob, read_fdt)

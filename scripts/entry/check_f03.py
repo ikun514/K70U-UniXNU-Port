@@ -1,4 +1,4 @@
-"""Run cold startup and isolated F03 to F07 marker paths, modeling system registers."""
+"""Run cold startup and isolated F03 to F08 marker paths, modeling system registers."""
 import argparse
 from pathlib import Path
 import struct
@@ -31,11 +31,11 @@ def tables(mapped):
     return expected
 
 
-def run(image, vm=False, boot=False, iokit=False, dt=False):
+def run(image, vm=False, boot=False, iokit=False, dt=False, dt_tag="F07"):
     iokit = iokit or dt
     boot = boot or iokit
     sites = DT_SITES if dt else IO_SITES if iokit else BOOT_SITES if boot else VM_SITES if vm else SITES
-    tag = "F07" if dt else "F06" if iokit else "F05" if boot else "F04" if vm else "F03"
+    tag = dt_tag if dt else "F06" if iokit else "F05" if boot else "F04" if vm else "F03"
     vm = vm or boot
     u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
     u.mem_map(BASE, 0x10000000)
@@ -155,6 +155,8 @@ if __name__ == "__main__":
     mode.add_argument("--f05", action="store_true")
     mode.add_argument("--f06", action="store_true")
     mode.add_argument("--f07", action="store_true")
+    mode.add_argument("--f08", action="store_true")
     a = cli.parse_args()
-    image = trace(a.kernel.read_bytes(), a.native.read_bytes(), a.zig, vm=a.f04, boot=a.f05, io=a.f06, dt=a.f07)
-    run(image, vm=a.f04, boot=a.f05, iokit=a.f06, dt=a.f07)
+    opts = dict(dt=a.f07 or a.f08, dt_tag="F08" if a.f08 else "F07")
+    image = trace(a.kernel.read_bytes(), a.native.read_bytes(), a.zig, vm=a.f04, boot=a.f05, io=a.f06, **opts)
+    run(image, vm=a.f04, boot=a.f05, iokit=a.f06, **opts)

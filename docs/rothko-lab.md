@@ -709,3 +709,9 @@ THREAD NUBCTR DTINIT DTDATA ARRAYS RESOLV DTLOCK DTMAPS DTROOT STACK! DTITER (CH
 按 [UniXNU 内核入口检查表](https://unixnu.com/porting/bring-up) 复查卷内 ADT，20 个节点，含 cpus、arm-io、defaults、options 和 chosen 下的 8192 字节 NVRAM 代理。IRQMAP 在 IODTMapInterruptsSharing 调用前记录。按树的先序遍历，第 16 个节点是 /arm-io/intc，也是唯一带 interrupts 的节点。未观测到 KLDIN! 或 CONFIG，尚无 panic 堆栈。
 
 该节点有 phandle 和 interrupt-parent，二者均为 1。缺少 AAPL,phandle。自编内核 0x432bc78 处加载的键为 AAPL,phandle。XNU 12377.121.6 的 iokit/Kernel/IODeviceTreeSupport.cpp 用它登记中断控制器。查不到父节点时，IODTMapOneInterrupt 仍向 IODTGetICellCounts 传入查找结果。下一步保留 phandle 并补齐同值的 AAPL,phandle。
+
+### F08 补齐 GIC 的 XNU 句柄
+
+F08 沿用 F07 的 50 个调用点，只更新记录标识和 ADT。设备侧打包步骤用 scripts/check-iphone-adt.py 的 gic_handle 保留 /arm-io/intc 原有 phandle，添加同值的 AAPL,phandle。既有 F01 至 F07 命令仍可还原旧输入。未修改核心仓库或控制器寄存器。此修复只用于本设备脚本产生的树，通用上游打包流程尚未包含它。
+
+从 F08 卷读回的 14052 字节 ADT 有 20 个节点，三个句柄值均为 1，重复应用不改变输出。分别将 AAPL,phandle 或 interrupt-parent 改为 2，检查器都拒绝。压缩 Image 长 40046564，主体 40050688 字节。

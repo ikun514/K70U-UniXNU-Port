@@ -1,4 +1,4 @@
-"""F03 to F07 early-boot diagnostics for the local K70U development kernel only."""
+"""F03 to F08 early-boot diagnostics for the local K70U development kernel only."""
 from pathlib import Path
 import struct
 import subprocess
@@ -247,9 +247,10 @@ def validate_vm(kernel, native, boot, io, dt):
         require(seen == end-start, "undecoded startup code")
 
 
-def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False):
+def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False, dt_tag="F07"):
     validate(kernel, native)
     require(sum((boot, vm, io, dt)) <= 1, "choose one diagnostic mode")
+    require(dt_tag == "F07" or (dt and dt_tag == "F08"), "unexpected DT marker")
     io = io or dt
     sites = DT_SITES if dt else IO_SITES if io else BOOT_SITES if boot else VM_SITES if vm else SITES
     flags = ["-DK70U_F07"] if dt else ["-DK70U_F06"] if io else ["-DK70U_F05"] if boot else ["-DK70U_F04"] if vm else []
@@ -270,6 +271,9 @@ def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False):
                         Path(__file__).with_suffix(".S"), "-o", obj], check=True)
         subprocess.run([zig, "objcopy", "-O", "binary", "-j", ".text", obj, raw], check=True)
         code = raw.read_bytes()
+    if dt and dt_tag == "F08":
+        require(code.count(b"K70U-F07:") == len(sites), "DT trace labels")
+        code = code.replace(b"K70U-F07:", b"K70U-F08:")
     require(len(code) == 0xa00 and not any(kernel[PAD:PAD+len(code)]) and
             not any(native[NATIVE+PAD-ENTRY:NATIVE+PAD-ENTRY+len(code)]), "startup padding")
     out = bytearray(kernel)
@@ -277,7 +281,7 @@ def trace(kernel, native, zig, *, vm=False, boot=False, io=False, dt=False):
     if vm or boot or io:
         require(struct.unpack_from("<I", out, MAP_CALL)[0] == 0x94000000, "map call")
         struct.pack_into("<I", out, MAP_CALL, branch(MAP_CALL, IO_MAP) | (1 << 31))
-    tag = "F07" if dt else "F06" if io else "F05" if boot else "F04" if vm else "F03"
+    tag = dt_tag if dt else "F06" if io else "F05" if boot else "F04" if vm else "F03"
     boot = boot or io
     for i, (site, old, name) in enumerate(sites):
         dest = PAD + (40 if boot else 64 if vm else 128)*i
