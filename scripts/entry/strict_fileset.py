@@ -47,7 +47,18 @@ def matcher(kit, diting, revision, tmp):
         diff = diff.replace(before, after)
     subprocess.run(["git", "apply", "--recount", "--exclude=README.md", "-"],
                    input=diff, cwd=tmp, check=True)
-    return tmp / "emit_prelink.py"
+    tool = tmp / "emit_prelink.py"
+    hook = "        # An experimental image binds every unmatched function start"
+    source = tool.read_text("utf8")
+    require(source.count(hook) == 1, "unknown emitter layout")
+    # Run only after the kit has checked its own input and map identities.
+    (tmp / "iterator_24b156.py").write_bytes(Path(__file__).with_name("iterator_24b156.py").read_bytes())
+    tool.write_text(source.replace(hook, """        from iterator_24b156 import bind
+        bind(pairing, original_data, native_data, reference_data)
+        map_path = args.output.with_suffix('.map.json')
+        atomic_write(map_path, json.dumps(pairing, indent=2).encode())
+""" + hook), "utf8")
+    return tool
 
 
 def header(path, kind):
@@ -68,6 +79,7 @@ def verify(report, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pairing", type=Path, help="reuse a verified kit map for the exact same inputs")
     for field in ("core", "diting", "manifest", "kernelcache", "native", "reference", "out"):
         parser.add_argument(field, type=Path)
     args = parser.parse_args()
@@ -96,6 +108,8 @@ def main():
         cmd = [sys.executable, "-u", tool, "--kernel", args.native, "--prelinked", args.kernelcache,
                "--slide", spec["slide"], "--page-size", "4096", "--fileset-reference", args.reference,
                "--fileset-no-reference-order", "--early-security-init", spec["early_security_init"]]
+        if args.pairing:
+            cmd += ["--fileset-map", args.pairing]
         for root in spec["roots"]:
             cmd.extend(["--root", root])
         result = subprocess.run(cmd + ["--output", output])

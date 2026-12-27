@@ -544,3 +544,11 @@ Ubuntu 24.04 已构建 SILICIUM_UEFI-3e0d77d-release.fd，共 2097152 字节，�
 scripts/entry/fileset_volume.py 只接受带有完整映射报告的严格预链接结果。只读卷的 EFI/UniXNU/unixnu.toml 选择类型 xnu，默认条目为 K70U F01 - DarwinBoot 24B156，等待 8 秒。内核和 .adt、.trustcache 同名文件位于 Payloads。ADT 继续使用实验标识，加上 TrustCache 地址和长度的占位字段。三个原厂信任缓存按清单顺序打包，共 97432 字节。当前未设置根卷选择器，无 OS、SystemOS 或 Data 卷。
 
 构建 scripts/build-loader-check.py 的 Android 检查程序时使用 DarwinBoot e27fa7b 的源文件目录。以 --fileset 运行检查程序时，标准输入为三个小端 32 位长度，后接完整 MH_FILESET、ADT 和信任缓存。直接使用上游 ParseKernel、AdtNode、ValidTrustCaches 和 PlaceImage。检查程序只在进程中解析和复制这些数据。
+
+### F01 严格预链接
+
+使用 3af42b1 的 23770408 字节开发内核和 2927be7 的 RELEASE 对照。首次重建仅余 AppleARMWatchdogTimer 一个未解析引用。24B156 中该引用从槽 0xfffffe0007f90990 指向 0xfffffe000b442cd8。对照 XNU 的 pexpert/gen/device_tree.c 和 pexpert/pexpert/device_tree.h，三份代码均检查 DTInitialized、选择 startEntry 或 DTRootNode，填充两个作用域，清空其余三个字段并按相同约定返回。iterator_24b156.py 用 Capstone 检查两种存储顺序和目标变量，拒绝冲突映射。依赖 capstone 5.0.9。若已存在同输入同策略的配对结果，可以传入 --pairing 并选择新输出目录。
+
+重新发射后 kernel.macho 为 93487104 字节的 4 KiB MH_FILESET。所选闭包含 31 个可执行扩展及 7 个 KPI，未解析引用 0，存根 0。此结果仅涵盖所选闭包。F01 以 3e0d77d 固件、14012 字节 ADT 和 97432 字节原厂信任缓存构建。Android 上运行的 DarwinBoot 解析检查接受 10 个段，入口偏移 0x3ddf490，占用 0x5948000 字节，默认窗口 0x10000000。该程序未跳转内核。
+
+K70U-F01/boot.lab.bin 仅用于当前实验机已有的 B 父描述。v4 主体 40050688 字节，压缩 Image 40045406 字节。解包十五个块后从只读 FAT32 重读配置及内核，装载前未改写任何代码或信任缓存。UFS 驱动未启用，系统卷缺失。
