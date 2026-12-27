@@ -87,7 +87,7 @@ def release_reference(core, args, jobs):
     print(f"RELEASE comparison kernel for offline prelink: {ref}")
 
 
-def enable_appos_media(core):
+def enable_appos_media(core, trace=False):
     """Compile the optional provider after the bootstrap pass has produced IOKit flags."""
     script = core / "scripts/build-xnu-4k-baseline.sh"
     source = script.read_text()
@@ -95,6 +95,8 @@ def enable_appos_media(core):
     link = '  KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES ${XNU_EXTRA_LD_ARCHIVES:-}"'
     require(source.count(flags) == source.count(link) == 1, "Unexpected XNU build hooks")
     source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_APPOS_MEDIA=1"')
+    if trace:
+        source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_BOOT_TRACE=1"')
     script.write_text(source.replace(link, '''  MEDIA="$ROOT/build/rothko-media/libRothkoRamMedia.a"
   python3 "$ROTHKO_MEDIA_BUILDER" "$ROOT" "$ROOT/refer/IOStorageFamily" "$MEDIA"
   KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES -Wl,-force_load,$MEDIA"
@@ -102,7 +104,27 @@ def enable_appos_media(core):
 ''' + link))
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False):
+def trace_builder(work):
+    # Only the F34 read-only transport and logging backend are reused. XNU
+    # changes come exclusively from the ordered device series.
+    media = work / "trace-media"
+    media.mkdir()
+    source = ROOT / "experiments/f27-f34/f34-final"
+    for name in ("build.py", "Runtime.cpp", "RothkoUfsMedia.cpp", "RothkoUfsEngine.cpp",
+                 "RothkoUfsEngine.h", "LabLog.h", "LabLog.cpp"):
+        shutil.copyfile(source / name, media / name)
+    header = media / "LabLog.h"
+    text = header.read_text()
+    require(text.count("K70U-F34:") == 1, "F34 marker context")
+    header.write_text(text.replace("K70U-F34:", "K70U-F35:"))
+    log = media / "LabLog.cpp"
+    with log.open("a") as f:
+        f.write('\n#include "BootTrace.cpp"\n')
+    shutil.copyfile(ROOT / "drivers/RothkoRamMedia/BootTrace.cpp", media / "BootTrace.cpp")
+    return media / "build.py"
+
+
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False):
     pins = tomllib.loads((ROOT / "iphone-reference.toml").read_text(encoding="utf8"))
     revision = pins["iphone_reference"]["revision"]
     soc_revision = pins["source"]["mt6989"]["commit"]
@@ -138,9 +160,10 @@ def build(deps, work, jobs, prepare, reference, appos_media=False):
     subprocess.run([sys.executable, ROOT / "scripts/verify-rothko.py", "--profile",
                     device / pins["iphone_reference"]["path"]], check=True)
     patch_tools(core, deps / "diting", revision)
-    if appos_media:
-        os.environ["ROTHKO_MEDIA_BUILDER"] = str(ROOT / "drivers/RothkoRamMedia/build.py")
-        enable_appos_media(core)
+    if appos_media or trace:
+        builder = trace_builder(work) if trace else ROOT / "drivers/RothkoRamMedia/build.py"
+        os.environ["ROTHKO_MEDIA_BUILDER"] = str(builder)
+        enable_appos_media(core, trace)
     args = ["-D", device, "--local-module", f"soc:mt6989={work / 'soc'}", "--out", work / "out"]
     cli = [sys.executable, core / "unixnu"]
     subprocess.run([*cli, "defconfig", "rothko_defconfig", *args], cwd=core, check=True)
@@ -155,10 +178,10 @@ def build(deps, work, jobs, prepare, reference, appos_media=False):
     require(status["configured"] and board["os"]["name"] == PROFILE
             and board["arch"]["name"] == "arm64e" and board["ipsw"]["product"] == "iPhone18,2"
             and xnu == [pins["iphone_reference"]["xnu_revision"]]
-            and len(status["patch_order"]) == 106 and
+            and len(status["patch_order"]) == 107 and
             Path(status["patch_order"][-1]) == device / "patches/xnu/ios27/0003-optional-appos-media.patch"
-            and Path(status["patch_order"][-2]) == device / "patches/xnu/ios27/0002-typed-notification-handler.patch"
-            and Path(status["patch_order"][-3]) == device / "patches/xnu/ios27/0001-guarded-stack-alignment.patch",
+            and Path(status["patch_order"][-3]) == device / "patches/xnu/ios27/0002-typed-notification-handler.patch"
+            and Path(status["patch_order"][-4]) == device / "patches/xnu/ios27/0001-guarded-stack-alignment.patch",
             "Unexpected target or patch selection")
     (work / "status.json").write_text(json.dumps(status, indent=2), encoding="utf8")
     if prepare:
@@ -177,12 +200,15 @@ def build(deps, work, jobs, prepare, reference, appos_media=False):
     subprocess.run([*cli, "kernel", *args, "-j", str(jobs), "--skip-prelink"], cwd=core, check=True)
     (work / "submodules.txt").write_bytes(git(core, "submodule", "status"))
     verify_native(Path(status["output"]))
-    if appos_media:
+    if appos_media or trace:
         image = Path(status["output"]) / "kernel/kernel.macho"
         names = subprocess.check_output(["llvm-nm", "-j", image], text=True).splitlines()
         require(any("rothkoStartRamMedia" in name for name in names) and
                 any("RothkoRamMedia16doAsyncReadWrite" in name for name in names),
                 "Missing read-only memory transport in linked kernel")
+        if trace:
+            require("_rothkoTrace35" in names and b"ROOTAUTH_RO_ALLOW" not in image.read_bytes(),
+                    "Unexpected F35 diagnostic kernel")
     if reference:
         release_reference(core, args, jobs)
 
@@ -192,7 +218,10 @@ if __name__ == "__main__":
     parser.add_argument("deps", type=Path, help="Directory containing core, soc and diting Git checkouts")
     parser.add_argument("work", type=Path, help="New output directory outside the device repository")
     parser.add_argument("-j", type=int, default=min(os.cpu_count() or 4, 16))
-    parser.add_argument("--appos-media", action="store_true",
+    media = parser.add_mutually_exclusive_group()
+    media.add_argument("--trace-boot", action="store_true",
+                       help="F35 only: read-only sdc93 experiment and bounded startup diagnostics")
+    media.add_argument("--appos-media", action="store_true",
                         help="build the optional DEVELOPMENT-only 24B156 read-only memory transport")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--prepare-only", action="store_true")
@@ -208,4 +237,4 @@ if __name__ == "__main__":
                 and os.access(linker, os.X_OK), "set UNIXNU_LTO_LD to an absolute LTO-enabled ld64 path")
         os.environ["UNIXNU_LTO_LD"] = linker
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
-          args.appos_media)
+          args.appos_media, args.trace_boot)

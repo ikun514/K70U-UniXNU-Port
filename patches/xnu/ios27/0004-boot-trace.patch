@@ -1,0 +1,209 @@
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -79,6 +79,9 @@
+  * Version 2.0.
+  */
+ 
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++#endif
+ #include <sys/param.h>
+ #include <sys/filedesc.h>
+ #include <sys/kernel.h>
+@@ -1013,6 +1016,9 @@
+ 
+ 		bsd_init_kprintf("vfs_mountroot\n");
+ 		if (0 == (err = vfs_mountroot())) {
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++			rothkoTrace35("ROOT", rootdev, 0, 0);
++#endif
+ 			break;
+ 		}
+ 		rootdevice[0] = '\0';
+@@ -1090,9 +1096,15 @@
+ 				native_owner_root_checkpoint(autherr, owner, device);
+ 			}
+ #endif
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++			rothkoTrace35("AUTH", autherr, owner_authorized, rootdev);
++#endif
+ 			if (autherr && !owner_authorized) {
+ 				panic("rootvp not authenticated after mounting");
+ 			}
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++			rothkoTrace35("ACCEPT", rootdev, 0, 0);
++#endif
+ #if defined(XNU_OWNER_ROOT_TRUST) && XNU_OWNER_ROOT_TRUST
+ 			{
+ 				extern volatile int native_owner_root_accepted;
+diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -72,6 +72,9 @@
+  * Version 2.0.
+  */
+ 
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++#endif
+ #include <machine/reg.h>
+ #include <machine/psl.h>
+ #include <stdatomic.h>
+@@ -1641,6 +1644,12 @@
+ exit_with_reason(proc_t p, int rv, int *retval, boolean_t thread_can_terminate, boolean_t perf_notify,
+     int jetsam_flags, struct os_reason *exit_reason)
+ {
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++	if (proc_getpid(p) == 1) {
++		rothkoTrace35("REASON", (unsigned)rv, exit_reason ? exit_reason->osr_namespace : 0,
++		    exit_reason ? exit_reason->osr_code : 0);
++	}
++#endif
+ 	thread_t self = current_thread();
+ 	struct task *task = proc_task(p);
+ 	struct uthread *ut;
+@@ -2038,6 +2047,11 @@
+ void
+ proc_prepareexit(proc_t p, int rv, boolean_t perf_notify)
+ {
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++	if (proc_getpid(p) == 1) {
++		rothkoTrace35("CLEAN", (unsigned)rv, proc_is_shadow(p), p == initproc);
++	}
++#endif
+ 	mach_exception_data_type_t code = 0, subcode = 0, saved_code = 0;
+ 	exception_type_t etype;
+ 
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -78,6 +78,9 @@
+  * is included in support of clause 2.2 (b) of the Apple Public License,
+  * Version 2.0.
+  */
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++#endif
+ #include <machine/reg.h>
+ #include <machine/cpu_capabilities.h>
+ 
+@@ -2102,6 +2105,11 @@
+ 	 * Actually load the image file we previously decided to load.
+ 	 */
+ 	lret = load_machfile(imgp, mach_header, thread, &map, &load_result);
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++	if (proc_getpid(p) == 1 && lret == LOAD_SUCCESS) {
++		rothkoTrace35("ENTRY", load_result.entry_point, load_result.user_stack, 0);
++	}
++#endif
+ 	if (lret != LOAD_SUCCESS) {
+ 		error = load_return_to_errno(lret);
+ 
+@@ -5951,6 +5959,9 @@
+ 		if (old_proc == initproc) {
+ 			/* Take the ref on new proc after proc_refwake_did_exec */
+ 			initproc = new_proc;
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++			rothkoTrace35("SWITCH", proc_getpid(new_proc), proc_is_shadow(old_proc), proc_is_shadow(new_proc));
++#endif
+ 			/* Drop the proc ref on old proc */
+ 			proc_rele(old_proc);
+ 		}
+@@ -9228,6 +9239,9 @@
+ 	for (i = 0; i < sizeof(init_programs) / sizeof(init_programs[0]); i++) {
+ 		printf("load_init_program: attempting to load %s\n", init_programs[i]);
+ 		error = load_init_program_at_path(p, (user_addr_t)scratch_addr, init_programs[i], init_envp);
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++		rothkoTrace35("INIT", i, error, 0);
++#endif
+ 		if (!error) {
+ 			return;
+ 		} else if (error != ENOENT) {
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -2,6 +2,9 @@
+  * Copyright (c) 2000-2022 Apple Inc. All rights reserved.
+  */
+ 
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++#endif
+ #include <kern/bits.h>
+ #include <kern/task.h>
+ #include <kern/thread.h>
+@@ -177,8 +180,14 @@
+ 	}
+ #endif /* CONFIG_DEBUG_SYSCALL_REJECTION */
+ 
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++	unsigned r35_call = pid == 1 ? rothkoTrace35("CALL", code, 0, 0) : 0;
++#endif
+ 	AUDIT_SYSCALL_ENTER(code, proc, uthread);
+ 	error = (*(callp->sy_call))(proc, &uthread->uu_arg[0], &(uthread->uu_rval[0]));
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++	if (r35_call) rothkoTrace35("RETURN", r35_call, code, (unsigned)error);
++#endif
+ 	AUDIT_SYSCALL_EXIT(code, proc, uthread, error);
+ 
+ #if CONFIG_MACF
+@@ -264,6 +273,9 @@
+ 	/*
+ 	 * Get index into sysent table
+ 	 */
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++	if (proc_pid(proc) == 1) rothkoTrace35("RESUME", code, (unsigned)error, 0);
++#endif
+ 	arm_prepare_syscall_return(callp, regs, uthread, error);
+ 
+ 	uthread->uu_flag &= ~UT_NOTCANCELPT;
+diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
+--- a/osfmk/arm64/sleh.c
++++ b/osfmk/arm64/sleh.c
+@@ -26,6 +26,9 @@
+  * @APPLE_OSREFERENCE_LICENSE_HEADER_END@
+  */
+ 
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++#endif
+ #include <arm/caches_internal.h>
+ #include <arm/cpu_data.h>
+ #include <arm/cpu_data_internal.h>
+@@ -1508,6 +1511,10 @@
+ static void
+ handle_user_breakpoint(arm_saved_state_t *state, uint64_t esr __unused)
+ {
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++	extern int proc_selfpid(void);
++	if (proc_selfpid() == 1) rothkoTrace35("BREAK", get_saved_state_pc(state), esr, 0);
++#endif
+ 	exception_type_t           exception = EXC_BREAKPOINT;
+ 	mach_exception_data_type_t codes[2]  = {EXC_ARM_BREAKPOINT};
+ 	mach_msg_type_number_t     numcodes  = 2;
+@@ -1920,6 +1927,11 @@
+ handle_user_abort(arm_saved_state_t *state, uint64_t esr, vm_offset_t fault_addr,
+     fault_status_t fault_code, vm_prot_t fault_type, expected_fault_handler_t expected_fault_handler)
+ {
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++	extern int proc_selfpid(void);
++	const int r35_init = proc_selfpid() == 1;
++	const unsigned r35_fault = r35_init ? rothkoTrace35("FAULT", get_saved_state_pc(state), esr, fault_addr) : 0;
++#endif
+ 	exception_type_t           exc      = EXC_BAD_ACCESS;
+ 	mach_exception_data_type_t codes[2];
+ 	mach_msg_type_number_t     numcodes = 2;
+@@ -1976,6 +1988,12 @@
+ 		if (thread->t_rr_state.trr_fault_state != TRR_FAULT_NONE) {
+ 			thread_reset_pcs_done_faulting(thread);
+ 		}
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
++		if (r35_fault) rothkoTrace35("RESULT", r35_fault, result, 0);
++		if (r35_init && result != KERN_SUCCESS && result != KERN_ABORTED) {
++			rothkoTrace35("FAIL", get_saved_state_pc(state), result, fault_addr);
++		}
++#endif
+ 		if (result == KERN_SUCCESS || result == KERN_ABORTED) {
+ 			return;
+ 		}
