@@ -8,7 +8,7 @@ summary = "Redmi K70 Ultra iPhone iOS 27.2.1 candidate. Host config and patch re
 
 [[area]]
 id = "configuration"
-status = "implemented"
+status = "host-verified"
 components = ["ArmDTPlatform", "ArmCpu", "XnuPrelink"]
 paths = ["board.toml", "feeds.toml", "configs/**", "dts/**", "patches/xnu/series", "unixnu.lock", "scripts/verify-rothko.py", "scripts/resolve-iphone.py", "iphone-reference.toml", ".gitattributes"]
 inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
@@ -18,7 +18,7 @@ findings = ["The main resolver selects arm64e and 103 patches for the external i
 completion = ["Resolve a complete arm64e source tree with no legacy device patches."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
 next_action = ["Audit the MT6989 driver ABI and page size before compiling the kernel."]
-evidence = [{kind = "source", reference = "board.toml", result = "The device selects the iPhone18,2 firmware identity and phone idiom."}]
+evidence = [{kind = "host", reference = "docs/iphone-check.md", command = "python scripts/resolve-iphone.py ../deps", revision = "8eacda86ebe26dd71f618b04f737f75842777617", result = "UniXNU selected the arm64e phone profile and applied 103 patches to ac9718fb. The resulting tree matched fe0381d9. No compilation or hardware run."}]
 
 [[area]]
 id = "firmware"
@@ -28,7 +28,7 @@ paths = ["board.toml", "proprietary-files.txt", "package/**", "local.toml.exampl
 inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Review the UEFI memory reservations and storage handoff offline."]
-findings = ["The earlier BROM incident is unresolved."]
+findings = ["The iPhone profile resolves without building UEFI. The earlier BROM incident remains unresolved."]
 completion = ["Verify handoff and storage ownership before any hardware run."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
 next_action = ["Review the UEFI memory reservations and storage handoff offline."]
@@ -54,7 +54,7 @@ paths = ["dts/rothko.dts", "drivers/NativeRamBlock/**", "configs/rothko_defconfi
 inputs = ["Reserved memory, kernel page size and DMA mappings"]
 configuration = ["The historical 4 KiB bootstrap assumptions are unqualified for arm64e."]
 procedure = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
-findings = ["The historical 4 KiB bootstrap assumptions are unqualified for arm64e."]
+findings = ["UniXNU resolves a 4096-byte CPU page. Hardware compatibility remains unverified."]
 completion = ["Reconcile all CPU and DMA mappings without overlap."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
 next_action = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
@@ -67,7 +67,7 @@ paths = ["drivers/NativeMtkUfs/**", "drivers/NativeAES/**", "drivers/NativeRamBl
 inputs = ["UFS4 controller, root volume and read-only policy"]
 configuration = ["Storage remains disabled and no GPT range has been selected."]
 procedure = ["Audit DMA ownership, bounds and all storage operations before testing reads."]
-findings = ["Storage remains disabled and no GPT range has been selected."]
+findings = ["The resolved profile supplies iPhone volume identifiers. The storage driver remains disabled and no GPT range is selected."]
 completion = ["Establish a verified read-only path and identify the matching root volume."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
 next_action = ["Audit DMA ownership, bounds and all storage operations before testing reads."]
@@ -80,7 +80,7 @@ paths = ["drivers/NativeMobileDisplay/**", "kits/rothko/**", "board.toml"]
 inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
-findings = ["The previous framebuffer ABI is version-specific."]
+findings = ["The resolved ADT selects the phone idiom. The previous framebuffer ABI remains unverified."]
 completion = ["Demonstrate sustained updates at native resolution."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
 next_action = ["Validate stride, format, flush and the iPhone compositor interface."]
