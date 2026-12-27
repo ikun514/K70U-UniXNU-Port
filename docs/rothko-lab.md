@@ -375,3 +375,19 @@ XNU 在写入原生向量基址前的 0x42950348 主动返回。这里确认的�
 在函数前 19 条指令完成、读取 Mach-O flags 后，0xfffffff007c23654 转到探针。探针检查 boot_args、内核头、帧指针、栈和向量基址，发出 SVC 0x7206。EL1t 同步异常入口 0xfffffff007549000 转入原生保存、读取 ESR、分支和恢复寄存器的路径。0xfffffff00754a0e8 在切换栈之前转入诊断处理程序，核对 ELR、SPSR 和异常栈指针后执行 ERET。恢复点检查 ESR，再取 x29 低 32 位和 SCTLR.M 的按位或。C 表示前置条件未满足，F 表示异常路径失败。
 
 `table_probe.py` 在主机上运行实际指令，仅由模型提供 SVC 异常进入时的寄存器切换。正常输出 N:07e53ff1，注入错误异常编号后输出 F:56007207。两条路径均回到 Linux 入口，检查了传参、两套栈、翻译寄存器、线程指针、CPACR 和中断屏蔽状态。此实验不覆盖完整 XNU 异常处理和后续平台初始化。
+
+### b17206 真机结果
+
+[源码 475afaa](https://github.com/ikun514/K70U-UniXNU-Port/commit/475afaa8e5f57e9a7351ba9686fb845625d5a580)，K70U-b17206/boot.lab.bin，64 MiB。仅写 boot_b，沿用 b17201 的 init_boot_b 和 vbmeta_b，保留 A 系统和 LK。硬件 Fastboot 重新枚举后确认活动槽 B，A 可启动。实验前控制台无此标签。读回 boot_b 主体，核对了两条返回分支和全部已装载内核段，静态版本行为 b17206:0:pending!，压缩长度 32,009,435 字节（0x01e86cdb），厂商日志中有六条匹配记录。
+
+恢复后从 42,418 字节 console-ramoops-0 摘录诊断字段。
+
+```text
+[0.000000] Linux version 6.1.162-android14-11-gddab21e1a7ae […] K70U-XNU b17206:N:07e53ff1
+[0.040323] CPU: All CPU(s) started at EL1
+[0.263830] rootfs image is not initramfs (Decoding failed); looks like an initrd
+[0.288319] K70U-ENTRY b17201 pending!
+[1.289967] reboot: Restarting system with command 'bootloader'
+```
+
+原生 XNU 启用 MMU，进入 arm_init，帧指针 0xfffffff007e53ff0 和 SCTLR.M 位组合得到 N:07e53ff1。同步异常向量前段来自 XNU，ERET 来自诊断代码。banner_evidence.py 接受实机记录，拒绝低位清零和阶段改为 C 的样本。尚未执行后续平台初始化。B 重试耗尽后自动回 A，A 已标记成功，sys.boot_completed 为 1，内核版本不含实验标签，KernelSU uid 0，SELinux Enforcing。B 优先级和剩余重试均为 0。
