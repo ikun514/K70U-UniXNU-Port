@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 import struct
 
-from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_INTR
+from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_INTR, UC_HOOK_MEM_WRITE
 import unicorn.arm64_const as ac
 from pack import (BASE, BANNER, BANNER_TEMPLATE, STUB, XNU, PC, START, TABLE_EXIT, TRANSLATE_EXIT,
                   LINUX_PC, TABLE_ROOT, TABLE_WINDOW, VM, decode, require, branch, stage,
@@ -68,7 +68,35 @@ def payload(image, kernel):
     return raw, label
 
 
-def simulate(raw, corrupt=False, fdt=None):
+def model_refresh(cpu, ambiguous):
+    writes = []
+    banks = [0x14001000, 0x14201000, 0x14401000, 0x14601000]
+    dsi, ovl = 0x1420a000, 0x14402000
+    for base in banks+[dsi, ovl]:
+        cpu.mem_map(base, 4096, 3)
+        def collect(c, access, addr, size, value, arg):
+            writes.append((addr, size, value))
+        cpu.hook_add(UC_HOOK_MEM_WRITE, collect, begin=base, end=base+4095)
+
+    def reg(addr, value):
+        cpu.mem_write(addr, struct.pack("<I", value))
+
+    for i in range(1+int(ambiguous)):
+        reg(banks[1]+0x30+i*32, 0x8000)
+        reg(banks[2]+0x30+i*32, 1)
+    reg(ovl+12, 1)
+    reg(ovl+32, (2712 << 16) | 1220)
+    reg(ovl+0x2c, 3)
+    for i, addr in enumerate((0xfd91f000, 0xfe612000)):
+        r = ovl+i*32
+        reg(r+0x30, 0x10021ff)
+        reg(r+0x38, (2712 << 16) | 1220)
+        reg(r+0x44, 4992)
+        reg(r+0xf40, addr)
+    return writes
+
+
+def simulate(raw, corrupt=False, fdt=None, ambiguous=False):
     stop = exit_point(raw)
     vector = raw[STUB-BASE+0x330:STUB-BASE+0x334] == b"SVC1"
     platform = stop == PLATFORM_EXIT
@@ -94,6 +122,9 @@ def simulate(raw, corrupt=False, fdt=None):
         cpu.mem_protect(addr, size, 3)
     cpu.mem_write(TABLE_ROOT, b"\xa5"*SIZE)
     if logo:
+        refresh = raw[BANNER+9:BANNER+15] == b"b17209"
+        if refresh:
+            writes = model_refresh(cpu, ambiguous)
         require(fdt and 40 <= len(fdt) <= 0x400000, "need live FDT on stdin")
         cpu.mem_map(DT, 0x400000, 1)
         cpu.mem_write(DT, fdt)
@@ -103,7 +134,8 @@ def simulate(raw, corrupt=False, fdt=None):
             # Model a zero timer frequency only after both readbacks.
             cpu.reg_write(ac.UC_ARM64_REG_X10, 0)
 
-        cpu.hook_add(UC_HOOK_CODE, omit_delay, begin=0x43bd04bc, end=0x43bd04bc)
+        delay = 0x43bd0624 if refresh else 0x43bd04bc
+        cpu.hook_add(UC_HOOK_CODE, omit_delay, begin=delay, end=delay)
     if platform:
         cpu.mem_protect(0x425a0000, 0x130000, 3)
         cpu.mem_protect(0x43030000, 0x234000, 3)
@@ -210,7 +242,13 @@ def simulate(raw, corrupt=False, fdt=None):
                     pos = ((1194+y)*1248+418)*4
                     expected[pos:pos+384*4] = b"".join(
                         bytes((v, v, v, 255))*3 for v in pic[(y//3)*128:(y//3+1)*128])
-            require(result == (b"D:087bc000" if corrupt else b"L:00002d02"), f"display {result}")
+            success = b"L:00002d02"
+            if refresh:
+                success = b"L:20000000" if ambiguous else b"L:80632d02"
+                allowed = [(0x14201020, 4, 1), (0x14401020, 4, 1),
+                           (0x1420a000, 4, 0), (0x1420a000, 4, 1)]
+                require(writes == ([] if corrupt or ambiguous else allowed), f"display writes {writes}")
+            require(result == (b"D:087bc000" if corrupt else success), f"display {result}")
             for base in (0xfd91f000, 0xfe612000):
                 require(cpu.mem_read(base, len(expected)) == expected, "display layer pixels")
             print(f"{result.decode()} both boot layers match, Linux ABI restored")
@@ -251,3 +289,5 @@ if __name__ == "__main__":
     fdt = sys.stdin.buffer.read(0x400001) if data[STUB-BASE+0x330:STUB-BASE+0x334] == b"LOG1" else None
     simulate(data, fdt=fdt)
     simulate(data, corrupt=True, fdt=fdt)
+    if data[BANNER+9:BANNER+15] == b"b17209":
+        simulate(data, ambiguous=True, fdt=fdt)

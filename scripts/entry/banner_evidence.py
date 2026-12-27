@@ -17,16 +17,27 @@ def table_evidence(body, kernel, console):
     tag = label[9:15]
     n, = struct.unpack_from("<I", body, 8)
     stop = exit_point(raw)
-    if stop == PLATFORM_EXIT and tag == b"b17208":
-        require(n == 32013767 and raw[STUB-BASE+0x330:STUB-BASE+0x334] == b"LOG1",
+    if stop == PLATFORM_EXIT and tag in (b"b17208", b"b17209"):
+        refresh = tag == b"b17209"
+        require(n == (32015598 if refresh else 32013767)
+                and raw[STUB-BASE+0x330:STUB-BASE+0x334] == b"LOG1",
                 "different display carrier")
         require(struct.unpack_from("<6Q", raw, STUB-BASE+4096+40) ==
                 (0xfd91f000, 1, 4992, 1220, 2712, 32), "video settings")
-        require(struct.unpack_from("<I", raw, 0x3bd04b8)[0] == 0xd53be00a, "display helper")
+        freq = 0x3bd0620 if refresh else 0x3bd04b8
+        require(struct.unpack_from("<I", raw, freq)[0] == 0xd53be00a, "display helper")
         pic = raw[0x3be0000:0x3be4000]
         require(pic.count(0) == 10623, "different picture")
         stage_code = b"L"
         value = 2*(len(pic)-pic.count(0))
+        if refresh:
+            results = re.findall(rb"K70U-XNU b17209:L:([0-9a-f]{8})", console)
+            require(len(results) == 1, "missing refresh result")
+            v = int(results[0], 16)
+            require(v >> 28 == 8 and (v >> 24 & 15) < 10 and v >> 20 & 2
+                    and v >> 20 & 12 and 1 <= (v >> 16 & 15) <= 3
+                    and (v & 65535) == value, "unconfirmed display request")
+            value = v
     elif stop == PLATFORM_EXIT:
         require(tag == b"b17207" and n == 32010997, "different platform carrier")
         require(struct.unpack_from("<2I", raw, STUB-BASE+0x740) ==

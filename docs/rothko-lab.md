@@ -452,3 +452,13 @@ display_inputs.py 从本地配套 vendor_boot.img 和 b17208 提取生成 displa
 [源码 2721d92](https://github.com/ikun514/K70U-UniXNU-Port/commit/2721d92f5466f7ef875ff758e516b07ea991cb25)。仅更新 init_boot_b、vbmeta_b，未改 boot_b。机主记录黑屏重启。42456 字节控制台中仍有 b17208:L:00002d02，随后 0.294969 秒出现 `K70U-DRM d01 gate 0`，未请求模块，0.796573 秒请求重启。B 重试耗尽，A 已正常完成启动，Root 正常，SELinux Enforcing。
 
 解包发现 0x12dee72 的版本横幅与 0x21b3af3 的 UTS 版本副本不同。原先在 /proc/version 中查找早期横幅的假设错误。d02 改用非阻塞只读 kmsg，在同一条记录中匹配内核版本和完成标记，分别记录内存盘、横幅和最终条件。主机模拟读取正确记录触发 96 次模块请求，pending 记录没有触发。没有放宽回执要求。
+
+### b17208-d02 真机结果
+
+[源码 2e7987d](https://github.com/ikun514/K70U-UniXNU-Port/commit/2e7987d5176c428c06225151b5e0d55605a90ae6)。核对 init_boot_b、vbmeta_b 与 d02 产物相符。A 已恢复，回读启动原因 kernel_panic。对应的厂商故障记录指向 __pi_strcmp+0xf0/0x140。未保留 console-ramoops-0，无法归因到某个具体模块，也无法证明成功提交画面。停止使用 d02。
+
+### b17209 单帧刷新
+
+截图中显示的 UniXNU 菜单来自上游 [Menu.c](https://github.com/UniXNU/UniXNU/blob/988d8affbe863b62a4101cef5164b8acfd1e555e/package/UniXNUPkg/Library/UniXNULib/Menu.c#L135) 和 [AdvancedLogDxe](https://github.com/UniXNU/UniXNU/blob/988d8affbe863b62a4101cef5164b8acfd1e555e/package/UniXNUPkg/Driver/AdvancedLogDxe/AdvancedLogDxe.c#L383)。当前 B 实验直接进入原生内核，跳过 UEFI 菜单。借鉴独立固件仓库的 [RothkoDisplayDxe](https://github.com/ChallengeThePeak/Silicium-Rothko/blob/68e275f1858886268703cbc23c3fdeaac8a2ad6f/Platforms/Xiaomi/rothkoPkg/Drivers/RothkoDisplayDxe/RothkoDisplayDxe.c#L578)，在 b17208 的 boot_logo.c 编译命令中加 -DLAB_REFRESH，保持相同的入口页和本地 AppleBoot.h，打包标签为 b17209。
+
+确认 ADT、Boot_Video、N12 36 面板、保留区和实时 FDT 中的显示地址后，核对已配置的命令模式、唯一显示同步组、图层格式和内存范围。仅对确认的现有组写使能位，然后把 DSI0 START 从 0 置 1。保留原路由、时钟、DSC 和面板配置。回执高位 8 表示已发出刷新请求，其后依次为组号、寄存器组掩码、图层掩码，低 16 位为非黑采样点数。主机以实机 FDT 配合模拟寄存器运行，返回 L:80632d02。双候选组 L:20000000 和损坏的 SecureDT 末尾 D:087bc000 均未写显示寄存器。回执不能取代屏幕观察。
