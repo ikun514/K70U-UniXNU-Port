@@ -1108,3 +1108,7 @@ THREAD PLATOK BSDINI UNLOCK VFSOUT IOBPUB BSDOUT ROOTIN IOBWAI TIMED! UNLOCK RDA
 驱动只接受门控和电源检查通过、CAP 和版本正确、HCE 全零、REFCLK=3、XOUFS=0x102、IP 原始值 0x01450000 的交接状态。取消原有的门控写入、RTFF 电源切换和参考时钟请求及通知。遇到不同状态时不执行冷启动流程。既不推测固件已授权接管，也不把应答等同于 DMA 可用。后续复位与链路代码仍未实测，专用分区和 DMA 条件继续阻止驱动启用。
 
 AArch64 C++17 编译期样本核对 6 次读取成功及各项异常的停止位置，包括缺少参考时钟请求或应答、异常高位、XOUFS bit 7 已置位、不同 IP 版本。
+
+### F23 实测值适配后的驱动构建
+
+22f40b7 在同一 24B156 编译记录下生成 374288 字节的 NativeMtkUfs.o，ld64 部分链接后 UfsHostLinkTest.o 为 73752 字节。驱动单独导入 193 个名称，独立 XNU 未定义的仍是 7 个存储基类名称。公开基类参与链接后 202 个导入名称均可在独立 XNU 找到。F23 实机使用的仍是 cbd2572 的启动镜像，不含此次驱动。
