@@ -179,7 +179,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False):
             and board["arch"]["name"] == "arm64e" and board["ipsw"]["product"] == "iPhone18,2"
             and xnu == [pins["iphone_reference"]["xnu_revision"]]
             and len(status["patch_order"]) == 107 and
-            Path(status["patch_order"][-1]) == device / "patches/xnu/ios27/0003-optional-appos-media.patch"
+            Path(status["patch_order"][-1]) == device / "patches/xnu/ios27/0004-boot-trace.patch"
+            and Path(status["patch_order"][-2]) == device / "patches/xnu/ios27/0003-optional-appos-media.patch"
             and Path(status["patch_order"][-3]) == device / "patches/xnu/ios27/0002-typed-notification-handler.patch"
             and Path(status["patch_order"][-4]) == device / "patches/xnu/ios27/0001-guarded-stack-alignment.patch",
             "Unexpected target or patch selection")
