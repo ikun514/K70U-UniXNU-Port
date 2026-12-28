@@ -55,6 +55,17 @@ static char *hex(char *p, Word word)
 }
 } // namespace
 
+#if ROTHKO_UFS_TRACE
+extern "C" unsigned rothkoWindow()
+{
+#if defined(ROTHKO_GRAPHICS_SECONDS) && defined(ROTHKO_FAST_RESET)
+    return frozen() ? 0 : ROTHKO_GRAPHICS_SECONDS;
+#else
+    return 0;
+#endif
+}
+#endif
+
 extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 {
     unsigned ticket = 0;
@@ -92,6 +103,11 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "SERVICES") || same(kind, "CPUS")) {
         static unsigned jobs;
         if (next(jobs) > 768) return 0;
+    } else if (same(kind, "WINDOW") || same(kind, "CENSUS") || same(kind, "REGISTRY") ||
+               same(kind, "APPSTART") || same(kind, "APPCALL") || same(kind, "APPERROR") ||
+               same(kind, "LIVE")) {
+        static unsigned samples;
+        if (!same(kind, "WINDOW") && next(samples) > 640) return 0;
     } else if (same(kind, "SPRING") || same(kind, "BACKBOARD")) {
         static unsigned samples;
         if (next(samples) > 64) return 0;
@@ -128,7 +144,10 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     *p = 0;
     rothkoPmsgStage(kind, line);
 #if defined(ROTHKO_FAST_RESET)
-    if ((same(kind, "CLEAN") && !b && c == 1) || (same(kind, "RETURN") && a >= 8192))
+    static bool timed;
+    if (same(kind, "WINDOW") && !c && rothkoWindow()) timed = true;
+    if ((same(kind, "CLEAN") && !b && c == 1) || (same(kind, "WINDOW") && c == 1) ||
+        (!timed && same(kind, "RETURN") && a >= 8192))
         finishSample();
 #endif
     return ticket;

@@ -119,7 +119,115 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
  #include <kern/assert.h>
  #include <kern/clock.h>
  #include <kern/locks.h>
-@@ -183,10 +199,43 @@
+@@ -44,6 +60,107 @@
+ #endif  /* CONFIG_DTRACE */
+ 
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#include <kern/thread_call.h>
++extern unsigned rothkoWindow(void);
++extern void rothkoServiceSnapshot(unsigned);
++
++/* Only fixed process names have identifiers. No argv, ports or credentials. */
++static unsigned
++rothko_role(proc_t p)
++{
++	static const char *const names[] = {
++		"SpringBoard", "backboardd", "WindowServer", "mobileactivation",
++		"securityd", "keybagd", "runningboardd", "watchdogd", "trustd",
++		"notifyd", "logd", "coreauthd", "usermanagerd", "configd",
++		"launchservicesd", "mediaserverd", "xpcproxy"
++	};
++	for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
++		if (p->p_comm[0] == names[i][0] &&
++		    !strncmp(p->p_comm, names[i], sizeof(p->p_comm))) return i + 1;
++	}
++	return 0;
++}
++
++struct rothko_activity {
++	unsigned role, count;
++	uint64_t last, failure;
++};
++static struct rothko_activity activity[512];
++static unsigned last_launchd_call;
++static thread_call_t graphics_timer;
++static unsigned graphics_elapsed;
++
++struct rothko_census {
++	unsigned phase, processes, proxies;
++};
++
++static int
++rothko_inspect(proc_t p, void *arg)
++{
++	struct rothko_census *scan = arg;
++	unsigned pid = (unsigned)proc_pid(p), role = rothko_role(p);
++	scan->processes++;
++	if (!role || (role == 17 && ++scan->proxies > 3)) return PROC_RETURNED;
++	unsigned total = 0, waiting = 0, hint = 0, flags = 0;
++	task_t task = proc_task(p);
++	if (task && task_lock_try(task)) {
++		thread_t t;
++		queue_iterate(&task->threads, t, thread_t, task_threads) {
++			unsigned state = (unsigned)__atomic_load_n(&t->state, __ATOMIC_RELAXED);
++			if (!total) {
++				flags = state;
++				if (state & TH_WAIT) hint = (unsigned)t->block_hint;
++			}
++			total++;
++			if (state & TH_WAIT) waiting++;
++		}
++		task_unlock(task);
++	} else {
++		total = 0xffff;
++	}
++	uint64_t threads = ((uint64_t)total << 48) | ((uint64_t)waiting << 32) |
++	    ((uint64_t)flags << 16) | hint;
++	rothkoTrace35("LIVE", (scan->phase << 8) | role, pid, threads);
++	if (pid < 512 && __atomic_load_n(&activity[pid].role, __ATOMIC_ACQUIRE) == role) {
++		struct rothko_activity *entry = &activity[pid];
++		unsigned count = __atomic_load_n(&entry->count, __ATOMIC_RELAXED);
++		rothkoTrace35("APPCALL", pid, count, __atomic_load_n(&entry->last, __ATOMIC_RELAXED));
++		uint64_t failure = __atomic_load_n(&entry->failure, __ATOMIC_RELAXED);
++		if (failure) rothkoTrace35("APPERROR", pid, failure >> 32, (unsigned)failure);
++	}
++	return PROC_RETURNED;
++}
++
++/* A delayed call observes live jobs even if PID 1 stops returning to userspace. */
++static void
++rothko_schedule(unsigned delay)
++{
++	uint64_t deadline;
++	clock_interval_to_deadline(delay, 1000000000U, &deadline);
++	graphics_elapsed += delay;
++	thread_call_enter_delayed(graphics_timer, deadline);
++}
++
++static void
++rothko_graphics_tick(thread_call_param_t a, thread_call_param_t b)
++{
++	(void)a;
++	(void)b;
++	unsigned limit = rothkoWindow();
++	if (!limit) return;
++	struct rothko_census scan = { .phase = graphics_elapsed };
++	proc_iterate(PROC_ALLPROCLIST | PROC_NOWAITTRANS, rothko_inspect, &scan, NULL, NULL);
++	rothkoTrace35("CENSUS", scan.phase, scan.processes, scan.proxies);
++	unsigned call = __atomic_load_n(&last_launchd_call, __ATOMIC_RELAXED);
++	rothkoServiceSnapshot(call);
++	if (scan.phase >= limit) {
++		rothkoTrace35("WINDOW", scan.phase, call, 1);
++	} else {
++		rothko_schedule(MIN(5U, limit - scan.phase));
++	}
++}
++#endif
+ extern void
+ unix_syscall(struct arm_saved_state * regs, thread_t thread_act, struct proc * proc);
+ 
+ static int      arm_get_syscall_args(uthread_t, struct arm_saved_state *, const struct sysent *);
+@@ -183,10 +300,60 @@
  #if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
  	unsigned r35_call = pid == 1 ? rothkoTrace35("CALL", code, 0, 0) : 0;
 +#if defined(ROTHKO_CACHE_TRACE)
@@ -129,15 +237,27 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 +		rothkoTrace35("MEMORY", r35_call, max_mem, memorystatus_available_pages);
 +	}
 +	if (r35_call && (code == 328 || code == 521)) rothko_signal_stack(r35_call, code);
-+	if (pid > 1 && (proc->p_comm[0] == 'S' || proc->p_comm[0] == 'b')) {
-+		static unsigned spring, backboard;
-+		unsigned *counter = !strncmp(proc->p_comm, "SpringBoard", sizeof(proc->p_comm)) ? &spring :
-+		    !strncmp(proc->p_comm, "backboardd", sizeof(proc->p_comm)) ? &backboard : NULL;
-+		if (counter) {
-+			unsigned n = __atomic_add_fetch(counter, 1u, __ATOMIC_RELAXED);
-+			if (!(n & (n - 1)))
-+				rothkoTrace35(counter == &spring ? "SPRING" : "BACKBOARD", pid, n, code);
++	if (r35_call) {
++		__atomic_store_n(&last_launchd_call, r35_call, __ATOMIC_RELAXED);
++		if (r35_call == 4096 && rothkoWindow()) {
++			graphics_timer = thread_call_allocate(rothko_graphics_tick, NULL);
++			rothkoTrace35("WINDOW", rothkoWindow(), r35_call, graphics_timer ? 0 : 2);
++			if (graphics_timer) rothko_schedule(2);
 +		}
++	}
++	unsigned role = pid > 1 && pid < 512 ? rothko_role(proc) : 0;
++	struct rothko_activity *entry = role ? &activity[pid] : NULL;
++	if (entry) {
++		if (__atomic_load_n(&entry->role, __ATOMIC_ACQUIRE) != role) {
++			__atomic_store_n(&entry->count, 0, __ATOMIC_RELAXED);
++			__atomic_store_n(&entry->failure, 0, __ATOMIC_RELAXED);
++			__atomic_store_n(&entry->role, role, __ATOMIC_RELEASE);
++		}
++		unsigned n = __atomic_add_fetch(&entry->count, 1u, __ATOMIC_RELAXED);
++		__atomic_store_n(&entry->last, ((uint64_t)code << 32) | 0xffffffffu, __ATOMIC_RELAXED);
++		if (role <= 2 && !(n & (n - 1)))
++			rothkoTrace35(role == 1 ? "SPRING" : "BACKBOARD", pid, n, code);
++		if (role < 17 && n == 1) rothkoTrace35("APPSTART", role, pid, code);
 +	}
 +#endif
  #endif
@@ -146,6 +266,11 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
  #if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
  	if (r35_call) rothkoTrace35("RETURN", r35_call, code, (unsigned)error);
 +#if defined(ROTHKO_CACHE_TRACE)
++	if (entry) {
++		uint64_t result = ((uint64_t)code << 32) | (unsigned)error;
++		__atomic_store_n(&entry->last, result, __ATOMIC_RELAXED);
++		if (error) __atomic_store_n(&entry->failure, result, __ATOMIC_RELAXED);
++	}
 +	if (r35_call && code == 244 && !error) {
 +		extern void rothkoSpawnProgress(unsigned);
 +		rothkoSpawnProgress(r35_call);

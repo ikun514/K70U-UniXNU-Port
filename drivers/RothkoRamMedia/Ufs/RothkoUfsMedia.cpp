@@ -269,25 +269,39 @@ extern "C" void rothkoServiceSnapshot(unsigned call)
         "IOFramebuffer", "IOMobileFramebuffer", "IOGPU", "IOSurfaceRoot",
         "IOHIDSystem", "IOHIDEventService", "IOHIDDevice", "AppleMultitouchDevice",
         "AppleARMWatchdogTimer", "IOCPU", "IOMedia", "IOTimeSyncClockManager",
+        "AGXAccelerator", "AGXDevice", "IOAccelerator", "IOGPUDevice",
+        "AppleMobileFramebuffer", "IODisplay", "IOHIDEventSystem", "IOHIDUserDevice",
+        "AppleMultitouchSPI", "IOHIDInterface", "AppleCredentialManager", "IOCryptoAccelerator",
+        "AppleSEPKeyStore", "AppleBiometricSensor", "AppleKeyStoreUserClient", "AppleDisplay",
     };
-    unsigned checked = 0, present = 0, timers = 0;
-    for (unsigned i = 0; i < sizeof(classes) / sizeof(classes[0]); ++i) {
-        auto *query = IOService::serviceMatching(classes[i]);
-        if (!query) continue;
+    // A per-class query returns null both on an empty set and on failure.
+    // Inspect one complete matched-service set and independently report which
+    // metaclasses exist. Only a valid nonempty enumeration establishes absence.
+    constexpr unsigned count = sizeof(classes) / sizeof(classes[0]);
+    static_assert(count <= 32, "class bitset");
+    unsigned checked = 0, present = 0, timers = 0, loaded = 0, total = 0;
+    const OSMetaClass *meta[count] = {};
+    for (unsigned i = 0; i < count; ++i) {
+        meta[i] = OSMetaClass::getMetaClassWithName(classes[i]);
+        if (meta[i]) loaded |= 1U << i;
+    }
+    auto *query = IOService::serviceMatching("IOService");
+    if (query) {
         auto *it = IOService::getMatchingServices(query);
         query->release();
-        if (!it) continue;
-        bool alive = false;
-        while (auto *obj = it->getNextObject()) {
-            auto *service = OSDynamicCast(IOService, obj);
-            if (service && !service->isInactive()) { alive = true; break; }
+        if (it) {
+            while (auto *obj = it->getNextObject()) {
+                auto *service = OSDynamicCast(IOService, obj);
+                if (!service || service->isInactive()) continue;
+                ++total;
+                for (unsigned i = 0; i < count; ++i)
+                    if (meta[i] && service->metaCast(meta[i])) present |= 1U << i;
+            }
+            if (it->isValid() && total) checked = static_cast<unsigned>((1ULL << count) - 1);
+            it->release();
         }
-        if (it->isValid()) {
-            checked |= 1U << i;
-            if (alive) present |= 1U << i;
-        }
-        it->release();
     }
+    rothkoTrace35("REGISTRY", call, total, loaded);
     for (unsigned i = 0; i < 8; ++i)
         if (__atomic_load_n(&armcpu_core_timer[i], __ATOMIC_RELAXED)) timers |= 1U << i;
     rothkoTrace35("SERVICES", call, checked, present);

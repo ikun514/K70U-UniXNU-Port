@@ -70,6 +70,10 @@ int main() {
     rothkoTrace35("BACKBOARD", 61, 8, 375);
     rothkoTrace35("EXEC", 9, rothkoJobId("/usr/libexec/logd"), 0);
     rothkoTrace35("SPAWN", 10, rothkoJobId("/private/hidden"), 2);
+    rothkoTrace35("LIVE", (7 << 8) | 4, 40, (3ULL << 48) | (2ULL << 32) | (1 << 16) | 2);
+    rothkoTrace35("LIVE", (2 << 8) | 2, 35, 0xffffULL << 48);
+    rothkoTrace35("APPCALL", 40, 250, (375ULL << 32) | 0xffffffff);
+    rothkoTrace35("REGISTRY", 731, 36, 0x6080);
     rothkoTrace35("SERVICES", 731, 65534, 24576);
     rothkoTrace35("CPUS", 0, 0, 1);
     rothkoTrace35("CHILD", 9, 11, (2ULL << 32) | 11);
@@ -172,7 +176,15 @@ int main() {
     assert(!requests && !gHeader);
     page[1] = page[2] = 0;
     boot(4);
+#ifdef ROTHKO_GRAPHICS_SECONDS
+    assert(rothkoWindow() == 20);
+    rothkoTrace35("WINDOW", 20, 4096, 0);
     rothkoTrace35("RETURN", 8192, 375, 0);
+    assert(!requests);
+    rothkoTrace35("WINDOW", 20, 15000, 1);
+#else
+    rothkoTrace35("RETURN", 8192, 375, 0);
+#endif
     assert(requests == 1);
     page[1] = page[2] = 0;
     boot(5);
@@ -208,6 +220,12 @@ def run(compiler):
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         pilot = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
         decoded = list(DECODE(pilot))
+        source.write_text("#define ROTHKO_FAST_RESET 1\n#define ROTHKO_GRAPHICS_SECONDS 20\n" + HOST + log + RESET)
+        subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
+        assert subprocess.check_output([exe]).replace(b"\r\n", b"\n") == pilot
+        service, = [line for line in lines if line.startswith("SERVICES ")]
+        assert "active=IOCPU,IOMedia unknown=IOAESAccelerator,AGXAccelerator" in service
+        assert "no_match=AppleKeyStore,AppleSEPManager" in service
         assert "RESET remaining=5 crc=ok trailing=430" in list(DECODE(pilot + bytes(430)))
         assert "RESET remaining=5 crc=ok trailing=0" in decoded and any("K70PAN" in x for x in decoded)
         try:
@@ -223,7 +241,10 @@ def run(compiler):
                          "SPAWN pid=9 job=1583682340 error=0",
                          "SPAWN pid=10 job=0 error=2",
                          "CHILD pid=9 status=11 namespace=2 reason32=11",
-                         "SERVICES call=731 checked=65534 present=24576 active=IOCPU,IOMedia unknown=IOAESAccelerator",
+                         "LIVE seconds=7 role=mobileactivationd pid=40 threads=3 waiting=2 first_state=1 first_hint=2",
+                         "LIVE seconds=2 role=backboardd pid=35 threads=unknown",
+                         "APPCALL pid=40 calls=250 syscall=375 error=pending",
+                         "REGISTRY call=731 providers=36 loaded=24704 classes=IOSurfaceRoot,IOCPU,IOMedia",
                          "CPUS requested=0 secondaries=0 timers=1",
                          "SIGNAL call=2856 syscall=328 error=0",
                          "FRAME call=2856 index=2 pc=0x180001234",

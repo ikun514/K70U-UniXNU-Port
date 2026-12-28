@@ -9,9 +9,21 @@ SERVICES = (
     "IOFramebuffer", "IOMobileFramebuffer", "IOGPU", "IOSurfaceRoot",
     "IOHIDSystem", "IOHIDEventService", "IOHIDDevice", "AppleMultitouchDevice",
     "AppleARMWatchdogTimer", "IOCPU", "IOMedia", "IOTimeSyncClockManager",
+    "AGXAccelerator", "AGXDevice", "IOAccelerator", "IOGPUDevice",
+    "AppleMobileFramebuffer", "IODisplay", "IOHIDEventSystem", "IOHIDUserDevice",
+    "AppleMultitouchSPI", "IOHIDInterface", "AppleCredentialManager", "IOCryptoAccelerator",
+    "AppleSEPKeyStore", "AppleBiometricSensor", "AppleKeyStoreUserClient", "AppleDisplay",
 )
+ROLES = ("unknown", "SpringBoard", "backboardd", "WindowServer", "mobileactivationd",
+         "securityd", "keybagd", "runningboardd", "watchdogd", "trustd", "notifyd",
+         "logd", "coreauthd", "usermanagerd", "configd", "launchservicesd", "mediaserverd", "xpcproxy")
 FIELDS = {
+    "CENSUS": "seconds processes proxies", "WINDOW": "seconds call state",
+    "APPSTART": "role pid syscall", "APPERROR": "pid syscall error",
+    "LIVE": "seconds role pid threads waiting first_state first_hint",
+    "APPCALL": "pid calls syscall error",
     "SPRING": "pid sample syscall", "BACKBOARD": "pid sample syscall",
+    "REGISTRY": "call providers loaded",
     "SLOT": "remaining priority_a priority_b",
     "SIGNAL": "call syscall error", "FRAME": "call index pc",
     "MEMORY": "call max_bytes available_pages",
@@ -123,14 +135,31 @@ def decode(log):
             parts.add(words[0])
         if kind == "LOOKUP":
             label += " " + groups.get(words[0], "unknown")
+        if kind == "LIVE":
+            stamp, pid, packed = words
+            words = [stamp >> 8, stamp & 255, pid, *(packed >> i & 65535 for i in (48, 32, 16, 0))]
+        if kind == "APPCALL":
+            words = [words[0], words[1], words[2] >> 32, words[2] & 0xffffffff]
         if kind == "CHILD":
             names = "pid status namespace reason32"
             words = [words[0], words[1], words[2] >> 32, words[2] & 0xffffffff]
         for name, value in zip(names.split(), words):
             radix = "#x" if name in ("mount_device", "selected_device", "rootdev", "entry", "stack", "header", "esr", "far", "pc", "slide", "maximum", "lr", "sp") else "d"
-            fields.append(f"{name}={value:{radix}}")
+            if name == "role" and value < len(ROLES):
+                fields.append("role=" + ROLES[value])
+            elif kind == "APPCALL" and name == "error" and value == 0xffffffff:
+                fields.append("error=pending")
+            elif kind == "LIVE" and name == "threads" and value == 65535:
+                fields.append("threads=unknown")
+                break
+            else:
+                fields.append(f"{name}={value:{radix}}")
+        if kind == "REGISTRY":
+            registered = [n for i, n in enumerate(SERVICES) if words[2] & (1 << i)]
+            fields.append("classes=" + (",".join(registered) or "-"))
         if kind == "SERVICES":
-            for field, bits in (("active", words[2] & words[1]), ("unknown", ~words[1])):
+            for field, bits in (("active", words[2] & words[1]), ("unknown", ~words[1]),
+                                ("no_match", words[1] & ~words[2])):
                 found = [name for i, name in enumerate(SERVICES) if bits & (1 << i)]
                 fields.append(field + "=" + (",".join(found) or "-"))
         yield label + " " + " ".join(fields)
