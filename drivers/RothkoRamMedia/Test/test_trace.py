@@ -50,6 +50,10 @@ int main() {
     for (unsigned i=0; i<80; ++i) rothkoTrace35("AKSSTATE", 3, 7, 0);
     for (unsigned i=0; i<50; ++i) rothkoTrace35("MKICK", 1, 0, 1);
     rothkoTrace35("MREFRESH", 3, 64, 60);
+    rothkoTrace35("MSTACK", (65ULL<<32) | 7, 1072, 1ULL<<32);
+    rothkoTrace35("MFRAME", 7, 0, 0x192120000);
+    rothkoTrace35("MSTACK", (65ULL<<32) | 8, 334, 14);
+    for (unsigned i=0; i<400; ++i) rothkoTrace35("MFRAME", 9, i, 0x180103004);
     rothkoIORequest("backboardd", "IOFIND", "NativeLegacyDisplay", 0, 0);
     rothkoTrace35("AKSPID", 65, 2, 0);
     for (unsigned i=0; i<60; ++i)
@@ -278,6 +282,10 @@ def run(compiler):
         assert lines.count("AKSSTATE event=3 selector=7 result=0") == 48
         assert lines.count("MKICK subscribed=1 pending=0 powered=1") == 48
         assert "MREFRESH event=3 value=64 detail=60" in lines
+        assert "MSTACK pid=65 sample=7 site=1072 frames=1 error=0" in lines
+        assert "MFRAME sample=7 index=0 pc=0x192120000" in lines
+        assert "MSTACK pid=65 sample=8 site=334 frames=0 error=14" in lines
+        assert sum(s.startswith(("MFRAME ", "MSTACK ")) for s in lines) == 374
         assert "IOFIND role=backboardd target=NativeLegacyDisplay reserved=0 result=0x00000000" in lines
         assert "AKSPID pid=65 event=2 result=0" in lines
         assert lines.count("MSEND pid=65 seconds=22 receiver=28 depth=5 limit=5 msgid=4294967295") == 48
