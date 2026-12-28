@@ -16,6 +16,7 @@
 #include <mach/kmod.h>
 #include "OriginalLegacyFramebufferABI.h"
 #include "RothkoSwap.h"
+#include "UfsConfig.h"
 #include "RothkoPanel.h"
 
 extern "C" {
@@ -363,6 +364,10 @@ void rothkoStartDisplay()
     stage(7, matched);
     bool started = matched && launch(display, nub);
     stage(12, started);
+#if defined(ROTHKO_CPU_COMPOSITOR)
+    extern void rothkoStartCPUDisplay(IOService *);
+    if (started) rothkoStartCPUDisplay(nub);
+#endif
     if (!started) {
         if (attached) nub->detachFromParent(bus, gIODTPlane);
         if (ready) { nub->stop(parent); nub->detach(parent); }

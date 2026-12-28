@@ -116,14 +116,24 @@ def enable_appos_media(core, trace=False, wake=False, audit=False, trust=False, 
 ''' + link))
 
 
-def stage_mobile(target, donor, revision):
+def stage_mobile(target, donor, revision, cpu_compositor=False):
     """Use only the pinned 24B156 interface generator, never the donor SoC backend."""
     for name in ("scripts/build-diting-ios27-drivers.py", "configs/legacy-display-24B156.json"):
         (target / Path(name).name).write_bytes(git(donor, "show", f"{revision}:{name}"))
     for source in ("RothkoRamMedia/NativeLegacyDisplay.cpp", "RothkoRamMedia/RothkoSwap.h",
                    "NativeMobileDisplay/NativeLegacyRequest.h", "NativeKeyStoreEvents/NativeKeyStoreEvents.cpp"):
         shutil.copyfile(ROOT / "drivers" / source, target / Path(source).name)
+    if cpu_compositor:
+        manifest = git(donor, "show", f"{revision}:configs/diting-iogpu-24B156.json")
+        spec = json.loads(manifest)
+        require(spec["guest"] == "24B156" and spec["instance_bytes"] == 136 and
+                spec["virtual_entries"] == 168 and spec["operational_overrides"] == [],
+                "Unexpected IOAcceleratorES layout")
+        (target / "diting-iogpu-24B156.json").write_bytes(manifest)
+        shutil.copyfile(ROOT / "drivers/RothkoRamMedia/RothkoCPUDisplay.cpp", target / "RothkoCPUDisplay.cpp")
     with (target / "UfsConfig.h").open("a", encoding="ascii") as flags:
+        if cpu_compositor:
+            flags.write("#define ROTHKO_CPU_COMPOSITOR 1\n")
         flags.write("#define ROTHKO_MOBILE_DISPLAY 1\n")
 
 
@@ -131,7 +141,9 @@ def trace_builder(work, anchor=None, g1=False, probe_io=False, matching=None):
     return MEDIA["stage"](work / "trace-media", anchor, g1, probe_io, matching)
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False):
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False):
+    if cpu_compositor:
+        require(mobile_display, "--cpu-compositor requires --mobile-display")
     if mobile_display:
         require(boot_frame and fast_reset and ram_var and matching == "trust",
                 "--mobile-display requires the timed F44 RAM Data boot frame")
@@ -195,7 +207,7 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                     for name in ("BootFrame.cpp", "RothkoPanel.h"):
                         shutil.copyfile(ROOT / "drivers/RothkoRamMedia" / name, builder.parent / name)
         if mobile_display:
-            stage_mobile(builder.parent, deps / "diting", revision)
+            stage_mobile(builder.parent, deps / "diting", revision, cpu_compositor)
         os.environ["ROTHKO_MEDIA_BUILDER"] = str(builder)
         enable_appos_media(core, trace, matching in ("wake", "trust"), matching == "audit", matching == "trust", boot_frame)
     if matching in ("audit", "trust"):
@@ -283,6 +295,8 @@ if __name__ == "__main__":
                        help="F44: HS-G1, signed source storage, owner-verified root trust and SystemOS union")
     media.add_argument("--audit-media", type=Path, metavar="PUBLIC_ANCHOR",
                        help="F42: HS-G1, signed source storage and read-only mounted-device audit")
+    parser.add_argument("--cpu-compositor", action="store_true",
+                        help="publish the 24B156 IOAcceleratorES base without hardware plug-ins")
     parser.add_argument("--mobile-display", action="store_true",
                         help="24B156 mobile framebuffer and ephemeral KeyStore state on the lab phone")
     parser.add_argument("--boot-frame", action="store_true",
@@ -326,4 +340,4 @@ if __name__ == "__main__":
     probe = args.probe_media or args.sync_os or args.sample_os or args.trace_wake or args.audit_media or args.trust_media
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
           args.appos_media, args.trace_boot, args.verified_media or args.g1_media or probe,
-          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display)
+          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor)

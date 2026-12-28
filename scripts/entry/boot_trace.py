@@ -40,6 +40,7 @@ IO_CLASSES = (
         "IOFBMainDisplay", "IOFBDisplayType", "DisplayVendorID", "DisplayProductID",
         "DisplayAttributes", "display-size", "display-id", "display-count", "display-pipes",
         "panel-id", "IOHIDEventServiceProperties", "NativeLegacyDisplay", "AppleKeyStoreUserClient",
+        "IOAcceleratorES", "RothkoCPUDisplay", "IOSurfaceAccelerator",
 )
 IO_REQUESTS = {
     "IOPATH": "role target reserved found", "IOCHILD": "role target reserved iterator",
@@ -50,6 +51,7 @@ IO_REQUESTS = {
 }
 FIELDS = {
     **IO_REQUESTS,
+    "CPUDISP": "stage status detail",
     "MOBILE": "stage status detail", "MCLIENT": "pid type result",
     "MSTACK": "pid sample site frames error", "MFRAME": "sample index pc",
     "MREFRESH": "event value detail", "MKICK": "subscribed pending powered",

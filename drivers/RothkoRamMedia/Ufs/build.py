@@ -42,6 +42,7 @@ def build(tree: Path, storage: Path, output: Path):
             sources += (HERE / "BootFrame.cpp",)
         display = HERE / "NativeLegacyDisplay.cpp"
         aks = HERE / "NativeKeyStoreEvents.cpp"
+        cpu = HERE / "RothkoCPUDisplay.cpp"
         if display.is_file():
             abi_tools = runpy.run_path(str(HERE / "build-diting-ios27-drivers.py"))
             abi = abi_tools["emit_legacy_display_header"](
@@ -50,6 +51,8 @@ def build(tree: Path, storage: Path, output: Path):
                     abi["methods"]["validateSwap"] != 313 or abi["methods"]["kickSwapQueue"] != 307):
                 raise ValueError("Unexpected 24B156 display family")
             sources += (display, aks)
+            if cpu.is_file():
+                sources += (cpu,)
         cpp_record = record
         if (HERE / "UfsAnchor.h").is_file():
             sources += (HERE / "verified_root.c", HERE / "xnu_crypto.c")
@@ -58,7 +61,7 @@ def build(tree: Path, storage: Path, output: Path):
             record = c_record if path.suffix == ".c" else cpp_record
             dest = root / (path.stem + ".o")
             flags = ["-fno-lto", "-Wno-error=missing-designated-field-initializers"]
-            if path in (display, aks):
+            if path in (display, aks, cpu):
                 flags += ["-Wno-error=deprecated-declarations", "-Wno-error=overloaded-virtual"]
             if path.name == "BootFrame.cpp" or path == display:
                 for inc in ("pexpert", "osfmk"):
@@ -66,7 +69,7 @@ def build(tree: Path, storage: Path, output: Path):
             if path == base:
                 flags.append("-Wno-error=deprecated-declarations")
             cmd = compiler(record, path, dest, ["-I", str(root), "-I", str(HERE)], flags)
-            if path in (base, HERE / "RothkoUfsMedia.cpp", display, aks):
+            if path in (base, HERE / "RothkoUfsMedia.cpp", display, aks, cpu):
                 symbol = "__GLOBAL__sub_I_" + path.name
                 assembly = dest.with_suffix(".s")
                 cmd[cmd.index("-c")] = "-S"
@@ -95,6 +98,9 @@ def build(tree: Path, storage: Path, output: Path):
             if path == display:
                 # The pinned generator verifies the complete compiled vtable before binding.
                 objects.extend(abi_tools["build_legacy_display_bindings"](abi, dest, root, triple[9:]))
+            if path == cpu:
+                objects.extend(abi_tools["build_iogpu_accelerator_bindings"](
+                    HERE / "diting-iogpu-24B156.json", root, triple[9:]))
             objects.append(dest)
         archive = root / "libRothkoRamMedia.a"
         subprocess.run(["llvm-ar", "rcs", archive, *objects], check=True)
