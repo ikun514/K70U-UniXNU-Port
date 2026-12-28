@@ -615,3 +615,12 @@ Android A 当前绑定的模块为 `focaltech_touch_rothko`，驱动信息确认
 - **37 至 42 秒快照间 backboardd 首次打开原生显示客户端**，MCLIENT type=0 result=0。共 4 个进程打开成功。backboardd 调用 IOMobileFramebufferUserClient 14 次。88、18、8、29 和两次 72 成功，15 返回 0xe00002bc，57、22、33、三次 79 和 74 返回 0xe00002c7。AppleCLCD 和 AppleM2ScalerCSCDriver 未找到。未观察到 MSWAP 或 MCOMMIT。两层启动图仍各读回 51,849 个非黑像素，机主不在场，屏幕内容未获确认。下一步直接检查 24B156 刷新订阅列表，不能单凭编号认定 72 的语义。
 - 12 秒快照中 SpringBoard 曾向 notifyd 发送时排满 32/32，27 秒快照中 backboardd 曾向 logd 发送时排满 1/1，均继续前进。55 秒时 PID 1 #18161，SpringBoard（29）696 次，3 线程均等待，首线程提示端口接收。backboardd 1,875 次，10 线程中 8 个等待，首线程提示信号量。未见 APPTRAP 或两进程 CHILD。另 19 次 SIGKILL 包括 keybagd，原因待定。没有 PID 1 REASON、BREAK、FAIL 或 K70PAN。尚不足以判定早前的 SIGTRAP 已解决。
 - HS-G1 104.78 MiB/s，`ACCEPT`、`SYS_MOUNT_OK: /dev/disk1s1`、`DYLD_FLAGS_8`、81/81、SYS64K、RAMVAR 8/0/31。7 次 ACTIVE，20:29:43 从 B 启动，首轮 387,942 字节，单起点，CRC 正确、剩余 5 次、尾随 0。331 秒 ADB，344 秒 Android A 完成，SELinux Enforcing，A 成功，B 优先级和次数归零。
+
+### F44z 真机结果
+
+源码 `50b41e1`，镜像 `K70U-F44z/boot.lab.bin`，采用 [刷新通知](linux-build.md#f44z-刷新通知)。原生内核 24,067,088 字节，严格预链接 93,601,792 字节，0 未解析、0 存根。与 F44y 比较，子类为清理定时器覆写 stop、free，其余 204+8 个原生分支目标均未变。AVB 验证 49,831,936 字节。云机和启动盘已删除。仅刷 `boot_b`，正常切槽。
+
+- 16 次 SERVICES 均匹配三项。backboardd（65）打开 AppleKeyStore 和 NativeLegacyDisplay，type=0、result=0。明确识别到 AppleKeyStoreUserClient 的 0、17、35、17、7、17，全部成功。IOMobileFramebufferUserClient 的 14 条方法及结果与 F44y 相同。两次 72 返回成功。
+- MREFRESH 0 返回周期 216,666、状态 0。45 条空闲抽样均为上电、累计通知 0。未观察到订阅、MKICK、MSWAP、MCOMMIT。故不能根据其他版本的选择器 72 推断本轮已订阅 VSYNC。双缓冲读回各 51,849 个启动图非黑像素，pulse=5。没有用户态画面证据。
+- 55 秒 PID 1 #16019，backboardd 1,954 次，9 线程中 6 个等待，首线程提示 6，多次快照末条 BSD 调用为 334（__semwait_signal）。SpringBoard 701 次，4 线程中 3 个等待，首线程提示 2。进程级最后调用不能直接归属首线程。未见两者 CHILD 或 APPTRAP，另有 6 个 SIGKILL。没有 PID 1 REASON、BREAK、FAIL 或 K70PAN。下一轮定位实际用户态等待栈。
+- HS-G1 104.80 MiB/s，`ACCEPT`、`SYS_MOUNT_OK: /dev/disk3s1`、`DYLD_FLAGS_8`、81/81、SYS64K、RAMVAR 8/0/31。20:51:31 从 B 启动，首轮 388,462 字节，单起点，CRC 正确、剩余 5 次、尾随 0。332 秒 ADB，344 秒 Android A 完成，SELinux Enforcing，A 成功、B 优先级和次数归零。

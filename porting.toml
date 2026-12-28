@@ -99,6 +99,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F44z single first-attempt trace, 388462 bytes with valid CRC and no suffix. ADB 332 s, Android A 344 s and B priority and retries zero.",
   "F44z retains fast reset and the 55 second mobile sample. Host trace replay passed with independent refresh and queue records.",
   "F44y first attempt 387942 bytes with valid CRC and no suffix after seven progress reloads. ADB 331 s and Android A ready 344 s. B retries and priority zero.",
   "Timed mobile first attempt can reload on launchd progress at most seven times in 85 s after part 81. No mode or length writes. Original shorter path retained.",
@@ -168,6 +169,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "50b41e17e754c62270111dbb1a0da9a7961f737a", result = "K70U-F44z/boot.lab.bin. Active native clients with no observed vsync subscription. No swap. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "50b41e17e754c62270111dbb1a0da9a7961f737a", result = "Pinned display and 320256-byte trace fixtures passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "4d39c4b1311b965e8cf2cb4e204ffecd77069e1d", result = "K70U-F44y/boot.lab.bin. Native type 0 mobile client opened by backboardd. No recorded swap. No visual observation. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "4d39c4b1311b965e8cf2cb4e204ffecd77069e1d", result = "119 patches applied. 318949-byte fixture, extended progress cap and reset retention passed."},
@@ -356,6 +358,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F44z HS-G1 104.80 MiB/s. ACCEPT, SystemOS /dev/disk3s1, 81/81, SYS64K and RAMVAR 8/0/31.",
   "Trace replay retained the progress reload cap and CRC trailer checks with refresh observations enabled.",
   "F44y HS-G1 104.78 MiB/s. ACCEPT, SystemOS /dev/disk1s1, 81/81 and SYS64K. RAMVAR 8/0/31.",
   "The simulated watchdog and pmsg tests covered stalled calls, retry ceiling and invalid hardware length. No policy change.",
@@ -429,6 +432,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "50b41e17e754c62270111dbb1a0da9a7961f737a", result = "K70U-F44z/boot.lab.bin. Active native clients with no observed vsync subscription. No swap. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "50b41e17e754c62270111dbb1a0da9a7961f737a", result = "Pinned display and 320256-byte trace fixtures passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "4d39c4b1311b965e8cf2cb4e204ffecd77069e1d", result = "K70U-F44y/boot.lab.bin. Native type 0 mobile client opened by backboardd. No recorded swap. No visual observation. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "4d39c4b1311b965e8cf2cb4e204ffecd77069e1d", result = "119 patches applied. 318949-byte fixture, extended progress cap and reset retention passed."},
@@ -524,6 +528,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F44z backboardd opened NativeLegacyDisplay. Same 14 display calls as F44y. Powered, no observed listener, kick or swap. Timer scheduled at 216666 ticks.",
   "F44z uses the family work loop and the pinned 24B156 subscription offset 6840 to drive software refresh only for powered listeners.",
   "F44y matched all three services on 16 scans. backboardd opened AppleKeyStore and the native framebuffer and issued 14 display methods. No MSWAP or MCOMMIT. Check refresh listeners next.",
   "F44y host decoded a coalesced full-queue peer, depth, limit and message ID separately from display client attempts.",
@@ -568,8 +573,9 @@ completion = ["Demonstrate sustained updates at native resolution."]
 limits = [
   "Only one XNU frame verified. Sustained iOS compositor output and touch remain unverified.",
 ]
-next_action = ["Measure native refresh listener registration and first compositor swap, keeping trap observations independent."]
+next_action = ["Capture backboardd wait call sites after the 14 mobile client methods. No refresh subscription observed in F44z."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "50b41e17e754c62270111dbb1a0da9a7961f737a", result = "K70U-F44z/boot.lab.bin. Active native clients with no observed vsync subscription. No swap. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "50b41e17e754c62270111dbb1a0da9a7961f737a", result = "Pinned display and 320256-byte trace fixtures passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "4d39c4b1311b965e8cf2cb4e204ffecd77069e1d", result = "K70U-F44y/boot.lab.bin. Native type 0 mobile client opened by backboardd. No recorded swap. No visual observation. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "4d39c4b1311b965e8cf2cb4e204ffecd77069e1d", result = "119 patches applied. 318949-byte fixture, extended progress cap and reset retention passed."},
@@ -716,6 +722,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F44z strict 93601792 bytes, zero unresolved and zero stubbed, 212 original branches. Only directly inherited stop and free removed after timer lifecycle overrides.",
   "F44z display test checked the original vsync binding, 379-slot manifest and client list location for 24B156.",
   "F44y native 24066504 bytes, strict 93601792 bytes, zero unresolved and zero stubbed. AVB verified 49831936 bytes.",
   "F44y 24B156 patch replay includes 0016 for the selected arm64e 4096-byte target.",
@@ -787,6 +794,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "50b41e17e754c62270111dbb1a0da9a7961f737a", result = "K70U-F44z/boot.lab.bin. Active native clients with no observed vsync subscription. No swap. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "50b41e17e754c62270111dbb1a0da9a7961f737a", result = "Pinned display and 320256-byte trace fixtures passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "4d39c4b1311b965e8cf2cb4e204ffecd77069e1d", result = "K70U-F44y/boot.lab.bin. Native type 0 mobile client opened by backboardd. No recorded swap. No visual observation. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "4d39c4b1311b965e8cf2cb4e204ffecd77069e1d", result = "119 patches applied. 318949-byte fixture, extended progress cap and reset retention passed."},
@@ -879,6 +887,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F44z all six backboardd AppleKeyStoreUserClient methods successful. Repeated backboardd syscall 334 snapshots. No graphical SIGTRAP.",
   "Separate MREFRESH and MKICK budgets distinguish notification calls from queue changes, validation and hardware trigger.",
   "F44y transient sends from SpringBoard to notifyd and backboardd to logd. 55 s PID 1 #18161, SpringBoard 696 calls, backboardd 1875 calls. Neither exited in the sample. 19 other signal 9 exits.",
   "MSEND samples the latest full-queue send per graphics PID between snapshots. AKSPID distinguishes successful and refused openers.",
@@ -952,6 +961,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "50b41e17e754c62270111dbb1a0da9a7961f737a", result = "K70U-F44z/boot.lab.bin. Active native clients with no observed vsync subscription. No swap. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "50b41e17e754c62270111dbb1a0da9a7961f737a", result = "Pinned display and 320256-byte trace fixtures passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "4d39c4b1311b965e8cf2cb4e204ffecd77069e1d", result = "K70U-F44y/boot.lab.bin. Native type 0 mobile client opened by backboardd. No recorded swap. No visual observation. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "4d39c4b1311b965e8cf2cb4e204ffecd77069e1d", result = "119 patches applied. 318949-byte fixture, extended progress cap and reset retention passed."},
