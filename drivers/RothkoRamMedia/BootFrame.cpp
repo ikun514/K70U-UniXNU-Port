@@ -9,6 +9,8 @@ extern "C" vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
 extern "C" vm_offset_t ml_io_map_wcomb(vm_offset_t, vm_size_t);
 extern "C" vm_offset_t ml_vtophys(vm_offset_t);
 
+extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
+
 namespace {
 #include <pexpert/AppleBoot.h>
 using namespace RothkoPanel;
@@ -30,6 +32,31 @@ struct Ports {
         }
         return true;
     }
+    // Record only public geometry and fixed address classes. No framebuffer
+    // contents, unknown physical addresses or acknowledgement writes.
+    void inspect() {
+        rothkoTrace35("DSIMODE", dsi(0x14) & 3, dsi(12) >> 31, 0);
+        for (unsigned b = 0; b < 4; ++b)
+            rothkoTrace35("MUTEX", b, reg(b, 0x2c) & 7, reg(b, 0x30));
+        unsigned units = reg(2, 0x30) & 7;
+        for (unsigned j = 0; j < 3; ++j) {
+            if (!(units & (1U << j))) continue;
+            unsigned mask = ovl(j, 0x2c);
+            rothkoTrace35("OVERLAY", j, ovl(j, 12) & 1, mask);
+            if (!(ovl(j, 12) & 1) || !mask || mask > 3) continue;
+            unsigned size = ovl(j, 32);
+            rothkoTrace35("EXTENT", j, size & 65535, size >> 16);
+            for (unsigned l = 0; l < 2; ++l) {
+                if (!(mask & (1U << l))) continue;
+                unsigned r = l * 32, id = 2 * j + l;
+                unsigned lo = ovl(j, r + 0xf40), hi = ovl(j, r + 0xf4c) & 15;
+                unsigned layer = hi ? 0 : lo == base ? 1 : lo == 0xfe612000 ? 2 : 0;
+                rothkoTrace35("LAYER", id, layer, ovl(j, r + 0x44) & 65535);
+                rothkoTrace35("FORMAT", id, (ovl(j, r + 0x30) >> 12) & 15,
+                              ((ovl(j, r + 0x40) & 15) << 1) | (ovl(j, r + 0x38) == dim));
+            }
+        }
+    }
     uint32_t reg(unsigned b, unsigned off) { return banks[b][off / 4]; }
     uint32_t ovl(unsigned j, unsigned off) { return units[j][off / 4]; }
     uint32_t dsi(unsigned off) { return control[off / 4]; }
@@ -45,7 +72,6 @@ struct Ports {
 } // namespace
 
 extern "C" struct vc_info vinfo;
-extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
 
 extern "C" void rothkoBootFrame(void)
 {
@@ -70,7 +96,19 @@ extern "C" void rothkoBootFrame(void)
         }
     }
     Ports ports;
-    if (!ports.setup() || !ready(ports)) {
+    if (!ports.setup()) {
+        rothkoTrace35("CHECKFB", 0, 0, 0);
+        return;
+    }
+    ports.inspect();
+    // One bounded wait for a frame already in flight. Never clear a status bit.
+    auto start = ports.ticks();
+    unsigned polls = 0;
+    while ((ports.dsi(12) & busy) && polls < 250000 && ports.ticks() - start < 650000)
+        ++polls;
+    bool valid = ready(ports);
+    rothkoTrace35("CHECKFB", 1, polls, valid);
+    if (!valid) {
         rothkoTrace35("PANEL", 0, 0, 0);
         return;
     }

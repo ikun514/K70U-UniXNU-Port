@@ -18,6 +18,10 @@ ROLES = ("unknown", "SpringBoard", "backboardd", "WindowServer", "mobileactivati
          "securityd", "keybagd", "runningboardd", "watchdogd", "trustd", "notifyd",
          "logd", "coreauthd", "usermanagerd", "configd", "launchservicesd", "mediaserverd", "xpcproxy", "applekeystored")
 FIELDS = {
+    "CHECKFB": "mapped busy_polls ready", "DSIMODE": "mode busy reserved",
+    "MUTEX": "bank mode modules", "OVERLAY": "unit enabled layers",
+    "EXTENT": "unit width height", "LAYER": "index buffer pitch",
+    "FORMAT": "index format offset_and_size",
     "FBMAP": "width pitch aligned", "FBPAGE": "mismatch reserved1 reserved2",
     "GOP": "width height pitch", "SCANOUT": "boot_base_ok depth console_base_ok",
     "PANEL": "ink readback pulse",
