@@ -4,11 +4,11 @@
 
 **[F44t](docs/rothko-lab.md#f44t-真机结果) 和 [F44u](docs/rothko-lab.md#f44u-真机结果) 已在真机确认 XNU 苹果启动图持续可见。** DSI0 的 BUSY 位在提交前后均为 1。两层各读回 51,849 个非黑像素。
 
-截至 [F44w](docs/rothko-lab.md#f44w-真机结果)，`IOSurfaceRoot` 已匹配，尚未确认移动帧缓冲服务、iOS 合成器出图或触控。F44u 记录到 SpringBoard 因 SIGTRAP 进入退出路径。F44v/w 的 25 秒采样没有复现，两轮均在 314 秒后自动回到 Android A。显示阶段连续三轮未推进，等待复盘。
+[F44x](docs/rothko-lab.md#f44x-真机结果) 的 10 次真机检查均匹配到 `IOMobileFramebuffer`、`IOSurfaceRoot` 和 `AppleKeyStore`。25 秒采样中有一次 KeyStore 打开和握手成功，调用方待确认。未见显示客户端打开或合成器换帧，机主仍只看到苹果图案。F44u 曾记录 SpringBoard 的 SIGTRAP，本轮未复现。
 
 [真机日志](docs/rothko-lab.md) · [构建说明](docs/linux-build.md) · [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目](docs/mt6989.md)
 
-## F43b 至 F44w 真机结果
+## F43b 至 F44x 真机结果
 
 - 实验机从独立 `unixnu` 分区读取 OS 和 SystemOS，复用偏移 16,128 MiB 处的签名策略包。F43b 的 HS-G1 加载策略包实测 **104.89 MiB/s**。
 - `--trust-media` 启用上游 `XNU_OWNER_ROOT_TRUST=1`。Apple 认证返回 `EAUTH(80)`，只读设备绑定与所有者校验通过后记录 `ACCEPT`。SystemOS 只读联合挂载成功，日志依次出现 `SYS_MOUNT_OK: /dev/disk5s1` 和 `DYLD_FLAGS_8`。F44 对应设备为 `/dev/disk1s1`，设备名由运行时解析。

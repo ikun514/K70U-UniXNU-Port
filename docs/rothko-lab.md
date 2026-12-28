@@ -597,3 +597,12 @@ Android A 当前绑定的模块为 `focaltech_touch_rothko`，驱动信息确认
 #### F44u–F44w 复盘边界
 
 三轮均未从 XNU 启动图推进到移动帧缓冲服务或真实用户态换帧，按约定停止真机实验。F44u 捕获 SIGTRAP 时还没有调用栈探针。F44v/w 没有复现，尚不能定位触发函数。未分类的请求和有限的采样窗口都可能造成漏观测。缺少 KeyStore 的证据不足以解释退出。建议复盘 24B156 显示服务的匹配和打开条件、首个换帧所需的 IOSurface 接口以及如何在现有看门狗预算内捕获首次异常。暂不接入触控。
+
+### F44x 真机结果
+
+源码 `ef739ca`，镜像 `K70U-F44x/boot.lab.bin`。采用 [24B156 原生移动帧缓冲与临时 Data 状态](linux-build.md#f44x-原生移动帧缓冲与临时-data-状态)。原生内核 24,066,128 字节，严格预链接 93,601,792 字节，0 未解析、0 存根。206 个分支归属 IOMobileGraphicsFamily，8 个归属 IOSurface。AVB 验证 49,831,936 字节。云机和启动盘已删除。只刷 `boot_b`，正常切槽。
+
+- **10 次 SERVICES 均匹配 AppleKeyStore、IOMobileFramebuffer 和 IOSurfaceRoot**。MOBILE 4 返回 0 和 7648，5 至 7 实例和父节点探测成功，8 至 12 确认 1220×2712、默认表面、单层属性、供电请求和启动。未见 MCLIENT、MSWAP 或 MCOMMIT。机主只看到苹果图案，两层各读回 51,849 个非黑像素，pulse=5。
+- `RAMVAR 8/0/31` 后记录一次 AKSSTATE 打开、一次选择器 0 成功。此版没有记录调用方。未见 backboardd 的 IOFIND，尚不能确认其已用到 KeyStore。
+- 25 秒窗口结束，PID 1 #11816。SpringBoard（29）215 次 BSD 调用，最后 361 为 bsdthread_terminate，22 和 25 秒仍有两个等待线程，首线程提示 2（Mach 端口接收）。backboardd（65）121 次，最后 500 getentropy 返回 0，唯一线程提示 4（Mach 端口发送）。依据 ac9718f 的 block_hint.h，末条 BSD 系统调用无法解释这两个 Mach 等待。未见 APPTRAP、两进程 CHILD 或 PID 1 REASON、BREAK、FAIL、K70PAN。未达到 F44u 的调用深度，无法判断 SIGTRAP 已消失。下一步定位端口发送阻塞与接收方。
+- HS-G1 104.88 MiB/s，所有者只读绑定、`ACCEPT`、`SYS_MOUNT_OK: /dev/disk3s1`、`DYLD_FLAGS_8`、81/81、SYS64K。20:09:30 从 B 启动，首轮 369,286 字节，单起点、剩余 5 次、CRC 正确、尾随 0。301 秒 ADB，314 秒 Android A 完成，SELinux Enforcing。A 成功，B 优先级和次数归零。

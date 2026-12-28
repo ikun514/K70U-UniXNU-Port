@@ -4,7 +4,7 @@ schema_version = 1
 name = "rothko"
 soc = "MT6989"
 os_profile = "ios-27.2.1-24B156"
-summary = "Redmi K70 Ultra 24B156. F44t/u showed the XNU Apple logo. F44u observed SpringBoard SIGTRAP. F44v/w completed 25 s. No mobile framebuffer or iOS compositor frame confirmed. Await review."
+summary = "Redmi K70 Ultra 24B156. F44x matched mobile framebuffer, IOSurfaceRoot and AppleKeyStore on hardware. Only the XNU logo was seen. No mobile client open or compositor swap yet."
 
 [[area]]
 id = "configuration"
@@ -97,6 +97,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F44x 369286 bytes, one start, valid CRC and no suffix. ADB 301 s, Android A ready 314 s. B priority and retries zero.",
   "The F44x fixture bounds the new state, client and display events separately while retaining reset CRC verification.",
   "F44w 16284-byte ADT. First attempt 371298 bytes, CRC OK with no suffix. ADB in 298 s and Android A in 314 s. A successful and B priority and retries zero.",
   "F44w signed ADT size 16284, leaving 100 bytes. Host checked all original nodes unchanged and exact 16 KiB boundary.",
@@ -162,6 +163,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ef739ca86ff3c84f4b6556942abe4a053158f4ed", result = "K70U-F44x/boot.lab.bin. Both services matched. Owner observed only the XNU Apple logo. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python3 drivers/NativeKeyStoreEvents/test_closed_boundary.py", revision = "ef739ca86ff3c84f4b6556942abe4a053158f4ed", result = "Packed request and state tests passed. 316953-byte trace fixture. Linux media archive and separate AppleKeyStoreState arm64e audit passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "0398a26c265682e47d582109e86150850705dd18", result = "K70U-F44w/boot.lab.bin. Panel identity only. One dual-buffer XNU frame recorded. No compositor frame confirmed. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/check-iphone-adt.py DEPS DTB and fileset_volume.py --f44 --display-node --ram-var LAYOUT --window-mib 384", revision = "0398a26c265682e47d582109e86150850705dd18", result = "Original 16116-byte ADT expanded to 16284. 16384 accepted in fixture, 16388 rejected."},
@@ -346,6 +348,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F44x HS-G1 104.88 MiB/s. ACCEPT, SystemOS /dev/disk3s1, 81/81 and SYS64K. RAMVAR 8/0/31.",
   "AppleKeyStoreState opens only once volatile RAMVAR reports 8/0/31. Host test rejects all tested unsupported selectors. No change to root policy.",
   "F44w HS-G1 104.98 MiB/s. ACCEPT, SystemOS /dev/disk5s1, 81/81 and SYS64K.",
   "F44w preserves the signed RAM Data layout and reuses the F44v strict kernel.",
@@ -415,6 +418,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ef739ca86ff3c84f4b6556942abe4a053158f4ed", result = "K70U-F44x/boot.lab.bin. Both services matched. Owner observed only the XNU Apple logo. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python3 drivers/NativeKeyStoreEvents/test_closed_boundary.py", revision = "ef739ca86ff3c84f4b6556942abe4a053158f4ed", result = "Packed request and state tests passed. 316953-byte trace fixture. Linux media archive and separate AppleKeyStoreState arm64e audit passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "0398a26c265682e47d582109e86150850705dd18", result = "K70U-F44w/boot.lab.bin. Panel identity only. One dual-buffer XNU frame recorded. No compositor frame confirmed. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/check-iphone-adt.py DEPS DTB and fileset_volume.py --f44 --display-node --ram-var LAYOUT --window-mib 384", revision = "0398a26c265682e47d582109e86150850705dd18", result = "Original 16116-byte ADT expanded to 16284. 16384 accepted in fixture, 16388 rejected."},
@@ -506,6 +510,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F44x matched IOMobileFramebuffer, IOSurfaceRoot and AppleKeyStore on all ten service scans. One KeyStore open and selector 0 success of unknown origin. No mobile client open or swap in 25 s.",
   "The F44x CPU display backend accepts bounded full-frame IOSurfaces. Host fixture rejected non-default transforms and extra layers.",
   "F44w added only the internal panel ADT identity. No recognized display query, mobile framebuffer match, client open or compositor swap through the 25 s endpoint. F44u/v/w remain at the same display stage. Await manual review.",
   "The optional disp0 leaf has only name, device_type and Rothko compatible. No MMIO or DCP binding.",
@@ -546,8 +551,9 @@ completion = ["Demonstrate sustained updates at native resolution."]
 limits = [
   "Only one XNU frame verified. Sustained iOS compositor output and touch remain unverified.",
 ]
-next_action = ["Await review after F44u/v/w. Evaluate a 24B156 mobile framebuffer provider and a bounded way to observe the first SpringBoard failure before another device trial."]
+next_action = ["Locate the backboardd Mach send wait, verify its own KeyStore open and trace the first mobile client swap."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ef739ca86ff3c84f4b6556942abe4a053158f4ed", result = "K70U-F44x/boot.lab.bin. Both services matched. Owner observed only the XNU Apple logo. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python3 drivers/NativeKeyStoreEvents/test_closed_boundary.py", revision = "ef739ca86ff3c84f4b6556942abe4a053158f4ed", result = "Packed request and state tests passed. 316953-byte trace fixture. Linux media archive and separate AppleKeyStoreState arm64e audit passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "0398a26c265682e47d582109e86150850705dd18", result = "K70U-F44w/boot.lab.bin. Panel identity only. One dual-buffer XNU frame recorded. No compositor frame confirmed. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/check-iphone-adt.py DEPS DTB and fileset_volume.py --f44 --display-node --ram-var LAYOUT --window-mib 384", revision = "0398a26c265682e47d582109e86150850705dd18", result = "Original 16116-byte ADT expanded to 16284. 16384 accepted in fixture, 16388 rejected."},
@@ -690,6 +696,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F44x 93601792 bytes strict with zero unresolved or stubbed. 206 original IOMobileGraphicsFamily and 8 IOSurface branches. AVB verified 49831936 bytes.",
   "The staged arm64e archive built with the 379-slot legacy ABI checks. Device publication is a separate check.",
   "F44w used the strict F44v fileset unchanged, 93536256 bytes with zero unresolved or stubbed. Local AVB verified 49803264 bytes.",
   "K70U-F44w/boot.lab.bin reuses F44v strict fileset with no unresolved references or stubs. AVB verified 49803264 bytes.",
@@ -757,6 +764,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ef739ca86ff3c84f4b6556942abe4a053158f4ed", result = "K70U-F44x/boot.lab.bin. Both services matched. Owner observed only the XNU Apple logo. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python3 drivers/NativeKeyStoreEvents/test_closed_boundary.py", revision = "ef739ca86ff3c84f4b6556942abe4a053158f4ed", result = "Packed request and state tests passed. 316953-byte trace fixture. Linux media archive and separate AppleKeyStoreState arm64e audit passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "0398a26c265682e47d582109e86150850705dd18", result = "K70U-F44w/boot.lab.bin. Panel identity only. One dual-buffer XNU frame recorded. No compositor frame confirmed. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/check-iphone-adt.py DEPS DTB and fileset_volume.py --f44 --display-node --ram-var LAYOUT --window-mib 384", revision = "0398a26c265682e47d582109e86150850705dd18", result = "Original 16116-byte ADT expanded to 16284. 16384 accepted in fixture, 16388 rejected."},
@@ -845,6 +853,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F44x PID 1 #11816. SpringBoard 215 calls, first thread port receive. backboardd 121 calls, one thread port send. No observed SIGTRAP. Locate the waiting IPC peer.",
   "F44x distinguishes registration, client open, validation, hardware trigger and retirement.",
   "F44w PID 1 #13507. SpringBoard 686 and backboardd 1453 calls. Six AppleKeyStore misses. No observed graphical SIGTRAP or PID 1 failure. Three rounds without display progress.",
   "F44w retains F44v IOKit, EL0 and 25 s reset probes. No XNU change.",
@@ -914,6 +923,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ef739ca86ff3c84f4b6556942abe4a053158f4ed", result = "K70U-F44x/boot.lab.bin. Both services matched. Owner observed only the XNU Apple logo. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python3 drivers/NativeKeyStoreEvents/test_closed_boundary.py", revision = "ef739ca86ff3c84f4b6556942abe4a053158f4ed", result = "Packed request and state tests passed. 316953-byte trace fixture. Linux media archive and separate AppleKeyStoreState arm64e audit passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "0398a26c265682e47d582109e86150850705dd18", result = "K70U-F44w/boot.lab.bin. Panel identity only. One dual-buffer XNU frame recorded. No compositor frame confirmed. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/check-iphone-adt.py DEPS DTB and fileset_volume.py --f44 --display-node --ram-var LAYOUT --window-mib 384", revision = "0398a26c265682e47d582109e86150850705dd18", result = "Original 16116-byte ADT expanded to 16284. 16384 accepted in fixture, 16388 rejected."},
