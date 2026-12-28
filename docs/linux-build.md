@@ -151,6 +151,12 @@ F44s 的 DSI_EN 写入没有读回，F44t 移除该写入。`FRAMEPATH firmware=
 - `IOOPEN` 记录到达正常返回路径的连接类型和返回码。参数校验等提前返回不在其中。`IOMETHOD` 记录用户客户端的选择器和分派阶段返回码，后续复制结果仍可能失败。
 - 目标名称仅按顶层 IOProviderClass、缺少该字符串时的 IONameMatch 或对象的元类归类。服务枚举仍由 `REGISTRY` 和 `SERVICES` 单独记录。打开 IOSurface 不能证明已向显示设备提交帧。
 
+### F44v 显示发现和用户态断点
+
+回到 `--graphics-seconds 25`。0015 在 SpringBoard 或 backboardd 进入 EL0 断点处理时记录 APPTRAP 和 APPESR，不读取用户缓冲区。若当前进程以 SIGTRAP 进入退出路径，使用 XNU backtrace_user 单独取至多 16 个返回地址。APPSTACK 的 error 与 APPFRAME 一起解读。共享缓存地址需结合该轮 SLIDE 和本机 24B156 文件定位。断点、调用栈和进程退出是不同阶段。
+
+IOPATH 表明路径查询是否返回对象，IOCHILD 只说明子项迭代器是否创建，IOPROP 只检查直接属性读取结果（兼容回退前）。每个图形角色最多记录 96 次预设名称的发现事件。忽略其余路径，不输出属性值或原始地址到公开报告。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。

@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "F44v resolves 118 patches including display discovery and EL0 trap observations.",
   "F44u resolves 117 patches including the IOKit observer on 24B156 arm64e with 4096-byte pages.",
   "Only --boot-frame adds the handoff define to start.o, preserving XNU_NATIVE_ARCH_TIMER. All 116 patches replay.",
   "F44o --boot-frame requires the timed graphics configuration. Baseline unchanged.",
@@ -50,6 +51,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "345239fcdebd734e3aefa96fdec5fdec7b1fd6d9", result = "118 patches applied. 315436-byte synthetic trace decoded. Unknown path omitted."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "0d92ee9e8596fdaeb7bed5e49aa03f1f233d8acd", result = "117 patches applied. 315232-byte synthetic trace decoded. Role filter, unknown name, method limit and independent open passed."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_handoff.py", command = "python scripts/resolve-iphone.py DEPS and drivers/RothkoRamMedia/Test/test_handoff.py, test_trace.py, test_stage.py and test_panel.cpp", revision = "0b9081a95240baae2f3b63ee686b8067086d8a03", result = "116 patches, 28 reads, 21 refusals, 5 pulse states, two staging checks and 313323-byte trace passed."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc drivers/RothkoRamMedia/Test/test_panel.cpp and test_trace.py, test_stage.py, strict_fileset.py", revision = "07fab8f29810010bee3ba08f62d9a1e8d00d87c7", result = "12 rejected configurations, three pulse cases and frame bounds passed. Signed 24B156 image verified."},
@@ -91,6 +93,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F44v trace fixture decodes filtered registry paths, APPTRAP, APPESR and bounded APPFRAME with the same reset trailer tests.",
   "F44u first trace retained with remaining=5 and no CRC trailer. The 30 s window did not close. RTC gaps following the three payload loads were 210/211/212 s. ADB in 660 s, Android A in 676 s. Use 25 s next.",
   "F44u host decoder identifies five new IOKit records and preserves both intact and corrupted pmsg CRC tests. No firmware changes.",
   "966c370 FD. No CON, TE, PHY or interrupt writes. 370575-byte retained trace CRC OK. Android A in 314 s.",
@@ -151,6 +154,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "345239fcdebd734e3aefa96fdec5fdec7b1fd6d9", result = "118 patches applied. 315436-byte synthetic trace decoded. Unknown path omitted."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and read-only boot timing inspection", revision = "0d92ee9e8596fdaeb7bed5e49aa03f1f233d8acd", result = "K70U-F44u/boot.lab.bin. Retained partial first attempt. Owner saw only the Apple logo. SpringBoard SIGTRAP. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "0d92ee9e8596fdaeb7bed5e49aa03f1f233d8acd", result = "315232-byte host replay. No raw service names."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and owner observation", revision = "c69641b6a9dc596c09988c1a69cf0eb254c3fa2f", result = "K70U-F44t/boot.lab.bin. Owner saw the Apple logo persist. One XNU submission, two verified layers. Automatic A."},
@@ -330,6 +334,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "BootTrace fixture retained the cache, reset CRC and error checks after adding independently budgeted graphics records.",
   "F44u HS-G1 104.95 MiB/s. ACCEPT, SystemOS /dev/disk5s1, 81/81 positive reads and SYS64K.",
   "BootTrace host replay with the new client samples retained cache and failure markers and validated the reset CRC.",
   "HS-G1 104.92 MiB/s, 81/81 positive reads, SYS64K.",
@@ -394,6 +399,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "345239fcdebd734e3aefa96fdec5fdec7b1fd6d9", result = "118 patches applied. 315436-byte synthetic trace decoded. Unknown path omitted."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and read-only boot timing inspection", revision = "0d92ee9e8596fdaeb7bed5e49aa03f1f233d8acd", result = "K70U-F44u/boot.lab.bin. Retained partial first attempt. Owner saw only the Apple logo. SpringBoard SIGTRAP. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "0d92ee9e8596fdaeb7bed5e49aa03f1f233d8acd", result = "117 patches applied. 315232-byte synthetic trace decoded. Role filter, unknown name, method limit and independent open passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and owner observation", revision = "c69641b6a9dc596c09988c1a69cf0eb254c3fa2f", result = "K70U-F44t/boot.lab.bin. Owner saw the Apple logo persist. One XNU submission, two verified layers. Automatic A."},
@@ -480,6 +486,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Display discovery checks now separate registry path hits, child iterators and direct property queries. No DSI writes added.",
   "F44u owner again saw the steady Apple logo only. 51849 nonblack pixels per layer. No identified mobile framebuffer request, successful open or compositor swap in this partial trace. Original AppleCLCD2 matches disp0,t8150 or dispext0,t8150. Neither is a Rothko controller.",
   "The F44u host fixture distinguishes matching, notification, open and dispatch results. Panel submission is unchanged.",
   "F44t single XNU boot frame visible to owner. Both 1220x2712 layers read back 51849 nonblack pixels. INTSTA stayed 0x800a5014 with CON=0. Three mutex enables followed by START 0 then 1. No observable new busy edge.",
@@ -517,6 +524,7 @@ limits = [
 ]
 next_action = ["Locate the SpringBoard SIGTRAP and observe display discovery within the previously completed 25 s window."]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "345239fcdebd734e3aefa96fdec5fdec7b1fd6d9", result = "118 patches applied. 315436-byte synthetic trace decoded. Unknown path omitted."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and read-only boot timing inspection", revision = "0d92ee9e8596fdaeb7bed5e49aa03f1f233d8acd", result = "K70U-F44u/boot.lab.bin. Retained partial first attempt. Owner saw only the Apple logo. SpringBoard SIGTRAP. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "0d92ee9e8596fdaeb7bed5e49aa03f1f233d8acd", result = "117 patches applied. 315232-byte synthetic trace decoded. Role filter, unknown name, method limit and independent open passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and owner observation", revision = "c69641b6a9dc596c09988c1a69cf0eb254c3fa2f", result = "K70U-F44t/boot.lab.bin. Owner saw the Apple logo persist. One XNU submission, two verified layers. Automatic A."},
@@ -654,6 +662,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The 118-patch resolver selects arm64e, 4096 bytes and 24B156. Device qualification separate.",
   "F44u 23979352 native bytes. Strict 93536256 bytes with 0 missing and 0 stubs. AVB verified 49803264 bytes. Seven IOKit observation paths confirmed in the native build.",
   "The 117-patch resolver and host trace fixture passed. Strict image verification remains a separate step.",
   "F44t 23978304 native bytes, 93536256 strict bytes with zero missing and zero stubbed. AVB verified 49799168 bytes.",
@@ -716,6 +725,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "345239fcdebd734e3aefa96fdec5fdec7b1fd6d9", result = "118 patches applied. 315436-byte synthetic trace decoded. Unknown path omitted."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and read-only boot timing inspection", revision = "0d92ee9e8596fdaeb7bed5e49aa03f1f233d8acd", result = "K70U-F44u/boot.lab.bin. Retained partial first attempt. Owner saw only the Apple logo. SpringBoard SIGTRAP. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "0d92ee9e8596fdaeb7bed5e49aa03f1f233d8acd", result = "117 patches applied. 315232-byte synthetic trace decoded. Role filter, unknown name, method limit and independent open passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and owner observation", revision = "c69641b6a9dc596c09988c1a69cf0eb254c3fa2f", result = "K70U-F44t/boot.lab.bin. Owner saw the Apple logo persist. One XNU submission, two verified layers. Automatic A."},
@@ -799,6 +809,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F44v correlates PC and LR in handle_user_breakpoint with an independent SIGTRAP exit backtrace on the current graphical process only.",
   "F44u PID 29 entered exit_with_reason with SIGTRAP between census labels 17 and 22. Its count stayed at 736 through 27. PID 65 reached 2357 calls, queried AppleKeyStore six times with kIOReturnNotFound and registered 16 notifications. No causal link established.",
   "F44u bounds IOKit requests by process role and operation group, records only fixed class IDs and distinguishes iterator allocation from a single match.",
   "PID 1 reached 13223. SpringBoard 659 and backboardd 1140 calls. IOSurfaceRoot matched, no mobile framebuffer match.",
@@ -863,6 +874,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "345239fcdebd734e3aefa96fdec5fdec7b1fd6d9", result = "118 patches applied. 315436-byte synthetic trace decoded. Unknown path omitted."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and read-only boot timing inspection", revision = "0d92ee9e8596fdaeb7bed5e49aa03f1f233d8acd", result = "K70U-F44u/boot.lab.bin. Retained partial first attempt. Owner saw only the Apple logo. SpringBoard SIGTRAP. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "0d92ee9e8596fdaeb7bed5e49aa03f1f233d8acd", result = "117 patches applied. 315232-byte synthetic trace decoded. Role filter, unknown name, method limit and independent open passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and owner observation", revision = "c69641b6a9dc596c09988c1a69cf0eb254c3fa2f", result = "K70U-F44t/boot.lab.bin. Owner saw the Apple logo persist. One XNU submission, two verified layers. Automatic A."},
