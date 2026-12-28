@@ -91,6 +91,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F44u host decoder identifies five new IOKit records and preserves both intact and corrupted pmsg CRC tests. No firmware changes.",
   "966c370 FD. No CON, TE, PHY or interrupt writes. 370575-byte retained trace CRC OK. Android A in 314 s.",
   "Retains the 966c370 RELEASE image and matches the observed firmware trigger sequence without writes to CON, TE or IRQ flags.",
   "966c370 FD unchanged. No INTSTA or PHY reset writes. 370933-byte retained trace CRC OK. Android A in 314 s.",
@@ -149,6 +150,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "0d92ee9e8596fdaeb7bed5e49aa03f1f233d8acd", result = "315232-byte host replay. No raw service names."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and owner observation", revision = "c69641b6a9dc596c09988c1a69cf0eb254c3fa2f", result = "K70U-F44t/boot.lab.bin. Owner saw the Apple logo persist. One XNU submission, two verified layers. Automatic A."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc -std=c++17 drivers/RothkoRamMedia/Test/test_panel.cpp and test_handoff.py, test_trace.py, test_stage.py", revision = "c69641b6a9dc596c09988c1a69cf0eb254c3fa2f", result = "Seven firmware paths, 21 refusals, five pulse cases, physical register order, trace and staging passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "1caee39db7f32e510d5c372ae7144e5f60068548", result = "K70U-F44s/boot.lab.bin. Qualified pair of overlays. START stopped, DSI_EN did not read back. No drawing. Automatic A."},
