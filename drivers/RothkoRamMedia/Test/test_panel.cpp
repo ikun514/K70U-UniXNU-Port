@@ -9,7 +9,6 @@ using namespace RothkoPanel;
 struct Fake {
     unsigned bank[4][1024], layer[3][1024], writes[7], count, polls;
     unsigned mode, active, pulse, con, trigger;
-    bool ignoreStop, ignoreEnable;
     unsigned reg(unsigned b, unsigned off) { return bank[b][off / 4]; }
     unsigned ovl(unsigned j, unsigned off) { return layer[j][off / 4]; }
     unsigned dsi(unsigned off) {
@@ -29,12 +28,7 @@ struct Fake {
     void start(unsigned v) {
         assert(count < 7);
         writes[count++] = 10 + v;
-        if (!ignoreStop) trigger = v;
-    }
-    void setEnable() {
-        assert(!trigger && !con && count == 1);
-        writes[count++] = 12;
-        if (!ignoreEnable) con = 2;
+        trigger = v;
     }
     unsigned ticks() { return ++polls * 100; }
     void barrier() {}
@@ -113,19 +107,18 @@ int main()
         io.active = busy;
         io.con = 0;
         io.layer[0][0xc0 / 4] = io.layer[0][0xe0 / 4] = 1;
-        if (test == 0) io.ignoreStop = true;
-        if (test == 1) io.ignoreEnable = true;
+        if (test == 0) io.trigger = 0;
+        if (test == 1) io.layer[0][0xc0 / 4] = 0;
         if (test == 2) io.layer[0][0xe0 / 4] = 0;
         if (test == 3) io.layer[0][0xf40 / 4] = 0;
         if (test == 4) io.con = 4;
         if (test == 5) io.mode = 2;
-        unsigned result = enableController(io);
-        if (test < 2) assert(result == test + 1 && io.count == result);
-        else if (test < 6) assert(!result && !io.count);
+        assert(!submit(io, false, true) && !io.count);
+        unsigned result = submit(io, true, true);
+        if (test < 6) assert(!result && !io.count);
         else {
-            assert(result == 3 && submit(io, true) == 4 && io.count == 7);
-            const unsigned sequence[] = {10, 12, 0, 1, 2, 10, 11};
-            assert(!memcmp(sequence, io.writes, sizeof(sequence)));
+            const unsigned expected[] = {0, 1, 2, 10, 11};
+            assert(result == 4 && io.count == 5 && !memcmp(io.writes, expected, sizeof(expected)));
         }
     }
     static uint32_t frame[bytes / 4 + 2];
@@ -142,5 +135,5 @@ int main()
     assert(copy[0] == 0 && copy[width * height + 1] == 0);
     for (unsigned y = 0; y < height; ++y)
         assert(!memcmp(copy + 1 + y * width, frame + 1 + y * (pitch / 4), packed));
-    puts("7 enable paths, 21 rejected configurations, five pulse outcomes and frame bounds passed");
+    puts("7 firmware paths, 21 rejected configurations, five pulse outcomes and frame bounds passed");
 }

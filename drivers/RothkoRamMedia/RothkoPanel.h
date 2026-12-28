@@ -18,9 +18,9 @@ constexpr unsigned busy = 1U << 31;
 // On the N12 36 the inherited engine can keep INTSTA[31] high across
 // multiple working command frames. See Silicium-Rothko 966c370 PushFrame.
 // Only permit that case after a bounded observation in the same mode.
-template<class Ports> bool ready(Ports &io, bool inheritedBusy = false, bool disabled = false)
+template<class Ports> bool ready(Ports &io, bool inheritedBusy = false, bool zeroCon = false)
 {
-    if ((io.dsi(0x14) & 0x100003) || (disabled ? io.dsi(0x10) != 0 : (io.dsi(0x10) & 7) != 2)) return false;
+    if ((io.dsi(0x14) & 0x100003) || (zeroCon ? io.dsi(0x10) != 0 : (io.dsi(0x10) & 7) != 2)) return false;
     if ((io.dsi(0) & ~1U) || (!inheritedBusy && (io.dsi(12) & busy))) return false;
     // Recheck the unique single-mode display mutex (group 0, banks 0..2).
     unsigned selected = 0, units = 0;
@@ -61,26 +61,15 @@ template<class Ports> bool ready(Ports &io, bool inheritedBusy = false, bool dis
     return matches == 2;
 }
 
-// MT6989 mtk_dsi_stop and mtk_dsi_enable. Only the observed N12 command
-// engine is eligible. The power domains, TE routing and PHY remain untouched.
-template<class Ports> bool disabledHandoff(Ports &io)
+// F44r/s: the inherited command path reads CON=0 even after DSI_EN.
+// Reproduce RothkoDisplayDxe PushFrame only for the measured dual-layer state.
+template<class Ports> bool firmwareHandoff(Ports &io)
 {
     return io.dsi(0) == 1 && io.dsi(8) == 0 && io.dsi(0x10) == 0 &&
            io.dsi(0x14) == 0 && io.dsi(0x18) == 0x1023c &&
            io.dsi(0x1c) == 0x2c0504c4 && io.dsi(0x60) == 0x8001 &&
            io.dsi(0x6c) == 0x50000 && io.ovl(0, 0xc0) == 1 &&
            io.ovl(0, 0xe0) == 1 && ready(io, true, true);
-}
-
-template<class Ports> unsigned enableController(Ports &io)
-{
-    if (!disabledHandoff(io)) return 0;
-    io.start(0);
-    io.barrier();
-    if (io.dsi(0) || io.dsi(0x10) || io.dsi(0x14)) return 1;
-    io.setEnable();
-    io.barrier();
-    return io.dsi(0x10) == 2 && !io.dsi(0) && !io.dsi(0x14) ? 3 : 2;
 }
 
 // Use the boot picture from the selected XNU tree. Never touch stride padding.
@@ -118,10 +107,12 @@ inline unsigned mirror(const volatile uint32_t *src, volatile uint32_t *dst)
     return ink;
 }
 
-template<class Ports> unsigned submit(Ports &io, bool inheritedBusy = false)
+template<class Ports> unsigned submit(Ports &io, bool inheritedBusy = false, bool firmware = false)
 {
     io.barrier();
-    if (!ready(io, inheritedBusy)) return 0;
+    if (firmware) {
+        if (!inheritedBusy || !firmwareHandoff(io)) return 0;
+    } else if (!ready(io, inheritedBusy)) return 0;
     bool initial = (io.dsi(12) & busy) != 0;
     if (initial && !inheritedBusy) return 0;
     for (unsigned b = 0; b < 3; ++b) io.enable(b);
