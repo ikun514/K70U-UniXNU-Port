@@ -49,7 +49,7 @@ def startup_layout(members):
 
 def job_id(program):
     """Match the trace identifier. Collisions and shared programs are possible."""
-    if not program or not program.startswith(("/usr/", "/System/", "/bin/", "/sbin/")):
+    if not isinstance(program, str) or not program.startswith(("/usr/", "/System/", "/bin/", "/sbin/")):
         return 0
     result = 2166136261
     for byte in program.encode("utf8"):
@@ -66,13 +66,30 @@ def inspect_spawns(volume, jobs, trace):
         key = job_id(path)
         if key:
             programs[key].add(path)
+    # Early startup helpers may be invoked before the LaunchDaemons catalog.
+    # Match complete XML strings or NUL-terminated system paths in the local OS.
+    for helper in ("/sbin/launchd", "/usr/libexec/MSUEarlyBootTask"):
+        found = volume.lookup(helper)
+        if not found or found[1] != 8:
+            continue
+        node = volume.inode(found[0])
+        if not 0 < node.size <= 40 << 20:
+            raise ValueError("unexpected startup helper size")
+        pattern = (rb"(?:(<string>)|^|\0)(/(?:usr|bin|sbin|System)/[a-zA-Z0-9_/.+@~-]{1,1000})"
+                   rb"(?(1)</string>|(?=\0))")
+        for match in re.finditer(pattern, node.contents()):
+            path = match[2].decode("ascii")
+            if not any(part in ("", ".", "..") for part in path[1:].split("/")):
+                key = job_id(path)
+                if key:
+                    programs[key].add(path)
     for line in decode(trace.read_bytes()):
         match = re.fullmatch(r"SPAWN pid=(\d+) job=(\d+) error=(\d+)", line)
         if not match:
             continue
         candidates = programs[int(match[2])]
         if len(candidates) != 1:
-            print(line, "catalog candidates", len(candidates))
+            print(line, "local candidates", len(candidates))
             continue
         path, = candidates
         found = volume.lookup(path)
@@ -214,5 +231,5 @@ if __name__ == "__main__":
     parser.add_argument("--inspect", action="store_true",
                         help="read an existing seed at OUTPUT and inspect the OS job catalog")
     parser.add_argument("--layout", type=Path, help="export startup directory metadata with --inspect")
-    parser.add_argument("--spawns", type=Path, help="match F44g pmsg job IDs to local catalog candidates")
+    parser.add_argument("--spawns", type=Path, help="match pmsg job IDs to local jobs and startup helpers")
     make(**vars(parser.parse_args()))
