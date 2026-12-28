@@ -119,7 +119,7 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
  #include <kern/assert.h>
  #include <kern/clock.h>
  #include <kern/locks.h>
-@@ -183,10 +199,33 @@
+@@ -183,10 +199,43 @@
  #if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
  	unsigned r35_call = pid == 1 ? rothkoTrace35("CALL", code, 0, 0) : 0;
 +#if defined(ROTHKO_CACHE_TRACE)
@@ -129,6 +129,16 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 +		rothkoTrace35("MEMORY", r35_call, max_mem, memorystatus_available_pages);
 +	}
 +	if (r35_call && (code == 328 || code == 521)) rothko_signal_stack(r35_call, code);
++	if (pid > 1 && (proc->p_comm[0] == 'S' || proc->p_comm[0] == 'b')) {
++		static unsigned spring, backboard;
++		unsigned *counter = !strncmp(proc->p_comm, "SpringBoard", sizeof(proc->p_comm)) ? &spring :
++		    !strncmp(proc->p_comm, "backboardd", sizeof(proc->p_comm)) ? &backboard : NULL;
++		if (counter) {
++			unsigned n = __atomic_add_fetch(counter, 1u, __ATOMIC_RELAXED);
++			if (!(n & (n - 1)))
++				rothkoTrace35(counter == &spring ? "SPRING" : "BACKBOARD", pid, n, code);
++		}
++	}
 +#endif
  #endif
  	AUDIT_SYSCALL_ENTER(code, proc, uthread);

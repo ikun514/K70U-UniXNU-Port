@@ -92,6 +92,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "SERVICES") || same(kind, "CPUS")) {
         static unsigned jobs;
         if (next(jobs) > 768) return 0;
+    } else if (same(kind, "SPRING") || same(kind, "BACKBOARD")) {
+        static unsigned samples;
+        if (next(samples) > 64) return 0;
     } else if (same(kind, "SIGNAL") || same(kind, "FRAME") || same(kind, "MEMORY")) {
         static unsigned samples;
         if (next(samples) > 160) return 0;

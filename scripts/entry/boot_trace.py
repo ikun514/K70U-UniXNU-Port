@@ -11,6 +11,7 @@ SERVICES = (
     "AppleARMWatchdogTimer", "IOCPU", "IOMedia", "IOTimeSyncClockManager",
 )
 FIELDS = {
+    "SPRING": "pid sample syscall", "BACKBOARD": "pid sample syscall",
     "SLOT": "remaining priority_a priority_b",
     "SIGNAL": "call syscall error", "FRAME": "call index pc",
     "MEMORY": "call max_bytes available_pages",

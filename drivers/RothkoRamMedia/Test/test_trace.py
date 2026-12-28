@@ -16,6 +16,13 @@ using vm_offset_t = uintptr_t;
 using vm_size_t = size_t;
 static uint32_t page[0x80000/4] = {0x43474244};
 static uint32_t regs[6] = {0, 0xf808, 0};
+#define ROTHKO_TEST_RESET 1
+static unsigned requests;
+static void rothkoTestReset(unsigned fn, unsigned a, unsigned b, unsigned c) {
+    assert(fn == 0x84000009 && !a && !b && !c);
+    assert(regs[0] == 125 && regs[1] == 51200 && !regs[5]);
+    ++requests;
+}
 static uint64_t now = 1234000;
 extern "C" vm_offset_t ml_io_map(vm_offset_t pa, vm_size_t size) {
     if (pa == 0x480f0000 && size == sizeof(page)) return (uintptr_t)page;
@@ -59,6 +66,8 @@ int main() {
     rothkoCacheRead("dyld_shared_cache_arm64e.28", 0, 16384);
     rothkoCacheRead("dyld_shared_cache_arm64e.29", 1, 16384);
     rothkoTrace35("SPAWN", 9, rothkoJobId("/usr/libexec/logd"), 0);
+    rothkoTrace35("SPRING", 29, 1, 372);
+    rothkoTrace35("BACKBOARD", 61, 8, 375);
     rothkoTrace35("EXEC", 9, rothkoJobId("/usr/libexec/logd"), 0);
     rothkoTrace35("SPAWN", 10, rothkoJobId("/private/hidden"), 2);
     rothkoTrace35("SERVICES", 731, 65534, 24576);
@@ -109,7 +118,7 @@ RESET = r'''
 #include <string.h>
 static uint8_t ctl[32] = {'_', 'b', 0, 0, 'B','C','A','B', 1, 2, 0, 0, 0x9e, 0, 0x5f, 0};
 static void boot(unsigned remaining) {
-    regs[0] = 125; regs[1] = 51200; regs[5] = 0;
+    regs[0] = 125; regs[1] = 51200; requests = 0;
     gHeader = nullptr; gInited = armedTries = priorTries = sealed = 0;
     cacheWdt = nullptr;
     ctl[14] = (remaining << 4) | 15;
@@ -123,20 +132,20 @@ int main() {
     for (unsigned idx : fields) {
         ctl[idx] ^= 128;
         boot(5);
-        assert(!armedTries && !regs[5]);
+        assert(!armedTries && !requests);
         ctl[idx] ^= 128;
         page[1] = page[2] = 0;
     }
     boot(5);
-    assert(armedTries == 5 && !regs[5]);
+    assert(armedTries == 5 && !requests);
     rothkoTrace35("CLEAN", 0, 1, 0);
-    assert(!regs[5]);
+    assert(!requests);
     regs[1] = 0;
     rothkoPmsgStage("K70PAN", "test");
-    assert(!regs[5]);
+    assert(!requests);
     regs[1] = 51200;
     rothkoTrace35("CLEAN", 6, 0, 1);
-    assert(regs[5] == 0x1209 && frozen());
+    assert(requests == 1 && frozen());
     auto end = page[1];
     gBusy = 1;
     rothkoPmsgStage("K70PAN", "forced during checksum");
@@ -150,25 +159,25 @@ int main() {
     memcpy(original, page, sizeof(page));
     for (int tries = 5; tries >= 0; --tries) {
         boot(tries);
-        assert(regs[5] == (tries < 5 ? 0x1209 : 0));
+        assert(requests == (tries < 5 ? 1 : 0));
         rothkoPmsgStage("K70PAN", "retry");
         assert(!memcmp(original, page, sizeof(page)));
     }
     page[8] ^= 1;
     boot(2);
-    assert(!regs[5] && !gHeader);
+    assert(!requests && !gHeader);
     page[8] ^= 1;
     --page[1]; --page[2];
     boot(2);
-    assert(!regs[5] && !gHeader);
+    assert(!requests && !gHeader);
     page[1] = page[2] = 0;
     boot(4);
     rothkoTrace35("RETURN", 8192, 375, 0);
-    assert(regs[5] == 0x1209);
+    assert(requests == 1);
     page[1] = page[2] = 0;
     boot(5);
     rothkoPmsgStage("K70PAN", "terminal");
-    assert(regs[5] == 0x1209);
+    assert(requests == 1);
     fwrite(page+3, 1, page[1], stdout);
 }
 '''
@@ -208,6 +217,8 @@ def run(compiler):
         else:
             raise AssertionError("damaged reset log accepted")
         for expected in ("VMABI user_bits=43 kernel_bits=38 tg0=0",
+                         "SPRING pid=29 sample=1 syscall=372",
+                         "BACKBOARD pid=61 sample=8 syscall=375",
                          "EXEC pid=9 job=1583682340 error=0",
                          "SPAWN pid=9 job=1583682340 error=0",
                          "SPAWN pid=10 job=0 error=2",
