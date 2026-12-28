@@ -2,11 +2,13 @@
 import argparse
 from pathlib import Path
 import struct
+import sys
 
 import capstone
 from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE
 import unicorn.arm64_const as ac
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "entry"))
 from check_f02 import BASE, RING, STOP
 from f03_trace import STORAGE_NAMES, ENTRY, SITES, VM_SITES, BOOT_SITES, IO_SITES, DT_MODES, NOTIFY_REGISTER, ALIAS_CELL, PARENT, STACK_OFFSETS, IO_MAP, PAD, trace
 from strict_fileset import require

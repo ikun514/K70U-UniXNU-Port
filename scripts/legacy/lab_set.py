@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "entry"))
 from boot_layout import PAGE, boot_key, covered, inspect, metadata, require
 from lab_ramdisk import ramdisk, init_body
 from lab_sign import SOURCE, build

@@ -8,7 +8,7 @@
 | --- | --- |
 | 候选系统 | iPhone iOS 27.2.1（24B156），iPhone18,2，phone |
 | 内核 | [c94ea72](https://github.com/ikun514/K70U-UniXNU-Port/commit/c94ea7278c0257aaa2552c605efd46d8dc2d37ad) 的 XNU 12377.121.6，4 KiB 配置，clean-native.macho，23,760,648 字节，未做系统预链接 |
-| 入口版本 | [3240c0c](https://github.com/ikun514/K70U-UniXNU-Port/commit/3240c0cef6dddabbc8e3c3945ea5af91a5f46c69) 的 [return.S](../scripts/entry/return.S)，Zig 0.13，aarch64-freestanding-none，LAB_BANNER 模式，[pack.py](../scripts/entry/pack.py) 使用标记 b17202 和合成测试 ADT |
+| 入口版本 | [3240c0c](https://github.com/ikun514/K70U-UniXNU-Port/commit/3240c0cef6dddabbc8e3c3945ea5af91a5f46c69) 的 [return.S](../scripts/legacy/return.S)，Zig 0.13，aarch64-freestanding-none，LAB_BANNER 模式，[pack.py](../scripts/legacy/pack.py) 使用标记 b17202 和合成测试 ADT |
 | boot_b | K70U-b17202/boot.lab.bin，67,108,864 字节。Android v4，legacy LZ4，压缩内核 32,007,866 字节（0x01e866ba） |
 | init_boot_b 和 vbmeta_b | 沿用 [98f06ae](https://github.com/ikun514/K70U-UniXNU-Port/commit/98f06ae63cbfc656e83492886ad30a632a57cdf6) 的 K70U-b17201/init_boot.img 和 vbmeta.img，8,388,608 和 10,304 字节。前者只负责最小 Linux 日志和重启 |
 | 固件环境 | 原机解锁的硬件 Fastboot，保留 B 槽原 vendor_boot、dtbo、pvmfw 和设备固件。此次不经过 UEFI 或 DarwinBoot。未写入任何 LK 分区 |
@@ -34,10 +34,10 @@
 [1.293281] reboot: Restarting system with command 'bootloader'
 ```
 
-[只读检查器](../scripts/entry/banner_evidence.py)使用 Python 3 和 lz4。设备日志应在下一次重启前采集。原始测试用内存管道传入实机 boot_b 主体和 pstore，不保存原始日志。也可在保留同一轮控制台的条件下用以下命令对照构建文件。
+[只读检查器](../scripts/legacy/banner_evidence.py)使用 Python 3 和 lz4。设备日志应在下一次重启前采集。原始测试用内存管道传入实机 boot_b 主体和 pstore，不保存原始日志。也可在保留同一轮控制台的条件下用以下命令对照构建文件。
 
 ```sh
-adb exec-out su -c 'cat /sys/fs/pstore/console-ramoops-0' | python scripts/entry/banner_evidence.py /local/K70U-b17202/boot.lab.bin /local/clean-native.macho
+adb exec-out su -c 'cat /sys/fs/pstore/console-ramoops-0' | python scripts/legacy/banner_evidence.py /local/K70U-b17202/boot.lab.bin /local/clean-native.macho
 ```
 
 检查结果为 `b17202 X 425b7001, native entry 0x4294e490, x25=0x425b7000, EL1`。将内存样本改回 pending! 或改为与 EL1 冲突的低位 2 均被拒绝。此检查限定为这次构建的指令与日志关联，不能代替启动认证。

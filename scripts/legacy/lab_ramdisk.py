@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Build the private RAM-only PID 1 and a literal return mailbox."""
+from pathlib import Path
 import struct
+import sys
 import lz4.block
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "entry"))
 from boot_layout import require, PAGE
 from pack import BLOCK, MAGIC
 

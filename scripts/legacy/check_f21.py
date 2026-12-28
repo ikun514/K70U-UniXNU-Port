@@ -2,9 +2,11 @@
 import argparse
 from pathlib import Path
 import struct
+import sys
 
 from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
 from unicorn.arm64_const import UC_ARM64_REG_X0, UC_ARM64_REG_X20, UC_ARM64_REG_PC
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "entry"))
 from check_f02 import BASE, STOP, RING
 from f21_trace import trace
 from strict_fileset import require

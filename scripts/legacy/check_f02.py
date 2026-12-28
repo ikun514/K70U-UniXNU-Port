@@ -8,7 +8,9 @@ from unicorn.arm64_const import (UC_ARM64_REG_PC, UC_ARM64_REG_SP, UC_ARM64_REG_
 
 from pathlib import Path
 import struct
+import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "entry"))
 from f02_trace import ENTRY, trace
 from strict_fileset import require
 

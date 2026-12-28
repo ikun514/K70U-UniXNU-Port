@@ -4,10 +4,12 @@ import argparse
 from pathlib import Path
 import re
 import struct
+import sys
 
 import lz4.block
 from thread_starts import STARTS, adapt
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "entry"))
 from boot_layout import inspect
 
 BASE, STUB, XNU = 0x40000000, 0x42400000, 0x42404000
