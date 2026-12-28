@@ -1,0 +1,47 @@
+diff --git a/bsd/kern/sys_generic.c b/bsd/kern/sys_generic.c
+--- a/bsd/kern/sys_generic.c
++++ b/bsd/kern/sys_generic.c
+@@ -341,4 +341,15 @@
+ 
+ 	error = fp_readv(&context, fp, uio, flags, retval);
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	/* A held fileproc identifies the actual vnode, even for a relative open. */
++	if ((flags & FOF_OFFSET) && proc_getpid(p) == 1 && fp->f_type == DTYPE_VNODE) {
++		extern void rothkoCacheRead(const char *, unsigned, unsigned long long);
++		const char *leaf = vnode_getname((vnode_t)fp_get_data(fp));
++		if (leaf) {
++			rothkoCacheRead(leaf, (unsigned)error, error ? 0 : *retval);
++			vnode_putname(leaf);
++		}
++	}
++#endif
+ 
+ 	fp_drop(p, fd, fp, 0);
+diff --git a/bsd/vm/vm_unix.c b/bsd/vm/vm_unix.c
+--- a/bsd/vm/vm_unix.c
++++ b/bsd/vm/vm_unix.c
+@@ -1911,4 +1911,10 @@
+ 	/* map the file(s) into that shared region's submap */
+ 	kr = vm_shared_region_map_file(shared_region, files_count, sr_file_mappings);
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	if (proc_getpid(p) == 1) {
++		extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++		rothkoTrace35("REGION", files_count, mappings_count, (unsigned)kr);
++	}
++#endif
+ 	if (kr != KERN_SUCCESS) {
+ 		SHARED_REGION_TRACE_ERROR(("shared_region: %p [%d(%s)] map(): "
+diff --git a/bsd/vfs/vfs_lookup.c b/bsd/vfs/vfs_lookup.c
+--- a/bsd/vfs/vfs_lookup.c
++++ b/bsd/vfs/vfs_lookup.c
+@@ -445,4 +445,10 @@
+ 	/* At this point we should have stripped off the prefix from the path that has to be looked up */
+ 	assert((resolve_flags & RESOLVE_CHECKED) && (resolve_prefix_len == 0));
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	if (proc_getpid(p) == 1) {
++		extern void rothkoLookupClass(const char *);
++		rothkoLookupClass(cnp->cn_pnbuf);
++	}
++#endif
+ 
+ 	/*

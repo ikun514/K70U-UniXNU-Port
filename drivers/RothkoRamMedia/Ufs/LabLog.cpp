@@ -124,4 +124,42 @@ extern "C" void rothkoPmsgProc(const char *tag, int pid, const char *name, int c
     writeBytes(buf, n, kPmsgCap, true);
 }
 
+#if ROTHKO_UFS_TRACE
+#include <kern/clock.h>
+static uint64_t rothkoTraceUsec()
+{
+    uint64_t ns;
+    absolutetime_to_nanoseconds(mach_absolute_time(), &ns);
+    return ns / 1000;
+}
+
+// One fixed-size slot beyond the dense trace. Commit the leading '[' last.
+// This records the latest observed transition, not a thread ownership claim.
+static void rothkoLastCall(uint32_t ticket, uint32_t code, uint32_t error)
+{
+    static volatile uint8_t *slot;
+    if (!gHeader || !acquireSpin(false)) return;
+    char line[] = "[S]LAST: 0x00000000 0x00000000 0x00000000 0x00000000\n";
+    constexpr unsigned length = sizeof(line) - 1;
+    uint32_t tail = gHeader[1];
+    if (gHeader[0] == 0x43474244U && tail == gHeader[2] && tail <= kConsoleCap - length) {
+        const uint32_t words[] = {ticket, code, error, static_cast<uint32_t>(rothkoTraceUsec())};
+        for (unsigned i = 0; i < 4; ++i)
+            for (unsigned j = 0; j < 8; ++j)
+                line[11 + 11*i + j] = "0123456789abcdef"[(words[i] >> (28 - 4*j)) & 15];
+        if (!slot) {
+            slot = reinterpret_cast<volatile uint8_t *>(gHeader + 3) + tail;
+            gHeader[1] = tail + length;
+            gHeader[2] = tail + length;
+        }
+        slot[0] = '!';
+        for (unsigned i = 1; i < length; ++i) slot[i] = static_cast<uint8_t>(line[i]);
+        __asm__ volatile("dsb sy" ::: "memory");
+        slot[0] = '[';
+        __asm__ volatile("dsb sy" ::: "memory");
+    }
+    __atomic_store_n(&gBusy, 0u, __ATOMIC_RELEASE);
+}
+#endif
+
 #include "BootTrace.cpp"

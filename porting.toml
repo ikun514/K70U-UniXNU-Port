@@ -16,7 +16,7 @@ configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for 
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
   "The Linux build selects F35 through F43 from one media profile. Only --trust-media enables the existing F43 owner trust flags.",
-  "The pinned iPhone profile resolves to arm64e, 4096-byte pages and 110 ordered patches. The seven device patches end at 0007-systemos-union.patch.",
+  "The pinned iPhone profile resolves to arm64e, 4096-byte pages and 111 ordered patches. The eighth device patch adds DEVELOPMENT-only PID 1 diagnostics.",
   "The F43b boot path uses --trust-media PUBLIC_ANCHOR --audit-crypto source. The default configuration does not enable owner trust.",
 ]
 completion = ["Resolve a complete arm64e source tree with no legacy device patches."]
@@ -45,6 +45,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F44 preserves firmware 966c370 and adds a distinct UFS trace tag.",
   "The staged UFS logger preserves the historical per-image marker and counter tags for firmware 966c370.",
   "F43b uses SILICIUM_UEFI-966c370-release.fd and the sparse fileset payload. The f43 tag is common to both F43 runs. Identify the corrected run by its artifact and successful union mount.",
   "The historical entry probes and menu fixture are isolated in scripts/legacy. The current build uses scripts/entry.",
@@ -174,6 +175,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F44 adds SYS08K and SYS32K plus numeric PID 1 cache pread results. Policy and device binding are unchanged.",
   "F43b (b441caf) loaded 32241 policy blocks over HS-G1 at 104.89 MiB/s. Apple EAUTH (80) was recorded. The owner-verified root was accepted with owner_authorized=1.",
   "The observed SystemOS node was /dev/disk5s1. Device numbers can change between boots. SYS02K counts 2048 successful SystemOS read requests, independent of transfer length.",
   "RothkoRamMedia/Ufs owns the read-only engine, IOBlockStorageDevice provider and runtime. The build stages fixed sources with a generated feature header and an external public anchor. F42 and F43 use the page index and asynchronous registration without the F40/F41 sleeps.",
@@ -356,6 +358,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The F44 trust build keeps source crypto and the F43b SystemOS checks.",
   "The UFS archive builder compiles the C verification sources with the startup record and the C++ transport with the IOKit record. Historical hook scripts are outside the build.",
   "F43b used a 23826200-byte native kernel and a 93519872-byte strict fileset with zero unresolved references and zero stubs. The signed boot artifact was 49807360 bytes.",
   "The existing F43b fileset produced a 49790976-byte unsigned body in a separate host packaging check.",
@@ -403,6 +406,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F44 samples calls 1 through 2048 and faults 1 through 512, then milestones. A fixed pmsg slot tracks later syscall transitions.",
   "Offline staging tests cover all nine F35 through F43 profiles, including rejection of incomplete trust inputs.",
   "F43b launchd exec succeeded after shadow cleanup. FAULT #1..32 and #128 all returned result=0. All first 128 CALL/RETURN pairs were present. No BREAK, FAIL, REASON or K70PAN was captured.",
   "The last paired syscall was pread (153), error=0. The next scheduled CALL sample was #512. SYS02K alone does not identify cache files.",

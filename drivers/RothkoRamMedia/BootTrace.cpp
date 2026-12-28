@@ -11,6 +11,30 @@ static unsigned next(unsigned &counter)
     return __atomic_add_fetch(&counter, 1U, __ATOMIC_RELAXED);
 }
 
+#if ROTHKO_UFS_TRACE
+static unsigned current(unsigned &counter)
+{
+    return __atomic_load_n(&counter, __ATOMIC_RELAXED);
+}
+
+static bool milestone(Word n)
+{
+    return n && (!(n & (n - 1)) || (n <= 32768 && !(n % 1024)));
+}
+
+static const char *strip(const char *name, const char *prefix)
+{
+    while (*prefix) if (*name++ != *prefix++) return nullptr;
+    return name;
+}
+
+static bool under(const char *name, const char *prefix)
+{
+    const char *rest = strip(name, prefix);
+    return rest && (!*rest || *rest == '/');
+}
+#endif
+
 static bool same(const char *a, const char *b)
 {
     while (*a && *a == *b) { ++a; ++b; }
@@ -36,10 +60,36 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     unsigned ticket = 0;
     if (same(kind, "FAULT")) {
         ticket = next(faults);
+#if ROTHKO_UFS_TRACE
+        if (ticket > 512 && !milestone(ticket)) return 0;
+#else
         if (ticket > 32 && ticket != 128 && ticket != 512 && ticket != 2048) return 0;
+#endif
     } else if (same(kind, "CALL")) {
         ticket = next(calls);
+#if ROTHKO_UFS_TRACE
+        if (ticket > 2048) {
+            rothkoLastCall(ticket, static_cast<unsigned>(a), ~0u);
+            if (!milestone(ticket)) return ticket;
+        }
+        b = current(faults);
+        c = rothkoTraceUsec();
+    } else if (same(kind, "RETURN") && a > 2048) {
+        rothkoLastCall(static_cast<unsigned>(a), static_cast<unsigned>(b), static_cast<unsigned>(c));
+        if (!milestone(a)) return 0;
+    } else if (same(kind, "CACHE")) {
+        static unsigned reads;
+        if (next(reads) > 256) return 0;
+    } else if (same(kind, "LOOKUP")) {
+        static unsigned lookups;
+        if (next(lookups) > 128) return 0;
+    } else if (same(kind, "PROGRESS") || same(kind, "REGION") || same(kind, "REASON")) {
+        // Keep terminal evidence independent of the generic event budget.
+        static unsigned critical;
+        if (!same(kind, "REASON") && next(critical) > 128) return 0;
+#else
         if (ticket > 128 && ticket != 512 && ticket != 2048) return 0;
+#endif
     } else if (same(kind, "RESUME")) {
         if (next(resumes) > 32) return 0;
     } else if (same(kind, "FAIL") || same(kind, "BREAK")) {
@@ -60,3 +110,47 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     rothkoPmsgStage(kind, line);
     return ticket;
 }
+
+#if ROTHKO_UFS_TRACE
+extern "C" void rothkoProgress(unsigned requests)
+{
+    rothkoTrace35("PROGRESS", requests, current(calls), rothkoTraceUsec());
+}
+
+// Compare against the 24B156 cache table. Record no pathname or file contents.
+// Part zero is the main cache. Exclude .atlas, .symbols and malformed suffixes.
+extern "C" void rothkoCacheRead(const char *leaf, unsigned error, Word bytes)
+{
+    const char *part = strip(leaf, "dyld_shared_cache_arm64e");
+    if (!part) return;
+    unsigned index = 0;
+    if (*part) {
+        if (part[0] != '.' || part[1] < '0' || part[1] > '9' ||
+            part[2] < '0' || part[2] > '9') return;
+        index = (part[1] - '0') * 10 + part[2] - '0';
+        if (!index || index > 81) return;
+        const char *suffix = index == 81 ? ".dyldlinkedit" :
+            (index == 25 || index == 54 || index == 79) ? ".dylddata" :
+            (index == 26 || index == 55 || index == 80) ? ".dyldreadonly" : "";
+        if (!same(part + 3, suffix)) return;
+    }
+    rothkoTrace35("CACHE", index, error, bytes);
+}
+
+extern "C" void rothkoLookupClass(const char *path)
+{
+    if (!path) return;
+    const char *rest = strip(path, "/private/");
+    if (!rest) rest = strip(path, "/");
+    if (!rest) return;
+    unsigned group = 0;
+    if (under(rest, "var/db/com.apple.xpc.launchd")) group = 1;
+    else if (under(rest, "var/log")) group = 2;
+    else if (under(rest, "var/run")) group = 3;
+    else if (under(rest, "var")) group = 4;
+    else if (under(rest, "System/Library/LaunchDaemons")) group = 5;
+    else if (under(rest, "System/Library/LaunchAgents")) group = 6;
+    else if (under(rest, "usr/libexec")) group = 7;
+    if (group) rothkoTrace35("LOOKUP", group, current(calls), rothkoTraceUsec());
+}
+#endif

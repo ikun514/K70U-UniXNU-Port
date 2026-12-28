@@ -102,7 +102,7 @@ def enable_appos_media(core, trace=False, wake=False, audit=False, trust=False):
     if audit or trust:
         source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_AUDIT_ONLY=1"')
     if trust:
-        source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_OWNER_TRUST=1"')
+        source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_OWNER_TRUST=1 -DROTHKO_CACHE_TRACE=1"')
     if wake:
         source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_WAKE_TRACE=1"')
     script.write_text(source.replace(link, '''  MEDIA="$ROOT/build/rothko-media/libRothkoRamMedia.a"
@@ -178,7 +178,7 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
         expected = {"SOURCE_STORAGE":"1", "SOURCE_CORECRYPTO14":"1", "CRYPTO_BOOTSTRAP":crypto,
                     "VERIFIED_ROOT_PROBE":"0", "OWNER_ROOT_AUDIT":"1", "OWNER_ROOT_TRUST":trust_env}
         require(all(env.get("XNU_"+k) == v for k,v in expected.items()), "invalid resolved audit flags")
-        print(f"{'F43 owner-trust' if matching == 'trust' else 'F42 audit-only'} flags:", expected, flush=True)
+        print(f"{'F44 owner-trust' if matching == 'trust' else 'F42 audit-only'} flags:", expected, flush=True)
     board = status["board"]
     require("root_match_volume_uuid" not in board["payload"]["adt"],
             "CPU-only ADT inherited a root volume selector")
@@ -189,14 +189,15 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
     require(status["configured"] and board["os"]["name"] == PROFILE
             and board["arch"]["name"] == "arm64e" and board["ipsw"]["product"] == "iPhone18,2"
             and xnu == [pins["iphone_reference"]["xnu_revision"]]
-            and len(status["patch_order"]) == 110 and
-            Path(status["patch_order"][-1]) == device / "patches/xnu/ios27/0007-systemos-union.patch"
-            and Path(status["patch_order"][-2]) == device / "patches/xnu/ios27/0006-audit-only.patch"
-            and Path(status["patch_order"][-3]) == device / "patches/xnu/ios27/0005-wake-trace.patch"
-            and Path(status["patch_order"][-4]) == device / "patches/xnu/ios27/0004-boot-trace.patch"
-            and Path(status["patch_order"][-5]) == device / "patches/xnu/ios27/0003-optional-appos-media.patch"
-            and Path(status["patch_order"][-6]) == device / "patches/xnu/ios27/0002-typed-notification-handler.patch"
-            and Path(status["patch_order"][-7]) == device / "patches/xnu/ios27/0001-guarded-stack-alignment.patch",
+            and len(status["patch_order"]) == 111 and
+            Path(status["patch_order"][-1]) == device / "patches/xnu/ios27/0008-cache-trace.patch"
+            and Path(status["patch_order"][-2]) == device / "patches/xnu/ios27/0007-systemos-union.patch"
+            and Path(status["patch_order"][-3]) == device / "patches/xnu/ios27/0006-audit-only.patch"
+            and Path(status["patch_order"][-4]) == device / "patches/xnu/ios27/0005-wake-trace.patch"
+            and Path(status["patch_order"][-5]) == device / "patches/xnu/ios27/0004-boot-trace.patch"
+            and Path(status["patch_order"][-6]) == device / "patches/xnu/ios27/0003-optional-appos-media.patch"
+            and Path(status["patch_order"][-7]) == device / "patches/xnu/ios27/0002-typed-notification-handler.patch"
+            and Path(status["patch_order"][-8]) == device / "patches/xnu/ios27/0001-guarded-stack-alignment.patch",
             "Unexpected target or patch selection")
     (work / "status.json").write_text(json.dumps(status, indent=2), encoding="utf8")
     if prepare:
@@ -246,7 +247,7 @@ if __name__ == "__main__":
     parser.add_argument("-j", type=int, default=min(os.cpu_count() or 4, 16))
     media = parser.add_mutually_exclusive_group()
     media.add_argument("--trust-media", type=Path, metavar="PUBLIC_ANCHOR",
-                       help="F43: HS-G1, signed source storage, owner-verified root trust and SystemOS union")
+                       help="F44: HS-G1, signed source storage, owner-verified root trust and SystemOS union")
     media.add_argument("--audit-media", type=Path, metavar="PUBLIC_ANCHOR",
                        help="F42: HS-G1, signed source storage and read-only mounted-device audit")
     parser.add_argument("--audit-crypto", choices=("source", "prelinked"), default="source")

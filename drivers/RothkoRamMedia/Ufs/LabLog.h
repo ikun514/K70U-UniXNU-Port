@@ -8,6 +8,9 @@ extern "C" {
 #endif
 
 void rothkoMapLabLog(void);
+#if ROTHKO_UFS_TRACE
+void rothkoProgress(unsigned);
+#endif
 void rothkoAppendLabRecord(const char *record);
 void rothkoHex32(const char tag3[3], uint32_t value);
 void rothkoPmsgPutc(char c);

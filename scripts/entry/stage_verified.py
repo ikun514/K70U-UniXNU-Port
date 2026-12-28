@@ -4,7 +4,7 @@ import shutil
 
 ROOT = Path(__file__).resolve().parents[2]
 DRIVER = ROOT / "drivers/RothkoRamMedia"
-MODES = {"sync": "F39", "sample": "F40", "wake": "F41", "audit": "F42", "trust": "F43"}
+MODES = {"sync": "F39", "sample": "F40", "wake": "F41", "audit": "F42", "trust": "F44"}
 
 
 def profile(anchor, g1, probe_io, matching):
@@ -31,6 +31,7 @@ def stage(media, anchor=None, g1=False, probe_io=False, matching=None):
         "MATCH": matching in ("sync", "sample", "wake"),
         "SAMPLE": matching in ("sample", "wake"),
         "WAKE": matching == "wake",
+        "TRACE": matching == "trust",
         "PAGED": matching in ("audit", "trust"),
     }
     media.mkdir()

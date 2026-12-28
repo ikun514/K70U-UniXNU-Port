@@ -15,6 +15,8 @@ class Staging(unittest.TestCase):
             anchor.write_bytes(b"VROOTKEY" + bytes(384) + b"\x01\x00\x01")
             for number, mode in enumerate((None, None, None, None, "sync", "sample",
                                            "wake", "audit", "trust"), 35):
+                if mode == "trust":
+                    number = 44
                 with self.subTest(number=number):
                     work = Path(tmp) / str(number)
                     work.mkdir()
@@ -27,7 +29,7 @@ class Staging(unittest.TestCase):
                     for flag, enabled in {
                         "VERIFIED": number >= 36, "G1": number >= 37, "PROBE": number >= 38,
                         "MATCH": 39 <= number <= 41, "SAMPLE": number in (40, 41),
-                        "WAKE": number == 41, "PAGED": number in (42, 43),
+                        "WAKE": number == 41, "TRACE": number == 44, "PAGED": number in (42, 44),
                     }.items():
                         self.assertIn(f"ROTHKO_UFS_{flag} {int(enabled)}\n", config)
                     for name in ("UfsAnchor.h", "verified_root.c", "xnu_crypto.c"):

@@ -160,6 +160,14 @@ IOReturn RothkoRamMedia::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 blo
                 else if (n == 64) ROTHKO_MARK("SYSR64");
                 else if (n == 512) ROTHKO_MARK("SYS512");
                 else if (n == 2048) ROTHKO_MARK("SYS02K");
+#if ROTHKO_UFS_TRACE
+                else if (n == 4096) ROTHKO_MARK("SYS04K");
+                else if (n == 8192) ROTHKO_MARK("SYS08K");
+                else if (n == 16384) ROTHKO_MARK("SYS16K");
+                else if (n == 32768) ROTHKO_MARK("SYS32K");
+                else if (n == 65536) ROTHKO_MARK("SYS64K");
+                if (n >= 512 && !(n & (n - 1))) rothkoProgress(n);
+#endif
             }
         }
     }
