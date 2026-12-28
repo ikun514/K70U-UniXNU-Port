@@ -408,3 +408,11 @@ F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在�
 - `SWITCH` 后达到 `INIT index=1 errno=0`，81 个编号分卷全部有正字节读取，82 次签名登记均成功。#520 系统调用 536 和 `REGION files=83 mappings=105 result=0` 均成功。514 个缺页结果样本全为 0，未见 BREAK、FAIL、REASON 或 K70PAN。SYS16K 在 #662，SYS32K 在 #1366，时间戳分别为 144,241,756 和 151,226,279 µs。
 - 按 24B156 的 `bsd/kern/syscalls.master` 核对，PID 1 的 `kevent_id(375)` 有 26 次成功返回，与 `posix_spawn(244)` 交替出现，包括 #1139/1141、#1157/1159、#1176/1178、#1343/1345。14 次派生中 13 次成功，#920 返回 ENOENT。由此确认已进入事件循环，服务是否就绪及持续运行有待核对。启动设置后记录 45 次 var-other、3 次 var-log、2 次 var-run、9 次 libexec 和 2 次 LaunchDaemons 查询，已达查询采样上限。
 - 1,366 次 CALL，1,314 次直接 RETURN，另有 32 条 RESUME 样本。末次 #1366 为 `workq_kernreturn(368)`，入口时已发生 2,504 次缺页。此类调用可以通过 continuation 恢复，不能把缺少直接返回的 52 个调用判为阻塞。此后仍有 SystemOS 读进度。末次缓存头续期在 129,401,238 µs，Android 复位字段为 reboot 和 bootloader，尚无独立的超时证据。下轮区分派生目标、子进程退出及后续事件。
+
+### F44g 真机结果
+
+内核源码 `33a30e0`，产物 `K70U-F44g/boot.lab.bin`，固件 `966c370:f44`。原生内核 23,939,400 字节，严格预链接 93,536,256 字节，0 未解析引用、0 存根。AVB 覆盖 49,786,880 字节。沿用 HS-G1、16128 MiB 处的原策略及所有者信任。仅刷 `boot_b`，正常切 B 后确认 A 可用、B 余 6 次。566 秒 ADB 恢复，581 秒 Android A 启动完成，SELinux Enforcing。pmsg 共 162,152 字节。
+
+- 策略读取 104.90 MiB/s，认证 175,036 µs。`ACCEPT`、`SYS_MOUNT_OK: /dev/disk5s1`、`DYLD_FLAGS_8`，VMSTART 和 VMABI 均为 43/38/0。RAMVAR 8/0/31、81/81、REGION 83/105/0、SYS32K。末次 #1367 为 `workq_kernreturn`，入参记录时累计 2,534 次缺页，后续仍有 SystemOS 读取。未见 REASON、FAIL、BREAK 或 K70PAN。
+- 14 次 `posix_spawn` 中 13 次成功。第五次 #921 返回 ENOENT，其间有 PID 6 的退出请求。13 条非影子进程的 CHILD 中 PID 6、9 的原始状态为 1，其余 11 条为 0，命名空间均为 0。成功派生不等于服务就绪。25 次直接返回的 `kevent_id` 均为 0 个事件。事件循环活动的依据是重复的事件注册、工作队列调用及进程派生和退出，无法由直接返回值证明有事件交付。末卷之后只允许由正事件数触发的 45 秒内最多 3 次续期，实测未触发。
+- `python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect --spawns PMSG` 使用本机 733 项服务目录，按程序路径的 FNV-1a 编号找候选。未记录 SPAWN。源码确认 `exec_activate_image` 在外层清理前已释放路径。需提前采样。静态核对 backboardd、SpringBoard、runningboardd 均在目录中且为 RunAtLoad，OS 可执行文件存在。文件集有 IOHIDFamily、IOMobileGraphicsFamily 和 IOCryptoAcceleratorFamily，尚待检查实际发布情况。
