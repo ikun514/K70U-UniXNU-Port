@@ -2,11 +2,11 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
-**[F44f](docs/rothko-lab.md#f44f-真机结果) 真机已进入 `launchd` 事件循环。** 同一次启动中，可写的临时 `/private/var` 初始化成功，81 个编号分卷读取和共享缓存映射完成，SystemOS 达到 `SYS32K`。PID 1 的 `kevent_id` 成功返回 26 次，14 次 `posix_spawn` 中 13 次成功，1 次返回 `ENOENT`。尚未证实子服务持续运行、`backboardd` 或 `SpringBoard` 启动。实验机已自动回退 Android A。
+**[F44f](docs/rothko-lab.md#f44f-真机结果) 真机已进入 `launchd` 事件循环。** 同一次启动中，可写的临时 `/private/var` 初始化成功，81 个编号分卷读取和共享缓存映射完成，SystemOS 达到 `SYS32K`。[F44h](docs/rothko-lab.md#f44h-真机结果) 记录到 PID 1 的 22 次成功派生，随后在第 1,826 次系统调用返回后触发内存压力相关的内核恐慌。尚未证实 `backboardd` 或 `SpringBoard` 启动。实验机已自动回退 Android A。
 
 [真机日志](docs/rothko-lab.md) · [构建说明](docs/linux-build.md) · [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目](docs/mt6989.md)
 
-## F43b 至 F44f 真机结果
+## F43b 至 F44h 真机结果
 
 - 实验机从独立 `unixnu` 分区读取 OS 和 SystemOS，复用偏移 16,128 MiB 处的签名策略包。F43b 的 HS-G1 加载策略包实测 **104.89 MiB/s**。
 - `--trust-media` 启用上游 `XNU_OWNER_ROOT_TRUST=1`。Apple 认证返回 `EAUTH(80)`，只读设备绑定与所有者校验通过后记录 `ACCEPT`。SystemOS 只读联合挂载成功，日志依次出现 `SYS_MOUNT_OK: /dev/disk5s1` 和 `DYLD_FLAGS_8`。F44 对应设备为 `/dev/disk1s1`，设备名由运行时解析。
@@ -33,6 +33,7 @@
 | [F44d](docs/rothko-lab.md#f44d-真机结果) | 三项挂载前查询均成功，挂载仍失败。`SWITCH` 后出现 `K70PAN` |
 | [F44e](docs/rothko-lab.md#f44e-真机结果) | 可写临时 Data 初始化成功，内核异常定位到 `ipc_kobject_disable_locked` |
 | [F44f](docs/rothko-lab.md#f44f-真机结果) | 临时 Data、81/81、`SYS32K` 和 `launchd` 事件循环，13 次派生成功 |
+| [F44h](docs/rothko-lab.md#f44h-真机结果) | 22 次派生成功，CPU 0 有计时器活动，最终出现 memorystatus 恐慌 |
 
 [早期入口与 F01–F26 归档](docs/archive/rothko-lab-f01-f26.md) · [F27–F34 交接](docs/handover-f27-f34.md) · [历史事故审计](docs/offline-audit-2026-11-07.md)
 

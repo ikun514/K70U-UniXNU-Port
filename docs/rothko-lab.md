@@ -416,3 +416,13 @@ F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在�
 - 策略读取 104.90 MiB/s，认证 175,036 µs。`ACCEPT`、`SYS_MOUNT_OK: /dev/disk5s1`、`DYLD_FLAGS_8`，VMSTART 和 VMABI 均为 43/38/0。RAMVAR 8/0/31、81/81、REGION 83/105/0、SYS32K。末次 #1367 为 `workq_kernreturn`，入参记录时累计 2,534 次缺页，后续仍有 SystemOS 读取。未见 REASON、FAIL、BREAK 或 K70PAN。
 - 14 次 `posix_spawn` 中 13 次成功。第五次 #921 返回 ENOENT，其间有 PID 6 的退出请求。13 条非影子进程的 CHILD 中 PID 6、9 的原始状态为 1，其余 11 条为 0，命名空间均为 0。成功派生不等于服务就绪。25 次直接返回的 `kevent_id` 均为 0 个事件。事件循环活动的依据是重复的事件注册、工作队列调用及进程派生和退出，无法由直接返回值证明有事件交付。末卷之后只允许由正事件数触发的 45 秒内最多 3 次续期，实测未触发。
 - `python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect --spawns PMSG` 使用本机 733 项服务目录，按程序路径的 FNV-1a 编号找候选。未记录 SPAWN。源码确认 `exec_activate_image` 在外层清理前已释放路径。需提前采样。静态核对 backboardd、SpringBoard、runningboardd 均在目录中且为 RunAtLoad，OS 可执行文件存在。文件集有 IOHIDFamily、IOMobileGraphicsFamily 和 IOCryptoAcceleratorFamily，尚待检查实际发布情况。
+
+### F44h 真机结果
+
+内核源码 `157f911`，产物 `K70U-F44h/boot.lab.bin`，固件 `966c370:f44`。原生内核 23,940,192 字节，严格预链接 93,536,256 字节，0 未解析引用、0 存根。AVB 覆盖 49,786,880 字节。复用 HS-G1、机内策略和所有者信任。仅刷 `boot_b`，正常切槽并确认 A 可用、B 余 6 次。645 秒 ADB 恢复，657 秒 Android A 启动完成，SELinux Enforcing。pmsg 共 194,705 字节。
+
+- 策略读取 104.95 MiB/s，认证 176,468 µs。`ACCEPT`、`SYS_MOUNT_OK: /dev/disk3s1`、`DYLD_FLAGS_8`，VMSTART 和 VMABI 均为 43/38/0。RAMVAR 8/0/31、81/81、82 次 SIGDONE 成功、REGION 83/105/0、SYS32K。517 个缺页样本均为 0。
+- 将路径标识采样提前至 exec_save_path 成功之后。SPAWN 表示非 exec 替换的程序激活结果，含其他父进程的尝试。共 24 次，其中两次 ENOENT。PID 1 发出 23 次 posix_spawn，22 次成功，#928 返回 2。31 次 kevent_id 直接返回均为 0 个事件。#844 和 #1440 成功派生后各续期一次，共用 F44g 的时间与次数上限。
+- 除 733 项服务目录外，以相同算法比对本机 OS 的程序目录和启动程序中的绝对路径字面量。PID 6 和 9 的候选分别为 `/usr/libexec/HorizonSetup` 和 `/usr/local/bin/snapshottool`，OS 中未找到。编号可能碰撞。PID 12、13、15 匹配 keybagd、usermanagerd、xpcroleaccountd，均有原始状态 0 的退出请求。PID 22、23 匹配 sysstatuscheck、prng_seedctl，原始退出状态分别为 256 和 3328。没有证据证明凭据服务已就绪或图形服务已运行。
+- #740 和 #1163 的 IOService 查询均见 IOSurfaceRoot、IOCPU 和 IOMedia。其他 13 个类别没有有效的查询结果，不能据此认定缺失。`CPUS requested=0 secondaries=0 timers=1`，只观察到 CPU 0 计时器活动。
+- #1826 `mprotect` 成功返回后出现 `K70PAN`，格式为 `memorystatus: all %s victims exhausted`。对照 kern_memorystatus.c，候选耗尽且清理缓存和内核分配区后系统状态仍不健康，具体原因参数未知。无 PID 1 REASON、BREAK 或 FAIL。当前 ADT 未指定窗口大小，DarwinBoot 默认使用 256 MiB。下一轮仅调整常规内存分配请求，保持现有内存保护与保留区。
