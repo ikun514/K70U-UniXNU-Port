@@ -4,11 +4,11 @@
 
 **[F44t](docs/rothko-lab.md#f44t-真机结果) 和 [F44u](docs/rothko-lab.md#f44u-真机结果) 已在真机确认 XNU 苹果启动图持续可见。** DSI0 的 BUSY 位在提交前后均为 1。两层各读回 51,849 个非黑像素。
 
-[F44x](docs/rothko-lab.md#f44x-真机结果) 匹配到 `IOMobileFramebuffer`、`IOSurfaceRoot` 和 `AppleKeyStore`。[F44y](docs/rothko-lab.md#f44y-真机结果) 确认 `backboardd` 成功打开 KeyStore 和原生显示客户端，并调用 14 次显示方法。55 秒内未见合成器换帧，未复现 F44u 的 SpringBoard SIGTRAP。
+[F44x](docs/rothko-lab.md#f44x-真机结果) 匹配到 `IOMobileFramebuffer`、`IOSurfaceRoot` 和 `AppleKeyStore`。[F44y](docs/rothko-lab.md#f44y-真机结果) 确认 `backboardd` 成功打开 KeyStore 和原生显示客户端。[F45a](docs/rothko-lab.md#f45a-真机结果) 的 8 次等待栈均落在 QuartzCore 轮询 `IOAcceleratorES` 的路径。三轮均止于相同的 14 次显示方法调用，未见合成器换帧，已停止真机试验等待复盘。
 
 [真机日志](docs/rothko-lab.md) · [构建说明](docs/linux-build.md) · [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目](docs/mt6989.md)
 
-## F43b 至 F44y 真机结果
+## F43b 至 F45a 真机结果
 
 - 实验机从独立 `unixnu` 分区读取 OS 和 SystemOS，复用偏移 16,128 MiB 处的签名策略包。F43b 的 HS-G1 加载策略包实测 **104.89 MiB/s**。
 - `--trust-media` 启用上游 `XNU_OWNER_ROOT_TRUST=1`。Apple 认证返回 `EAUTH(80)`，只读设备绑定与所有者校验通过后记录 `ACCEPT`。SystemOS 只读联合挂载成功，日志依次出现 `SYS_MOUNT_OK: /dev/disk5s1` 和 `DYLD_FLAGS_8`。F44 对应设备为 `/dev/disk1s1`，设备名由运行时解析。

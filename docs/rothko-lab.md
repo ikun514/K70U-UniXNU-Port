@@ -624,3 +624,18 @@ Android A 当前绑定的模块为 `focaltech_touch_rothko`，驱动信息确认
 - MREFRESH 0 返回周期 216,666、状态 0。45 条空闲抽样均为上电、累计通知 0。未观察到订阅、MKICK、MSWAP、MCOMMIT。故不能根据其他版本的选择器 72 推断本轮已订阅 VSYNC。双缓冲读回各 51,849 个启动图非黑像素，pulse=5。没有用户态画面证据。
 - 55 秒 PID 1 #16019，backboardd 1,954 次，9 线程中 6 个等待，首线程提示 6，多次快照末条 BSD 调用为 334（__semwait_signal）。SpringBoard 701 次，4 线程中 3 个等待，首线程提示 2。进程级最后调用不能直接归属首线程。未见两者 CHILD 或 APPTRAP，另有 6 个 SIGKILL。没有 PID 1 REASON、BREAK、FAIL 或 K70PAN。下一轮定位实际用户态等待栈。
 - HS-G1 104.80 MiB/s，`ACCEPT`、`SYS_MOUNT_OK: /dev/disk3s1`、`DYLD_FLAGS_8`、81/81、SYS64K、RAMVAR 8/0/31。20:51:31 从 B 启动，首轮 388,462 字节，单起点，CRC 正确、剩余 5 次、尾随 0。332 秒 ADB，344 秒 Android A 完成，SELinux Enforcing，A 成功、B 优先级和次数归零。
+
+### F45a 真机结果
+
+源码 `503c3a8`，镜像 `K70U-F45a/boot.lab.bin`。沿用 F44z 的 55 秒窗口，加入 [显示调用与信号量等待栈](linux-build.md#f45a-显示调用与信号量等待栈)。原生内核 24,067,856 字节，严格预链接 93,601,792 字节，0 未解析、0 存根。212 个原生分支与 F44z 完全相同。AVB 验证 49,836,032 字节。临时云机和启动盘已删除。只刷 `boot_b`，正常切槽。
+
+- 16 次 SERVICES 均匹配 AppleKeyStore、IOMobileFramebuffer 和 IOSurfaceRoot。backboardd（65）两次找到 KeyStore，成功打开两个客户端，6 次 KeyStore 状态调用均返回 0。IOMobileFramebufferUserClient 的 14 次调用和结果与 F44y/z 相同。启动图两层各读回 51,849 个非黑像素，pulse=5。机主回复时仅见苹果图案，未覆盖整个窗口。45 条空闲抽样均为上电、累计通知 0，未见 MKICK、MSWAP、MCOMMIT。
+- 14 个 MSTACK 各有 16 帧，回溯错误均为 0。显示方法样本为 15、三次 79、74 和第一次 72。第三个 79 栈经过 IOMobileFramebufferGetBandwidth。第一次 72 经过 IOMobileFramebuffer +0x326d4、QuartzCore +0x249780。此处只有一次 72 的调用栈，无法判定两次请求各自订阅哪类通知。
+- **8 次 BSD 334 样本的 16 帧一致**。从当前线程向调用方依次为 __semwait_signal、usleep、QuartzCore +0x3e6694、libdispatch、QuartzCore +0x3e659c、+0x2dbe0、+0x249d88、+0x21643c。基于当轮 SLIDE、24B156 各镜像 __TEXT 和函数起点及导出表核对。符号分卷 .81 的资源叉使用 [libzbitmap 2fcb080](https://github.com/eafer/libzbitmap/tree/2fcb080) 在本机按页读取。未公开原始栈或系统文件。
+- 对照 QuartzCore +0x3e65b4 起始函数，该等待分支用 IOServiceMatching 查找 `IOAcceleratorES`，再调用 IOServiceGetMatchingServices 和 IOIteratorNext。迭代为空时调用 usleep(100000)，最多睡眠 300 次，标称约 30 秒，加上调度和查询耗时。第一个等待样本位于 32 至 37 秒快照间。55 秒采样可能仍在等待期内。101 条未分类 IOITER 受记录上限约束，不能当作实际重试总数。此处确认了轮询对象，未证明它是唯一依赖，也未证明超时后会失败。
+- PID 1 #15887。backboardd 1,933 次 BSD 调用，11 个线程中 9 个等待，首线程提示 6。SpringBoard（29）710 次，3 线程均等待，首线程提示 2。未见两进程 CHILD、APPTRAP 或 APPSTACK。另有 9 次 SIGKILL。没有 PID 1 REASON、BREAK、FAIL 或 K70PAN。16 次 CPUS 均未请求或启动副核，未匹配 IOGPU、AGXAccelerator、IOHIDSystem、IOHIDEventService 或 IOAESAccelerator。未确认激活服务就绪。
+- HS-G1 104.76 MiB/s，所有者只读绑定与 `ACCEPT`、`SYS_MOUNT_OK: /dev/disk3s1`、`DYLD_FLAGS_8`、81/81、SYS64K、RAMVAR 8/0/31。7 次 ACTIVE。21:10:19 从 B 启动，首轮 396,970 字节，单起点、剩余 5 次、CRC 正确、尾随 0。332 秒 ADB，344 秒 Android A 完成，SELinux Enforcing，A 成功，B 优先级和次数归零。
+
+#### F44y 至 F45a 复盘边界
+
+三轮都已打开两个客户端，连续停留在相同的 14 次显示方法调用，未收到首次合成器换帧。按约定停止真机试验，等待人工复盘。复盘重点是如何覆盖 IOAcceleratorES 等待结束后的第一条路径，并独立观察 SpringBoard 的 SIGTRAP。未接入触控。
