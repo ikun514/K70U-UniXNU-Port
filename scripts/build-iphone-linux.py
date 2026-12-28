@@ -131,7 +131,7 @@ def trace_builder(work, anchor=None, g1=False, probe_io=False, matching=None):
     return media / "build.py"
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="prelinked"):
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source"):
     trace = trace or anchor is not None
     pins = tomllib.loads((ROOT / "iphone-reference.toml").read_text(encoding="utf8"))
     revision = pins["iphone_reference"]["revision"]
@@ -259,7 +259,7 @@ if __name__ == "__main__":
     media = parser.add_mutually_exclusive_group()
     media.add_argument("--audit-media", type=Path, metavar="PUBLIC_ANCHOR",
                        help="F42: HS-G1, signed source storage and read-only mounted-device audit")
-    parser.add_argument("--audit-crypto", choices=("source", "prelinked"), default="prelinked")
+    parser.add_argument("--audit-crypto", choices=("source", "prelinked"), default="source")
     media.add_argument("--trace-wake", type=Path, metavar="PUBLIC_ANCHOR",
                        help="F41: isolate wakeups around link change and policy allocation")
     media.add_argument("--sample-os", type=Path, metavar="PUBLIC_ANCHOR",

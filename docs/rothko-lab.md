@@ -1457,3 +1457,14 @@ F37 在 SUBMIT 后没有记录 OSR001，F38 的两次预读成功，F39 的 OSPU
 ### F42 SystemOS 独立补丁
 
 0007-systemos-union.patch 单独挂在 24B156 的 load_init_program。仅在 Apple 根认证成功且底层为只读时使用。以实际 SystemOS UUID 所在的已验证提供者查找 BSD 名称，按只读联合挂载到 /。回读来源设备号、APFS 类型、根节点和挂载标志全部符合才更新 dyld_flags 的 bit 3 并同步 commpage。挂载错误不继续。不会把 owner 观察值当作授权。开发镜像停在 AUTH 时只能确认编译链接，不能宣称执行过挂载。
+
+### F42 严格预链接
+
+使用 dce666e 同一份设备源码、24B156 输入和 RELEASE 参考内核，在两个独立构建目录对照。两次均启用 XNU_SOURCE_STORAGE、XNU_SOURCE_CORECRYPTO14、XNU_OWNER_ROOT_AUDIT。XNU_OWNER_ROOT_TRUST 和 XNU_VERIFIED_ROOT_PROBE 均为 0。没有使用 iOS 17 测试卷、强制授权钩子或 F40/F41 调度探针。
+
+| XNU_CRYPTO_BOOTSTRAP | 原生 arm64e 字节数 | 24B156 严格预链接 |
+| --- | ---: | --- |
+| prelinked | 23,488,024 | 失败。原生内核缺少 `__fips_hmacs`，fileset_segmented.py 的 patch_entry_header 要求恰好一个 32 字节的 corecrypto HMAC 字段。 |
+| source | 23,831,760 | 通过。4 KiB 页的 MH_FILESET 为 93,519,872 字节，mapping_complete 为真、allow_missing 为假、未解析引用 0、存根 0。 |
+
+F42 采用 source，后续 `--audit-media` 也默认选用它。未改动预链接检查。已在原生内核确认只读审计和 SystemOS 设备查询符号，在最终集合确认 SYS_MOUNT_OK 和 DYLD_FLAGS_8 代码标记。标记存在只证明代码已链接。
