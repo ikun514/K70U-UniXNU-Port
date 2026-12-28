@@ -119,7 +119,7 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
  #include <kern/assert.h>
  #include <kern/clock.h>
  #include <kern/locks.h>
-@@ -44,6 +60,107 @@
+@@ -44,6 +60,90 @@
  #endif  /* CONFIG_DTRACE */
  
 +#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
@@ -135,7 +135,7 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 +		"SpringBoard", "backboardd", "WindowServer", "mobileactivation",
 +		"securityd", "keybagd", "runningboardd", "watchdogd", "trustd",
 +		"notifyd", "logd", "coreauthd", "usermanagerd", "configd",
-+		"launchservicesd", "mediaserverd", "xpcproxy"
++		"launchservicesd", "mediaserverd", "xpcproxy", "applekeystored"
 +	};
 +	for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
 +		if (p->p_comm[0] == names[i][0] &&
@@ -164,25 +164,8 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 +	unsigned pid = (unsigned)proc_pid(p), role = rothko_role(p);
 +	scan->processes++;
 +	if (!role || (role == 17 && ++scan->proxies > 3)) return PROC_RETURNED;
-+	unsigned total = 0, waiting = 0, hint = 0, flags = 0;
-+	task_t task = proc_task(p);
-+	if (task && task_lock_try(task)) {
-+		thread_t t;
-+		queue_iterate(&task->threads, t, thread_t, task_threads) {
-+			unsigned state = (unsigned)__atomic_load_n(&t->state, __ATOMIC_RELAXED);
-+			if (!total) {
-+				flags = state;
-+				if (state & TH_WAIT) hint = (unsigned)t->block_hint;
-+			}
-+			total++;
-+			if (state & TH_WAIT) waiting++;
-+		}
-+		task_unlock(task);
-+	} else {
-+		total = 0xffff;
-+	}
-+	uint64_t threads = ((uint64_t)total << 48) | ((uint64_t)waiting << 32) |
-+	    ((uint64_t)flags << 16) | hint;
++	extern uint64_t rothko_thread_sample(task_t);
++	uint64_t threads = rothko_thread_sample(proc_task(p));
 +	rothkoTrace35("LIVE", (scan->phase << 8) | role, pid, threads);
 +	if (pid < 512 && __atomic_load_n(&activity[pid].role, __ATOMIC_ACQUIRE) == role) {
 +		struct rothko_activity *entry = &activity[pid];
@@ -227,7 +210,7 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
  unix_syscall(struct arm_saved_state * regs, thread_t thread_act, struct proc * proc);
  
  static int      arm_get_syscall_args(uthread_t, struct arm_saved_state *, const struct sysent *);
-@@ -183,10 +300,60 @@
+@@ -183,10 +283,60 @@
  #if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
  	unsigned r35_call = pid == 1 ? rothkoTrace35("CALL", code, 0, 0) : 0;
 +#if defined(ROTHKO_CACHE_TRACE)
@@ -257,7 +240,7 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 +		__atomic_store_n(&entry->last, ((uint64_t)code << 32) | 0xffffffffu, __ATOMIC_RELAXED);
 +		if (role <= 2 && !(n & (n - 1)))
 +			rothkoTrace35(role == 1 ? "SPRING" : "BACKBOARD", pid, n, code);
-+		if (role < 17 && n == 1) rothkoTrace35("APPSTART", role, pid, code);
++		if (role != 17 && n == 1) rothkoTrace35("APPSTART", role, pid, code);
 +	}
 +#endif
  #endif
@@ -288,3 +271,39 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
  #endif
  	AUDIT_SYSCALL_EXIT(code, proc, uthread, error);
  
+diff --git a/osfmk/kern/task.c b/osfmk/kern/task.c
+--- a/osfmk/kern/task.c
++++ b/osfmk/kern/task.c
+@@ -10878,6 +10878,32 @@
+ 		}
+ 	};
+ 	splx(s);
+ 
+ 	task_unlock(task);
+ }
++
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++uint64_t rothko_thread_sample(task_t);
++uint64_t
++rothko_thread_sample(task_t task)
++{
++	unsigned total = 0, waiting = 0, hint = 0, flags = 0;
++	if (task && task_lock_try(task)) {
++		thread_t t;
++		queue_iterate(&task->threads, t, thread_t, task_threads) {
++			unsigned state = (unsigned)__atomic_load_n(&t->state, __ATOMIC_RELAXED);
++			if (!total) {
++				flags = state;
++				if (state & TH_WAIT) hint = (unsigned)t->block_hint;
++			}
++			total++;
++			if (state & TH_WAIT) waiting++;
++		}
++		task_unlock(task);
++	} else {
++		total = 0xffff;
++	}
++	return ((uint64_t)total << 48) | ((uint64_t)waiting << 32) |
++	    ((uint64_t)flags << 16) | hint;
++}
++#endif

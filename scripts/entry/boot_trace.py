@@ -16,7 +16,7 @@ SERVICES = (
 )
 ROLES = ("unknown", "SpringBoard", "backboardd", "WindowServer", "mobileactivationd",
          "securityd", "keybagd", "runningboardd", "watchdogd", "trustd", "notifyd",
-         "logd", "coreauthd", "usermanagerd", "configd", "launchservicesd", "mediaserverd", "xpcproxy")
+         "logd", "coreauthd", "usermanagerd", "configd", "launchservicesd", "mediaserverd", "xpcproxy", "applekeystored")
 FIELDS = {
     "CENSUS": "seconds processes proxies", "WINDOW": "seconds call state",
     "APPSTART": "role pid syscall", "APPERROR": "pid syscall error",
