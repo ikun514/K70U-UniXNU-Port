@@ -102,9 +102,17 @@ python3 scripts/build-iphone-linux.py ../deps ../build-f44-pilot \
 
 - 该开关只适用于上述组合。沿用机内策略，原生内核仍需在本机严格预链接、打包和验签。只用本机签名的 `boot_b` 实验镜像，保留可启动的 Android A。
 - 在校验 GPT 后，仅用 READ(10) 读取首个 misc 扇区中的槽位元数据。需 CRC 正确、A 已成功、B 优先级更高且未确认。剩 4 或 5 次时才允许首轮主动复位。LK 负责计数，实验代码没有槽位写入路径。
-- 首轮达到 panic、当前非影子 PID 1 退出或第 8,192 次及以后选中的系统调用返回时，冻结采样与续期，校验整段 pmsg 并追加 16 字节校验行。F44m 使用 [PSCI SYSTEM_RESET](https://android.googlesource.com/kernel/common/+/refs/heads/android-mainline/drivers/firmware/psci/psci.c)，若调用返回则继续由现有硬件看门狗兜底。看门狗模式、时长和非复位寄存器均不改动。
+- 首轮遇到 panic、当前非影子 PID 1 退出或达到采样终点时（默认第 8,192 次及以后选中的系统调用返回），冻结采样与续期，校验整段 pmsg 并追加 16 字节校验行。F44m 使用 [PSCI SYSTEM_RESET](https://android.googlesource.com/kernel/common/+/refs/heads/android-mainline/drivers/firmware/psci/psci.c)，若调用返回则继续由现有硬件看门狗兜底。看门狗模式、时长和非复位寄存器均不改动。
 - 重试在第一次写日志之前检查保留内容。一旦发现已有 F44 起点，本轮停止写日志。仅当结尾校验通过且 B 剩余次数低于首轮时才可跳过采样。没有申请额外保留页，也没有向 pstore 的日志区外写入标记。
 - 回到 Android A 后，在仓库外保存 pmsg，使用 `python scripts/entry/boot_trace.py PMSG` 核对单一起点、SLOT 和 `RESET remaining=5 crc=ok trailing=0`。校验行不能单独证明复位耗时。需同时复查 A 成功、B 剩余次数归零和厂商启动时间。去掉 `--fast-reset` 可继续采集超过目标的日志。
+
+### F44n 进程与服务快照
+
+在上面的命令中追加 `--graphics-seconds 25`，允许范围为 5 到 30 秒。PID 1 第 4,096 次调用时分配延时回调。成功时以定时窗口替代 8,192 次终点，分配失败时回到默认终点。首次快照安排在第 2 秒，以后间隔最多 5 秒。时间为累计请求延时，调度或遍历可能使实际间隔更长。panic 和 PID 1 退出仍会提前结束。
+
+- `WINDOW` 的 state 0、1、2 分别表示开始、到期、分配失败。`CENSUS` 统计当前进程与 xpcproxy，只展开最多三个代理样本。`LIVE` 记录首个枚举线程的状态及等待提示，线程总数 65535 表示无法取样。没有采样到某进程不能证明它从未启动。
+- `APPCALL` 汇总 PID 小于 512 的指定进程的 BSD 调用，跨线程覆盖，未观察到同步返回时保留 0xffffffff。`APPERROR` 保留最近一次非零值。两者均不能单独定位阻塞调用。结合 `SPAWN`、`EXEC`、`CHILD` 和本地 `var_input.py --inspect --spawns PMSG` 解析的程序路径核对。
+- `REGISTRY` 记录可见的类及枚举规模。`SERVICES` 仅对有效且非空的匹配集报告缺失。类已载入、服务已匹配和用户客户端可用是三个独立条件。使用同一版本的 `boot_trace.py` 解码。
 
 ## 单独检查公开设备树
 
