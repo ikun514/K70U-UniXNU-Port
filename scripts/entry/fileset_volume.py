@@ -19,8 +19,8 @@ from strict_fileset import git, require, verify
 ROOT = Path(__file__).resolve().parents[2]
 MIB = 1 << 20
 BASE = "/EFI/UniXNU/"
-TAGS = tuple(f"F{n:02d}" for n in range(1, 27)) + ("F35", "F36", "F37", "F38", "F39")
-SPARSE_TAGS = ("F24", "F25", "F26", "F35", "F36", "F37", "F38", "F39")
+TAGS = tuple(f"F{n:02d}" for n in range(1, 27)) + ("F35", "F36", "F37", "F38", "F39", "F40")
+SPARSE_TAGS = ("F24", "F25", "F26", "F35", "F36", "F37", "F38", "F39", "F40")
 CONFIG = b"""version = 1
 [boot]
 timeout = 8
@@ -167,6 +167,8 @@ def main():
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
     mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--f40", action="store_true",
+                      help="F40 signed media with cooperative OS service sampling")
     mode.add_argument("--f39", action="store_true",
                       help="F39 verified media with synchronous OS provider matching")
     mode.add_argument("--f38", action="store_true",
@@ -241,17 +243,22 @@ def main():
     config = CONFIG
     adt, trust = inputs(args.deps, args.dtb, args.manifest, xnu_handle=tag >= "F08",
                         match_os=tag >= "F20", ramdisk=tag in SPARSE_TAGS)
-    if tag in ("F35", "F36", "F37", "F38", "F39"):
+    if tag in ("F35", "F36", "F37", "F38", "F39", "F40"):
         if tag == "F39":
-            for name in ("OSSYNC", "OSBACK", "OSPUB!", "OSMAT!", "CLIENT", "NOCLNT"):
+            require(b"K70U-F39:OSSYNC\n" in kernel, "missing sync marker")
+        if tag == "F40":
+            for name in ("VRYLD!", "VRWAKE", "OASYNC", "YIELD!", "AWAKE!", "SMPEND"):
+                require(f"K70U-{tag}:{name}\n".encode() in kernel, "missing sampler " + name)
+        if tag in ("F39", "F40"):
+            for name in ("OSBACK", "OSPUB!", "OSMAT!", "CLIENT", "NOCLNT"):
                 require(f"K70U-{tag}:{name}\n".encode() in kernel, "missing service probe " + name)
-        if tag in ("F38", "F39"):
+        if tag in ("F38", "F39", "F40"):
             for name in ("OSPROB", "SYPROB", "OSPASS", "SYPASS", "OSCALL", "SYCALL"):
                 require(f"K70U-{tag}:{name}\n".encode() in kernel, "missing media probe " + name)
-        if tag in ("F37", "F38", "F39"):
+        if tag in ("F37", "F38", "F39", "F40"):
             for name in ("G1REQ!", "G1FAIL", "G1GOOD"):
                 require(f"K70U-{tag}:{name}\n".encode() in kernel, "missing G1 marker " + name)
-        if tag in ("F36", "F37", "F38", "F39"):
+        if tag in ("F36", "F37", "F38", "F39", "F40"):
             for name in ("VRLOAD", "VRREAD", "VRFAIL", "VROK!!"):
                 require(f"K70U-{tag}:{name}\n".encode() in kernel, f"missing {tag} marker " + name)
         for name in ("UFSIN!", "APPHDR", "CLASOK", "GPTOK!", "MANOK!", "CNTOK!",
@@ -305,7 +312,7 @@ def main():
             offset += size
         ramdisk = ((end - 0xfffffff007004000 + 0x3fff) & ~0x3fff) + 0x8000
         require(0 < len(adt) <= 0x4000, "unexpected ADT size")
-        if tag in ("F26", "F35", "F36", "F37", "F38", "F39"):
+        if tag in ("F26", "F35", "F36", "F37", "F38", "F39", "F40"):
             require(len(kernel) <= ramdisk and ramdisk + 16 * MIB + 0x4000 <= 256 * MIB,
                     f"{tag} kernel and AppOS exceed placement window")
         else:

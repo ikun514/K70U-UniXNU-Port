@@ -12,7 +12,7 @@ def replace(path, old, new):
     path.write_text(text.replace(old, new))
 
 
-def stage(media, anchor, g1=False, probe_io=False, sync_os=False):
+def stage(media, anchor, g1=False, probe_io=False, matching=None):
     key = anchor.read_bytes()
     if len(key) != 395 or key[:8] != b"VROOTKEY" or key[-3:] != b"\x01\x00\x01":
         raise ValueError("use a 395-byte independent VerifiedRoot public anchor")
@@ -101,7 +101,7 @@ struct PolicyAllocation {
     if (!__atomic_exchange_n(&observed, 1u, __ATOMIC_RELAXED)) ROTHKO_MARK("MEDPUB");
     auto *uuid = OSDynamicCast(OSString, service->getProperty(""")
 
-    if sync_os:
+    if matching:
         replace(media / "LabLog.h", "K70U-F38:", "K70U-F39:")
         replace(media / "LabLog.cpp", "'F','3','8',':'", "'F','3','9',':'")
         replace(builder, "(F38 signed media probe)", "(F39 synchronous OS match)")
@@ -118,21 +118,42 @@ static bool osMatched(void *target, void *, IOService *service, IONotifier *)
 }
 
 static bool mediaPublished(''')
-        replace(io, "    osDev->registerService();", '''    auto *pub = IOService::serviceMatching("RothkoRamMedia");
+        notification = '''    auto *pub = IOService::serviceMatching("RothkoRamMedia");
     auto *matched = IOService::serviceMatching("RothkoRamMedia");
     // The target is used only for identity comparisons while osDev is retained.
     auto *pn = pub ? IOService::addMatchingNotification(gIOPublishNotification, pub, osPublished, osDev) : nullptr;
     auto *mn = matched ? IOService::addMatchingNotification(gIOMatchedNotification, matched, osMatched, osDev) : nullptr;
     if (pn && mn) ROTHKO_MARK("NOTIFY");
     else ROTHKO_MARK("NONOT!");
-    ROTHKO_MARK("OSSYNC");
+'''
+        sync = '''    ROTHKO_MARK("OSSYNC");
     osDev->registerService(kIOServiceSynchronous);
     ROTHKO_MARK("OSBACK");
     rothkoHex32("STA", osDev->getState());
     rothkoHex32("BSY", osDev->getBusyState());
     if (osDev->getClient()) ROTHKO_MARK("CLIENT");
     else ROTHKO_MARK("NOCLNT");
-    if (mn) mn->remove();
+'''
+        cleanup = '''    if (mn) mn->remove();
     if (pn) pn->remove();
     if (matched) matched->release();
-    if (pub) pub->release();''')
+    if (pub) pub->release();'''
+        if matching == "sample":
+            replace(media / "LabLog.h", "K70U-F39:", "K70U-F40:")
+            replace(media / "LabLog.cpp", "'F','3','9',':'", "'F','4','0',':'")
+            replace(builder, "(F39 synchronous OS match)", "(F40 cooperative async OS match)")
+            # At this point the raw discovery window is closed and there is no outstanding DMA.
+            replace(media / "PolicyWindow.h", "        done += n;", '''        done += n;
+        if (!(done % 256) && done < policyBlocks) {
+            if (done == 256) ROTHKO_MARK("VRYLD!");
+            IOSleep(1);
+            if (done == 256) ROTHKO_MARK("VRWAKE");
+        }''')
+            shutil.copyfile(ROOT / "drivers/RothkoRamMedia/MatchWindow.h", media / "MatchWindow.h")
+            replace(io, '#include "LabLog.h"', '#include "LabLog.h"\n#include "MatchWindow.h"')
+            sync = '''    ROTHKO_MARK("OASYNC");
+    osDev->registerService(kIOServiceAsynchronous);
+    ROTHKO_MARK("OSBACK");
+    sampleOsMatch(osDev);
+'''
+        replace(io, "    osDev->registerService();", notification + sync + cleanup)

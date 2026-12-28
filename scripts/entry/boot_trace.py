@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decode F35 through F39 pmsg records without printing unrelated console or userspace data."""
+"""Decode F35 through F40 pmsg records without printing unrelated console or userspace data."""
 import argparse
 from pathlib import Path
 import re
@@ -12,14 +12,14 @@ FIELDS = {
     "RESUME": "syscall error", "FAULT": "pc esr far", "RESULT": "fault result",
     "FAIL": "pc result far", "BREAK": "pc esr",
 }
-START = re.compile(rb"K70U-(F35|F36|F37|F38|F39):UFSIN!\n")
+START = re.compile(rb"K70U-(F35|F36|F37|F38|F39|F40):UFSIN!\n")
 EVENT = re.compile(rb"\[S\]([A-Z]+): ((?:0x[0-9a-f]{1,16} ){3}0x[0-9a-f]{1,16})\r?\n")
 
 
 def decode(log):
     starts = list(START.finditer(log))
     if not starts:
-        raise ValueError("no F35 through F39 UFS start marker")
+        raise ValueError("no F35 through F40 UFS start marker")
     latest = starts[-1]
     tag = latest[1]
     log = log[latest.start():]
@@ -27,7 +27,7 @@ def decode(log):
         raise ValueError("mixed image markers after last start")
     pattern = rb"K70U-" + tag + rb":([A-Z0-9!]{6})\n"
     yield tag.decode() + " media " + " ".join(m.decode() for m in re.findall(pattern, log))
-    if tag in (b"F37", b"F38", b"F39"):
+    if tag in (b"F37", b"F38", b"F39", b"F40"):
         for key, raw in re.findall(tag + rb":(PRE|REJ|BAD|GOT|PMC|ERR|TMO)([0-9a-f]{8})\n", log):
             yield f"link {key.decode()}={int(raw, 16):#x}"
         timings = tag + rb":BLK([0-9a-f]{8})\n" + tag + rb":USE([0-9a-f]{8})\n"
@@ -36,21 +36,24 @@ def decode(log):
             count, us = int(blocks, 16), int(usecs, 16)
             if count == 32241:
                 if end is not None:
-                    if tag in (b"F38", b"F39") and us >= end:
+                    if tag in (b"F38", b"F39", b"F40") and us >= end:
                         yield f"policy authentication us={us-end}"
                     continue
                 end = us
             if 0 < count <= 32241 and us:
                 yield f"policy blocks={count} us={us} cumulative={count * 1e6 / 256 / us:.2f} MiB/s"
-    if tag == b"F39":
-        for key, raw in re.findall(rb"F39:(STA|BSY)([0-9a-f]{8})\n", log):
+    if tag in (b"F39", b"F40"):
+        for key, raw in re.findall(tag + rb":(STA|BSY|TUS|CST|CBS)([0-9a-f]{8})\n", log):
             value = int(raw, 16)
-            if key == b"BSY":
-                yield f"OS busy={value}"
+            who = "client" if key in (b"CST", b"CBS") else "OS"
+            if key == b"TUS":
+                yield f"sample us={value}"
+            elif key in (b"BSY", b"CBS"):
+                yield f"{who} busy={value}"
             else:
                 flags = ("inactive", "registered", "matched", "first-publish", "first-match")
                 names = [f for i, f in enumerate(flags) if value & (1 << i)]
-                yield f"OS state={value:#x} " + " ".join(names)
+                yield f"{who} state={value:#x} " + " ".join(names)
     pending = {"CALL": {}, "FAULT": {}}
     responses = {"RETURN": "CALL", "RESULT": "FAULT"}
     for record in EVENT.finditer(log):

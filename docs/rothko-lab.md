@@ -1414,3 +1414,9 @@ policy authentication us=175427
 OS 设备收到发布和匹配通知。MSTATE 是三个设备共用的首次状态查询，无法唯一归属。未观察到 OSBACK、MEDPUB、OSCALL、SYCALL、APCALL、ROOT 或 AUTH。不能据此认定匹配到的客户端类型、系统卷挂载状态或复位原因。
 
 核对 ac9718fb1af6 的 iokit/Kernel/IOService.cpp，doServiceMatch 在回调返回后才清理配置状态并递减繁忙计数，startMatching 的同步路径还可能等待子服务。下一步恢复异步注册并保留 OS 通知，用有上限的采样分别记录 OS 及其直接客户端的状态和繁忙计数，区分等待调度、下游注册和首个块读取。保留原有认证路径。
+
+### F40 异步匹配与调度
+
+`--sample-os PUBLIC_ANCHOR` 和 `fileset_volume.py --f40` 保持 F38 的两卷预读和逐块认证。按 256 块分组，每组结束、发现窗口关闭后请求休眠 1 ms。VRYLD!、VRWAKE 单独标记第一次让出和返回。加载耗时包括这些调度等待。
+
+OS 设备采用 kIOServiceAsynchronous，OSBACK 仅表示异步调用返回。保留两项 OS 通知到第 5 次采样结束。相邻采样分别请求等待 1、9、40、150 ms，实际时间由 TUS 给出。STA 和 BSY 为设备状态及繁忙计数，CST 和 CBS 来自持有引用的首个直接 IOService 子节点。GRAND! 表明该子节点还挂有客户端。它们无法单独证明文件系统类型或挂载成功。主机验证 F39 与 F40 的注册选项独立，以及 F39 日志后合成 F40 样本的状态解码。
