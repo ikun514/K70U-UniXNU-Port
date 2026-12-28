@@ -139,7 +139,7 @@ extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned lon
 // shipping mtk_wdt_ping. Never change mode, length or reset configuration.
 // PID 1 can service the cache window only on a new numbered header.
 // After the last header, permit up to three additional reloads on positive
-// kevent_id results, all within 45 seconds of the final cache reload.
+// kevent_id results or successful PID 1 spawn returns, all within 45 seconds of the final cache reload.
 static volatile uint32_t *cacheWdt;
 static uint64_t finalHeader;
 static unsigned watchdogBusy;

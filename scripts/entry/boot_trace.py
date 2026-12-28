@@ -4,7 +4,14 @@ import argparse
 from pathlib import Path
 import re
 
+SERVICES = (
+    "IOAESAccelerator", "AppleKeyStore", "AppleSEPManager", "AppleEffaceableStorage",
+    "IOFramebuffer", "IOMobileFramebuffer", "IOGPU", "IOSurfaceRoot",
+    "IOHIDSystem", "IOHIDEventService", "IOHIDDevice", "AppleMultitouchDevice",
+    "AppleARMWatchdogTimer", "IOCPU", "IOMedia", "IOTimeSyncClockManager",
+)
 FIELDS = {
+    "SERVICES": "call checked present", "CPUS": "requested secondaries timers",
     "BIND": "owner readonly mount_device", "POLICY": "selected_device trust apple_autherr",
     "ROOT": "rootdev", "AUTH": "apfs_errno owner_authorized rootdev", "ACCEPT": "rootdev",
     "ENTRY": "entry stack", "SWITCH": "new_pid old_shadow new_shadow",
@@ -112,6 +119,10 @@ def decode(log):
         for name, value in zip(names.split(), words):
             radix = "#x" if name in ("mount_device", "selected_device", "rootdev", "entry", "stack", "esr", "far", "pc", "slide", "maximum", "lr", "sp") else "d"
             fields.append(f"{name}={value:{radix}}")
+        if kind == "SERVICES":
+            for field, bits in (("active", words[2] & words[1]), ("unknown", ~words[1])):
+                found = [name for i, name in enumerate(SERVICES) if bits & (1 << i)]
+                fields.append(field + "=" + (",".join(found) or "-"))
         yield label + " " + " ".join(fields)
     if tag == b"F44":
         missing = sorted(set(range(1, 82)) - parts)

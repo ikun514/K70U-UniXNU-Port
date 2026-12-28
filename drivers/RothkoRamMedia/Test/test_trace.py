@@ -58,8 +58,10 @@ int main() {
     regs[2] = 0;
     rothkoCacheRead("dyld_shared_cache_arm64e.28", 0, 16384);
     rothkoCacheRead("dyld_shared_cache_arm64e.29", 1, 16384);
-    rothkoSpawn("/usr/libexec/logd", 9, 0);
-    rothkoSpawn("/private/hidden", 10, 2);
+    rothkoTrace35("SPAWN", 9, rothkoJobId("/usr/libexec/logd"), 0);
+    rothkoTrace35("SPAWN", 10, rothkoJobId("/private/hidden"), 2);
+    rothkoTrace35("SERVICES", 731, 65534, 24576);
+    rothkoTrace35("CPUS", 0, 0, 1);
     rothkoTrace35("CHILD", 9, 11, (2ULL << 32) | 11);
     rothkoEventReturn(1, 2);
     assert(!regs[2]);
@@ -75,7 +77,8 @@ int main() {
     rothkoEventReturn(2, 0);
     assert(!regs[2]);
     for (unsigned n = 0; n < 3; ++n) {
-        rothkoEventReturn(3+n, 1);
+        if (n == 0) rothkoSpawnProgress(3);
+        else rothkoEventReturn(3+n, 1);
         assert(regs[2] == 0x1971 && regs[0] == 1 && regs[1] == 0xf808);
         regs[2] = 0;
         rothkoEventReturn(6+n, 1);
@@ -123,6 +126,8 @@ def run(compiler):
                          "SPAWN pid=9 job=1583682340 error=0",
                          "SPAWN pid=10 job=0 error=2",
                          "CHILD pid=9 status=11 namespace=2 reason32=11",
+                         "SERVICES call=731 checked=65534 present=24576 active=IOCPU,IOMedia unknown=IOAESAccelerator",
+                         "CPUS requested=0 secondaries=0 timers=1",
                          "VMSTART user_bits=43 kernel_bits=38 tg0=0",
                          "VARVOL attempt=3 observed=15 matches=1",
                          "VARMNT error=2 flags=12 reserved=0",

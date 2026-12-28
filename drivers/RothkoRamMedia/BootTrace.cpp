@@ -88,7 +88,8 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned reads;
         if (next(reads) > 256) return 0;
     } else if (same(kind, "SPAWN") || same(kind, "CHILD") ||
-               same(kind, "KEVENT") || same(kind, "ACTIVE")) {
+               same(kind, "KEVENT") || same(kind, "ACTIVE") ||
+               same(kind, "SERVICES") || same(kind, "CPUS")) {
         static unsigned jobs;
         if (next(jobs) > 768) return 0;
     } else if (same(kind, "LOOKUP")) {
@@ -126,7 +127,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 #if ROTHKO_UFS_TRACE
 // Match only system executable paths against the on-host launchd catalog.
 // FNV-1a is an identifier, never a trust or authorization decision.
-extern "C" void rothkoSpawn(const char *path, unsigned pid, unsigned error)
+extern "C" unsigned rothkoJobId(const char *path)
 {
     unsigned job = 0;
     if (strip(path, "/usr/") || strip(path, "/System/") ||
@@ -134,7 +135,12 @@ extern "C" void rothkoSpawn(const char *path, unsigned pid, unsigned error)
         job = 2166136261u;
         while (*path) job = (job ^ static_cast<unsigned char>(*path++)) * 16777619u;
     }
-    rothkoTrace35("SPAWN", pid, job, error);
+    return job;
+}
+
+extern "C" void rothkoSpawnProgress(unsigned call)
+{
+    rothkoEventProgress(call);
 }
 
 extern "C" void rothkoEventReturn(unsigned call, unsigned count)

@@ -256,6 +256,45 @@ IOReturn RothkoRamMedia::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 blo
 #include "MediaAudit.h"
 #endif
 #if ROTHKO_UFS_TRACE
+extern "C" {
+extern volatile uint32_t armcpu_smp_requested, armcpu_smp_running, armcpu_core_timer[8];
+}
+
+// Snapshot already-published providers, without loading drivers or opening clients.
+// Bit positions are decoded by boot_trace.py. Unknown is distinct from absent.
+extern "C" void rothkoServiceSnapshot(unsigned call)
+{
+    static const char *const classes[] = {
+        "IOAESAccelerator", "AppleKeyStore", "AppleSEPManager", "AppleEffaceableStorage",
+        "IOFramebuffer", "IOMobileFramebuffer", "IOGPU", "IOSurfaceRoot",
+        "IOHIDSystem", "IOHIDEventService", "IOHIDDevice", "AppleMultitouchDevice",
+        "AppleARMWatchdogTimer", "IOCPU", "IOMedia", "IOTimeSyncClockManager",
+    };
+    unsigned checked = 0, present = 0, timers = 0;
+    for (unsigned i = 0; i < sizeof(classes) / sizeof(classes[0]); ++i) {
+        auto *query = IOService::serviceMatching(classes[i]);
+        if (!query) continue;
+        auto *it = IOService::getMatchingServices(query);
+        query->release();
+        if (!it) continue;
+        bool alive = false;
+        while (auto *obj = it->getNextObject()) {
+            auto *service = OSDynamicCast(IOService, obj);
+            if (service && !service->isInactive()) { alive = true; break; }
+        }
+        if (it->isValid()) {
+            checked |= 1U << i;
+            if (alive) present |= 1U << i;
+        }
+        it->release();
+    }
+    for (unsigned i = 0; i < 8; ++i)
+        if (__atomic_load_n(&armcpu_core_timer[i], __ATOMIC_RELAXED)) timers |= 1U << i;
+    rothkoTrace35("SERVICES", call, checked, present);
+    rothkoTrace35("CPUS", armcpu_smp_requested,
+                  __atomic_load_n(&armcpu_smp_running, __ATOMIC_RELAXED), timers);
+}
+
 // Called only after the verified read-only union has been checked.
 // Resolve an APFS volume descended from our retained RAM provider.
 extern "C" int rothkoVarDevice(char *path, size_t size, dev_t *device)
