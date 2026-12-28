@@ -45,6 +45,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F44 packaging checks the 966c370 label and requires SYS08K, SYS32K and terminal diagnostics in the fileset.",
   "F44 preserves firmware 966c370 and adds a distinct UFS trace tag.",
   "The staged UFS logger preserves the historical per-image marker and counter tags for firmware 966c370.",
   "F43b uses SILICIUM_UEFI-966c370-release.fd and the sparse fileset payload. The f43 tag is common to both F43 runs. Identify the corrected run by its artifact and successful union mount.",
@@ -175,6 +176,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The offline F44 cache decoder counts distinct positive reads for the 81 expected numbered parts, separately from region mapping results.",
   "F44 adds SYS08K and SYS32K plus numeric PID 1 cache pread results. Policy and device binding are unchanged.",
   "F43b (b441caf) loaded 32241 policy blocks over HS-G1 at 104.89 MiB/s. Apple EAUTH (80) was recorded. The owner-verified root was accepted with owner_authorized=1.",
   "The observed SystemOS node was /dev/disk5s1. Device numbers can change between boots. SYS02K counts 2048 successful SystemOS read requests, independent of transfer length.",
@@ -358,6 +360,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "fileset_volume.py --f44 and lab_sign.py use the f44 header while retaining independent F43 input validation.",
   "The F44 trust build keeps source crypto and the F43b SystemOS checks.",
   "The UFS archive builder compiles the C verification sources with the startup record and the C++ transport with the IOKit record. Historical hook scripts are outside the build.",
   "F43b used a 23826200-byte native kernel and a 93519872-byte strict fileset with zero unresolved references and zero stubs. The signed boot artifact was 49807360 bytes.",
@@ -406,6 +409,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "A synthetic 32769-call host replay exercised the fixed last-transition slot, pairing, lookup categories, cache suffixes and terminal events in 185174 bytes.",
   "F44 samples calls 1 through 2048 and faults 1 through 512, then milestones. A fixed pmsg slot tracks later syscall transitions.",
   "Offline staging tests cover all nine F35 through F43 profiles, including rejection of incomplete trust inputs.",
   "F43b launchd exec succeeded after shadow cleanup. FAULT #1..32 and #128 all returned result=0. All first 128 CALL/RETURN pairs were present. No BREAK, FAIL, REASON or K70PAN was captured.",

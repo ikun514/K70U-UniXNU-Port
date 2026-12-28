@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decode F35 through F43 pmsg records without printing unrelated console or userspace data."""
+"""Decode F35 through F44 pmsg records without printing unrelated console or userspace data."""
 import argparse
 from pathlib import Path
 import re
@@ -11,16 +11,19 @@ FIELDS = {
     "INIT": "index errno", "REASON": "status namespace reason",
     "CLEAN": "status shadow current_init", "CALL": "syscall", "RETURN": "call syscall error",
     "RESUME": "syscall error", "FAULT": "pc esr far", "RESULT": "fault result",
+    "CACHE": "part error bytes", "REGION": "files mappings result",
+    "PROGRESS": "requests calls us", "LOOKUP": "group calls us",
+    "SYSVAL": "flags selected actual", "SYSFLG": "flags",
     "FAIL": "pc result far", "BREAK": "pc esr",
 }
-START = re.compile(rb"K70U-(F35|F36|F37|F38|F39|F40|F41|F42|F43):UFSIN!\n")
+START = re.compile(rb"K70U-(F35|F36|F37|F38|F39|F40|F41|F42|F43|F44):UFSIN!\n")
 EVENT = re.compile(rb"\[S\]([A-Z]+): ((?:0x[0-9a-f]{1,16} ){3}0x[0-9a-f]{1,16})\r?\n")
 
 
 def decode(log):
     starts = list(START.finditer(log))
     if not starts:
-        raise ValueError("no F35 through F43 UFS start marker")
+        raise ValueError("no F35 through F44 UFS start marker")
     latest = starts[-1]
     tag = latest[1]
     log = log[latest.start():]
@@ -28,7 +31,7 @@ def decode(log):
         raise ValueError("mixed image markers after last start")
     pattern = rb"K70U-" + tag + rb":([A-Z0-9!]{6})\n"
     yield tag.decode() + " media " + " ".join(m.decode() for m in re.findall(pattern, log))
-    if tag in (b"F37", b"F38", b"F39", b"F40", b"F41", b"F42", b"F43"):
+    if tag in (b"F37", b"F38", b"F39", b"F40", b"F41", b"F42", b"F43", b"F44"):
         for key, raw in re.findall(tag + rb":(PRE|REJ|BAD|GOT|PMC|ERR|TMO)([0-9a-f]{8})\n", log):
             yield f"link {key.decode()}={int(raw, 16):#x}"
         timings = tag + rb":BLK([0-9a-f]{8})\n" + tag + rb":USE([0-9a-f]{8})\n"
@@ -37,7 +40,7 @@ def decode(log):
             count, us = int(blocks, 16), int(usecs, 16)
             if count == 32241:
                 if end is not None:
-                    if tag in (b"F38", b"F39", b"F40", b"F41", b"F42", b"F43") and us >= end:
+                    if tag in (b"F38", b"F39", b"F40", b"F41", b"F42", b"F43", b"F44") and us >= end:
                         yield f"policy authentication us={us-end}"
                     continue
                 end = us
@@ -55,14 +58,26 @@ def decode(log):
                 flags = ("inactive", "registered", "matched", "first-publish", "first-match")
                 names = [f for i, f in enumerate(flags) if value & (1 << i)]
                 yield f"{who} state={value:#x} " + " ".join(names)
-    if tag == b"F41":
+    if tag in (b"F41", b"F43", b"F44"):
+        for device in re.findall(rb"\[S\]SYS_MOUNT_OK: (/dev/disk\d+s\d+)\r?\n", log):
+            yield "SYS_MOUNT_OK: " + device.decode()
+        if b"[S]DYLD_FLAGS_8\n" in log:
+            yield "DYLD_FLAGS_8"
         for source, fmt in re.findall(rb"\[S\](K70PAN|K70DAT): ([ -~]{1,176})", log):
             # Only the format string is recorded. Never expand panic arguments.
             yield f"{source.decode()} format={fmt.decode()!r}"
+    parts = set()
+    groups = {1: "launchd-db", 2: "var-log", 3: "var-run", 4: "var-other",
+              5: "LaunchDaemons", 6: "LaunchAgents", 7: "libexec"}
     pending = {"CALL": {}, "FAULT": {}}
     responses = {"RETURN": "CALL", "RESULT": "FAULT"}
     for record in EVENT.finditer(log):
         kind = record[1].decode()
+        if kind == "LAST" and tag == b"F44":
+            n, code, error, us = [int(x, 16) for x in record[2].split()]
+            result = "entry" if error == 0xffffffff else f"return error={error}"
+            yield f"LAST #{n} syscall={code} {result} us32={us}"
+            continue
         if kind not in FIELDS:
             continue
         ticket, *words = [int(x, 16) for x in record[2].split()]
@@ -77,10 +92,18 @@ def decode(log):
             if first is None or (kind == "RETURN" and first != words[1]):
                 label += " [unmatched]"
         fields = []
-        for name, value in zip(FIELDS[kind].split(), words):
+        names = "syscall faults us" if kind == "CALL" and tag == b"F44" else FIELDS[kind]
+        if kind == "CACHE" and 1 <= words[0] <= 81 and not words[1] and words[2]:
+            parts.add(words[0])
+        if kind == "LOOKUP":
+            label += " " + groups.get(words[0], "unknown")
+        for name, value in zip(names.split(), words):
             radix = "#x" if name in ("mount_device", "selected_device", "rootdev", "entry", "stack", "esr", "far", "pc") else "d"
             fields.append(f"{name}={value:{radix}}")
         yield label + " " + " ".join(fields)
+    if tag == b"F44":
+        missing = sorted(set(range(1, 82)) - parts)
+        yield f"Cache parts with positive reads: {len(parts)}/81. Unobserved: {missing}"
     for name, tickets in pending.items():
         if tickets:
             yield f"{name} without logged reply: " + ", ".join(map(str, tickets))

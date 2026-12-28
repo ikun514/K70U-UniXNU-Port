@@ -33,6 +33,8 @@ def build(body, keys, avbtool, out):
     label = re.fullmatch(rb"k70u\.xnu=([0-9a-f]{6}):pending!", payload[44:68])
     if payload[44:PAGE] == b"k70u.uefi=68e275f:menu".ljust(PAGE-44, b"\0"):
         tag = "uefi-68e275f"
+    elif payload[44:PAGE] == b"k70u.uefi=966c370:f44".ljust(PAGE-44, b"\0"):
+        tag = "uefi-966c370-f44"
     elif payload[44:PAGE] == b"k70u.uefi=966c370:f43".ljust(PAGE-44, b"\0"):
         tag = "uefi-966c370-f43"
     elif payload[44:PAGE] == b"k70u.uefi=966c370:f42".ljust(PAGE-44, b"\0"):

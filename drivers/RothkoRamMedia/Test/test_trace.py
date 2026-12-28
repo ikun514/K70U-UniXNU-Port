@@ -1,0 +1,78 @@
+"""Host replay of the F44 writer and decoder with a simulated pmsg buffer."""
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[3]
+STAGE = runpy.run_path(str(ROOT / "scripts/entry/stage_verified.py"))["stage"]
+DECODE = runpy.run_path(str(ROOT / "scripts/entry/boot_trace.py"))["decode"]
+HOST = r'''
+#include <stdio.h>
+#include <stdint.h>
+#include <assert.h>
+using vm_offset_t = uintptr_t;
+using vm_size_t = size_t;
+static uint32_t page[0x80000/4] = {0x43474244};
+extern "C" vm_offset_t ml_io_map(vm_offset_t, vm_size_t) { return (uintptr_t)page; }
+static uint64_t mach_absolute_time() { return 1234000; }
+static void absolutetime_to_nanoseconds(uint64_t t, uint64_t *out) { *out = t; }
+'''
+MAIN = r'''
+int main() {
+    rothkoMapLabLog();
+    ROTHKO_MARK("UFSIN!");
+    for (unsigned n = 1; n <= 32769; ++n) {
+        unsigned ticket = rothkoTrace35("CALL", 153, 0, 0);
+        assert(ticket == n);
+        rothkoTrace35("RETURN", ticket, 153, 0);
+        ticket = rothkoTrace35("FAULT", ~0ULL, ~0ULL, ~0ULL);
+        if (ticket) rothkoTrace35("RESULT", ticket, 0, 0);
+    }
+    rothkoLookupClass("/private/var/db/com.apple.xpc.launchd/config");
+    rothkoLookupClass("/various/private");
+    rothkoCacheRead("dyld_shared_cache_arm64e.81", 0, 10);
+    rothkoCacheRead("dyld_shared_cache_arm64e.01", 5, 0);
+    rothkoCacheRead("dyld_shared_cache_arm64e.25.dylddata", 0, 4096);
+    rothkoCacheRead("dyld_shared_cache_arm64e.25.dylddata", 0, 4096);
+    rothkoCacheRead("dyld_shared_cache_arm64e.80.dyldreadonly", 0, 4096);
+    rothkoCacheRead("dyld_shared_cache_arm64e.81.dyldlinkedit", 0, 4096);
+    rothkoTrace35("REGION", 82, 250, 0);
+    rothkoProgress(32768);
+    for (unsigned i=0; i<100; ++i) rothkoTrace35("INIT", i, 0, 0);
+    const char *kinds[] = {"REASON", "BREAK", "FAIL"}; for (auto k : kinds) rothkoTrace35(k, 2, 3, 4);
+    rothkoPmsgStage("K70PAN", "test %d");
+    assert(page[1] == page[2] && page[1] < kConsoleCap);
+    fwrite(page+3, 1, page[1], stdout);
+}
+'''
+
+
+def run(compiler):
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        key = d / "fixture"
+        key.write_bytes(b"VROOTKEY" + bytes(384) + b"\x01\x00\x01")
+        media = STAGE(d / "media", key, True, True, "trust").parent
+        log = (media / "LabLog.cpp").read_text()
+        log = log.replace("#include <mach/mach_types.h>", "").replace("#include <kern/clock.h>", "")
+        log = log.replace('__asm__ volatile("dsb sy" ::: "memory");', '(void)0;')
+        source = media / "test.cpp"
+        source.write_text(HOST + log + MAIN)
+        exe = d / "trace.exe"
+        subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
+        data = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
+        lines = list(DECODE(data))
+        for prefix in ("CALL #129 ", "CALL #2048 ", "CALL #32768 ", "FAULT #512 ", "FAULT #8192 ",
+                       "LAST #32769 syscall=153 return error=0 us32=1234", "REGION files=82 ",
+                       "LOOKUP launchd-db ", "PROGRESS requests=32768 ", "REASON ", "BREAK ", "FAIL ",
+                       "K70PAN ", "Cache parts with positive reads: 3/81."):
+            assert any(line.startswith(prefix) for line in lines), prefix
+        assert not any("unmatched" in line or "without logged reply" in line for line in lines)
+        assert data.count(b"[S]LOOKUP:") == 1 and b"/private" not in data
+        print(f"F44 synthetic trace: {len(data)} bytes, pairs, tail, cache and error markers passed")
+
+
+if __name__ == "__main__":
+    run(sys.argv[1:] or ["clang++"])
