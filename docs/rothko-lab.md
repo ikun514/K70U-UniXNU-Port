@@ -565,3 +565,15 @@ Android A 当前绑定的模块为 `focaltech_touch_rothko`，驱动信息确认
 - 卷发布前等待约 50 ms（96,192 次轮询）后，交接状态符合板级条件，`FRAMEPATH phase=1 firmware=1`。使能三个同步组后写 START 0→1。没有写 CON、清中断、切 TE 或调时钟和 PHY。`pulse=5` 未观察到新的 BUSY 边沿。后期 `ready=0` 时已用完单次提交机会。实测表明该路径不能仅凭 BUSY 高或 CON 读零拒绝刷新，尚不能解释该位一直为高的硬件原因。
 - HS-G1 104.92 MiB/s、`ACCEPT`、`DYLD_FLAGS_8`、81/81 和 `SYS64K`。25 秒采样结束时 PID 1 #13223，SpringBoard（29）659 次、backboardd（65）1,140 次系统调用。匹配 IOSurfaceRoot、IOCPU、IOMedia，未匹配移动帧缓冲、AGX 或 HID。下一步核对 24B156 的帧缓冲服务和真实换帧请求。
 - 17:03:38 从 B 启动。首轮 370,575 字节，单起点，CRC 正确、尾随 0。301 秒 ADB 恢复，314 秒 Android A 完成启动，SELinux Enforcing。A 成功、B 次数和优先级归零。
+
+### F44u 真机结果
+
+源码 `0d92ee9`，`K70U-F44u/boot.lab.bin`，沿用 F44t 固件、信任路径、机内策略包、单帧和快速复位配置。增加 [IOKit 采样](linux-build.md#f44u-图形进程的-iokit-请求)，窗口调至 30 秒。原生 23,979,352 字节，七处采样调用路径已核对。严格预链接 93,536,256 字节，0 未解析、0 存根。AVB 验证 49,803,264 字节。只刷 `boot_b`，正常切槽。
+
+- 机主确认苹果图案一直可见，未见其他画面。两层各读回 51,849 个非黑像素，`FRAMEPATH firmware=1`、`pulse=5`、`INTSTA=0x800a5014`。没有真实用户态帧提交的证据。
+- **SpringBoard（29）在标号 17 和 22 的两次快照之间进入 exit_with_reason**，`CHILD status=5 namespace=2 reason32=5` 对应 OS_REASON_SIGNAL、SIGTRAP。计数停在 736，最后记录为 368 workq_kernreturn 入口。22 和 27 秒仍能枚举到进程。此标记在退出函数入口，不能证明退出清理完成，也不能把 368 当作触发点。
+- backboardd（65）到标号 27 时已执行 2,357 次系统调用。8 条 IOFIND 均为 `0xe00002f0`（kIOReturnNotFound），其中 AppleKeyStore 6 次，未分类 2 次。16 条 IONOTIFY 注册成功，包括 IOHIDDevice 和 IOService 各 1 次。未见 IOITER、IOOPEN 或 IOMETHOD。订阅成功不代表有设备。未分类项不能排除显示请求。不能据此把 SIGTRAP 归因于 KeyStore。
+- 24B156 本机参考文件的 `__PRELINK_INFO` 中，IOMobileGraphicsFamily 没有 IOKit 匹配项。AppleMobileDispH18P-DCP 的 AppleCLCD2 通过 AppleARMIODevice 匹配 `disp0,t8150` 或 `dispext0,t8150`。参考设备树内屏为 `arm-io/disp0`（display-subsystem）。移植目标的 arm-io 只有 intc，严格文件集包含图形框架，未包含该 DCP 驱动。保持 MT6989 的控制器描述，不复制原机寄存器或绑定表。
+- HS-G1 104.95 MiB/s、`ACCEPT`、`SYS_MOUNT_OK: /dev/disk5s1`、`DYLD_FLAGS_8`、81/81、`SYS64K`。PID 1 #4096 在 148.289 s，最后一次续期 161.048 s。末条滚动记录为 #14379 persona 返回 3，186.028 s。快照标号是累计请求延时，实际执行有调度延迟。30 秒结束标记、CRC、PID 1 REASON 和 K70PAN 均未见。
+- 首轮 `SLOT remaining=5`，373,095 字节，仅一个起点，**部分日志**。无 CRC 时沿用保护逻辑，不覆盖也不快跳。17:26:40 从 B 启动，RTC 中三次该大小载荷的加载到下一次启动分别间隔 210、211、212 秒，符合看门狗到期时序，未直接证明复位源。660 秒 ADB，676 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。云机及启动盘已清理。
+- 下一轮用已完成过的 25 秒窗口，优先定位 SpringBoard 的 SIGTRAP 和 backboardd 对设备树的显示查询。保持复位策略、AUTH 和 DSI 写入不变。

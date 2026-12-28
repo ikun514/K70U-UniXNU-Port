@@ -2,11 +2,11 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
-**[F44t](docs/rothko-lab.md#f44t-真机结果) 首次在真机上确认 XNU 苹果启动图持续可见。** 两层各读回 51,849 个非黑像素，DSI0 的 BUSY 位在提交前后均为 1。尚未确认 iOS 合成器连续出图。[F44n](docs/rothko-lab.md#f44n-真机结果) 起同时观测到 `SpringBoard` 与 `backboardd`。`IOSurfaceRoot` 已匹配，移动帧缓冲和触控服务尚未匹配。81 个编号分卷均有正读取量，SystemOS 达到 `SYS64K`，临时 `/private/var` 可写。[限时采样](docs/linux-build.md#f44n-进程与服务快照) 保留了完整首轮日志，实验机在 314 秒后自动回到 Android A。
+**[F44t](docs/rothko-lab.md#f44t-真机结果) 首次在真机上确认 XNU 苹果启动图持续可见。** 两层各读回 51,849 个非黑像素，DSI0 的 BUSY 位在提交前后均为 1。[F44u](docs/rothko-lab.md#f44u-真机结果) 复现启动图，记录到 SpringBoard 因 SIGTRAP 进入退出路径，尚未确认 iOS 合成器出图。[F44n](docs/rothko-lab.md#f44n-真机结果) 起同时观测到 `SpringBoard` 与 `backboardd`。`IOSurfaceRoot` 已匹配，移动帧缓冲和触控服务尚未匹配。81 个编号分卷均有正读取量，SystemOS 达到 `SYS64K`，临时 `/private/var` 可写。[限时采样](docs/linux-build.md#f44n-进程与服务快照) 保留了完整首轮日志，F44t 在 314 秒后回到 Android A。F44u 的 30 秒窗口未收尾，回退耗时 676 秒。
 
 [真机日志](docs/rothko-lab.md) · [构建说明](docs/linux-build.md) · [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目](docs/mt6989.md)
 
-## F43b 至 F44t 真机结果
+## F43b 至 F44u 真机结果
 
 - 实验机从独立 `unixnu` 分区读取 OS 和 SystemOS，复用偏移 16,128 MiB 处的签名策略包。F43b 的 HS-G1 加载策略包实测 **104.89 MiB/s**。
 - `--trust-media` 启用上游 `XNU_OWNER_ROOT_TRUST=1`。Apple 认证返回 `EAUTH(80)`，只读设备绑定与所有者校验通过后记录 `ACCEPT`。SystemOS 只读联合挂载成功，日志依次出现 `SYS_MOUNT_OK: /dev/disk5s1` 和 `DYLD_FLAGS_8`。F44 对应设备为 `/dev/disk1s1`，设备名由运行时解析。
