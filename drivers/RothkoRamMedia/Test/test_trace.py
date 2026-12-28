@@ -104,6 +104,10 @@ int main() {
     rothkoIORequest("other", "IOOPEN", "IOSurfaceRoot", 123, 0);
     for (unsigned i = 0; i < 60; ++i)
         rothkoIORequest("backboardd", "IOMETHOD", "IOSurfaceRootUserClient", 7, 0);
+    for (unsigned i = 0; i < 64; ++i)
+        rothkoIORequest("backboardd", "IOMETHOD", "IOMobileFramebufferUserClient", 82, 0);
+    rothkoIORequest("backboardd", "IOMETHOD", "IOMobileFramebufferUserClient", 82, 0xe00002c2);
+    rothkoIORequest("backboardd", "IOMETHOD", "IOMobileFramebufferUserClient", 5, 0);
     rothkoIORequest("backboardd", "IOOPEN", "IOSurfaceRoot", 3, 0);
     rothkoIORequest("backboardd", "IOPATH", "IODeviceTree:/arm-io", 0, 1);
     rothkoIORequest("backboardd", "IOPATH", "private-path", 0, 1);
@@ -237,10 +241,11 @@ int main() {
 LONG_WINDOW = r"""
 int main() {
     regs[0] = 125; regs[1] = 51200; cacheWdt = regs;
-    assert(rothkoWindow() == 55);
+    assert(rothkoWindow() == ROTHKO_GRAPHICS_SECONDS);
     finalHeader = now / 1000;
     armedTries = 5;
-    for (unsigned i = 0; i < 8; ++i) {
+    const unsigned cap = ROTHKO_GRAPHICS_SECONDS > 55 ? 10 : 7;
+    for (unsigned i = 0; i <= cap; ++i) {
         now += 10000000000ULL;
         rothkoEventReturn(i + 1, 0);
         assert(!regs[2]);
@@ -255,7 +260,7 @@ int main() {
             regs[1] = 51200;
         }
         rothkoEventReturn(i + 1, 1);
-        assert(regs[2] == (i < 7 ? 0x1971 : 0));
+        assert(regs[2] == (i < cap ? 0x1971 : 0));
         regs[2] = 0;
     }
 }
@@ -310,6 +315,10 @@ def run(compiler):
         assert "APPSTACK pid=29 frames=1 error=0" in lines
         assert "APPFRAME pid=29 index=0 pc=0x190000120" in lines
         assert sum(line.startswith("IOMETHOD ") for line in lines) == 48
+        assert "MSURFOP selector=7 calls=32 result=0x00000000" in lines
+        assert "MFBOP selector=82 calls=64 result=0x00000000" in lines
+        assert "MFBOP selector=82 calls=65 result=0xe00002c2" in lines
+        assert "MFBOP selector=5 calls=1 result=0x00000000" in lines
         assert sum(line.startswith("IOOPEN ") for line in lines) == 1
         assert "IOFIND role=SpringBoard target=IOMobileFramebuffer reserved=0 result=0xe00002f0" in lines
         assert "IOITER role=backboardd target=other reserved=0 iterator=1" in lines
@@ -323,10 +332,12 @@ def run(compiler):
         source.write_text("#define ROTHKO_FAST_RESET 1\n#define ROTHKO_GRAPHICS_SECONDS 20\n" + HOST + log + RESET)
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         assert subprocess.check_output([exe]).replace(b"\r\n", b"\n") == pilot
-        source.write_text("#define ROTHKO_FAST_RESET 1\n#define ROTHKO_GRAPHICS_SECONDS 55\n"
-                          "#define ROTHKO_MOBILE_DISPLAY 1\n" + HOST + log + LONG_WINDOW)
-        subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
-        subprocess.run([exe], check=True)
+        for seconds in (55, 80):
+            cpu = "#define ROTHKO_CPU_COMPOSITOR 1\n" if seconds == 80 else ""
+            source.write_text(cpu + f"#define ROTHKO_FAST_RESET 1\n#define ROTHKO_GRAPHICS_SECONDS {seconds}\n"
+                              "#define ROTHKO_MOBILE_DISPLAY 1\n" + HOST + log + LONG_WINDOW)
+            subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
+            subprocess.run([exe], check=True)
         service, = [line for line in lines if line.startswith("SERVICES ")]
         assert "active=IOCPU,IOMedia unknown=IOAESAccelerator,AGXAccelerator" in service
         assert "no_match=AppleKeyStore,AppleSEPManager" in service

@@ -204,6 +204,12 @@ F45a 的线程已从 IOServiceGetMatchingServices 返回，空枚举后在 Quart
 
 只在显示启动成功后，单独延迟注册 RothkoCPUDisplay 子类。没有 GPU 寄存器访问、Metal/GL 插件名或 GPU 用户客户端。CPUDISP 1 记录框架加载结果和父类字节数，2 为元类注册结果，3 为 attach/start，4 为按基类查找及对象身份核对。IOITER 仅报告迭代器是否创建，不能证明取得了对象。通过重复枚举、等待栈及后续新调用判断是否前进。MSWAP 为请求校验，MCOMMIT 记录面板触发，MOBILE 14 代表执行了完成方法。开机图和定时通知均不计入换帧。
 
+### F45c 区分取消与提交
+
+在 F45b 的参数上改用 `--graphics-seconds 80`。仅 `--cpu-compositor` 支持超过 55 秒的窗口。首轮且快速复位条件满足时，最后一个缓存分卷头之后的进度续期上限由 7 次提高到 10 次，限时 115 秒。仍要求 PID 1 有进展，保持原硬件超时。
+
+24B156 的 IOMobileFramebufferSwapCancel 使用选择器 82。F45b 的 48 条方法记录没有覆盖后续调用。本轮按选择器分别采样 backboardd 的 MFBOP、MSURFOP，保留首个错误，另对 82、5、4 采集有限调用栈。原生显示框架在注册前设置刷新属性，MOBILE 16 分别报告调用结果和 IOMFBDisplayRefresh 是否存在。MLAYER 和 MDIMS 只记录被拒请求的掩码和尺寸。不能凭一次取消或属性命中推断已产生合成帧。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
