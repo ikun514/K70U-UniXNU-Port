@@ -4,7 +4,7 @@ schema_version = 1
 name = "rothko"
 soc = "MT6989"
 os_profile = "ios-27.2.1-24B156"
-summary = "Redmi K70 Ultra 24B156. F44n sampled SpringBoard and backboardd through 25 seconds. IOSurfaceRoot matched. F44o validated console mapping but stopped before drawing. No framebuffer service or touch confirmed."
+summary = "Redmi K70 Ultra 24B156. F44n sampled SpringBoard and backboardd through 25 seconds. IOSurfaceRoot matched. F44q saw DSI busy in two 50 ms samples. No frame submitted. Display trials paused for review."
 
 [[area]]
 id = "configuration"
@@ -87,6 +87,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F44q automatic Android A recovery in 314 s, one retained 369243-byte trace CRC OK. A successful and B retry count and priority zero.",
   "Both known frames fit the live reservation. The board guard still rejects a busy DSI.",
   "F44p automatic A in 314 seconds. One retained 368942-byte trace with valid CRC. All six LK loads observed.",
   "The display probe never acknowledges interrupts. Guarded reset is unchanged.",
@@ -138,6 +139,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f2b4d79f1ca0d2da6bd397822b58c562c2978b34", result = "K70U-F44q/boot.lab.bin. DSIEND 1/1 at 650020 and 650019 ticks. No frame sent. User observed brief flash then black."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc -std=c++17 drivers/RothkoRamMedia/Test/test_panel.cpp and test_trace.py, test_stage.py", revision = "f2b4d79f1ca0d2da6bd397822b58c562c2978b34", result = "17 rejected states, 3 pulse outcomes, mirrored pixel and boundary checks passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "K70U-F44p/boot.lab.bin. Command mode busy, layer identities and geometry validated. CHECKFB ready=0. Android A successful."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "313323-byte synthetic trace passed. Runtime register state pending."},
@@ -308,6 +310,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "HS-G1 104.91 MiB/s, 81/81 cache parts, SYS64K. Early display probe did not prevent SystemOS reads.",
   "Early display check runs only with valid media layout. Synthetic trace and both staging checks passed.",
   "81 cache parts, SYS64K and 104.99 MiB/s on HS-G1.",
   "Sampling still runs through the existing service callback. No UFS register, speed or policy changes.",
@@ -363,6 +366,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f2b4d79f1ca0d2da6bd397822b58c562c2978b34", result = "K70U-F44q/boot.lab.bin. DSIEND 1/1 at 650020 and 650019 ticks. No frame sent. User observed brief flash then black."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc -std=c++17 drivers/RothkoRamMedia/Test/test_panel.cpp and test_trace.py, test_stage.py", revision = "f2b4d79f1ca0d2da6bd397822b58c562c2978b34", result = "17 rejected states, 3 pulse outcomes, mirrored pixel and boundary checks passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "K70U-F44p/boot.lab.bin. Command mode busy, layer identities and geometry validated. CHECKFB ready=0. Android A successful."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "313323-byte synthetic trace passed. Runtime register state pending."},
@@ -440,6 +444,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F44q reported DSI busy before and after each 50 ms wait, both before publishing volumes and at the first PID 1 service sample. Neither stage rendered or submitted a frame. Owner observed a flash then black. Three trials stopped before drawing. Await review.",
   "F44q samples DSI twice with at most one frame. Requires both F44p buffers. A host model verifies row packing and allocation boundaries.",
   "F44p DSI command mode started busy and readiness still failed after 96011 polls. OVL unit 0 has two 1220x2712 layers at the known first and second buffers with pitches 4992 and 4880. No DSI start or frame written.",
   "The device focaltech_touch_rothko module includes a type 2 path with eight-byte contacts and four fractional bits per axis. Host parser validates a complete SPI response and ten unique slots. Active wire variant unconfirmed. No transport enabled.",
@@ -466,8 +471,9 @@ completion = ["Demonstrate sustained updates at native resolution."]
 limits = [
   "No confirmed XNU frame or sustained iOS compositor output on the command-mode panel.",
 ]
-next_action = ["Sample DSI before filesystem publication. Require idle and both verified scanout layers for a mirrored boot frame."]
+next_action = ["Review the difference between the b1720a idle controller and F44q busy samples before any new trial. Do not force a DSI start while busy."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f2b4d79f1ca0d2da6bd397822b58c562c2978b34", result = "K70U-F44q/boot.lab.bin. DSIEND 1/1 at 650020 and 650019 ticks. No frame sent. User observed brief flash then black."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc -std=c++17 drivers/RothkoRamMedia/Test/test_panel.cpp and test_trace.py, test_stage.py", revision = "f2b4d79f1ca0d2da6bd397822b58c562c2978b34", result = "17 rejected states, 3 pulse outcomes, mirrored pixel and boundary checks passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "K70U-F44p/boot.lab.bin. Command mode busy, layer identities and geometry validated. CHECKFB ready=0. Android A successful."},
   {kind = "host", reference = "kits/rothko/test_focaltech.cpp", command = "zig cc -std=c++17 -fno-exceptions -fno-rtti -Wall -Werror kits/rothko/test_focaltech.cpp -o TEST && TEST", revision = "0b707ad5d4261a3a2a129775392e9161a00c884c", result = "Synthetic bounds, CRC, status, report type, distinct IDs, 10 contacts and coordinate limits passed."},
@@ -500,6 +506,7 @@ inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Input is disabled pending ABI validation."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
+  "No matching HID touch service at the F44q endpoint. Offline type 2 decoder remains outside this boot image.",
   "The device focaltech_touch_rothko module includes a type 2 path with eight-byte contacts and four fractional bits per axis. Host parser validates a complete SPI response and ten unique slots. Active wire variant unconfirmed. No transport enabled.",
   "No matching IOHIDDevice, IOHIDEventService or AppleMultitouchDevice. Android reports focaltech_ts.",
   "Android reports SPI6 on GICv3 INTID 303 and FocalTech on mtk-eint 4. Android binds focaltech_ts on spi6.0 with ten slots. DTBO specifies 100 units per pixel and a 15 MHz SPI ceiling. The legacy Goodix initialization is unsuitable for this unit. Input remains disabled."]
@@ -507,6 +514,7 @@ completion = ["Verify UI hit targets and key wake across lock cycles."]
 limits = ["Provider census only. No device evidence for working input."]
 next_action = ["Verify the active report type and length on this FocalTech panel before connecting a read-only SPI transport."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f2b4d79f1ca0d2da6bd397822b58c562c2978b34", result = "K70U-F44q/boot.lab.bin. DSIEND 1/1 at 650020 and 650019 ticks. No frame sent. User observed brief flash then black."},
   {kind = "host", reference = "kits/rothko/test_focaltech.cpp", command = "zig cc -std=c++17 -fno-exceptions -fno-rtti -Wall -Werror kits/rothko/test_focaltech.cpp -o TEST && TEST", revision = "0b707ad5d4261a3a2a129775392e9161a00c884c", result = "Synthetic bounds, CRC, status, report type, distinct IDs, 10 contacts and coordinate limits passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "K70U-F44n/boot.lab.bin. Two active UI processes, IOSurfaceRoot match, 367785 bytes retained CRC OK, Android A successful."},
 ]
@@ -594,6 +602,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F44q 23977352-byte native kernel and 93536256-byte strict fileset with zero unresolved and zero stubs. AVB verified 49795072 bytes.",
   "Only --boot-frame selects the panel path. No packaging or trust changes.",
   "F44p signed boot_b with 23977176-byte native kernel, strict 93536256-byte fileset, zero unresolved and zero stubbed.",
   "F44p carries the F44o optional display flag and 25 s sampling configuration.",
@@ -647,6 +656,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f2b4d79f1ca0d2da6bd397822b58c562c2978b34", result = "K70U-F44q/boot.lab.bin. DSIEND 1/1 at 650020 and 650019 ticks. No frame sent. User observed brief flash then black."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc -std=c++17 drivers/RothkoRamMedia/Test/test_panel.cpp and test_trace.py, test_stage.py", revision = "f2b4d79f1ca0d2da6bd397822b58c562c2978b34", result = "17 rejected states, 3 pulse outcomes, mirrored pixel and boundary checks passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "K70U-F44p/boot.lab.bin. Command mode busy, layer identities and geometry validated. CHECKFB ready=0. Android A successful."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "313323-byte synthetic trace passed. Runtime register state pending."},
@@ -721,6 +731,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "At 25 s SpringBoard PID 29 and backboardd PID 65 reached 737 and 1716 BSD calls. Both first enumerated threads runnable. PID 1 call 13140 returned 0. No direct evidence of readiness.",
   "DISPLAY phases 1 and 2 surround volume publication and first process service scan. DSIEND provides the end busy bit and elapsed ticks. MIRROR verifies second-layer pixels.",
   "F44p reached PID 1 call 13400. SpringBoard 694 calls and backboardd 1440 at 25 seconds. No sampled exit for either.",
   "Added CHECKFB, DSIMODE, MUTEX, OVERLAY, EXTENT, LAYER and FORMAT with a separate service sample budget.",
@@ -776,6 +787,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f2b4d79f1ca0d2da6bd397822b58c562c2978b34", result = "K70U-F44q/boot.lab.bin. DSIEND 1/1 at 650020 and 650019 ticks. No frame sent. User observed brief flash then black."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc -std=c++17 drivers/RothkoRamMedia/Test/test_panel.cpp and test_trace.py, test_stage.py", revision = "f2b4d79f1ca0d2da6bd397822b58c562c2978b34", result = "17 rejected states, 3 pulse outcomes, mirrored pixel and boundary checks passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "K70U-F44p/boot.lab.bin. Command mode busy, layer identities and geometry validated. CHECKFB ready=0. Android A successful."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "313323-byte synthetic trace passed. Runtime register state pending."},
