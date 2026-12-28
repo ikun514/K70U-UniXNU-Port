@@ -11,10 +11,12 @@ SERVICES = (
     "AppleARMWatchdogTimer", "IOCPU", "IOMedia", "IOTimeSyncClockManager",
 )
 FIELDS = {
+    "SIGNAL": "call syscall error", "FRAME": "call index pc",
+    "MEMORY": "call max_bytes available_pages",
     "SERVICES": "call checked present", "CPUS": "requested secondaries timers",
     "BIND": "owner readonly mount_device", "POLICY": "selected_device trust apple_autherr",
     "ROOT": "rootdev", "AUTH": "apfs_errno owner_authorized rootdev", "ACCEPT": "rootdev",
-    "ENTRY": "entry stack", "SWITCH": "new_pid old_shadow new_shadow",
+    "ENTRY": "entry stack header", "SWITCH": "new_pid old_shadow new_shadow",
     "INIT": "index errno", "REASON": "status namespace reason",
     "CLEAN": "status shadow current_init", "CALL": "syscall", "RETURN": "call syscall error",
     "RESUME": "syscall error", "FAULT": "pc esr far", "RESULT": "fault result",
@@ -117,7 +119,7 @@ def decode(log):
             names = "pid status namespace reason32"
             words = [words[0], words[1], words[2] >> 32, words[2] & 0xffffffff]
         for name, value in zip(names.split(), words):
-            radix = "#x" if name in ("mount_device", "selected_device", "rootdev", "entry", "stack", "esr", "far", "pc", "slide", "maximum", "lr", "sp") else "d"
+            radix = "#x" if name in ("mount_device", "selected_device", "rootdev", "entry", "stack", "header", "esr", "far", "pc", "slide", "maximum", "lr", "sp") else "d"
             fields.append(f"{name}={value:{radix}}")
         if kind == "SERVICES":
             for field, bits in (("active", words[2] & words[1]), ("unknown", ~words[1])):

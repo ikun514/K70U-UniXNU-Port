@@ -94,7 +94,45 @@ diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
 diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 --- a/bsd/dev/arm/systemcalls.c
 +++ b/bsd/dev/arm/systemcalls.c
-@@ -188,5 +188,20 @@
+@@ -7,8 +7,24 @@
+ extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
+ #endif
+ #include <kern/bits.h>
+ #include <kern/task.h>
+ #include <kern/thread.h>
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#include <kern/backtrace.h>
++static __attribute__((noinline)) void
++rothko_signal_stack(unsigned call, unsigned code)
++{
++	static unsigned samples;
++	if (__atomic_add_fetch(&samples, 1u, __ATOMIC_RELAXED) > 4) return;
++	uintptr_t frames[24] = {0};
++	struct backtrace_user_info info = BTUINFO_INIT;
++	unsigned n = backtrace_user(frames, 24, NULL, &info);
++	rothkoTrace35("SIGNAL", call, code, (unsigned)info.btui_error);
++	for (unsigned i = 0; i < n && i < 24; i++) {
++		rothkoTrace35("FRAME", call, i, frames[i]);
++	}
++}
++#endif
+ #include <kern/assert.h>
+ #include <kern/clock.h>
+ #include <kern/locks.h>
+@@ -183,10 +199,33 @@
+ #if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
+ 	unsigned r35_call = pid == 1 ? rothkoTrace35("CALL", code, 0, 0) : 0;
++#if defined(ROTHKO_CACHE_TRACE)
++	if (r35_call && (!(r35_call & 255) || r35_call == 1 || code == 328)) {
++		extern uint64_t max_mem;
++		extern uint32_t memorystatus_available_pages;
++		rothkoTrace35("MEMORY", r35_call, max_mem, memorystatus_available_pages);
++	}
++	if (r35_call && (code == 328 || code == 521)) rothko_signal_stack(r35_call, code);
++#endif
+ #endif
+ 	AUDIT_SYSCALL_ENTER(code, proc, uthread);
+ 	error = (*(callp->sy_call))(proc, &uthread->uu_arg[0], &(uthread->uu_rval[0]));
  #if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
  	if (r35_call) rothkoTrace35("RETURN", r35_call, code, (unsigned)error);
 +#if defined(ROTHKO_CACHE_TRACE)

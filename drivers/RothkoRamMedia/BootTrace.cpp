@@ -68,13 +68,13 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "CALL")) {
         ticket = next(calls);
 #if ROTHKO_UFS_TRACE
-        if (ticket > 2048) {
+        if (ticket > 4096) {
             rothkoLastCall(ticket, static_cast<unsigned>(a), ~0u);
             if (!milestone(ticket)) return ticket;
         }
         b = current(faults);
         c = rothkoTraceUsec();
-    } else if (same(kind, "RETURN") && a > 2048) {
+    } else if (same(kind, "RETURN") && a > 4096) {
         rothkoLastCall(static_cast<unsigned>(a), static_cast<unsigned>(b), static_cast<unsigned>(c));
         if (!milestone(a)) return 0;
     } else if (same(kind, "FCNTL") || same(kind, "SIGREAD") ||
@@ -92,6 +92,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "SERVICES") || same(kind, "CPUS")) {
         static unsigned jobs;
         if (next(jobs) > 768) return 0;
+    } else if (same(kind, "SIGNAL") || same(kind, "FRAME") || same(kind, "MEMORY")) {
+        static unsigned samples;
+        if (next(samples) > 160) return 0;
     } else if (same(kind, "LOOKUP")) {
         static unsigned lookups;
         if (next(lookups) > 256) return 0;

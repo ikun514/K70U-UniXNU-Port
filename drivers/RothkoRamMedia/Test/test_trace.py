@@ -94,6 +94,9 @@ int main() {
     const char *kinds[] = {"REASON", "BREAK", "FAIL"}; for (auto k : kinds) rothkoTrace35(k, 2, 3, 4);
     rothkoTrace35("CONTEXT", 0x92000004, 0x100000001ULL, 0x100000008ULL);
     rothkoTrace35("KSTATE", 0x1234, 0x5678, 0x96000004);
+    rothkoTrace35("SIGNAL", 2856, 328, 0);
+    rothkoTrace35("FRAME", 2856, 2, 0x180001234ULL);
+    rothkoTrace35("MEMORY", 2856, 384ULL << 20, 1234);
     rothkoPmsgStage("K70PAN", "test %d");
     assert(page[1] == page[2] && page[1] < kConsoleCap);
     fwrite(page+3, 1, page[1], stdout);
@@ -128,6 +131,9 @@ def run(compiler):
                          "CHILD pid=9 status=11 namespace=2 reason32=11",
                          "SERVICES call=731 checked=65534 present=24576 active=IOCPU,IOMedia unknown=IOAESAccelerator",
                          "CPUS requested=0 secondaries=0 timers=1",
+                         "SIGNAL call=2856 syscall=328 error=0",
+                         "FRAME call=2856 index=2 pc=0x180001234",
+                         "MEMORY call=2856 max_bytes=402653184 available_pages=1234",
                          "VMSTART user_bits=43 kernel_bits=38 tg0=0",
                          "VARVOL attempt=3 observed=15 matches=1",
                          "VARMNT error=2 flags=12 reserved=0",
@@ -137,7 +143,7 @@ def run(compiler):
                          "SLIDE slide=0x90000 maximum=0x120000 files=83",
                          "CONTEXT esr=0x92000004 lr=0x100000001 sp=0x100000008"):
             assert lines.count(expected) == 1, expected
-        for prefix in ("CALL #129 ", "CALL #2048 ", "CALL #32768 ", "FAULT #512 ", "FAULT #8192 ",
+        for prefix in ("CALL #129 ", "CALL #2048 ", "CALL #2856 ", "CALL #4096 ", "CALL #32768 ", "FAULT #512 ", "FAULT #8192 ",
                        "LAST #32769 syscall=153 return error=0 us32=1234", "REGION files=82 ",
                        "LOOKUP launchd-db ", "PROGRESS requests=32768 ", "REASON ", "BREAK ", "FAIL ",
                        "WDT mode=0 ", "RELOAD part=28 ", "FCNTL call=32769 command=97 ",

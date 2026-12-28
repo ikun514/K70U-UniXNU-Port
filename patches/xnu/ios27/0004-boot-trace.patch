@@ -94,7 +94,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
  	lret = load_machfile(imgp, mach_header, thread, &map, &load_result);
 +#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
 +	if (proc_getpid(p) == 1 && lret == LOAD_SUCCESS) {
-+		rothkoTrace35("ENTRY", load_result.entry_point, load_result.user_stack, 0);
++		rothkoTrace35("ENTRY", load_result.entry_point, load_result.user_stack, load_result.mach_header);
 +	}
 +#endif
  	if (lret != LOAD_SUCCESS) {
