@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// Full 512 KiB reserved pmsg-ramoops-0 logger (0x480f0000..0x48170000).
+#include <mach/mach_types.h>
+#include <stdint.h>
+#include "LabLog.h"
+
+extern "C" vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
+
+static constexpr uint32_t kPmsgPhys = 0x480f0000U;
+static constexpr uint32_t kPmsgBytes = 0x80000U;       // 512 KiB from kernel cmdline
+static constexpr uint32_t kPmsgCap = kPmsgBytes - 12; // sig + start + size
+static constexpr uint32_t kConsoleCap = kPmsgCap - 32 * 1024; // reserve 32 KiB for marks/panic
+
+static volatile uint32_t *gHeader;
+static unsigned gBusy;
+static unsigned gInited;
+
+static inline bool acquireSpin(bool force)
+{
+    for (unsigned i = 0; i < 65536; ++i) {
+        if (!__atomic_exchange_n(&gBusy, 1u, __ATOMIC_ACQUIRE)) return true;
+        if (force && i > 4096) return false; // write unlocked on panic deadlock
+    }
+    return false;
+}
+
+static void writeBytes(const char *s, uint32_t len, uint32_t cap, bool force)
+{
+    if (!gHeader || !s || !len) return;
+    const bool locked = acquireSpin(force);
+    if (!locked && !force) return;
+    if (gHeader[0] == 0x43474244U) {
+        uint32_t tail = gHeader[1];
+        if (tail == gHeader[2] && tail < cap) {
+            uint32_t avail = cap - tail;
+            if (len > avail) len = avail;
+            volatile uint8_t *out = reinterpret_cast<volatile uint8_t *>(gHeader + 3) + tail;
+            for (uint32_t i = 0; i < len; ++i) out[i] = static_cast<uint8_t>(s[i]);
+            __asm__ volatile("dsb sy" ::: "memory");
+            gHeader[1] = tail + len;
+            gHeader[2] = tail + len;
+            __asm__ volatile("dsb sy" ::: "memory");
+        }
+    }
+    if (locked) __atomic_store_n(&gBusy, 0u, __ATOMIC_RELEASE);
+}
+
+extern "C" void rothkoMapLabLog(void)
+{
+    if (__atomic_exchange_n(&gInited, 1u, __ATOMIC_ACQUIRE)) return;
+    gHeader = reinterpret_cast<volatile uint32_t *>(ml_io_map(kPmsgPhys, kPmsgBytes));
+}
+
+extern "C" void rothkoAppendLabRecord(const char *record)
+{
+    writeBytes(record, 16, kPmsgCap, false);
+}
+
+extern "C" void rothkoHex32(const char tag3[3], uint32_t val)
+{
+    static const char d[] = "0123456789abcdef";
+    char buf[16] = {ROTHKO_UFS_HEX_TAG,':',tag3[0],tag3[1],tag3[2],'0','0','0','0','0','0','0','0','\n'};
+    for (int i = 7; i >= 0; --i) {
+        buf[7 + i] = d[val & 0xFU];
+        val >>= 4;
+    }
+    writeBytes(buf, 16, kPmsgCap, false);
+}
+
+extern "C" void rothkoPmsgPutc(char c)
+{
+    if (!gHeader || c == '\r' || c == '\0') return;
+    writeBytes(&c, 1, kConsoleCap, false);
+}
+
+extern "C" void rothkoPmsgPanicPutc(char c)
+{
+    if (!gHeader || c == '\r' || c == '\0') return;
+    writeBytes(&c, 1, kPmsgCap, true);
+}
+
+extern "C" void rothkoPmsgStr(const char *s)
+{
+    if (!gHeader || !s) return;
+    uint32_t n = 0;
+    while (s[n] && n < 512) ++n;
+    writeBytes(s, n, kPmsgCap, true);
+}
+
+extern "C" void rothkoPmsgStage(const char *tag, const char *detail)
+{
+    if (!gHeader) return;
+    char buf[192];
+    uint32_t n = 0;
+    auto push = [&](const char *p) {
+        if (!p) return;
+        while (*p && n < sizeof(buf) - 2) buf[n++] = *p++;
+    };
+    push("[S]"); push(tag);
+    if (detail) { push(": "); push(detail); }
+    buf[n++] = '\n';
+    writeBytes(buf, n, kPmsgCap, true);
+}
+
+extern "C" void rothkoPmsgProc(const char *tag, int pid, const char *name, int code)
+{
+    if (!gHeader) return;
+    char buf[128];
+    uint32_t n = 0;
+    auto push = [&](const char *p) {
+        if (!p) return;
+        while (*p && n < sizeof(buf) - 24) buf[n++] = *p++;
+    };
+    auto pushInt = [&](int v) {
+        if (v < 0) { buf[n++] = '-'; v = -v; }
+        char tmp[16]; int k = 0;
+        if (v == 0) tmp[k++] = '0';
+        while (v > 0) { tmp[k++] = char('0' + (v % 10)); v /= 10; }
+        while (k--) buf[n++] = tmp[k];
+    };
+    push("[P]"); push(tag); push(" pid="); pushInt(pid);
+    push(" "); push(name ? name : "?"); push(" code="); pushInt(code);
+    buf[n++] = '\n';
+    writeBytes(buf, n, kPmsgCap, true);
+}
+
+#include "BootTrace.cpp"

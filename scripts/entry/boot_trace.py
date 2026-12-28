@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decode F35 through F42 pmsg records without printing unrelated console or userspace data."""
+"""Decode F35 through F43 pmsg records without printing unrelated console or userspace data."""
 import argparse
 from pathlib import Path
 import re
@@ -20,7 +20,7 @@ EVENT = re.compile(rb"\[S\]([A-Z]+): ((?:0x[0-9a-f]{1,16} ){3}0x[0-9a-f]{1,16})\
 def decode(log):
     starts = list(START.finditer(log))
     if not starts:
-        raise ValueError("no F35 through F42 UFS start marker")
+        raise ValueError("no F35 through F43 UFS start marker")
     latest = starts[-1]
     tag = latest[1]
     log = log[latest.start():]

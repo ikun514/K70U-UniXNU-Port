@@ -11,6 +11,33 @@
 #include <kern/task.h>
 #include "RothkoUfsEngine.h"
 #include "LabLog.h"
+#if ROTHKO_UFS_G1
+#include "LinkG1.h"
+#if ROTHKO_UFS_PROBE
+#include "MediaProbe.h"
+#endif
+#endif
+#if ROTHKO_UFS_VERIFIED
+#include "PolicyWindow.h"
+Rothko::VerifiedPair rothkoMediaPolicy;
+#include "UfsAnchor.h"
+#if ROTHKO_UFS_PAGED
+static bool fetchPolicyPage(uint32_t page, uint8_t *dst);
+#endif
+struct PolicyAllocation {
+#if ROTHKO_UFS_PAGED
+    bool pin(Rothko::VerifiedPair &pair, const uint8_t *bundle) {
+        uint8_t *memory = allocate(Rothko::VerifiedPair::resident);
+        if (!memory) return false;
+        if (pair.pinPages(bundle, memory, Rothko::VerifiedPair::resident, fetchPolicyPage)) return true;
+        release(memory, Rothko::VerifiedPair::resident);
+        return false;
+    }
+#endif
+    uint8_t *allocate(size_t n) { return static_cast<uint8_t *>(IOMalloc(n)); }
+    void release(uint8_t *p, size_t n) { IOFree(p, n); }
+};
+#endif
 
 namespace {
 
@@ -415,10 +442,21 @@ struct Engine {
                blocks <= w.blockCount - (lba - w.firstLba);
     }
 
+#if ROTHKO_UFS_PAGED
+    bool readRawLocked(uint64_t lba, uint32_t blocks, void *dst, bool policy = false)
+#else
     bool readRawLocked(uint64_t lba, uint32_t blocks, void *dst)
+#endif
     {
         lastSense = 0xFF;
+#if ROTHKO_UFS_PAGED
+        const uint64_t base = kApprovedUnixnuFirst + Rothko::policyOffset;
+        const bool allowed = policy
+            ? (layoutValid && blocks == 1 && lba >= base && lba - base < Rothko::policyBlocks)
+            : layoutValid
+#else
         const bool allowed = layoutValid
+#endif
             ? (inWindow(windows[0], lba, blocks) || inWindow(windows[1], lba, blocks))
             : inWindow(discovery, lba, blocks);
         if (!allowed || !ready || !blocks || blocks > 32 || lba > 0xFFFFFFFFULL ||
@@ -457,6 +495,9 @@ struct Engine {
         return true;
     }
 
+#if ROTHKO_UFS_G1
+#include "G1Host.h"
+#endif
     bool initLayout()
     {
         uint8_t gpt[4096];
@@ -553,6 +594,28 @@ struct Engine {
             windows[i] = {disks[i].firstLba, blocks};
         }
         discovery = {};
+#if ROTHKO_UFS_G1
+        G1Host link{*this, 0};
+#if ROTHKO_UFS_WAKE
+        ROTHKO_MARK("PREYLD");
+        IOSleep(1);
+        ROTHKO_MARK("PREWAK");
+#endif
+        ROTHKO_MARK("G1REQ!");
+        if (!Rothko::fastG1(link)) { ROTHKO_MARK("G1FAIL"); return false; }
+        ROTHKO_MARK("G1GOOD");
+#if ROTHKO_UFS_WAKE
+        ROTHKO_MARK("G1YLD!");
+        IOSleep(1);
+        ROTHKO_MARK("G1WAKE");
+#endif
+        policyStart = mach_absolute_time();
+#endif
+#if ROTHKO_UFS_VERIFIED
+        PolicyAllocation memory;
+        if (!Rothko::loadPolicy(*this, total, rothkoAnchor, &vr_xnu_crypto, memory, rothkoMediaPolicy))
+            return false;
+#endif
         layoutValid = true;
         rothkoHex32("OSB", uint32_t(windows[0].blockCount));
         rothkoHex32("SYB", uint32_t(windows[1].blockCount));
@@ -704,6 +767,10 @@ bool rothkoUfsInit(RothkoUfsLayout *out)
     if (!out) return false;
     *out = {};
     if (!gEngine.start()) return false;
+#if ROTHKO_UFS_PROBE
+    static uint8_t privatePage[VR_BLOCK_BYTES];
+    if (!Rothko::probeMedia(rothkoMediaPolicy, rothkoUfsRead, privatePage)) return false;
+#endif
     out->os = gEngine.windows[0];
     out->systemOs = gEngine.windows[1];
     out->valid = gEngine.layoutValid;
@@ -730,3 +797,14 @@ bool rothkoUfsRead(unsigned which, uint64_t relBlock, uint32_t blocks, void *dst
     IOLockUnlock(gEngine.lock);
     return ok;
 }
+#if ROTHKO_UFS_PAGED
+
+static bool fetchPolicyPage(uint32_t page, uint8_t *dst)
+{
+    if (page >= Rothko::policyBlocks || !gEngine.lock || !dst) return false;
+    IOLockLock(gEngine.lock);
+    bool ok = gEngine.readRawLocked(kApprovedUnixnuFirst + Rothko::policyOffset + page, 1, dst, true);
+    IOLockUnlock(gEngine.lock);
+    return ok;
+}
+#endif

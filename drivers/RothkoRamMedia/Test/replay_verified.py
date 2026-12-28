@@ -30,21 +30,11 @@ def replay(bundle, public, images, zig, sdk, discovery=False):
             obj = d / (source.stem + ".o")
             subprocess.run([*common, "-std=c11", "-c", source, "-o", obj], check=True)
             objects.append(obj)
-        fixture = ROOT / "experiments/f27-f34/f34-final"
-        if not discovery:
-            (d / "MediaProbe.h").write_bytes((HERE.parent / "MediaProbe.h").read_bytes())
-            (d / "VerifiedPair.h").write_bytes((HERE.parent / "VerifiedPair.h").read_bytes())
-            log = (fixture / "LabLog.h").read_text().replace("K70U-F34:", "K70U-F38:")
-            (d / "LabLog.h").write_text(log)
-        if discovery:
-            for name in ("PolicyWindow.h", "VerifiedPair.h"):
-                (d / name).write_bytes((HERE.parent / name).read_bytes())
-            engine = fixture / "RothkoUfsEngine.h"
-            (d / engine.name).write_bytes(engine.read_bytes())
-            log = (fixture / "LabLog.h").read_text().replace("K70U-F34:", "K70U-F36:")
-            (d / "LabLog.h").write_text(log)
+        stage = runpy.run_path(str(ROOT / "scripts/entry/stage_verified.py"))["stage"]
+        media_dir = d / "trace-media"
+        stage(media_dir, key, g1=not discovery, probe_io=not discovery)
         source = HERE / ("policy-window.cpp" if discovery else "verified-pair.cpp")
-        subprocess.run([*common, "-I", d, "-std=c++17", source, *objects,
+        subprocess.run([*common, "-I", media_dir, "-std=c++17", source, *objects,
                         sdk / "lib/libcrypto.dll.a", "-o", exe], check=True)
         inputs = [] if discovery else [images / m[1] for m in media]
         subprocess.run([exe, bundle, key, *inputs], check=True)

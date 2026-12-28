@@ -67,7 +67,7 @@ Android `dmesg` 与 DT 核对确认 `ufshci@112b0000` **无 `iommus` 属性**，
 
 - `f27-ufs-probe/RothkoUfsProbe.cpp`：零 SMC 只读 UFS 探针对照版本
 - `f28-ufs-probe/RothkoUfsProbe.cpp`：加入 `MTK_SIP_UFS_CONTROL DEVICE_RESET` 后通过 `GPTOK!` 的探针
-- `f34-final/`：F34 完整只读双卷驱动（`RothkoUfsEngine.{h,cpp}`、`RothkoUfsMedia.cpp`、`Runtime.cpp`、`LabLog.{h,cpp}`、`build.py`）与各阶段 XNU 钩子脚本（`hook_f30.py`、`hook_f31.py`、`hook_f32.py`、`hook_f34.py`）
+- [F34 原始目录](https://github.com/ikun514/K70U-UniXNU-Port/tree/92e33047fe15f42540e1423cc20448f016c722e4/experiments/f27-f34/f34-final)保留当时的只读双卷驱动（`RothkoUfsEngine.{h,cpp}`、`RothkoUfsMedia.cpp`、`Runtime.cpp`、`LabLog.{h,cpp}`、`build.py`）与各阶段 XNU 钩子脚本（`hook_f30.py`、`hook_f31.py`、`hook_f32.py`、`hook_f34.py`）。当前构建使用 [RothkoRamMedia/Ufs](../drivers/RothkoRamMedia/Ufs/)，不调用这些钩子。
 
 ---
 

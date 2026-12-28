@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import runpy
 from pathlib import Path
 import shutil
 import struct
@@ -11,6 +12,7 @@ import sys
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
+MEDIA = runpy.run_path(str(ROOT / "scripts/entry/stage_verified.py"))
 PROFILE = "ios-27.2.1-24B156"
 CORE = "988d8affbe863b62a4101cef5164b8acfd1e555e"
 
@@ -111,26 +113,7 @@ def enable_appos_media(core, trace=False, wake=False, audit=False, trust=False):
 
 
 def trace_builder(work, anchor=None, g1=False, probe_io=False, matching=None):
-    # Only the F34 read-only transport and logging backend are reused. XNU
-    # changes come exclusively from the ordered device series.
-    media = work / "trace-media"
-    media.mkdir()
-    source = ROOT / "experiments/f27-f34/f34-final"
-    for name in ("build.py", "Runtime.cpp", "RothkoUfsMedia.cpp", "RothkoUfsEngine.cpp",
-                 "RothkoUfsEngine.h", "LabLog.h", "LabLog.cpp"):
-        shutil.copyfile(source / name, media / name)
-    header = media / "LabLog.h"
-    text = header.read_text()
-    require(text.count("K70U-F34:") == 1, "F34 marker context")
-    header.write_text(text.replace("K70U-F34:", "K70U-F35:"))
-    log = media / "LabLog.cpp"
-    with log.open("a") as f:
-        f.write('\n#include "BootTrace.cpp"\n')
-    shutil.copyfile(ROOT / "drivers/RothkoRamMedia/BootTrace.cpp", media / "BootTrace.cpp")
-    if anchor:
-        import runpy
-        runpy.run_path(str(ROOT / "scripts/entry/stage_verified.py"))["stage"](media, anchor, g1, probe_io, matching)
-    return media / "build.py"
+    return MEDIA["stage"](work / "trace-media", anchor, g1, probe_io, matching)
 
 
 def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source"):
@@ -242,8 +225,7 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
             require("_rothkoTrace35" in names and b"ROOTAUTH_RO_ALLOW" not in image.read_bytes(),
                     "Unexpected diagnostic kernel")
             if anchor:
-                label = {"trust": "F43", "audit": "F42", "wake": "F41", "sample": "F40", "sync": "F39"}.get(
-                    matching, "F38" if probe_io else "F37" if g1 else "F36")
+                label = MEDIA["profile"](anchor, g1, probe_io, matching)
                 require({"_vr_open", "_vr_verify_block", "_vr_xnu_crypto"}.issubset(names)
                         and f"K70U-{label}:VROK!!".encode() in image.read_bytes(),
                         "missing signed UFS filter")
