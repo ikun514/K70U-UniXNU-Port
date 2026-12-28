@@ -129,6 +129,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "LIVE")) {
         static unsigned samples;
         if (!same(kind, "WINDOW") && next(samples) > 640) return 0;
+    } else if (same(kind, "MRENDER") || same(kind, "MSLIMIT")) {
+        static unsigned renders, limits;
+        if (next(same(kind, "MRENDER") ? renders : limits) > 8) return 0;
     } else if (same(kind, "MSABI")) {
         static unsigned replies;
         if (next(replies) > 8) return 0;

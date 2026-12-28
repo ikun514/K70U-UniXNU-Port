@@ -51,6 +51,7 @@ IO_REQUESTS = {
 }
 FIELDS = {
     **IO_REQUESTS,
+    "MRENDER": "sample status entries updated", "MSLIMIT": "width height row_bytes",
     "MSABI": "actor bytes version_ok",
     "MFBOP": "selector calls result", "MSURFOP": "selector calls result",
     "MLAYER": "updated disabled options", "MDIMS": "width height background",
@@ -204,6 +205,9 @@ def decode(log):
             parts.add(words[0])
         if kind == "LOOKUP":
             label += " " + groups.get(words[0], "unknown")
+        if kind == "MRENDER":
+            sample, status, packed = words
+            words = [sample, status, packed >> 1, packed & 1]
         if kind == "MSTACK":
             key, site, status = words
             words = [key >> 32, key & 0xffffffff, site, status >> 32, status & 0xffffffff]

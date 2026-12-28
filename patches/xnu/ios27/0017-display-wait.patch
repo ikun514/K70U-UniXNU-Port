@@ -1,8 +1,45 @@
 diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 --- a/bsd/dev/arm/systemcalls.c
 +++ b/bsd/dev/arm/systemcalls.c
-@@ -98,4 +98,49 @@
-+/* Current backboardd thread only. Never read user buffers or Mach payloads. */
+@@ -98,4 +98,87 @@
++/* 24B156 only. Match the sampled render_for_time call chain including
++ * its caller. Only read fixed scalars in this thread's active stack frame.
++ * No pointer from that frame is followed. No Mach bodies or pixels. */
++static void
++rothko_render_sample(const uintptr_t *pcs, unsigned count, unsigned id)
++{
++	const uintptr_t mask = (1ULL << 43) - 1;
++	const uintptr_t quartz = 0x1842d4000ULL;
++	if (count < 6 || (pcs[3] & mask) < quartz + 0x32154) return;
++	uintptr_t slide = (pcs[3] & mask) - (quartz + 0x32154);
++	if (slide > 0x20000000 || (slide & 4095) ||
++	    (pcs[2] & mask) != quartz + slide + 0x94354 ||
++	    (pcs[4] & mask) != quartz + slide + 0xa348 ||
++	    (pcs[5] & mask) != quartz + slide + 0x9420) return;
++
++	/* After PC and three saved return addresses, the next frame is
++	 * render_for_time. Recheck the chain and the frame record itself. */
++	uintptr_t chain[4], lr;
++	struct backtrace_user_info info = BTUINFO_INIT;
++	if (backtrace_user(chain, 4, NULL, &info) != 4 || info.btui_error) return;
++	for (unsigned i = 0; i < 4; i++) if (chain[i] != pcs[i]) return;
++	uintptr_t fp = info.btui_next_frame_addr;
++	if (fp < 0x5430 || fp > mask - 16 || (fp & 15) ||
++	    copyin(fp + 8, &lr, sizeof(lr)) || (lr & mask) != (pcs[4] & mask)) return;
++
++	/* +0x2e030: fp = sp + 0x90 before the 0x53a0 local allocation.
++	 * +0x32a30 loads the status, +0x32aec takes its low byte.
++	 * +0x2e248 saves a list count. This is not a swap count. */
++	uintptr_t locals = fp - 0x5430;
++	uint8_t status;
++	uint64_t entries;
++	uint32_t updated;
++	if (copyin(locals + 0x130, &status, sizeof(status)) ||
++	    copyin(locals + 0x1a8, &entries, sizeof(entries)) ||
++	    copyin(locals + 0x11c, &updated, sizeof(updated))) return;
++	if (entries > 65535 || updated > 1) return;
++	rothkoTrace35("MRENDER", id, status, (entries << 1) | updated);
++}
 +void rothko_display_wait(unsigned);
 +void
 +rothko_display_wait(unsigned site)
@@ -40,6 +77,7 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 +	uintptr_t frames[16] = {0};
 +	struct backtrace_user_info info = BTUINFO_INIT;
 +	unsigned count = backtrace_user(frames, 16, NULL, &info);
++	if (site == 75) rothko_render_sample(frames, count, id);
 +	rothkoTrace35("MSTACK", ((uint64_t)pid << 32) | id, site,
 +	    ((uint64_t)count << 32) | (unsigned)info.btui_error);
 +	for (unsigned i = 0; i < count && i < 16; i++) {
@@ -51,7 +89,7 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
  	unsigned role, count;
  	uint64_t last, failure;
  	uint64_t send;
-@@ -354,3 +399,4 @@
+@@ -354,3 +437,4 @@
  		if (role != 17 && n == 1) rothkoTrace35("APPSTART", role, pid, code);
 +		if (role == 2 && (code == 334 || code == 75)) rothko_display_wait(code);
  	}
@@ -70,11 +108,12 @@ diff --git a/osfmk/arm64/bsd_arm64.c b/osfmk/arm64/bsd_arm64.c
 diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
 --- a/iokit/Kernel/IOUserClient.cpp
 +++ b/iokit/Kernel/IOUserClient.cpp
-@@ -2732,2 +2732,3 @@
+@@ -2732,2 +2732,4 @@
  extern "C" unsigned rothkoWindow(void);
 +extern "C" void rothko_display_wait(unsigned);
++extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
  extern "C" void rothkoIORequest(const char *, const char *, const char *, unsigned, unsigned);
-@@ -2753,3 +2754,13 @@
+@@ -2753,3 +2755,13 @@
  	rothkoIORequest(actor, op, name, argument, result);
 +	if (name && !strcmp(actor, "backboardd") && !strcmp(op, "IOMETHOD") &&
 +	    !strcmp(name, "IOMobileFramebufferUserClient") && argument < 128) {
@@ -88,7 +127,7 @@ diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
 +	}
  }
  #endif
-@@ -5256,5 +5267,16 @@
+@@ -5256,5 +5268,21 @@
  		ret = client->callExternalMethod( selector, &args );
  	}
  #if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
@@ -101,6 +140,11 @@ diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
 +		uint16_t version = 0;
 +		if (*inband_outputCnt >= 40 && args.structureOutputSize == 40 && inband_output) {
 +			memcpy(&version, (const uint8_t *)inband_output + 34, sizeof(version));
++			if (version == 1 && !strcmp(actor, "backboardd")) {
++				uint64_t limits[3];
++				memcpy(limits, (const uint8_t *)inband_output + 8, sizeof(limits));
++				rothkoTrace35("MSLIMIT", limits[1], limits[2], limits[0]);
++			}
 +		}
 +		rothkoIORequest(actor, "MSABI", nullptr, args.structureOutputSize, version == 1);
 +	}
