@@ -29,6 +29,9 @@ MAIN = r'''
 int main() {
     rothkoMapLabLog();
     ROTHKO_MARK("UFSIN!");
+    rothkoTrace35("VMSTART", 43, 38, 0);
+    rothkoTrace35("VARVOL", 3, 15, 1);
+    rothkoTrace35("VARMNT", 2, 12, 0);
     rothkoTrace35("VARPATH", 0, 2, 13);
     rothkoTrace35("RAMVAR", 4, 2, 0);
     rothkoTrace35("SLIDE", 0x90000, 0x120000, 83);
@@ -64,6 +67,7 @@ int main() {
     for (unsigned i=0; i<100; ++i) rothkoTrace35("INIT", i, 0, 0);
     const char *kinds[] = {"REASON", "BREAK", "FAIL"}; for (auto k : kinds) rothkoTrace35(k, 2, 3, 4);
     rothkoTrace35("CONTEXT", 0x92000004, 0x100000001ULL, 0x100000008ULL);
+    rothkoTrace35("KSTATE", 0x1234, 0x5678, 0x96000004);
     rothkoPmsgStage("K70PAN", "test %d");
     assert(page[1] == page[2] && page[1] < kConsoleCap);
     fwrite(page+3, 1, page[1], stdout);
@@ -93,6 +97,10 @@ def run(compiler):
         data = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
         lines = list(DECODE(data))
         for expected in ("VMABI user_bits=43 kernel_bits=38 tg0=0",
+                         "VMSTART user_bits=43 kernel_bits=38 tg0=0",
+                         "VARVOL attempt=3 observed=15 matches=1",
+                         "VARMNT error=2 flags=12 reserved=0",
+                         "KSTATE pc=0x1234 lr=0x5678 esr=0x96000004",
                          "VARPATH mountpoint=0 device=2 store=13",
                          "RAMVAR stage=4 error=2 dirs=0",
                          "SLIDE slide=0x90000 maximum=0x120000 files=83",
