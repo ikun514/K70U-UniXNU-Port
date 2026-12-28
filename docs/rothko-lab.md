@@ -375,3 +375,11 @@ F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在�
 - Linux 环境使用 [apfsprogs b9c4cb4](https://github.com/linux-apfs/apfsprogs/tree/b9c4cb404f88ffab6c4f260bbab29a8fb4784907) 的 `mkapfs`、`apfsck`（分别在对应子目录运行 make 并加入 PATH）。原构建参数 `--trust-media "$ANCHOR" --audit-crypto source` 增加 `--ram-var`，生成全新 32 MiB 区分大小写的空 APFS 卷，检查后只编入非零页。离线打包使用 `--f44 --ram-var LAYOUT`。未启用该选项的内核不创建内存盘。
 - SystemOS 校验完成后检查 md0 空闲、专属内存范围、APFS 设备号和挂载标志。只对该临时卷建目录，从已挂载的只读系统复制 DarwinDirectory 的 43,016 字节记录文件。重启即丢弃。没有持久化、设置向导修改或任何 UFS 写入。该最小输入不包含预装资源、完整用户偏好和时区链接。
 - `RAMVAR` 阶段 1 至 5 对应清单与设备占用、内存分配、md0 范围、挂载、设备和可写标志检查。6 是目录创建，7 是文件复制，8 且 errno 为 0、目录数 31 表示上述操作全部完成。若缺失标记，不能推断挂载成功。
+
+### F44c 真机结果
+
+`204bb98`，`K70U-F44c/boot.lab.bin`，固件 `966c370:f44`。原生 23,935,992 字节，严格预链接 93,519,872 字节，0 未解析引用、0 存根。确认空卷 UUID 进入文件集，AVB 校验覆盖 49,778,688 字节。保持既有 AUTH、原机策略与 HS-G1，仅刷 `boot_b`，正常切槽。566 秒 ADB 恢复，578 秒 Android A 启动完成，SELinux Enforcing。pmsg 共 105,778 字节。
+
+- 策略 104.84 MiB/s，认证 175,312 µs，`ACCEPT`、`SYS_MOUNT_OK: /dev/disk3s1`、`DYLD_FLAGS_8`。两个启动阶段的 var 查询后记录 `RAMVAR stage=4 error=2 dirs=0`。md0 的内存范围和设备号已核对，挂载阶段返回 ENOENT，尚无可写 Data 的证据。
+- `INIT index=1 errno=0`，81/81，`SYS08K`、`SLIDE slide=0x90e0000`、`REGION files=83 mappings=105 result=0`。最后一组 SYSIO 为 15,360 个请求、1,500,182 块。648 对系统调用，末次 `mprotect` 成功。随后 `FAIL pc=0x1894fb170 result=1 far=0x541f6ead370`，`esr=0x92000004`，`REASON status=11 namespace=2 reason=11`，没有 BREAK 或 K70PAN。
+- 从 PC 减去实测滑移量得到 `0x18041b170`。在 24B156 缓存主表和 .01 中定位到 `/usr/lib/libobjc.A.dylib`，该处从 x19 指向的地址读数据。返回位置对应 `0x18041b4a4`，调用前对类指针取位 3 至 42。F44b 由动态配置区及缓存表位置推得滑移量 `0x0b434000`，得到相同 PC。两轮 FAR 减去各自滑移量也相同。原生内核 `gT0Sz=gT1Sz=26`，用户和内核均为 38 位。下一轮验证用户地址宽度与 4 KiB 页表层级，保持内核地址几何和信任策略。

@@ -2,7 +2,7 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
-**[F44b](docs/rothko-lab.md#f44b-真机结果) 已在真机完成共享缓存映射。** PID 1 读取了全部 81 个编号分卷，`shared_region_map_and_slide_2_np` 返回 0。随后第 646 个系统调用成功返回，PID 1 因 `SIGSEGV` 退出。设备已回退 Android A。可写 Data 卷、`launchd` 主循环和图形界面仍待验证。
+**[F44b](docs/rothko-lab.md#f44b-真机结果) 已在真机完成共享缓存映射。** PID 1 读取了全部 81 个编号分卷，`shared_region_map_and_slide_2_np` 返回 0。[F44c](docs/rothko-lab.md#f44c-真机结果) 在第 648 个系统调用返回后定位到 `libobjc.A.dylib` 中的 `SIGSEGV`。临时 Data 卷挂载返回 `ENOENT`。设备已回退 Android A。可写 Data 卷、`launchd` 主循环和图形界面仍待验证。
 
 [真机日志](docs/rothko-lab.md) · [构建说明](docs/linux-build.md) · [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目](docs/mt6989.md)
 
@@ -27,6 +27,7 @@
 | [F43b](docs/rothko-lab.md#f43b) | `ACCEPT`、SystemOS 联合挂载、`launchd` 启动和 `SYS02K` |
 | [F44](docs/rothko-lab.md#f44-真机结果) | 17/81 个分卷有读取证据，`#129 fcntl` 未见返回 |
 | [F44b](docs/rothko-lab.md#f44b-真机结果) | 81/81 分卷读取、共享区域映射成功，PID 1 在 #646 后因信号 11 退出 |
+| [F44c](docs/rothko-lab.md#f44c-真机结果) | 缓存映射复现，定位到 `libobjc` 的无效地址访问，md0 挂载返回 2 |
 
 [早期入口与 F01–F26 归档](docs/archive/rothko-lab-f01-f26.md) · [F27–F34 交接](docs/handover-f27-f34.md) · [历史事故审计](docs/offline-audit-2026-11-07.md)
 
