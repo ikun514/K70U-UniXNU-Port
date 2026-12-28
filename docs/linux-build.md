@@ -139,6 +139,10 @@ python3 scripts/build-iphone-linux.py ../deps ../build-f44-pilot \
 
 F44s 对照 [MTK 的使能函数](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/drm/mediatek/mediatek_v2/mtk_dsi.c#L1156-L1167)。仅在阶段 1、控制器关闭且匹配 F44r 交接特征、两层地址和 RDMA 状态均通过时，尝试 `START=0` 并回读。确认控制寄存器仍为 0 后仅置 DSI_EN。DSIEN 的 step 0 表示前置条件变化，1 表示停止后回读不符，2 表示使能回读不符，3 表示回读通过。阶段 5 为操作后采样。未完成回读不得继续绘制。保持命令队列、PHY、TE、中断、DSC、时钟与电源域不变。
 
+### F44t 板级刷新路径
+
+F44s 的 DSI_EN 写入没有读回，F44t 移除该写入。`FRAMEPATH firmware=1` 只在阶段 1、物理入口和已映射的交接特征匹配、忙位经过有界等待、两个 RDMA 均为 1 且双层几何和地址检查通过时出现。回读像素满足条件后再次检查，按 966c370 对应同步组的三个使能位、START 0、START 1 的顺序提交一次。仍不修改中断、模式、TE、PHY 或时钟。历史 F44s 的 DSIEN 字段继续可解码。PANEL 的 pulse 4 或 5 必须结合阶段 3 寄存器与现场观察解释。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。

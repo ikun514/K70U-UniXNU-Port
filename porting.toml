@@ -89,6 +89,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Retains the 966c370 RELEASE image and matches the observed firmware trigger sequence without writes to CON, TE or IRQ flags.",
   "966c370 FD unchanged. No INTSTA or PHY reset writes. 370933-byte retained trace CRC OK. Android A in 314 s.",
   "Original FD retained. The RELEASE Silicium configuration selects null debug and serial backends. No last-refresh log is available from that configuration.",
   "Unchanged 966c370. The first sample is after ExitBootServices. No UEFI frame log in either Android ramoops export. One intact 369672-byte trace and automatic A recovery in 314 s.",
@@ -145,6 +146,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc -std=c++17 drivers/RothkoRamMedia/Test/test_panel.cpp and test_handoff.py, test_trace.py, test_stage.py", revision = "c69641b6a9dc596c09988c1a69cf0eb254c3fa2f", result = "Seven firmware paths, 21 refusals, five pulse cases, physical register order, trace and staging passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "1caee39db7f32e510d5c372ae7144e5f60068548", result = "K70U-F44s/boot.lab.bin. Qualified pair of overlays. START stopped, DSI_EN did not read back. No drawing. Automatic A."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc -std=c++17 drivers/RothkoRamMedia/Test/test_panel.cpp and test_handoff.py, test_trace.py", revision = "1caee39db7f32e510d5c372ae7144e5f60068548", result = "Seven enable paths, 21 refusals, five pulse cases, handoff parity and trace tests passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "0b9081a95240baae2f3b63ee686b8067086d8a03", result = "K70U-F44r/boot.lab.bin. Three identical snapshots, CON=0. No rendering. CRC OK, Android A successful."},
@@ -320,6 +322,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The synthetic trace and both staging checks still pass. No change to the UFS path or reset.",
   "HS-G1 104.92 MiB/s, 81/81 positive reads, SYS64K.",
   "Timed and frozen trace test still passes. Controller logic runs after UFS qualification.",
   "HS-G1 104.92 MiB/s, 81/81 positive reads, SYS64K. Installed trust policy unchanged.",
@@ -380,6 +383,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc -std=c++17 drivers/RothkoRamMedia/Test/test_panel.cpp and test_handoff.py, test_trace.py, test_stage.py", revision = "c69641b6a9dc596c09988c1a69cf0eb254c3fa2f", result = "Seven firmware paths, 21 refusals, five pulse cases, physical register order, trace and staging passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "1caee39db7f32e510d5c372ae7144e5f60068548", result = "K70U-F44s/boot.lab.bin. Qualified pair of overlays. START stopped, DSI_EN did not read back. No drawing. Automatic A."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc -std=c++17 drivers/RothkoRamMedia/Test/test_panel.cpp and test_handoff.py, test_trace.py", revision = "1caee39db7f32e510d5c372ae7144e5f60068548", result = "Seven enable paths, 21 refusals, five pulse cases, handoff parity and trace tests passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "0b9081a95240baae2f3b63ee686b8067086d8a03", result = "K70U-F44r/boot.lab.bin. Three identical snapshots, CON=0. No rendering. CRC OK, Android A successful."},
@@ -462,6 +466,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F44t removes the F44s control write. The N12 36 dual-layer test requires bounded busy observation, the physical entry record, unchanged command fields, both active RDMA controls and verified geometry. The only MMIO writes are three mutex enables and START 0 then 1.",
   "F44s START changed from 1 to 0. Writing DSI_EN read back CON=0 immediately and at the late sample. INTSTA=0x800a5014 and DBG6/7 stayed unchanged. No image written. Owner saw flash or black early.",
   "F44s qualifies the inherited CON=0 with matching physical entry, OVL/RDMA, command and mode fields. Issues a single START=0 and DSI_EN=1 only with both verified buffer mappings. Requires control readback before drawing.",
   "F44r captured identical 28 reads at first physical entry, before volume publication and at the first service scan. START=1, INTSTA=0x800a5014, CON=0, MODE_CTRL=0, TXRX=0x1023c. Both OVL RDMA controls are 1. DSI enable check refused the frame. Owner observed flash or black.",
@@ -495,6 +500,7 @@ limits = [
 ]
 next_action = ["The enable bit did not latch. Reproduce the board firmware trigger on the observed handoff without writing CON or clearing interrupt flags."]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc -std=c++17 drivers/RothkoRamMedia/Test/test_panel.cpp and test_handoff.py, test_trace.py, test_stage.py", revision = "c69641b6a9dc596c09988c1a69cf0eb254c3fa2f", result = "Seven firmware paths, 21 refusals, five pulse cases, physical register order, trace and staging passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "1caee39db7f32e510d5c372ae7144e5f60068548", result = "K70U-F44s/boot.lab.bin. Qualified pair of overlays. START stopped, DSI_EN did not read back. No drawing. Automatic A."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc -std=c++17 drivers/RothkoRamMedia/Test/test_panel.cpp and test_handoff.py, test_trace.py", revision = "1caee39db7f32e510d5c372ae7144e5f60068548", result = "Seven enable paths, 21 refusals, five pulse cases, handoff parity and trace tests passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "0b9081a95240baae2f3b63ee686b8067086d8a03", result = "K70U-F44r/boot.lab.bin. Three identical snapshots, CON=0. No rendering. CRC OK, Android A successful."},
@@ -628,6 +634,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Uses the same --boot-frame, --graphics-seconds 25, --fast-reset, owner media and source crypto configuration.",
   "F44s 23978512 native bytes, 93536256 strict bytes with zero missing and zero stubbed. AVB verified 49799168 bytes.",
   "No new boot arguments or firmware components.",
   "F44r native 23978008 bytes and strict 93536256 bytes with zero missing and zero stubbed. Physical probe instructions and data location checked in both. AVB verified 49799168 bytes.",
@@ -686,6 +693,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc -std=c++17 drivers/RothkoRamMedia/Test/test_panel.cpp and test_handoff.py, test_trace.py, test_stage.py", revision = "c69641b6a9dc596c09988c1a69cf0eb254c3fa2f", result = "Seven firmware paths, 21 refusals, five pulse cases, physical register order, trace and staging passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "1caee39db7f32e510d5c372ae7144e5f60068548", result = "K70U-F44s/boot.lab.bin. Qualified pair of overlays. START stopped, DSI_EN did not read back. No drawing. Automatic A."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc -std=c++17 drivers/RothkoRamMedia/Test/test_panel.cpp and test_handoff.py, test_trace.py", revision = "1caee39db7f32e510d5c372ae7144e5f60068548", result = "Seven enable paths, 21 refusals, five pulse cases, handoff parity and trace tests passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "0b9081a95240baae2f3b63ee686b8067086d8a03", result = "K70U-F44r/boot.lab.bin. Three identical snapshots, CON=0. No rendering. CRC OK, Android A successful."},
@@ -765,6 +773,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "FRAMEPATH records the selected firmware case. DSISNAP and the historical DSIEN decoder remain available.",
   "DSIEN step 2. PID 1 reached 13015. SpringBoard 686 and backboardd 1379 calls.",
   "DSIEN separates precondition, stop readback, enable readback and success. Snapshot stage 5 follows the enable attempt.",
   "DSI DBG6=0x01000008, DBG7=1. All five sampled CG values zero. Data does not show whether TE reached the pending command. At 25 s PID 1 reached 13130, SpringBoard 671 and backboardd 1516.",
@@ -825,6 +834,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc -std=c++17 drivers/RothkoRamMedia/Test/test_panel.cpp and test_handoff.py, test_trace.py, test_stage.py", revision = "c69641b6a9dc596c09988c1a69cf0eb254c3fa2f", result = "Seven firmware paths, 21 refusals, five pulse cases, physical register order, trace and staging passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "1caee39db7f32e510d5c372ae7144e5f60068548", result = "K70U-F44s/boot.lab.bin. Qualified pair of overlays. START stopped, DSI_EN did not read back. No drawing. Automatic A."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc -std=c++17 drivers/RothkoRamMedia/Test/test_panel.cpp and test_handoff.py, test_trace.py", revision = "1caee39db7f32e510d5c372ae7144e5f60068548", result = "Seven enable paths, 21 refusals, five pulse cases, handoff parity and trace tests passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "0b9081a95240baae2f3b63ee686b8067086d8a03", result = "K70U-F44r/boot.lab.bin. Three identical snapshots, CON=0. No rendering. CRC OK, Android A successful."},
