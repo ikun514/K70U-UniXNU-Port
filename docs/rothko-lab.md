@@ -606,3 +606,12 @@ Android A 当前绑定的模块为 `focaltech_touch_rothko`，驱动信息确认
 - `RAMVAR 8/0/31` 后记录一次 AKSSTATE 打开、一次选择器 0 成功。此版没有记录调用方。未见 backboardd 的 IOFIND，尚不能确认其已用到 KeyStore。
 - 25 秒窗口结束，PID 1 #11816。SpringBoard（29）215 次 BSD 调用，最后 361 为 bsdthread_terminate，22 和 25 秒仍有两个等待线程，首线程提示 2（Mach 端口接收）。backboardd（65）121 次，最后 500 getentropy 返回 0，唯一线程提示 4（Mach 端口发送）。依据 ac9718f 的 block_hint.h，末条 BSD 系统调用无法解释这两个 Mach 等待。未见 APPTRAP、两进程 CHILD 或 PID 1 REASON、BREAK、FAIL、K70PAN。未达到 F44u 的调用深度，无法判断 SIGTRAP 已消失。下一步定位端口发送阻塞与接收方。
 - HS-G1 104.88 MiB/s，所有者只读绑定、`ACCEPT`、`SYS_MOUNT_OK: /dev/disk3s1`、`DYLD_FLAGS_8`、81/81、SYS64K。20:09:30 从 B 启动，首轮 369,286 字节，单起点、剩余 5 次、CRC 正确、尾随 0。301 秒 ADB，314 秒 Android A 完成，SELinux Enforcing。A 成功，B 优先级和次数归零。
+
+### F44y 真机结果
+
+源码 `4d39c4b`，镜像 `K70U-F44y/boot.lab.bin`，采用 [55 秒图形采样](linux-build.md#f44y-图形进程发送等待)。原生内核 24,066,504 字节，严格预链接 93,601,792 字节，0 未解析、0 存根，206+8 个原生显示和 IOSurface 分支。AVB 验证 49,831,936 字节。云机和启动盘已删除。只刷 `boot_b`，正常切槽。
+
+- 16 次 SERVICES 均匹配 AppleKeyStore、IOMobileFramebuffer、IOSurfaceRoot。**backboardd（65）两次找到 KeyStore，AKSPID、IOOPEN 确认打开成功**。对应的 0、17、35、17、7、17 均返回 0。全部进程中有一次 107 被拒绝，未提供该操作。
+- **37 至 42 秒快照间 backboardd 首次打开原生显示客户端**，MCLIENT type=0 result=0。共 4 个进程打开成功。backboardd 调用 IOMobileFramebufferUserClient 14 次。88、18、8、29 和两次 72 成功，15 返回 0xe00002bc，57、22、33、三次 79 和 74 返回 0xe00002c7。AppleCLCD 和 AppleM2ScalerCSCDriver 未找到。未观察到 MSWAP 或 MCOMMIT。两层启动图仍各读回 51,849 个非黑像素，机主不在场，屏幕内容未获确认。下一步直接检查 24B156 刷新订阅列表，不能单凭编号认定 72 的语义。
+- 12 秒快照中 SpringBoard 曾向 notifyd 发送时排满 32/32，27 秒快照中 backboardd 曾向 logd 发送时排满 1/1，均继续前进。55 秒时 PID 1 #18161，SpringBoard（29）696 次，3 线程均等待，首线程提示端口接收。backboardd 1,875 次，10 线程中 8 个等待，首线程提示信号量。未见 APPTRAP 或两进程 CHILD。另 19 次 SIGKILL 包括 keybagd，原因待定。没有 PID 1 REASON、BREAK、FAIL 或 K70PAN。尚不足以判定早前的 SIGTRAP 已解决。
+- HS-G1 104.78 MiB/s，`ACCEPT`、`SYS_MOUNT_OK: /dev/disk1s1`、`DYLD_FLAGS_8`、81/81、SYS64K、RAMVAR 8/0/31。7 次 ACTIVE，20:29:43 从 B 启动，首轮 387,942 字节，单起点，CRC 正确、剩余 5 次、尾随 0。331 秒 ADB，344 秒 Android A 完成，SELinux Enforcing，A 成功，B 优先级和次数归零。
