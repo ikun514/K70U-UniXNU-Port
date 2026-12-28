@@ -338,3 +338,10 @@ F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在�
 [9b009c8](https://github.com/ikun514/K70U-UniXNU-Port/commit/9b009c81644b5ebf4503e2c49729b5a8e42ee5ab) 将主线只读传输迁至 [RothkoRamMedia/Ufs](../drivers/RothkoRamMedia/Ufs/)。[构建脚本](../scripts/entry/stage_verified.py)一次选择模式，生成 `UfsConfig.h` 和签名模式所需的 `UfsAnchor.h`。原始 AppOS 单卷构建继续使用父目录的驱动。F43b 复用 [F42 构建输入](#f42-复现和交接)，内核选项改为 `--trust-media "$ANCHOR" --audit-crypto source`，离线打包使用 `--f43`。
 
 主机对比以 b441caf 为参照。用相同测试锚点分别生成 F35–F43 的构建目录，以 Zig 的 C++ 预处理器和相同的空 SDK 头对比每个模式下的引擎、介质、运行时与日志源码，忽略空行与行首尾空白，36 组均一致。签名模式的三个 VerifiedRoot 文件也一致。配置解析应用 110 个补丁，AppOS 回调、HS-G1、只读审计和本地双卷策略回放通过。用既有 F43b 文件集离线打包得到 49,790,976 字节的未签名主体。此次检查未重新编译 arm64e 内核或上机。
+
+### F44 启动输入核对
+
+运行 `python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect`，只读核对[首次安装的 Data 输入](#首次安装的-data-输入)与 24B156 的 `/System/Library/xpc/launchd.plist`。不解包、不读取手机用户目录。
+
+- 246 项种子中，`db/com.apple.xpc.launchd/config` 和 `log/com.apple.xpc.launchd` 均为 0:0、0755，`run` 为 0:1、0775，`tmp` 为 0:0、1777。相对上游 `make-data-seed.py` 还需补齐 `keybags`、`mobile/tmp` 和 `containers/{Bundle,Data/System,Shared/SystemGroup,Temp}`。
+- `LaunchDaemons` 含 733 项。抽查的 `logd`、`notifyd`、`configd`、`securityd`、`mobile.keybagd`、`watchdogd`、`backboardd`、`SpringBoard` 都能定位到常规文件。其中 `logd`、`mobile.keybagd`、`backboardd`、`SpringBoard` 设置了 `RunAtLoad`。静态检查无法确认作业加载、凭据可用性或进程存活。

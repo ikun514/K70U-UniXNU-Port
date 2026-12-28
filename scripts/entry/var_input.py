@@ -23,8 +23,51 @@ ROOT = Path(__file__).resolve().parents[2]
 VOLUME = uuid.UUID("2913A3C9-CACD-44DB-A47E-90F19C3610A5")
 
 
-def make(diting, os_image, output):
-    if output.resolve().is_relative_to(ROOT) or output.exists():
+def inspect_seed(volume, archive):
+    """Compare an existing seed to the startup directories and launch jobs without extracting."""
+    with tarfile.open(archive, "r:gz") as source:
+        members = {}
+        for item in source:
+            name = item.name
+            if (name in members or name.split("/")[:2] != ["private", "var"] or
+                    any(x in ("", ".", "..") for x in name.split("/")) or
+                    not (item.isdir() or item.isfile() or item.issym())):
+                raise ValueError("unexpected Data archive entry")
+            members[name] = item
+    print("Seed entries:", len(members))
+    # These are the directories created by the pinned core's make-data-seed.py,
+    # plus the launchd paths that occur in the supplied OS.
+    for relative in ("db/com.apple.xpc.launchd", "db/com.apple.xpc.launchd/config",
+                     "log/com.apple.xpc.launchd", "keybags", "mobile/tmp", "tmp", "run",
+                     "containers/Bundle", "containers/Data/System",
+                     "containers/Shared/SystemGroup", "containers/Temp"):
+        entry = members.get("private/var/" + relative)
+        if entry and not entry.isdir():
+            raise ValueError(f"non-directory at {relative}")
+        state = f"{entry.uid}:{entry.gid} {entry.mode:04o}" if entry else "absent"
+        print(relative, state)
+
+    oid, kind = volume.lookup("/System/Library/xpc/launchd.plist")
+    if kind != 8:
+        raise ValueError("missing launchd job catalog")
+    jobs = plistlib.loads(volume.inode(oid).contents())["LaunchDaemons"]
+    print("LaunchDaemons catalog entries:", len(jobs))
+    for label in ("logd", "notifyd", "configd", "securityd", "mobile.keybagd",
+                  "watchdogd", "backboardd", "SpringBoard"):
+        matches = [job for job in jobs.values() if job.get("Label") == "com.apple." + label]
+        if len(matches) != 1:
+            print(label, "catalog entries", len(matches))
+            continue
+        job, = matches
+        program = job.get("Program") or (job.get("ProgramArguments") or [None])[0]
+        found = volume.lookup(program) if program and program.startswith("/") else None
+        state = "regular" if found and found[1] == 8 else "unresolved"
+        print(label, state, "RunAtLoad", job.get("RunAtLoad", "unset"))
+    print("Static inputs only. No writable mount, service publication or process start inferred.")
+
+
+def make(diting, os_image, output, inspect=False):
+    if output.resolve().is_relative_to(ROOT) or (not inspect and output.exists()):
         raise ValueError("use a fresh output outside Git")
     if os_image.stat().st_size != 10580131840:
         raise ValueError("require raw OS")
@@ -42,6 +85,8 @@ def make(diting, os_image, output):
         if (version.get("ProductName"), version.get("ProductVersion"), version.get("ProductBuildVersion")) != (
                 "iPhone OS", "27.2.1", "24B156") or version.get("ReleaseType") == "Restore":
             raise ValueError("unexpected OS")
+        if inspect:
+            return inspect_seed(v, output)
         start, kind = v.lookup("/private/var")
         counts = collections.Counter()
         seen = set()
@@ -99,4 +144,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for field in ("diting", "os_image", "output"):
         parser.add_argument(field, type=Path)
+    parser.add_argument("--inspect", action="store_true",
+                        help="read an existing seed at OUTPUT and inspect the OS job catalog")
     make(**vars(parser.parse_args()))
