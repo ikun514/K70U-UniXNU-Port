@@ -547,3 +547,11 @@ Android A 当前绑定的模块为 `focaltech_touch_rothko`，驱动信息确认
 - CMD_MODE，外部 TE 使能。按厂商位定义，INTSTA 同时含忙、TE 就绪、帧完成、下溢和输入未完成位。共享的历史状态位不能确定各事件先后或证明本帧正在等 TE。两次约 50 ms 后忙位仍高。CON_CTRL 的 DSI_EN 为 0，F44r 在写帧前拒绝。两次 PANEL 均为 0/0/0。机主只看到闪动或黑屏。
 - 当前 RELEASE 固件在 StopRefresh 中仅停止刷新。回到 Android 后，console 与 pmsg 均未找到固件刷屏日志。阶段 0 是 DarwinEnter 交给 XNU 的状态，不能代替固件最后一次 START 写入时的采样。下一步依据厂商 mtk_dsi_stop、mtk_dsi_enable 和 mtk_dsi_start 检验该使能位，保留路由、模式、TE、DSC 和 PHY。
 - `ACCEPT`、`DYLD_FLAGS_8`、HS-G1 104.92 MiB/s、81/81、`SYS64K`。25 秒到期 PID 1 #13130，SpringBoard 671 次、backboardd 1,516 次。首轮 369,672 字节，单起点，CRC 正确、尾随 0。298 秒 ADB 恢复，314 秒 Android A 启动完成，SELinux Enforcing。A 成功、B 次数和优先级归零。
+
+### F44s 真机结果
+
+源码 `1caee39`，镜像 `K70U-F44s/boot.lab.bin`，固件 `966c370:f44`。原生 23,978,512 字节，严格预链接 93,536,256 字节，0 未解析引用、0 存根，AVB 验证 49,799,168 字节。只刷 `boot_b` 并正常切槽。A 成功，B 余 6 次。
+
+- 物理入口和卷发布前的 DSI、时钟、OVL 状态复现 F44r。第一次通过双层检查，`START=0` 读回成功。向初值全零的 CON_CTRL 写入 DSI_EN，`DSIEN step=2`，立即回读和用户空间阶段均为 0。两次读数中 START 均为 0，INTSTA 仍为 0x800a5014，DBG6/7 仍为 0x01000008 / 1。没有写图或发送新帧。现场首段只见闪动或黑屏。
+- 此次实验证明通用寄存器定义中的使能位未按预期读回。无法据此认定控制器关闭。下一轮去掉 CON 写入和通用使能位前提，限定实测交接特征，执行板级固件原有的同步组与 START 顺序。
+- 25 秒到期 PID 1 #13015，SpringBoard 686 次、backboardd 1,379 次。HS-G1 104.92 MiB/s、`ACCEPT`、`DYLD_FLAGS_8`、81/81 和 `SYS64K`。首轮 370,933 字节，单起点，CRC 正确、尾随 0。298 秒 ADB 恢复，314 秒 Android A 启动完成，SELinux Enforcing。A 成功、B 次数和优先级归零。
