@@ -81,28 +81,40 @@ diff --git a/osfmk/arm/pmap/pmap.c b/osfmk/arm/pmap/pmap.c
  #endif /* ARM_PARAMETERIZED_PMAP */
  #if __ARM_MIXED_PAGE_SIZE__
  	if (flags & PMAP_CREATE_FORCE_4K_PAGES) {
-@@ -7946,6 +7973,20 @@
+@@ -7946,6 +7973,11 @@
  
  
  	if (pmap != kernel_pmap) {
 +#if defined(ROTHKO_USER_VA43)
-+		/* Each CPU enters with the L1 identity map. Retire it before
-+		 * installing its first user L0 table, including after resume. */
-+		uint64_t tcr = get_tcr();
-+		if (ARM_PTE_T0SZ(tcr) != ROTHKO_USER_T0SZ) {
-+			pmap_clear_user_ttb_internal();
-+			flush_mmu_tlb();
-+			tcr = (tcr & ~(TCR_T0SZ_MASK << TCR_T0SZ_SHIFT)) |
-+			    (ROTHKO_USER_T0SZ << TCR_T0SZ_SHIFT);
-+			set_tcr(tcr);
-+			flush_mmu_tlb();
-+			if (get_tcr() != tcr) panic("rothko: unexpected user TCR");
++		if (ARM_PTE_T0SZ(get_tcr()) != ROTHKO_USER_T0SZ) {
++			panic("rothko: incorrect user translation geometry");
 +		}
 +#endif
  		set_mmu_ttb((pmap->ttep & TTBR_BADDR_MASK) | (((uint64_t)pmap->hw_asid) << TTBR_ASID_SHIFT));
  	} else if (!pmap_user_ttb_is_clear()) {
  		pmap_clear_user_ttb_internal();
-@@ -12944,7 +12985,11 @@
+@@ -7956,6 +7988,20 @@
+ pmap_clear_user_ttb_internal(void)
+ {
+ 	set_mmu_ttb(invalid_ttep & TTBR_BADDR_MASK);
++#if defined(ROTHKO_USER_VA43)
++	/* Called as the boot and resume paths retire the identity map.
++	 * Establish the final geometry before creating kernel IPC objects.
++	 * No change of address width is permitted at task activation. */
++	uint64_t tcr = get_tcr();
++	if (ARM_PTE_T0SZ(tcr) != ROTHKO_USER_T0SZ) {
++		flush_mmu_tlb();
++		tcr = (tcr & ~(TCR_T0SZ_MASK << TCR_T0SZ_SHIFT)) |
++		    (ROTHKO_USER_T0SZ << TCR_T0SZ_SHIFT);
++		set_tcr(tcr);
++		flush_mmu_tlb();
++		if (get_tcr() != tcr) panic("rothko: unexpected user TCR");
++	}
++#endif
+ }
+ 
+ void
+@@ -12944,7 +12990,11 @@
  	uint64_t tcr_value = pmap_get_pt_attr(pmap)->pta_tcr_value;
  	return 64 - ((tcr_value >> TCR_T0SZ_SHIFT) & TCR_TSZ_MASK);
  #else
@@ -129,6 +141,19 @@ diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
  SECURITY_READ_ONLY_LATE(unsigned long) gT1Sz = T1SZ_BOOT;
  
  /* 23543331 - step 1 of kext / kernel __TEXT and __DATA colocation is to move
+@@ -2168,7 +2172,12 @@
+ 	ml_enable_monitor();
+ #endif
+ 
++#if defined(ROTHKO_USER_VA43)
++	/* Retire the bootstrap TTBR0 before normal kernel initialization. */
++	pmap_clear_user_ttb();
++#else
+ 	set_mmu_ttb(invalid_ttep & TTBR_BADDR_MASK);
++#endif
+ 
+ 	flush_mmu_tlb();
+ 	kva_active = TRUE;
 diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
 --- a/osfmk/arm64/sleh.c
 +++ b/osfmk/arm64/sleh.c
