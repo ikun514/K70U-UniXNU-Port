@@ -359,3 +359,12 @@ F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在�
 - `FAULT #1..199` 全部成功。前 128 对调用都有返回。19 条 `CACHE` 包括主缓存两次和 `.01` 至 `.17` 各一次。第 128 次 `pread(153)` 读取 `.17` 的 16,384 字节，错误码 0。未观察到 `.18` 至 `.81`、`REGION`、`LOOKUP`、`BREAK`、`FAIL`、`REASON` 或 `K70PAN`。
 - 第 512、1,024、2,048 次 SystemOS 读完成时分别在 #45、#69、#117，时间戳为 26,282,859、31,366,000、41,570,517 µs。未达到 SYS04K、SYS08K、SYS32K。奇数分卷的 `fcntl` 至下个 `mmap` 入口间隔约 2.5 秒，偶数分卷约 6 毫秒。
 - 最后一条为 `CALL #129 syscall=92 faults=199 us=43147982`，即 `fcntl` 入口。未见返回。时间戳是内核时钟读数。Android `ro.boot.bootreason=reboot`、`sys.boot.reason=bootloader`，不能据此判定看门狗超时。下轮区分具体 fcntl 命令、逐块校验耗时与读请求大小。
+
+### F44b 真机结果
+
+源码 `091c368`，构建顺序检查 `24f0fbb`。产物 `K70U-F44b/boot.lab.bin` 与 F44 共用 `966c370:f44` 镜像头，以 `WDT`、`SYSIO`、`SIGDONE` 区分。复用 F44 的源代码加密实现、所有者信任、HS-G1 和原机策略。增量编译内核 23,836,376 字节，严格预链接 93,519,872 字节，0 未解析引用、0 存根。AVB 验签覆盖 49,811,456 字节。仅刷 `boot_b`，正常切 B 后确认 A 可用，B 剩余 6 次。
+
+- 设备树 `watchdog@1c00b000` 兼容 mt6589-wdt。同版 Android 模块与 [Linux mtk_wdt_ping](https://github.com/torvalds/linux/blob/master/drivers/watchdog/mtk_wdt.c) 的重载操作一致。只在已启用、读到新编号分卷的 16 KiB 头部、距首卷不超过 120 秒时续期。未修改模式或时长。实测 `mode=125 length=51200`，共 81 次重载，首末时间戳 23,043,340 和 129,329,675 µs。原 F44 停点与看门狗期限相符，未读到能独立确定复位来源的记录。
+- HS-G1 策略读取 104.86 MiB/s，认证 175,379 µs，`ACCEPT`、`SYS_MOUNT_OK: /dev/disk4s1`、`DYLD_FLAGS_8`、`INIT index=1 errno=0`。第 129 次调用为 `fcntl` 命令 97，约 2.50 秒后登记成功。主缓存和 81 个编号分卷都有读取，82 次 `SIGDONE` 全为 0。末卷在 #513 完成登记，#520 进入系统调用 536，`REGION files=83 mappings=105 result=0` 且返回错误码 0。达到 SYS04K、SYS08K，最后一组 SYSIO 为 14,848 个请求、1,467,595 块，未达到 SYS16K 或 SYS32K。
+- 646 次系统调用都有返回。#641 `objc_bp_assist_cfg_np` 返回 5，随后 #642 至 #646 均成功。#646 为 `mprotect(74)`，入口时已发生 1,173 次缺页。普通采样中的 513 条 RESULT 全部为 0。独立的失败标记为 `FAIL pc=0x18b84f170 result=1 far=0x541f9201370`，随后 `REASON status=11 namespace=2 reason=11`、`CLEAN status=11 shadow=0 current_init=1`。无 BREAK 或 K70PAN。唯一的 var-other 查询在 CLEAN 之后，不能据此把信号 11 归因于 Data。
+- pmsg 105,375 字节。B 启动后 565 秒 ADB 恢复，580 秒 Android A 启动完成，SELinux Enforcing。Android 复位字段仍为 reboot 和 bootloader。后续要解析共享区域实际滑移和故障指令，再判断可写 Data 对启动的影响。

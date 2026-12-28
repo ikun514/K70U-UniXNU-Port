@@ -2,16 +2,17 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
-**[F44](docs/rothko-lab.md#f44-真机结果) 真机记录到 PID 1 读取第 17 个共享缓存分卷的头部。** 最后一次记录为 `CALL #129 fcntl(92)`，未见返回。设备已回退 Android A。其余 64 个分卷、共享区域映射、可写 Data 卷和 `launchd` 主循环仍待验证。
+**[F44b](docs/rothko-lab.md#f44b-真机结果) 已在真机完成共享缓存映射。** PID 1 读取了全部 81 个编号分卷，`shared_region_map_and_slide_2_np` 返回 0。随后第 646 个系统调用成功返回，PID 1 因 `SIGSEGV` 退出。设备已回退 Android A。可写 Data 卷、`launchd` 主循环和图形界面仍待验证。
 
 [真机日志](docs/rothko-lab.md) · [构建说明](docs/linux-build.md) · [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目](docs/mt6989.md)
 
-## F43b 与 F44 真机结果
+## F43b 至 F44b 真机结果
 
 - 实验机从独立 `unixnu` 分区读取 OS 和 SystemOS，复用偏移 16,128 MiB 处的签名策略包。F43b 的 HS-G1 加载策略包实测 **104.89 MiB/s**。
 - `--trust-media` 启用上游 `XNU_OWNER_ROOT_TRUST=1`。Apple 认证返回 `EAUTH(80)`，只读设备绑定与所有者校验通过后记录 `ACCEPT`。SystemOS 只读联合挂载成功，日志依次出现 `SYS_MOUNT_OK: /dev/disk5s1` 和 `DYLD_FLAGS_8`。F44 对应设备为 `/dev/disk1s1`，设备名由运行时解析。
 - F43b 的 `FAULT #1..32` 和 `#128` 的 `result` 均为 0。前 128 对 `CALL/RETURN` 已记录，`SYS02K` 表示 SystemOS 已完成 2,048 次成功读请求。[采样范围与后续验证](docs/rothko-lab.md#f43b)
 - F44 的 199 次缺页全部成功，主缓存和 17 个编号分卷均有正字节读取。未记录 `REGION`、`BREAK`、`FAIL`、`REASON` 或 `K70PAN`。
+- F44b 达到 `SYS08K`，记录 82 次签名登记成功和 `REGION files=83 mappings=105 result=0`。首次失败为用户态缺页，随后出现 `REASON 11/2/11`。
 
 ## 真机里程碑
 
@@ -25,6 +26,7 @@
 | [F42](docs/rothko-lab.md#f42-真机验收通过) | 只读设备绑定通过，审计模式停在 `AUTH` |
 | [F43b](docs/rothko-lab.md#f43b) | `ACCEPT`、SystemOS 联合挂载、`launchd` 启动和 `SYS02K` |
 | [F44](docs/rothko-lab.md#f44-真机结果) | 17/81 个分卷有读取证据，`#129 fcntl` 未见返回 |
+| [F44b](docs/rothko-lab.md#f44b-真机结果) | 81/81 分卷读取、共享区域映射成功，PID 1 在 #646 后因信号 11 退出 |
 
 [早期入口与 F01–F26 归档](docs/archive/rothko-lab-f01-f26.md) · [F27–F34 交接](docs/handover-f27-f34.md) · [历史事故审计](docs/offline-audit-2026-11-07.md)
 
