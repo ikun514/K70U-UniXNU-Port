@@ -426,3 +426,11 @@ F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在�
 - 除 733 项服务目录外，以相同算法比对本机 OS 的程序目录和启动程序中的绝对路径字面量。PID 6 和 9 的候选分别为 `/usr/libexec/HorizonSetup` 和 `/usr/local/bin/snapshottool`，OS 中未找到。编号可能碰撞。PID 12、13、15 匹配 keybagd、usermanagerd、xpcroleaccountd，均有原始状态 0 的退出请求。PID 22、23 匹配 sysstatuscheck、prng_seedctl，原始退出状态分别为 256 和 3328。没有证据证明凭据服务已就绪或图形服务已运行。
 - #740 和 #1163 的 IOService 查询均见 IOSurfaceRoot、IOCPU 和 IOMedia。其他 13 个类别没有有效的查询结果，不能据此认定缺失。`CPUS requested=0 secondaries=0 timers=1`，只观察到 CPU 0 计时器活动。
 - #1826 `mprotect` 成功返回后出现 `K70PAN`，格式为 `memorystatus: all %s victims exhausted`。对照 kern_memorystatus.c，候选耗尽且清理缓存和内核分配区后系统状态仍不健康，具体原因参数未知。无 PID 1 REASON、BREAK 或 FAIL。当前 ADT 未指定窗口大小，DarwinBoot 默认使用 256 MiB。下一轮仅调整常规内存分配请求，保持现有内存保护与保留区。
+
+### F44i 真机结果
+
+复用 `157f911` 严格文件集，打包 `90dc0a4`，产物 `K70U-F44i/boot.lab.bin`，固件 `966c370:f44`。在 `--f44 --ram-var LAYOUT` 基础上增加 `--window-mib 384`。设备树从 16,072 增至 16,116 字节，仅增加 /chosen 下的 darwinboot-memory-size。由 DarwinBoot 在当次 UEFI 常规内存中申请连续空间。无固定基址、高地址范围扩展或保留区更改。保持 0 未解析引用、0 存根，AVB 覆盖 49,786,880 字节。仅刷 `boot_b` 并正常切槽，A 可用、B 余 6 次。596 秒 ADB 恢复，612 秒 Android A 完成启动，SELinux Enforcing。pmsg 共 210,169 字节。
+
+- HS-G1 104.89 MiB/s，认证 176,471 µs。机内策略与所有者信任不变。`ACCEPT`、`SYS_MOUNT_OK: /dev/disk3s1`、`DYLD_FLAGS_8`，VMSTART 和 VMABI 均为 43/38/0。RAMVAR 8/0/31、81/81、REGION 83/105/0，达到 SYS16K，未见 SYS32K。两次服务采样结果同 F44h，计时器掩码 1。
+- 24 条程序激活记录中 22 次成功。PID 1 的 23 次派生中 #920 返回 ENOENT，其余成功。失败的两项激活与 F44h 相同。本机 `var_input.py --inspect --spawns PMSG` 自 `857a512` 起也读取 launchd 的 XML 字符串和 MSUEarlyBootTask 的固定字符串，能关联这两轮的所有激活标识。两者未阻止后续程序执行。
+- 没有复现内存恐慌。44 次直接 kevent_id 返回均为 0 个事件。末次 `LAST #2856 syscall=328 return error=0`，即 `__pthread_kill`，随后 `REASON status=6 namespace=2 reason=6`、`CLEAN status=6 shadow=0 current_init=1`。未见 BREAK、FAIL、K70PAN。还需定位终止线程的用户栈和 #2048 之后的错误。此次未独立测量内核可用内存大小。

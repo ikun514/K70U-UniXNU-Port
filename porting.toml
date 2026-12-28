@@ -4,7 +4,7 @@ schema_version = 1
 name = "rothko"
 soc = "MT6989"
 os_profile = "ios-27.2.1-24B156"
-summary = "Redmi K70 Ultra 24B156. F44h reached 22 successful PID 1 spawns with volatile Data and SYS32K. Memory pressure ended the boot at call 1826. Graphics and service readiness unconfirmed."
+summary = "Redmi K70 Ultra 24B156. F44i reached PID 1 call 2856 after 22 successful spawns under the 384 MiB request. SIGABRT followed __pthread_kill. Graphics unconfirmed."
 
 [[area]]
 id = "configuration"
@@ -71,6 +71,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F44i used the original 966c370 firmware and reached PID 1 call 2856. Android A returned in 612 seconds.",
   "Startup program correlation runs after Android fallback with the saved pmsg and local 24B156 inputs. It does not modify the firmware.",
   "The 16116-byte F44i ADT differs from F44h only by the chosen darwinboot-memory-size value of 402653184.",
   "F44h returned to Android A in 657 seconds. Two bounded reloads were observed after reading the last numbered cache header.",
@@ -103,6 +104,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "90dc0a49337d14a8da14e1e7fe3d42418234170e", result = "K70U-F44i/boot.lab.bin. RAMVAR 8/0/31, 81/81, 22 successful PID 1 spawns then SIGABRT."},
   {kind = "host", reference = "scripts/entry/var_input.py", command = "python scripts/entry/var_input.py DITING OS.dmg SEED --inspect --spawns PMSG", revision = "857a512abddc8c69386ebe666a2ce2d2cf728614", result = "F44h metadata replay matched 23 distinct candidate paths."},
   {kind = "host", reference = "scripts/entry/fileset_volume.py", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 384 --ram-var LAYOUT ...", revision = "90dc0a49337d14a8da14e1e7fe3d42418234170e", result = "Parsed both ADTs and compared every other field. Only the additional 44-byte size property differs. Other sizes rejected."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and local program ID correlation", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "K70U-F44h/boot.lab.bin. 22/23 PID 1 spawns. Call 1826 mprotect returned 0 before memorystatus panic. Timers mask 1, secondaries 0."},
@@ -199,6 +201,7 @@ configuration = [
 ]
 procedure = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
 findings = [
+  "F44i requested a 384 MiB contiguous allocation. The prior memorystatus panic did not recur. No independent kernel RAM counter was recorded.",
   "The F44i 384 MiB request uses DarwinBoot AllocateWindow, without a specified base or memory exclusions. It requires conventional memory granted by UEFI.",
   "F44h ended with the memorystatus victims-exhausted panic under the default 256 MiB DarwinBoot window. The exact pressure cause was not recorded.",
   "F19 returned from vfsinit and IOKitBSDInit. IOFindBSDRoot reached RDARGS and RDWAIT with IOMedia. No root selection, mount or launchd. Separate security service waits remain.", "F18 default platform registration ran configuration workers. CPUWAK CPUGOT PERFOK BSDINI IOTIME MATCHW UNLOCK VFSINI. The 4080-byte pmsg reached its trace limit. No proof of accelerator availability or root mount.", "F17 observed an IOAESAccelerator wait after boot CPU registration.", "F16 reached an unbounded IOKit matching wait during top-level publication.", "F15 completed typed notification delivery and boot CPU registration. Eight probes do not imply eight running cores.", "F15 host build with the 283db29 callback: 93503488-byte strict fileset, 37 emulated call sites, no change to display or storage.", "F14 observed a kernel exception after PLATPM in platform expert startup.", "F13 reached the candidate start call during synchronous matching.", "F12 entered the CPU registration wait in kperf_init_early.", "F11 reached VMLIM! after initiating IOKit service matching.", "F10 reached the __PRELINK_TEXT mapping update in arm_vm_prot_finalize.", "F05 entered kernel_bootstrap_thread and reached the call to PE_init_iokit.", "F04 passed arm_vm_init, established an XNU IO mapping and reached the kernel_bootstrap branch after machine_conf.", "F03 entered high-VA arm_init, completed cpu_init and reached the arm_vm_init call site.", "F02 host emulation resolved both startup mappings through the generated L1 and L2 tables. The physical pmsg address has no bootstrap identity mapping.", "F02 reached the physical XNU stack and table checkpoints after the loader handoff.", "The separate return probe used a 24 MiB bootstrap mapping. The b1720b return checks the virtual CPU entry and initial thread pointers, and restores the incoming CONTEXTIDR_EL1 before Linux. XnuPrelink 0ac4483 layout.validate accepted a 0x592c000 fileset layout at 4 KiB. This exceeds the 24 MiB native-only carrier window. K70U-b17207/boot.lab.bin returned P:087bc001. The full 0x480-byte BootArgs copy and both PE and SecureDT bounds agree. The c94ea72 threaded starts adapter lets XNU perform its own early rebases and structor setup. The boot_args copy and SecureDT bounds match on host. K70U-b17206/boot.lab.bin returned N:07e53ff1. x29 and SCTLR.M match the EL1t frame. The exception pair returned on the expected SP_EL1. b17206 host trace reaches the arm_init frame with native SCTLR.M/C enabled and the EL1t vector prefix. K70U b17205 boot_b logged S:56007205 after a high EL1h SVC, exception return and descriptor checks. The active A system recovered. K70U b17204 boot_b returned H:07000681 after XNU configured TCR, TTBR0, TTBR1 and MAIR. The diagnostic shim enabled translation and executed at a high VA. Redmi K70 Ultra b17203 boot_b recorded T:43a00601 after checking both roots and 12 pairs of bootstrap descriptors. A recovered. The original input held just 11 whole blocks. The b17203 host probe now checks 34 pages and two 12-block maps before TCR_EL1. The 12 GiB live FDT pstore reservation and ramoops boot arguments match the reserved firmware range. The inferred pmsg range is 0x480f0000 through 0x4816ffff. The rooted Android A boot reports 12 GiB. The revised system ranges do not intersect the 57 fixed reservations. Dynamic allocations remain unverified. The native build uses 4 KiB CPU pages. Android reports 4 KiB pages. The device exposes reservation names but not their ranges to the shell. Static RAM ranges span 1 GiB in the vendor DTB and 7 GiB in the public DTS. Neither qualifies the upstream 24 GB layout. PlaceImage used 23.75 MiB in a synthetic 256 MiB window. Two static low memory ranges have sufficient space before firmware allocations.",
@@ -209,6 +212,7 @@ next_action = [
   "Measure resident memory and DMA allocations during dyld cache loading.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "90dc0a49337d14a8da14e1e7fe3d42418234170e", result = "K70U-F44i/boot.lab.bin. RAMVAR 8/0/31, 81/81, 22 successful PID 1 spawns then SIGABRT."},
   {kind = "host", reference = "scripts/entry/fileset_volume.py", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 384 --ram-var LAYOUT ...", revision = "90dc0a49337d14a8da14e1e7fe3d42418234170e", result = "Parsed both ADTs and compared every other field. Only the additional 44-byte size property differs. Other sizes rejected."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and local program ID correlation", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "K70U-F44h/boot.lab.bin. 22/23 PID 1 spawns. Call 1826 mprotect returned 0 before memorystatus panic. Timers mask 1, secondaries 0."},
   {kind = "device", reference = "docs/archive/rothko-lab-f01-f26.md", command = "Read F17 pmsg after Android recovery", revision = "6f83805afd37012055c4cc675190a9f922330715", result = "K70U-F17/boot.lab.bin. 17 stage markers ending at SLEEP!. A recovered."},
@@ -474,6 +478,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "K70U-F44i/boot.lab.bin kept the F44h strict fileset. Only the extra darwinboot-memory-size ADT property changed in the handoff.",
   "The extended --spawns inspection only reads existing local OS inputs. It leaves the signed handoff and var seed unchanged.",
   "F44i reused the exact F44h strict fileset, 0 missing and 0 stubbed. Verified the signed AVB extent of 49786880 bytes.",
   "K70U-F44h/boot.lab.bin used the default DarwinBoot window and a 93536256-byte strict fileset, zero missing or stubbed references and a verified 49786880-byte AVB extent.",
@@ -507,6 +512,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "90dc0a49337d14a8da14e1e7fe3d42418234170e", result = "K70U-F44i/boot.lab.bin. RAMVAR 8/0/31, 81/81, 22 successful PID 1 spawns then SIGABRT."},
   {kind = "host", reference = "scripts/entry/var_input.py", command = "python scripts/entry/var_input.py DITING OS.dmg SEED --inspect --spawns PMSG", revision = "857a512abddc8c69386ebe666a2ce2d2cf728614", result = "24 F44h matches, no new seed generated."},
   {kind = "host", reference = "scripts/entry/fileset_volume.py", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 384 --ram-var LAYOUT ...", revision = "90dc0a49337d14a8da14e1e7fe3d42418234170e", result = "Parsed both ADTs and compared every other field. Only the additional 44-byte size property differs. Other sizes rejected."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and local program ID correlation", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "K70U-F44h/boot.lab.bin. 22/23 PID 1 spawns. Call 1826 mprotect returned 0 before memorystatus panic. Timers mask 1, secondaries 0."},
@@ -561,6 +567,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "The rolling LAST slot captured successful __pthread_kill at call 2856 then PID 1 REASON 6/2/6. No BREAK, FAIL or kernel panic.",
   "Local launchd XML and MSUEarlyBootTask C strings supplement the job catalog. Ambiguous IDs remain unresolved. All 24 F44h activations have a single local candidate.",
   "F44i retains the F44h event and pressure traces to compare the contiguous memory request with the prior boot.",
   "F44h captured 24 program activations and 22 successful PID 1 spawns. IOSurfaceRoot, IOCPU and IOMedia were observed twice. All other queried classes were inconclusive.",
@@ -593,9 +600,10 @@ limits = [
   "F44b reached SIGSEGV after successful shared-region mapping. No evidence links the fault to a Data write. Elapsed fallback time does not identify a watchdog reset.",
 ]
 next_action = [
-  "Measure launchd progress under a larger UEFI-allocated contiguous memory window and identify the memory pressure cause.",
+  "Resolve the terminating PID 1 user stack and late syscall errors with the same contiguous memory request.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "90dc0a49337d14a8da14e1e7fe3d42418234170e", result = "K70U-F44i/boot.lab.bin. RAMVAR 8/0/31, 81/81, 22 successful PID 1 spawns then SIGABRT."},
   {kind = "host", reference = "scripts/entry/var_input.py", command = "python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect --spawns PMSG", revision = "857a512abddc8c69386ebe666a2ce2d2cf728614", result = "F44h trace replay. 24 unique candidate matches across 23 distinct paths. No executable or trace exported."},
   {kind = "host", reference = "scripts/entry/fileset_volume.py", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 384 --ram-var LAYOUT ...", revision = "90dc0a49337d14a8da14e1e7fe3d42418234170e", result = "Identical F44h kernel and trace format in a locally verified payload."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and local program ID correlation", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "K70U-F44h/boot.lab.bin. 22/23 PID 1 spawns. Call 1826 mprotect returned 0 before memorystatus panic. Timers mask 1, secondaries 0."},

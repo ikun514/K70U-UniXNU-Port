@@ -2,7 +2,7 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
-**[F44f](docs/rothko-lab.md#f44f-真机结果) 真机已进入 `launchd` 事件循环。** 同一次启动中，可写的临时 `/private/var` 初始化成功，81 个编号分卷读取和共享缓存映射完成，SystemOS 达到 `SYS32K`。[F44h](docs/rothko-lab.md#f44h-真机结果) 记录到 PID 1 的 22 次成功派生，随后在第 1,826 次系统调用返回后触发内存压力相关的内核恐慌。尚未证实 `backboardd` 或 `SpringBoard` 启动。实验机已自动回退 Android A。
+**[F44f](docs/rothko-lab.md#f44f-真机结果) 真机已进入 `launchd` 事件循环。** 同一次启动中，可写的临时 `/private/var` 初始化成功，81 个编号分卷读取和共享缓存映射完成，SystemOS 达到 `SYS32K`。[F44h](docs/rothko-lab.md#f44h-真机结果) 记录到 PID 1 的 22 次成功派生，随后触发内存压力相关的内核恐慌。[F44i](docs/rothko-lab.md#f44i-真机结果) 请求 384 MiB 内存后推进至第 2,856 次系统调用，PID 1 因 `SIGABRT` 退出。尚未证实 `backboardd` 或 `SpringBoard` 启动。实验机已自动回退 Android A。
 
 [真机日志](docs/rothko-lab.md) · [构建说明](docs/linux-build.md) · [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目](docs/mt6989.md)
 
@@ -34,6 +34,7 @@
 | [F44e](docs/rothko-lab.md#f44e-真机结果) | 可写临时 Data 初始化成功，内核异常定位到 `ipc_kobject_disable_locked` |
 | [F44f](docs/rothko-lab.md#f44f-真机结果) | 临时 Data、81/81、`SYS32K` 和 `launchd` 事件循环，13 次派生成功 |
 | [F44h](docs/rothko-lab.md#f44h-真机结果) | 22 次派生成功，CPU 0 有计时器活动，最终出现 memorystatus 恐慌 |
+| [F44i](docs/rothko-lab.md#f44i-真机结果) | 请求 384 MiB 连续内存，未复现内核恐慌，`__pthread_kill` 后收到信号 6 |
 
 [早期入口与 F01–F26 归档](docs/archive/rothko-lab-f01-f26.md) · [F27–F34 交接](docs/handover-f27-f34.md) · [历史事故审计](docs/offline-audit-2026-11-07.md)
 
