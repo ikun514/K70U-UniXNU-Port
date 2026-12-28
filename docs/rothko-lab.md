@@ -639,3 +639,12 @@ Android A 当前绑定的模块为 `focaltech_touch_rothko`，驱动信息确认
 #### F44y 至 F45a 复盘边界
 
 三轮都已打开两个客户端，连续停留在相同的 14 次显示方法调用，未收到首次合成器换帧。按约定停止真机试验，等待人工复盘。复盘重点是如何覆盖 IOAcceleratorES 等待结束后的第一条路径，并独立观察 SpringBoard 的 SIGTRAP。未接入触控。
+
+### F45b 真机结果
+
+源码 `9228d10`，镜像 `K70U-F45b/boot.lab.bin`。复盘后启用 [软件合成发现路径](linux-build.md#f45b-软件合成发现路径)，对照 F45a 保留 55 秒窗口。原生 24,072,208 字节，严格预链接 93,618,176 字节，0 未解析、0 存根。原 212 个分支不变，新增的构造与析构均归属 IOGPUFamily。AVB 验证 49,836,032 字节。云机和启动盘已删除，仅刷 `boot_b`，正常切槽。
+
+- **CPUDISP 1 返回 0/136，2 返回 0，3 和 4 均为 1/1**。按 IOAcceleratorES 查到本轮发布的对象。backboardd 的两次 IOAcceleratorES 枚举都创建了迭代器，未再采到旧的 334 轮询栈。随后首次打开 IOSurfaceRoot，IOSurfaceRootUserClient 13 成功。没有注册 AGX 或 Metal 插件。
+- backboardd（65）打开 KeyStore 与 NativeLegacyDisplay，记录到原生移动显示方法 41 次。原 14 次后出现 25、12、79、6、27、84、50，随后有 20 次 82 成功返回。24B156 的 IOMobileFramebufferSwapCancel 使用 82。此时每角色 IOMETHOD 的 48 条限额已经用完，不能当作总调用数。两次直接查询 IOMFBDisplayRefresh 均未找到。45 条空闲检查未见订阅，未观察到独立记录的 MKICK、MSWAP 或 MCOMMIT。启动图双层读回各 51,849 个非黑像素，pulse=5。屏幕内容未获独立确认。
+- PID 1 #15483。backboardd 4,464 次 BSD 调用、19 线程。SpringBoard（29）1,906 次、5 线程，也成功打开 KeyStore。未见两进程 CHILD、APPTRAP 或 PID 1 REASON、BREAK、FAIL、K70PAN。另有 5 次 SIGKILL。下一步区分取消和提交调用，独立记录 IOSurface 活动。
+- HS-G1 104.85 MiB/s，`ACCEPT`、`SYS_MOUNT_OK: /dev/disk3s1`、`DYLD_FLAGS_8`、81/81、SYS64K、RAMVAR 8/0/31。02:39:55 从 B 启动，单起点，首轮 390,567 字节，CRC 正确、剩余 5 次、尾随 0。332 秒 ADB，344 秒 Android A 完成，SELinux Enforcing，A 成功、B 优先级和次数归零。
