@@ -442,3 +442,12 @@ F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在�
 - 保持原策略和所有者信任。HS-G1 105.00 MiB/s，认证 176,484 µs。`ACCEPT`、`SYS_MOUNT_OK: /dev/disk5s1`、`DYLD_FLAGS_8`、RAMVAR 8/0/31、81/81、82 次 SIGDONE 成功、REGION 83/105/0、SYS16K。519 个缺页样本全为 0。实测 max_mem 为 402,653,184 字节，#2858 时可用页计数 33,473。
 - 24 条程序激活、22 次 PID 1 派生成功，#925 返回 ENOENT。40 次直接 kevent_id 返回均为 0 个事件。服务快照同 F44h。sysstatuscheck 和 prng_seedctl 的启动项未显式要求 RequireSuccess，后续 launchd_cache_loader 和 init_exclavekit 均成功退出。
 - #2854 `__sysctl` 返回 ENOENT。#2858 `__pthread_kill` 返回 0，随后 REASON 6/2/6、CLEAN 6/0/1。未见 BREAK、FAIL、K70PAN。用主程序头和共享区域滑移核对 24 帧回溯，launchd +0x24f68 的前一条调用为 os_lockdown_mode_enabled。libsystem_darwin +0x52c0 前的失败分支对应 `security.mac.lockdown_mode_state_public`。24B156 原版有该只读整数接口，当前内核只有内部状态项。F44i 和 F44j 连续两轮在信号 6 终止。下一轮需保留调用者资格检查并返回内核实际状态，不更改策略。
+
+### F44k 真机结果
+
+源码 `972fe41`，含 `5906517` 的只读状态接口。产物 `K70U-F44k/boot.lab.bin`，固件 `966c370:f44`，原生 23,940,928 字节，严格预链接 93,536,256 字节，0 未解析引用、0 存根，AVB 覆盖 49,790,976 字节。复用 384 MiB、RAM Data、HS-G1、上游所有者信任与原机策略。仅刷 `boot_b` 并正常切槽，A 可用，B 余 6 次。633 秒 ADB 恢复，648 秒 Android A 启动完成，SELinux Enforcing。只读检查 A 成功、B 剩余次数和优先级均为 0。
+
+- 104.87 MiB/s，认证 175,878 µs。`ACCEPT`、`SYS_MOUNT_OK: /dev/disk5s1`、`DYLD_FLAGS_8`、RAMVAR 8/0/31、81/81、82 次 SIGDONE 成功、REGION 83/105/0、SYS32K，521 个缺页样本均成功。未见 BREAK、FAIL、REASON、K70PAN。
+- 只读接口检查平台程序或相应 entitlement，返回内核 getter 的真实状态。此前的 SIGABRT 消失。129 条 kevent_id 中 #5778、#6326、#6343、#6384 各返回一个事件。106 次激活中 104 次成功。按本机 24B156 服务目录匹配，PID 29 对应 SpringBoard，另有 81 次 xpcproxy。路径标识可能碰撞，尚不证明服务就绪或界面可见。4 次服务快照仍只确认 IOSurfaceRoot、IOCPU 和 IOMedia。
+- 首试 `--fast-reset`。同版 mtk_wdt.ko 的 restart 走独立 SWRST。FDT 的 57 个固定保留区无明确可用的专属页，未借用 NONRST、pstore 空洞或其他固件内存。按 [AOSP bootloader_control](https://android.googlesource.com/platform/bootable/recovery/+/refs/tags/android-10.0.0_r25/bootloader_message/include/bootloader_message/bootloader_message.h) 只读校验槽位，实测首轮 B 余 5 次，优先级 A/B 为 6/7。厂商环中匹配压缩长度的记录有三条。
+- pmsg 356,867 字节，一次 UFSIN。#8192 sendto 返回 55。首 356,421 字节与其后的 16 字节校验行一致，但再后仍有 430 字节，含 #9216 workq_kernreturn 和 #9217 续期。LAST 停在 #8192，不能当成末次调用。校验行未位于末尾，不能满足快速重试条件。本轮未加速。需排除计算校验时强制写入和续期并发，单独验证硬件复位。
