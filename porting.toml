@@ -105,6 +105,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F45c control reused live boot_b. 400051 bytes CRC valid. ADB 356 s, Android A 372 s, B retries and priority zero.",
   "F45c one start. 396473 bytes CRC valid. ADB 356 s, Android A 371 s, B retries and priority zero.",
   "Tested 55 s and 80 s progress caps with no renewals on missing progress, invalid length or a later retry at the extended interval.",
   "F45b first attempt 390567 bytes, CRC valid, no trailing data. ADB 332 s, Android A 344 s. B priority and retries zero.",
@@ -181,7 +182,8 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
-  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "K70U-F45c/boot.lab.bin. 80 s complete. Earlier backboardd SIGKILL prevented cancellation sampling. Automatic A."},
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "K70U-F45c/boot.lab.bin. Reused without flashing. Property present, IOSurfaceRoot opened, no MSWAP or MCOMMIT. Automatic A."},
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "K70U-F45c/boot.lab.bin. 80 s complete. Earlier backboardd SIGKILL prevented selector 82 sampling. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "334373 bytes. Trace, error samples and both progress caps passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "9228d10d42d669f831ec6854ecf2ff41f8dbd5be", result = "K70U-F45b/boot.lab.bin. Passed the old polling point and opened IOSurfaceRoot, no compositor commit yet. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "9228d10d42d669f831ec6854ecf2ff41f8dbd5be", result = "CPU staging and negative configuration, packed frames, 333950-byte trace and reset tests passed."},
@@ -376,6 +378,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F45c control HS-G1 104.79 MiB/s. ACCEPT, disk1s1, 81/81, SYS64K, RAMVAR 8/0/31.",
   "F45c HS-G1 104.80 MiB/s. ACCEPT, disk1s1, 81/81, SYS64K, RAMVAR 8/0/31.",
   "F45c host fixture retained cache milestones and reset checks.",
   "F45b HS-G1 104.85 MiB/s. ACCEPT, SystemOS /dev/disk3s1, 81/81, SYS64K and RAMVAR 8/0/31.",
@@ -456,7 +459,8 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
-  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "K70U-F45c/boot.lab.bin. 80 s complete. Earlier backboardd SIGKILL prevented cancellation sampling. Automatic A."},
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "K70U-F45c/boot.lab.bin. Reused without flashing. Property present, IOSurfaceRoot opened, no MSWAP or MCOMMIT. Automatic A."},
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "K70U-F45c/boot.lab.bin. 80 s complete. Earlier backboardd SIGKILL prevented selector 82 sampling. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "334373 bytes. Trace, error samples and both progress caps passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "9228d10d42d669f831ec6854ecf2ff41f8dbd5be", result = "K70U-F45b/boot.lab.bin. Passed the old polling point and opened IOSurfaceRoot, no compositor commit yet. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "9228d10d42d669f831ec6854ecf2ff41f8dbd5be", result = "CPU staging and negative configuration, packed frames, 333950-byte trace and reset tests passed."},
@@ -558,8 +562,9 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F45c control boot. IOMFBDisplayRefresh read directly. Six actual QuartzCore callers identified selector 82 as GetProtectionOptions. No evidence of cancellation, framebuffer submission or a surface create via selector 0.",
   "F45c MOBILE 16 1/1 confirmed native refresh properties. Two opens by other PIDs, no backboardd display open, MSWAP or MCOMMIT.",
-  "F45c uses native refresh properties before registration in CPU mode and samples the cancellation caller.",
+  "F45c uses native refresh properties before registration in CPU mode and samples the selector 82 caller.",
   "F45b identity match on native IOAcceleratorES. Two successful iterator creations. backboardd opened IOSurfaceRoot and reached 41 recorded display calls including 20 selector 82 returns. No MSWAP or MCOMMIT.",
   "F45b tests the hakios discovery approach with a 136-byte native parent and no hardware plug-ins. Keep checking the first genuine IOSurface request.",
   "F45a observed the same 14 display methods as F44y/z and no kick, swap or commit. Eight backboardd waits traced to the 24B156 QuartzCore IOAcceleratorES enumeration loop. Await review.",
@@ -609,9 +614,10 @@ completion = ["Demonstrate sustained updates at native resolution."]
 limits = [
   "Only one XNU frame verified. Sustained iOS compositor output and touch remain unverified.",
 ]
-next_action = ["Identify the selector 82 callers after CPU discovery and measure first surface submission separately from cancellations."]
+next_action = ["Trace surface creation and renderer activity before the first swap. Leave protection options intact."]
 evidence = [
-  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "K70U-F45c/boot.lab.bin. 80 s complete. Earlier backboardd SIGKILL prevented cancellation sampling. Automatic A."},
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "K70U-F45c/boot.lab.bin. Reused without flashing. Property present, IOSurfaceRoot opened, no MSWAP or MCOMMIT. Automatic A."},
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "K70U-F45c/boot.lab.bin. 80 s complete. Earlier backboardd SIGKILL prevented selector 82 sampling. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "334373 bytes. Trace, error samples and both progress caps passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "9228d10d42d669f831ec6854ecf2ff41f8dbd5be", result = "K70U-F45b/boot.lab.bin. Passed the old polling point and opened IOSurfaceRoot, no compositor commit yet. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "9228d10d42d669f831ec6854ecf2ff41f8dbd5be", result = "CPU staging and negative configuration, packed frames, 333950-byte trace and reset tests passed."},
@@ -842,7 +848,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
-  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "K70U-F45c/boot.lab.bin. 80 s complete. Earlier backboardd SIGKILL prevented cancellation sampling. Automatic A."},
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "K70U-F45c/boot.lab.bin. 80 s complete. Earlier backboardd SIGKILL prevented selector 82 sampling. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "334373 bytes. Trace, error samples and both progress caps passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "9228d10d42d669f831ec6854ecf2ff41f8dbd5be", result = "K70U-F45b/boot.lab.bin. Passed the old polling point and opened IOSurfaceRoot, no compositor commit yet. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "9228d10d42d669f831ec6854ecf2ff41f8dbd5be", result = "CPU staging and negative configuration, packed frames, 333950-byte trace and reset tests passed."},
@@ -941,8 +947,9 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F45c control captured a minimum of 2048 selector 82 invocations and one surface selector 13. backboardd 6892 calls, SpringBoard 1886 at 77 s. No exit observed for either.",
   "F45c first backboardd sampled sending 11603 to a full logd queue. KeyStore opened later. Five backboardd processes exited by signal 9 before display. Cause unknown.",
-  "Separate MFBOP and MSURFOP samples preserved a first error at cancel 65 and selector 5 after 48 ordinary method records.",
+  "Separate MFBOP and MSURFOP samples preserved a first error on call 65 of selector 82 and selector 5 after 48 ordinary method records.",
   "F45b no sampled 334 sleep in the previous QuartzCore loop. backboardd 4464 BSD calls and SpringBoard 1906, no observed graphical SIGTRAP. The per-role method budget was exhausted.",
   "CPUDISP separates family load, subclass registration, startup and base service lookup. IOITER now identifies IOAcceleratorES by name.",
   "F45a 14 backtraces of 16 frames with zero unwind errors. All eight BSD 334 samples return from usleep to QuartzCore +0x3e6694. SpringBoard and backboardd present through 55 s. No observed graphical SIGTRAP.",
@@ -1021,7 +1028,8 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
-  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "K70U-F45c/boot.lab.bin. 80 s complete. Earlier backboardd SIGKILL prevented cancellation sampling. Automatic A."},
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "K70U-F45c/boot.lab.bin. Reused without flashing. Property present, IOSurfaceRoot opened, no MSWAP or MCOMMIT. Automatic A."},
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "K70U-F45c/boot.lab.bin. 80 s complete. Earlier backboardd SIGKILL prevented selector 82 sampling. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "334373 bytes. Trace, error samples and both progress caps passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "9228d10d42d669f831ec6854ecf2ff41f8dbd5be", result = "K70U-F45b/boot.lab.bin. Passed the old polling point and opened IOSurfaceRoot, no compositor commit yet. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "9228d10d42d669f831ec6854ecf2ff41f8dbd5be", result = "CPU staging and negative configuration, packed frames, 333950-byte trace and reset tests passed."},
