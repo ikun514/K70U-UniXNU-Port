@@ -14,6 +14,30 @@ PROFILE = "ios-27.2.1-24B156"
 CORE = "988d8affbe863b62a4101cef5164b8acfd1e555e"
 
 
+DEVICE_PATCHES = (
+    "patches/xnu/ios27/0001-guarded-stack-alignment.patch",
+    "patches/xnu/ios27/0002-typed-notification-handler.patch",
+    "patches/xnu/ios27/0003-optional-appos-media.patch",
+    "patches/xnu/ios27/0004-boot-trace.patch",
+    "patches/xnu/ios27/0005-wake-trace.patch",
+    "patches/xnu/ios27/0006-audit-only.patch",
+    "patches/xnu/ios27/0007-systemos-union.patch",
+    "patches/xnu/ios27/0008-cache-trace.patch",
+    "patches/xnu/ios27/0009-cache-steps.patch",
+)
+
+
+def validate_patches(order, core, device):
+    patches = [Path(p).resolve() for p in order]
+    expected = [(device / name).resolve() for name in DEVICE_PATCHES]
+    check(len(patches) == len(set(patches)) == 103 + len(expected),
+          "Unexpected patch count or duplicates")
+    check(patches[-len(expected):] == expected
+          and all(p.is_relative_to((core / "patches/xnu-12377").resolve())
+                  for p in patches[:-len(expected)]), "Unexpected patch source or order")
+    return patches
+
+
 def run(*cmd, cwd=ROOT):
     return subprocess.check_output(cmd, cwd=cwd)
 
@@ -56,19 +80,7 @@ def resolve(deps, tmp):
           "CPU-only ADT inherited a root volume selector")
     refs = [m["pin"] for m in status["modules"] if m["kind"] == "refer" and m["name"] == "xnu"]
     check(refs == [ref["xnu_revision"]], "Wrong XNU source")
-    patches = [Path(p).resolve() for p in status["patch_order"]]
-    check(len(patches) == len(set(patches)) == 112, "Unexpected patch count or duplicates")
-    check(patches[-1] == device / "patches/xnu/ios27/0009-cache-steps.patch"
-          and patches[-2] == device / "patches/xnu/ios27/0008-cache-trace.patch"
-          and patches[-3] == device / "patches/xnu/ios27/0007-systemos-union.patch"
-          and patches[-4] == device / "patches/xnu/ios27/0006-audit-only.patch"
-          and patches[-5] == device / "patches/xnu/ios27/0005-wake-trace.patch"
-          and patches[-6] == device / "patches/xnu/ios27/0004-boot-trace.patch"
-          and patches[-7] == device / "patches/xnu/ios27/0003-optional-appos-media.patch"
-          and patches[-8] == device / "patches/xnu/ios27/0002-typed-notification-handler.patch"
-          and patches[-9] == device / "patches/xnu/ios27/0001-guarded-stack-alignment.patch"
-          and all(p.is_relative_to((core / "patches/xnu-12377").resolve()) for p in patches[:-9]),
-          "Unexpected patch source")
+    patches = validate_patches(status["patch_order"], core, device)
     index = tmp / "xnu.git"
     run("git", "init", "--quiet", "--bare", index)
     (index / "objects/info/alternates").write_text(
