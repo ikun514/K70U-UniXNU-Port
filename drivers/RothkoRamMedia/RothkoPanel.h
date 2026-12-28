@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// Single N12 36 command-mode submit. Use only the inherited group and layer.
+// Single N12 36 command-mode submit. Use only the inherited group and layers.
 // Register layout from RothkoDisplayDxe 68e275f and the b1720a device trace.
 #pragma once
 #include <stdint.h>
@@ -9,6 +9,10 @@ constexpr unsigned width = 1220, height = 2712, pitch = 4992;
 constexpr unsigned dim = width | (height << 16);
 constexpr uintptr_t base = 0xfd91f000;
 constexpr unsigned bytes = height * pitch;
+constexpr uintptr_t second = 0xfe612000;
+constexpr unsigned packed = width * 4, secondBytes = height * packed;
+static_assert(base + bytes <= second && second + secondBytes <= 0xfffff000,
+              "both layers inside N12 reserved memory");
 constexpr unsigned busy = 1U << 31;
 
 template<class Ports> bool ready(Ports &io)
@@ -39,18 +43,18 @@ template<class Ports> bool ready(Ports &io)
         if (!(io.ovl(j, 12) & 1)) continue;
         unsigned layers = io.ovl(j, 0x2c);
         if (!layers) continue;
-        if (layers > 3 || io.ovl(j, 32) != dim) return false;
+        if (j || layers != 3 || io.ovl(j, 32) != dim) return false;
         for (unsigned l = 0; l < 2; ++l) {
-            if (!(layers & (1U << l))) continue;
+            uintptr_t expected = l ? second : base;
             unsigned r = l * 32;
-            if ((io.ovl(j, r + 0xf4c) & 15) || io.ovl(j, r + 0xf40) != base) continue;
+            if ((io.ovl(j, r + 0xf4c) & 15) || io.ovl(j, r + 0xf40) != expected) return false;
             if (io.ovl(j, r + 0x38) != dim || (io.ovl(j, r + 0x30) & 0xf000) != 0x2000 ||
-                (io.ovl(j, r + 0x40) & 15) || (io.ovl(j, r + 0x44) & 65535) != pitch)
+                (io.ovl(j, r + 0x40) & 15) || (io.ovl(j, r + 0x44) & 65535) != (l ? packed : pitch))
                 return false;
             ++matches;
         }
     }
-    return matches == 1;
+    return matches == 2;
 }
 
 // Use the boot picture from the selected XNU tree. Never touch stride padding.
@@ -70,6 +74,19 @@ inline unsigned render(volatile uint32_t *pixels, const unsigned char (&picture)
                 if (gray) ++ink;
             }
             row[x] = 0xff000000U | (gray * 0x010101);
+        }
+    }
+    return ink;
+}
+
+inline unsigned mirror(const volatile uint32_t *src, volatile uint32_t *dst)
+{
+    unsigned ink = 0;
+    for (unsigned y = 0; y < height; ++y) {
+        for (unsigned x = 0; x < width; ++x) {
+            uint32_t pixel = src[y * (pitch / 4) + x];
+            dst[y * width + x] = pixel;
+            if (pixel & 0xffffff) ++ink;
         }
     }
     return ink;

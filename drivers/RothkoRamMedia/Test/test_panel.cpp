@@ -30,11 +30,15 @@ static Fake good()
     io.bank[1][12] = 0x8000;
     io.bank[2][12] = 1;
     io.layer[0][3] = 1;
-    io.layer[0][11] = 1;
+    io.layer[0][11] = 3;
     io.layer[0][8] = io.layer[0][14] = dim;
     io.layer[0][12] = 0x2000;
     io.layer[0][17] = pitch;
     io.layer[0][0xf40 / 4] = base;
+    io.layer[0][22] = dim;
+    io.layer[0][20] = 0x2000;
+    io.layer[0][25] = packed;
+    io.layer[0][0xf60 / 4] = second;
     return io;
 }
 
@@ -48,7 +52,7 @@ int main()
         const unsigned expected[] = {0, 1, 2, 10, 11};
         assert(!memcmp(io.writes, expected, sizeof(expected)));
     }
-    for (unsigned i = 0; i < 12; ++i) {
+    for (unsigned i = 0; i < 17; ++i) {
         Fake io = good();
         switch (i) {
         case 0: io.active = busy; break;
@@ -63,6 +67,11 @@ int main()
         case 9: io.bank[3][12] = 1; break;
         case 10: io.bank[1][20] = 0x8000; io.bank[2][20] = 1; break;
         case 11: io.layer[0][11] = 0; break;
+        case 12: io.layer[0][11] = 1; break;
+        case 13: io.layer[0][25] = pitch; break;
+        case 14: io.layer[0][0xf60/4] = base; break;
+        case 15: io.layer[0][0xf6c/4] = 1; break;
+        case 16: io.layer[0][22]--; break;
         }
         assert(!submit(io) && !io.count);
     }
@@ -75,5 +84,10 @@ int main()
     for (unsigned y = 0; y < height; ++y)
         for (unsigned x = width; x < pitch / 4; ++x)
             assert(frame[1 + y * pitch / 4 + x] == 0);
-    puts("12 rejected configurations, three pulse outcomes and frame bounds passed");
+    static uint32_t copy[width * height + 2];
+    assert(mirror(frame + 1, copy + 1) == 18);
+    assert(copy[0] == 0 && copy[width * height + 1] == 0);
+    for (unsigned y = 0; y < height; ++y)
+        assert(!memcmp(copy + 1 + y * width, frame + 1 + y * (pitch / 4), packed));
+    puts("17 rejected configurations, three pulse outcomes and frame bounds passed");
 }

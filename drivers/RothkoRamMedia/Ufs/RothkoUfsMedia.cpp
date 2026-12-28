@@ -263,12 +263,12 @@ extern volatile uint32_t armcpu_smp_requested, armcpu_smp_running, armcpu_core_t
 // Snapshot already-published providers, without loading drivers or opening clients.
 // Bit positions are decoded by boot_trace.py. Unknown is distinct from absent.
 #if defined(ROTHKO_BOOT_FRAME)
-extern "C" void rothkoBootFrame(void);
+extern "C" void rothkoBootFrame(unsigned phase);
 #endif
 extern "C" void rothkoServiceSnapshot(unsigned call)
 {
 #if defined(ROTHKO_BOOT_FRAME)
-    rothkoBootFrame();
+    rothkoBootFrame(2);
 #endif
     static const char *const classes[] = {
         "IOAESAccelerator", "AppleKeyStore", "AppleSEPManager", "AppleEffaceableStorage",
@@ -504,6 +504,10 @@ bool rothkoPublishUfsAndApp(const unsigned char *appBytes, const RothkoUfsLayout
 {
     auto *parent = IOService::getResourceService();
     if (!parent || !layout.valid) return false;
+#if defined(ROTHKO_BOOT_FRAME)
+    // After retry selection and storage verification, before publishing volumes.
+    rothkoBootFrame(1);
+#endif
 
     OSDictionary *match = IOService::serviceMatching("IOMedia");
     if (match) IOService::addMatchingNotification(gIOPublishNotification, match, mediaPublished, nullptr);

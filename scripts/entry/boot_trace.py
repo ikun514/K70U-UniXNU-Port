@@ -18,6 +18,8 @@ ROLES = ("unknown", "SpringBoard", "backboardd", "WindowServer", "mobileactivati
          "securityd", "keybagd", "runningboardd", "watchdogd", "trustd", "notifyd",
          "logd", "coreauthd", "usermanagerd", "configd", "launchservicesd", "mediaserverd", "xpcproxy", "applekeystored")
 FIELDS = {
+    "DISPLAY": "phase reserved1 reserved2", "DSIEND": "phase busy ticks",
+    "MIRROR": "mapped copied readback",
     "CHECKFB": "mapped busy_polls ready", "DSIMODE": "mode busy reserved",
     "MUTEX": "bank mode modules", "OVERLAY": "unit enabled layers",
     "EXTENT": "unit width height", "LAYER": "index buffer pitch",

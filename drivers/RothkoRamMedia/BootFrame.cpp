@@ -50,7 +50,7 @@ struct Ports {
                 if (!(mask & (1U << l))) continue;
                 unsigned r = l * 32, id = 2 * j + l;
                 unsigned lo = ovl(j, r + 0xf40), hi = ovl(j, r + 0xf4c) & 15;
-                unsigned layer = hi ? 0 : lo == base ? 1 : lo == 0xfe612000 ? 2 : 0;
+                unsigned layer = hi ? 0 : lo == base ? 1 : lo == second ? 2 : 0;
                 rothkoTrace35("LAYER", id, layer, ovl(j, r + 0x44) & 65535);
                 rothkoTrace35("FORMAT", id, (ovl(j, r + 0x30) >> 12) & 15,
                               ((ovl(j, r + 0x40) & 15) << 1) | (ovl(j, r + 0x38) == dim));
@@ -73,10 +73,11 @@ struct Ports {
 
 extern "C" struct vc_info vinfo;
 
-extern "C" void rothkoBootFrame(void)
+extern "C" void rothkoBootFrame(unsigned phase)
 {
-    static unsigned once;
-    if (__atomic_exchange_n(&once, 1U, __ATOMIC_RELAXED)) return;
+    static unsigned phases, attempted;
+    if (__atomic_fetch_or(&phases, phase, __ATOMIC_RELAXED) & phase) return;
+    rothkoTrace35("DISPLAY", phase, 0, 0);
     PE_Video video = {};
     if (PE_current_console(&video)) return;
     rothkoTrace35("GOP", video.v_width, video.v_height, video.v_rowBytes);
@@ -107,18 +108,39 @@ extern "C" void rothkoBootFrame(void)
     while ((ports.dsi(12) & busy) && polls < 250000 && ports.ticks() - start < 650000)
         ++polls;
     bool valid = ready(ports);
+    rothkoTrace35("DSIEND", phase, ports.dsi(12) >> 31, ports.ticks() - start);
     rothkoTrace35("CHECKFB", 1, polls, valid);
+    // Phase 2 compares late state without drawing again.
+    if (__atomic_load_n(&attempted, __ATOMIC_ACQUIRE)) return;
     if (!valid) {
         rothkoTrace35("PANEL", 0, 0, 0);
         return;
     }
+    uintptr_t va2 = ml_io_map_wcomb(second, secondBytes);
+    if (!va2 || (va2 & 4095)) {
+        rothkoTrace35("MIRROR", 0, 0, 0);
+        return;
+    }
+    for (unsigned i = 0; i < secondBytes; i += 4096) {
+        if (ml_vtophys(va2 + i) != second + i) {
+            rothkoTrace35("MIRROR", 0, i / 4096, 0);
+            return;
+        }
+    }
+    if (!ready(ports) || __atomic_exchange_n(&attempted, 1U, __ATOMIC_RELEASE)) return;
     auto *pixels = reinterpret_cast<volatile uint32_t *>(va);
     unsigned ink = render(pixels, gAppleBootPict);
     ports.barrier();
-    unsigned visible = 0;
+    auto *other = reinterpret_cast<volatile uint32_t *>(va2);
+    unsigned copied = mirror(pixels, other);
+    ports.barrier();
+    unsigned visible = 0, mirrored = 0;
     for (unsigned y = (height - 384) / 2; y < (height + 384) / 2; ++y)
-        for (unsigned x = (width - 384) / 2; x < (width + 384) / 2; ++x)
+        for (unsigned x = (width - 384) / 2; x < (width + 384) / 2; ++x) {
+            if (other[y * width + x] & 0xffffff) ++mirrored;
             if (pixels[y * (pitch / 4) + x] & 0xffffff) ++visible;
-    unsigned state = visible && visible == ink ? submit(ports) : 0;
+        }
+    rothkoTrace35("MIRROR", 1, copied, mirrored);
+    unsigned state = visible && visible == ink && copied == ink && mirrored == ink ? submit(ports) : 0;
     rothkoTrace35("PANEL", ink, visible, state);
 }

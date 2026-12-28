@@ -103,7 +103,8 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "SERVICES") || same(kind, "CPUS")) {
         static unsigned jobs;
         if (next(jobs) > 768) return 0;
-    } else if (same(kind, "CHECKFB") || same(kind, "DSIMODE") || same(kind, "MUTEX") ||
+    } else if (same(kind, "DISPLAY") || same(kind, "DSIEND") || same(kind, "MIRROR") ||
+               same(kind, "CHECKFB") || same(kind, "DSIMODE") || same(kind, "MUTEX") ||
                same(kind, "OVERLAY") || same(kind, "EXTENT") || same(kind, "LAYER") ||
                same(kind, "FORMAT") || same(kind, "FBMAP") || same(kind, "FBPAGE") ||
                same(kind, "GOP") || same(kind, "PANEL") || same(kind, "SCANOUT") ||
