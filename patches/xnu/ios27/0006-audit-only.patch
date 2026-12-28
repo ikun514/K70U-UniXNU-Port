@@ -5,7 +5,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
  dev_t   rootdev;                /* device of the root */
  dev_t   dumpdev;                /* device to take dumps on */
 +#if defined(ROTHKO_AUDIT_ONLY)
-+#if !DEVELOPMENT || !XNU_OWNER_ROOT_AUDIT || XNU_OWNER_ROOT_TRUST || XNU_VERIFIED_ROOT_PROBE
++#if !DEVELOPMENT || !XNU_OWNER_ROOT_AUDIT || (XNU_OWNER_ROOT_TRUST && !defined(ROTHKO_OWNER_TRUST)) || XNU_VERIFIED_ROOT_PROBE
 +#error Invalid Rothko audit-only build
 +#endif
 +int rothkoMountedReadOnly(dev_t);

@@ -12,7 +12,7 @@ def replace(path, old, new):
     path.write_text(text.replace(old, new))
 
 
-def stage(media, anchor, g1=False, probe_io=False, matching=None):
+def stage(media, anchor, g1=False, probe_io=False, matching=None, trust=False):
     key = anchor.read_bytes()
     if len(key) != 395 or key[:8] != b"VROOTKEY" or key[-3:] != b"\x01\x00\x01":
         raise ValueError("use a 395-byte independent VerifiedRoot public anchor")
@@ -101,8 +101,8 @@ struct PolicyAllocation {
     if (!__atomic_exchange_n(&observed, 1u, __ATOMIC_RELAXED)) ROTHKO_MARK("MEDPUB");
     auto *uuid = OSDynamicCast(OSString, service->getProperty(""")
 
-    if matching == "audit":
-        audit_storage(media, engine, builder)
+    if matching in ("audit", "trust"):
+        audit_storage(media, engine, builder, trust=(matching == "trust" or trust))
     elif matching:
         replace(media / "LabLog.h", "K70U-F38:", "K70U-F39:")
         replace(media / "LabLog.cpp", "'F','3','8',':'", "'F','3','9',':'")
@@ -177,11 +177,13 @@ static bool mediaPublished(''')
     IOSleep(1);
     ROTHKO_MARK("MEMWAK");''')
 
-def audit_storage(media, engine, builder):
+def audit_storage(media, engine, builder, trust=False):
     # Extend F38's two prepublication checks without synchronous matching or sleeps.
-    replace(media / "LabLog.h", "K70U-F38:", "K70U-F42:")
-    replace(media / "LabLog.cpp", "'F','3','8',':'", "'F','4','2',':'")
-    replace(builder, "(F38 signed media probe)", "(F42 read-only root audit)")
+    tag = "F43" if trust else "F42"
+    desc = "(F43 verified owner root trust)" if trust else "(F42 read-only root audit)"
+    replace(media / "LabLog.h", "K70U-F38:", f"K70U-{tag}:")
+    replace(media / "LabLog.cpp", "'F','3','8',':'", "'F','4','3',':'" if trust else "'F','4','2',':'")
+    replace(builder, "(F38 signed media probe)", desc)
     replace(engine, "    bool readRawLocked(uint64_t lba, uint32_t blocks, void *dst)",
             "    bool readRawLocked(uint64_t lba, uint32_t blocks, void *dst, bool policy = false)")
     replace(engine, "        const bool allowed = layoutValid", """        const uint64_t base = kApprovedUnixnuFirst + Rothko::policyOffset;

@@ -13,7 +13,7 @@ FIELDS = {
     "RESUME": "syscall error", "FAULT": "pc esr far", "RESULT": "fault result",
     "FAIL": "pc result far", "BREAK": "pc esr",
 }
-START = re.compile(rb"K70U-(F35|F36|F37|F38|F39|F40|F41|F42):UFSIN!\n")
+START = re.compile(rb"K70U-(F35|F36|F37|F38|F39|F40|F41|F42|F43):UFSIN!\n")
 EVENT = re.compile(rb"\[S\]([A-Z]+): ((?:0x[0-9a-f]{1,16} ){3}0x[0-9a-f]{1,16})\r?\n")
 
 
@@ -28,7 +28,7 @@ def decode(log):
         raise ValueError("mixed image markers after last start")
     pattern = rb"K70U-" + tag + rb":([A-Z0-9!]{6})\n"
     yield tag.decode() + " media " + " ".join(m.decode() for m in re.findall(pattern, log))
-    if tag in (b"F37", b"F38", b"F39", b"F40", b"F41", b"F42"):
+    if tag in (b"F37", b"F38", b"F39", b"F40", b"F41", b"F42", b"F43"):
         for key, raw in re.findall(tag + rb":(PRE|REJ|BAD|GOT|PMC|ERR|TMO)([0-9a-f]{8})\n", log):
             yield f"link {key.decode()}={int(raw, 16):#x}"
         timings = tag + rb":BLK([0-9a-f]{8})\n" + tag + rb":USE([0-9a-f]{8})\n"
@@ -37,7 +37,7 @@ def decode(log):
             count, us = int(blocks, 16), int(usecs, 16)
             if count == 32241:
                 if end is not None:
-                    if tag in (b"F38", b"F39", b"F40", b"F41", b"F42") and us >= end:
+                    if tag in (b"F38", b"F39", b"F40", b"F41", b"F42", b"F43") and us >= end:
                         yield f"policy authentication us={us-end}"
                     continue
                 end = us

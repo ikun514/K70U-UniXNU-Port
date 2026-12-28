@@ -1,21 +1,28 @@
 diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 --- a/bsd/kern/kern_exec.c
 +++ b/bsd/kern/kern_exec.c
-@@ -8330,4 +8330,59 @@ load_init_program(proc_t p)
+@@ -8330,4 +8330,66 @@ load_init_program(proc_t p)
  	    VM_MAP_KERNEL_FLAGS_ANYWHERE());
  	user_addr_t init_envp = USER_ADDR_NULL;
 +#if DEVELOPMENT && defined(ROTHKO_AUDIT_ONLY)
-+	/* This is reached only after bsd_init accepted the original root.
-+	 * Never use the diagnostic owner result as an authorization decision. */
++	/* This is reached only after bsd_init accepted the root (Apple auth or
++	 * owner-verified read-only trust when ROTHKO_OWNER_TRUST is enabled). */
 +	{
 +		extern int rothkoSystemOsEvidence(char *, size_t, dev_t *);
 +		extern void commpage_update_dyld_flags(uint64_t);
 +		extern void rothkoPmsgStage(const char *, const char *);
 +		extern volatile int native_owner_root_apple_autherr;
++#if defined(ROTHKO_OWNER_TRUST) && ROTHKO_OWNER_TRUST
++		extern volatile int native_owner_root_accepted;
++#endif
 +		char path[64] = {0};
 +		dev_t selected = NODEV;
 +		vnode_t oldroot = rootvnode;
++#if defined(ROTHKO_OWNER_TRUST) && ROTHKO_OWNER_TRUST
++		if ((native_owner_root_apple_autherr && !native_owner_root_accepted) || !oldroot ||
++#else
 +		if (native_owner_root_apple_autherr || !oldroot ||
++#endif
 +		    !(vfs_flags(vnode_mount(oldroot)) & MNT_RDONLY) ||
 +		    !scratch_addr || map_page_size < 0x350 ||
 +		    !rothkoSystemOsEvidence(path, sizeof(path), &selected)) {

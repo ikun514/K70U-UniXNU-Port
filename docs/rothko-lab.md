@@ -1523,3 +1523,33 @@ python3 scripts/entry/boot_trace.py "$PMSG"
 F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在注册前释放整张策略表，仅保留页索引及工作页，恢复了此前缺失的首个 OS 读完成，后续达到 OSR128。结果支持大块常驻分配造成内存压力的解释。此次没有对照测量内存水位或复位原因，无法断定唯一根因。
 
 只读设备绑定符合预期。Apple 原有认证失败仍阻止放行，最后为 AUTH，没有 ACCEPT。SystemOS 只读联合挂载及 dyld 标志改动通过编译和严格预链接，未获得运行时证据。交接停在该处。
+
+### F43 / F43b 启用上游 Owner Root 信任并进入 SystemOS + dyld 共享缓存映射
+
+在 F42（`bf7cff3`）已实测 `owner=1`、`readonly=1`、`rootdev == mount_device == selected_device` 的基础上，新增可选 `--trust-media` 开关启用上游 `XNU_OWNER_ROOT_TRUST=1`（同时保留完整 `VerifiedRoot` 逐块验签、`MNT_RDONLY`、唯一 `IOMedia` 提供者与 `dev_t` 绑定检查，无 `hook_f31.py` / `ROOTAUTH_RO_ALLOW` 绕过）。
+
+最小改动：
+- `drivers/RothkoRamMedia/AuditOnly.h`、`patches/xnu/ios27/0006-audit-only.patch`：仅在显式定义 `ROTHKO_OWNER_TRUST` 时允许 `XNU_OWNER_ROOT_TRUST=1`，未修改 `native_verified_block_root_authorized(dev_t)` 判据。
+- `patches/xnu/ios27/0007-systemos-union.patch`：在 `ROTHKO_OWNER_TRUST=1` 时接受 `native_owner_root_accepted == 1`，保留 `rootvnode == top`（已在 F43b 真机 `SYSVAL=0x7b` 确认）及 `vnode_mountedhere(oldroot) == mp`、`selected == actual`、`MNT_RDONLY | MNT_UNION`、`apfs` 校验。
+- `scripts/build-iphone-linux.py`：新增 `--trust-media`（复用 `--audit-crypto source` 与 `ROTHKO_WAKE_TRACE=1` 仅记录 `K70PAN` 格式串，不含睡眠），校验 `_native_owner_root_accepted_checkpoint` 符号。
+- `scripts/entry/fileset_volume.py`、`lab_sign.py`、`boot_trace.py`、`stage_verified.py`：增加 `F43` / `--f43` 打包与解码支持。
+
+构建与校验：
+- 原生 `arm64e` 内核（`F43b`：`23,826,200` 字节）与 `24B156` 严格预链接（`93,519,872` 字节）均为 **0 未解析引用、0 存根**。
+- `boot_b` 头为 `k70u.uefi=966c370:f43`，AVB 经 `openssl` + `avbtool.py verify_image` 验证通过（`49,807,360` 字节，`boot.pem` 同一公钥）。仅刷写 `boot_b`，未改动 LK、A 槽、GPT、`unixnu` 或策略包；手机自动回退 Android A（`Enforcing`）。构建云机已删除。
+
+#### F43 首轮真机结果（`rootvnode == oldroot` 误判测试）
+- `BIND owner=1 readonly=1 mount_device=0x1000008`
+- `POLICY selected_device=0x1000008 trust=1 apple_autherr=80`
+- `AUTH apfs_errno=80 owner_authorized=1 rootdev=0x1000008`
+- `ACCEPT rootdev=0x1000008`
+- `K70PAN: rothko: unexpected SystemOS mount @%s:%d`（证实 `mount()` 和 `vnode_lookup("/")` 本身均成功，误判源于未实测前把 `0007` 的 `rootvnode == top` 改成了 `rootvnode == oldroot`）。
+
+#### F43b 修正后真机结果（`pmsg` 12,561 字节，242 秒回退 Android A）
+- `HS-G1`：`PRE=0x55`、`PMC=0x1`、`32241` 块 `1,200,646` us（`104.89 MiB/s`），策略认证 `175,434` us。
+- 根卷接受：`ROOT rootdev=0x1000007`、`BIND owner=1 readonly=1 mount_device=0x1000007`、`POLICY selected_device=0x1000007 trust=1 apple_autherr=80`、`AUTH apfs_errno=80 owner_authorized=1 rootdev=0x1000007`、`ACCEPT rootdev=0x1000007`。
+- `SystemOS` 联合挂载：`SYSVAL=0x7b`（`MNT_RDONLY|MNT_UNION`、`vnode_mountedhere(oldroot)==mp`、`top!=oldroot`、`selected==actual==0x1000008`、`apfs`、`rootvnode==top` 全为 1），`SYSFLG=0x14809021`，`SYS_MOUNT_OK: /dev/disk5s1`，`DYLD_FLAGS_8`。
+- `launchd` 与 `dyld` 执行：`INIT index=0 errno=2` → `CLEAN status=0 shadow=1 current_init=0` → `ENTRY entry=0x1012ad9f0 stack=0x16ec77000` → `SWITCH new_pid=1 old_shadow=1 new_shadow=0` → `INIT index=1 errno=0`。
+- **前 32 个 `FAULT` 及 `FAULT #128`（栈页）全部返回 `result=0`**；无 `BREAK`、`FAIL`、`REASON` 或 `K70PAN`。
+- **记录满前 128 个 `CALL`/`RETURN`**，循环调用 `463`/`339`/`153`/`92`/`197`/`73`（全部 `error=0`，仅首个 `463` 返回 `ENOENT(2)` 后立即成功），并触发 **`SYS512` 与 `SYS02K`（超过 2,048 次 `SystemOS` 已认证块读）**。
+- 后续交接给 Codex：此时已完全跨过 `AUTH`/`ACCEPT` 门槛；只需从 `CALL #128` 之后继续（建议先在 `RothkoUfsMedia` / `BootTrace` 补 `SYS08K`/`SYS32K` 与 `CALL`/`FAULT` 里程碑，确认 81 个 `dyld_shared_cache` 分卷是否因 `242s` 超时未读完或卡在后续系统调用，随后推进 `var_input.py` 可写 `Data` 卷及 `launchd` 后续依赖）。

@@ -87,7 +87,7 @@ def release_reference(core, args, jobs):
     print(f"RELEASE comparison kernel for offline prelink: {ref}")
 
 
-def enable_appos_media(core, trace=False, wake=False, audit=False):
+def enable_appos_media(core, trace=False, wake=False, audit=False, trust=False):
     """Compile the optional provider after the bootstrap pass has produced IOKit flags."""
     script = core / "scripts/build-xnu-4k-baseline.sh"
     source = script.read_text()
@@ -97,8 +97,10 @@ def enable_appos_media(core, trace=False, wake=False, audit=False):
     source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_APPOS_MEDIA=1"')
     if trace:
         source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_BOOT_TRACE=1"')
-    if audit:
+    if audit or trust:
         source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_AUDIT_ONLY=1"')
+    if trust:
+        source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_OWNER_TRUST=1"')
     if wake:
         source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_WAKE_TRACE=1"')
     script.write_text(source.replace(link, '''  MEDIA="$ROOT/build/rothko-media/libRothkoRamMedia.a"
@@ -171,27 +173,29 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
     if appos_media or trace:
         builder = trace_builder(work, anchor, g1, probe_io, matching) if trace else ROOT / "drivers/RothkoRamMedia/build.py"
         os.environ["ROTHKO_MEDIA_BUILDER"] = str(builder)
-        enable_appos_media(core, trace, matching == "wake", matching == "audit")
-    if matching == "audit":
+        enable_appos_media(core, trace, matching in ("wake", "trust"), matching == "audit", matching == "trust")
+    if matching in ("audit", "trust"):
         require(crypto in ("source", "prelinked") and anchor and g1 and probe_io, "invalid audit input")
+        trust_val = "y" if matching == "trust" else "n"
         # Use the actual source driver and its XNU crypto adapter. No fixture archive.
         with (device / "configs/rothko_defconfig").open("a") as config:
             config.write(f'\nCONFIG_XNU_CRYPTO_BOOTSTRAP="{crypto}"\n'
                          "CONFIG_XNU_SOURCE_STORAGE=y\nCONFIG_XNU_OWNER_ROOT_AUDIT=y\n"
-                         "CONFIG_XNU_OWNER_ROOT_TRUST=n\nCONFIG_XNU_VERIFIED_ROOT_PROBE=n\n")
+                         f"CONFIG_XNU_OWNER_ROOT_TRUST={trust_val}\nCONFIG_XNU_VERIFIED_ROOT_PROBE=n\n")
     args = ["-D", device, "--local-module", f"soc:mt6989={work / 'soc'}", "--out", work / "out"]
     cli = [sys.executable, core / "unixnu"]
     subprocess.run([*cli, "defconfig", "rothko_defconfig", *args], cwd=core, check=True)
     status = json.loads(subprocess.check_output([*cli, "status", "--json", *args], cwd=core))
-    if matching == "audit":
+    if matching in ("audit", "trust"):
         sys.path.insert(0, str(core / "scripts"))
         from unixnu import cli as api, kernel
         ctx = api.Context(api.parser().parse_args(["build", "prelink", *map(str, args)]))
         env = kernel.xnu_env(ctx)
+        trust_env = "1" if matching == "trust" else "0"
         expected = {"SOURCE_STORAGE":"1", "SOURCE_CORECRYPTO14":"1", "CRYPTO_BOOTSTRAP":crypto,
-                    "VERIFIED_ROOT_PROBE":"0", "OWNER_ROOT_AUDIT":"1", "OWNER_ROOT_TRUST":"0"}
+                    "VERIFIED_ROOT_PROBE":"0", "OWNER_ROOT_AUDIT":"1", "OWNER_ROOT_TRUST":trust_env}
         require(all(env.get("XNU_"+k) == v for k,v in expected.items()), "invalid resolved audit flags")
-        print("F42 audit-only flags:", expected, flush=True)
+        print(f"{'F43 owner-trust' if matching == 'trust' else 'F42 audit-only'} flags:", expected, flush=True)
     board = status["board"]
     require("root_match_volume_uuid" not in board["payload"]["adt"],
             "CPU-only ADT inherited a root volume selector")
@@ -238,15 +242,17 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
             require("_rothkoTrace35" in names and b"ROOTAUTH_RO_ALLOW" not in image.read_bytes(),
                     "Unexpected diagnostic kernel")
             if anchor:
-                label = {"audit": "F42", "wake": "F41", "sample": "F40", "sync": "F39"}.get(
+                label = {"trust": "F43", "audit": "F42", "wake": "F41", "sample": "F40", "sync": "F39"}.get(
                     matching, "F38" if probe_io else "F37" if g1 else "F36")
                 require({"_vr_open", "_vr_verify_block", "_vr_xnu_crypto"}.issubset(names)
                         and f"K70U-{label}:VROK!!".encode() in image.read_bytes(),
                         "missing signed UFS filter")
-    if matching == "audit":
-        require({"_native_verified_block_root_authorized", "_rothkoMountedReadOnly",
-                 "_native_owner_root_checkpoint", "_rothkoSystemOsEvidence"}.issubset(names),
-                "missing mounted-device audit")
+    if matching in ("audit", "trust"):
+        req = {"_native_verified_block_root_authorized", "_rothkoMountedReadOnly",
+               "_native_owner_root_checkpoint", "_rothkoSystemOsEvidence"}
+        if matching == "trust":
+            req.add("_native_owner_root_accepted_checkpoint")
+        require(req.issubset(names), "missing mounted-device audit/trust symbols")
     if reference:
         release_reference(core, args, jobs)
 
@@ -257,6 +263,8 @@ if __name__ == "__main__":
     parser.add_argument("work", type=Path, help="New output directory outside the device repository")
     parser.add_argument("-j", type=int, default=min(os.cpu_count() or 4, 16))
     media = parser.add_mutually_exclusive_group()
+    media.add_argument("--trust-media", type=Path, metavar="PUBLIC_ANCHOR",
+                       help="F43: HS-G1, signed source storage, owner-verified root trust and SystemOS union")
     media.add_argument("--audit-media", type=Path, metavar="PUBLIC_ANCHOR",
                        help="F42: HS-G1, signed source storage and read-only mounted-device audit")
     parser.add_argument("--audit-crypto", choices=("source", "prelinked"), default="source")
@@ -289,8 +297,8 @@ if __name__ == "__main__":
         require(linker and Path(linker).is_absolute() and Path(linker).is_file()
                 and os.access(linker, os.X_OK), "set UNIXNU_LTO_LD to an absolute LTO-enabled ld64 path")
         os.environ["UNIXNU_LTO_LD"] = linker
-    matching = "audit" if args.audit_media else "wake" if args.trace_wake else "sample" if args.sample_os else "sync" if args.sync_os else None
-    probe = args.probe_media or args.sync_os or args.sample_os or args.trace_wake or args.audit_media
+    matching = "trust" if args.trust_media else "audit" if args.audit_media else "wake" if args.trace_wake else "sample" if args.sample_os else "sync" if args.sync_os else None
+    probe = args.probe_media or args.sync_os or args.sample_os or args.trace_wake or args.audit_media or args.trust_media
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
           args.appos_media, args.trace_boot, args.verified_media or args.g1_media or probe,
           bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto)

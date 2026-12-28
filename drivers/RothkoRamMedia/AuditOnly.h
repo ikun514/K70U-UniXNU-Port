@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 #pragma once
-// Diagnostic only. Never build this observer into a trust-enabled kernel.
-#if defined(XNU_OWNER_ROOT_TRUST) && XNU_OWNER_ROOT_TRUST
+// Diagnostic or owner-verified trust mode. Never authorize without ROTHKO_OWNER_TRUST.
+#if defined(XNU_OWNER_ROOT_TRUST) && XNU_OWNER_ROOT_TRUST && !defined(ROTHKO_OWNER_TRUST)
 #error "Rothko audit must not authorize a boot"
 #endif
 struct RothkoAuditEvidence {
