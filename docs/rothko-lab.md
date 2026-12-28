@@ -577,3 +577,11 @@ Android A 当前绑定的模块为 `focaltech_touch_rothko`，驱动信息确认
 - HS-G1 104.95 MiB/s、`ACCEPT`、`SYS_MOUNT_OK: /dev/disk5s1`、`DYLD_FLAGS_8`、81/81、`SYS64K`。PID 1 #4096 在 148.289 s，最后一次续期 161.048 s。末条滚动记录为 #14379 persona 返回 3，186.028 s。快照标号是累计请求延时，实际执行有调度延迟。30 秒结束标记、CRC、PID 1 REASON 和 K70PAN 均未见。
 - 首轮 `SLOT remaining=5`，373,095 字节，仅一个起点，**部分日志**。无 CRC 时沿用保护逻辑，不覆盖也不快跳。17:26:40 从 B 启动，RTC 中三次该大小载荷的加载到下一次启动分别间隔 210、211、212 秒，符合看门狗到期时序，未直接证明复位源。660 秒 ADB，676 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。云机及启动盘已清理。
 - 下一轮用已完成过的 25 秒窗口，优先定位 SpringBoard 的 SIGTRAP 和 backboardd 对设备树的显示查询。保持复位策略、AUTH 和 DSI 写入不变。
+
+### F44v 真机结果
+
+源码 `345239f`，镜像 `K70U-F44v/boot.lab.bin`，沿用 F44u 的固件、机内策略、认证和快速复位。增加显示发现和断点标记，采样回到 25 秒。原生 23,980,160 字节，严格预链接 93,536,256 字节、0 未解析、0 存根，AVB 验证 49,803,264 字节。仅刷 `boot_b`，正常切槽。
+
+- 两层各读回 51,849 个非黑像素，单次提交，`pulse=5`。本轮未单独征询肉眼观察。PID 1 #13561，SpringBoard（29）710 次、backboardd（65）1,373 次。后者在第 12 秒首次被快照捕获。3 次 AppleKeyStore 查询未找到。没有可识别的显示节点查询、移动帧缓冲打开或用户画面提交。未见 APPTRAP 或 PID 29 退出，窗口内活动量低于 F44u，不能判断问题已消失。
+- 核对本机 24B156 共享缓存的 IOMobileFramebuffer 框架，存在 `IODeviceTree:/arm-io`、`device_type`、`display-subsystem` 和 `ext-display-subsystem` 字符串。静态证据不能代替实际查询。主机内存试算表明一个仅描述内屏的子节点可装入现有 16 KiB 设备树，不引入原机硬件地址。
+- HS-G1 104.92 MiB/s、`ACCEPT`、`SYS_MOUNT_OK: /dev/disk1s1`、`DYLD_FLAGS_8`、81/81 和 `SYS64K`。首轮 371,722 字节，单起点，CRC 正确，尾随 0。17:56:15 启动 B，298 秒 ADB，314 秒 Android A 完成，Enforcing。A 成功、B 次数和优先级归零。云机及启动盘已清理。
