@@ -137,10 +137,15 @@ extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned lon
 
 // rothko DT watchdog@1c00b000 (mt6989-wdt, mt6589-wdt). Match the
 // shipping mtk_wdt_ping. Never change mode, length or reset configuration.
-// Only PID 1 reading a new numbered cache header can extend this window.
+// PID 1 can service the cache window only on a new numbered header.
+// After the last header, permit up to three additional reloads on positive
+// kevent_id results, all within 45 seconds of the final cache reload.
+static volatile uint32_t *cacheWdt;
+static uint64_t finalHeader;
+static unsigned watchdogBusy;
 static void serviceCacheWatchdog(unsigned part)
 {
-    static volatile uint32_t *wdt;
+    auto &wdt = cacheWdt;
     static unsigned highest;
     static uint64_t start;
     const uint64_t now = rothkoTraceUsec();
@@ -161,15 +166,34 @@ static void serviceCacheWatchdog(unsigned part)
     if (!(mode & 1) || mode == 0xffffffffU || !(length & 0xffe0) || length == 0xffffffffU) return;
     wdt[2] = 0x1971;
     __asm__ volatile("dsb sy" ::: "memory");
+    if (part == 81) finalHeader = now;
     rothkoTrace35("RELOAD", part, mode, now);
 }
 
 static void rothkoCacheProgress(unsigned part)
 {
-    static unsigned busy;
-    if (__atomic_exchange_n(&busy, 1u, __ATOMIC_ACQUIRE)) return;
+    if (__atomic_exchange_n(&watchdogBusy, 1u, __ATOMIC_ACQUIRE)) return;
     serviceCacheWatchdog(part);
-    __atomic_store_n(&busy, 0u, __ATOMIC_RELEASE);
+    __atomic_store_n(&watchdogBusy, 0u, __ATOMIC_RELEASE);
+}
+
+static void rothkoEventProgress(unsigned call)
+{
+    static unsigned reloads;
+    static uint64_t last;
+    if (__atomic_exchange_n(&watchdogBusy, 1u, __ATOMIC_ACQUIRE)) return;
+    const uint64_t now = rothkoTraceUsec();
+    if (cacheWdt && finalHeader && now - finalHeader <= 45000000 && reloads < 3 &&
+        now - (last ? last : finalHeader) >= 10000000) {
+        const uint32_t mode = cacheWdt[0], length = cacheWdt[1];
+        if ((mode & 1) && mode != 0xffffffffU && (length & 0xffe0) && length != 0xffffffffU) {
+            cacheWdt[2] = 0x1971;
+            __asm__ volatile("dsb sy" ::: "memory");
+            last = now;
+            rothkoTrace35("ACTIVE", ++reloads, call, now);
+        }
+    }
+    __atomic_store_n(&watchdogBusy, 0u, __ATOMIC_RELEASE);
 }
 
 // One fixed-size slot beyond the dense trace. Commit the leading '[' last.

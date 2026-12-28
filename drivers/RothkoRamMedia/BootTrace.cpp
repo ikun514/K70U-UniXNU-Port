@@ -87,9 +87,13 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "CACHE")) {
         static unsigned reads;
         if (next(reads) > 256) return 0;
+    } else if (same(kind, "SPAWN") || same(kind, "CHILD") ||
+               same(kind, "KEVENT") || same(kind, "ACTIVE")) {
+        static unsigned jobs;
+        if (next(jobs) > 768) return 0;
     } else if (same(kind, "LOOKUP")) {
         static unsigned lookups;
-        if (next(lookups) > 128) return 0;
+        if (next(lookups) > 256) return 0;
     } else if (same(kind, "PROGRESS") || same(kind, "REGION") || same(kind, "REASON")) {
         // Keep terminal evidence independent of the generic event budget.
         static unsigned critical;
@@ -120,6 +124,28 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 }
 
 #if ROTHKO_UFS_TRACE
+// Match only system executable paths against the on-host launchd catalog.
+// FNV-1a is an identifier, never a trust or authorization decision.
+extern "C" void rothkoSpawn(const char *path, unsigned pid, unsigned error)
+{
+    unsigned job = 0;
+    if (strip(path, "/usr/") || strip(path, "/System/") ||
+        strip(path, "/bin/") || strip(path, "/sbin/")) {
+        job = 2166136261u;
+        while (*path) job = (job ^ static_cast<unsigned char>(*path++)) * 16777619u;
+    }
+    rothkoTrace35("SPAWN", pid, job, error);
+}
+
+extern "C" void rothkoEventReturn(unsigned call, unsigned count)
+{
+    static unsigned returns;
+    const unsigned n = next(returns);
+    if (n <= 128 || milestone(n))
+        rothkoTrace35("KEVENT", call, count, rothkoTraceUsec());
+    if (count && count <= 4096) rothkoEventProgress(call);
+}
+
 extern "C" void rothkoProgress(unsigned requests)
 {
     rothkoTrace35("PROGRESS", requests, current(calls), rothkoTraceUsec());

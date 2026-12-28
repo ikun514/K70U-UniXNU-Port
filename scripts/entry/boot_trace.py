@@ -13,6 +13,8 @@ FIELDS = {
     "RESUME": "syscall error", "FAULT": "pc esr far", "RESULT": "fault result",
     "FCNTL": "call command us", "SIGREAD": "call bytes us", "SIGADD": "call bytes us",
     "SIGDONE": "call error us", "WDT": "mode length us", "RELOAD": "part mode us",
+    "SPAWN": "pid job error", "CHILD": "pid status cause",
+    "KEVENT": "call count us", "ACTIVE": "reload call us",
     "KSTATE": "pc lr esr", "VMSTART": "user_bits kernel_bits tg0",
     "VARVOL": "attempt observed matches", "VARMNT": "error flags reserved",
     "VARPATH": "mountpoint device store", "VMABI": "user_bits kernel_bits tg0",
@@ -104,6 +106,9 @@ def decode(log):
             parts.add(words[0])
         if kind == "LOOKUP":
             label += " " + groups.get(words[0], "unknown")
+        if kind == "CHILD":
+            names = "pid status namespace reason32"
+            words = [words[0], words[1], words[2] >> 32, words[2] & 0xffffffff]
         for name, value in zip(names.split(), words):
             radix = "#x" if name in ("mount_device", "selected_device", "rootdev", "entry", "stack", "esr", "far", "pc", "slide", "maximum", "lr", "sp") else "d"
             fields.append(f"{name}={value:{radix}}")

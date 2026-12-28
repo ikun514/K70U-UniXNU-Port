@@ -45,3 +45,53 @@ diff --git a/bsd/vfs/vfs_lookup.c b/bsd/vfs/vfs_lookup.c
 +#endif
  
  	/*
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -5573,6 +5573,16 @@
+ 		if (imgp->ip_scriptvp) {
+ 			vnode_put(imgp->ip_scriptvp);
+ 		}
+ 		if (imgp->ip_strings) {
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++			/* Only the path already copied by exec_save_path. Never inspect argv or env. */
++			if (spawn_no_exec && proc_getpid(ap) == 1 &&
++			    !memcmp(imgp->ip_strings, EXECUTABLE_KEY, sizeof(EXECUTABLE_KEY) - 1)) {
++				extern void rothkoSpawn(const char *, unsigned, unsigned);
++				const char *path = imgp->ip_strings + sizeof(EXECUTABLE_KEY) - 1;
++				if (strnlen(path, MAXPATHLEN) < MAXPATHLEN)
++					rothkoSpawn(path, proc_getpid(p), (unsigned)error);
++			}
++#endif
+ 			execargs_free(imgp);
+ 		}
+diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -1648,5 +1648,11 @@
+ 		rothkoTrace35("REASON", (unsigned)rv, exit_reason ? exit_reason->osr_namespace : 0,
+ 		    exit_reason ? exit_reason->osr_code : 0);
++#if defined(ROTHKO_CACHE_TRACE)
++	} else if (proc_getpid(p) > 1 && !proc_is_shadow(p)) {
++		uint64_t cause = exit_reason ? ((uint64_t)exit_reason->osr_namespace << 32) |
++		    (uint32_t)exit_reason->osr_code : 0;
++		rothkoTrace35("CHILD", proc_getpid(p), (unsigned)rv, cause);
++#endif
+ 	}
+ #endif
+ 	thread_t self = current_thread();
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -188,5 +188,11 @@
+ #if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
+ 	if (r35_call) rothkoTrace35("RETURN", r35_call, code, (unsigned)error);
++#if defined(ROTHKO_CACHE_TRACE)
++	if (r35_call && code == 375 && !error) {
++		extern void rothkoEventReturn(unsigned, unsigned);
++		rothkoEventReturn(r35_call, (unsigned)uthread->uu_rval[0]);
++	}
++#endif
+ #endif
+ 	AUDIT_SYSCALL_EXIT(code, proc, uthread, error);
+ 
