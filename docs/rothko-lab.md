@@ -1453,3 +1453,7 @@ F37 在 SUBMIT 后没有记录 OSR001，F38 的两次预读成功，F39 的 OSPU
 用 --audit-media 选择源存储及其 XNU 加密适配器。构建检查 XNU_OWNER_ROOT_AUDIT 为 1、XNU_OWNER_ROOT_TRUST 和 XNU_VERIFIED_ROOT_PROBE 均为 0。0006 在 bsd_init 单元对错误组合直接报错，不更改上游 AUTH 失败分支。挂载须为只读，实际块设备须等于根选择器，OS 卷 UUID 唯一、BSD 设备号匹配、介质只读、来源是已认证的 OS 提供者并已完成读取。若条件不全则审计返回 0。BootTrace 保持 AUTH 原义，BIND 记录 owner、readonly、mount_device，POLICY 记录 selected_device、trust、apple_autherr。owner 与 owner_authorized 是不同字段。
 
 单测 audit-only.cpp 用独立的设备证据夹具测试匹配、重复、无验证或读取、写保护缺失、设备号变更和越界。以 TRUST=1 编译应被拒绝。主机测试不构成真机授权。
+
+### F42 SystemOS 独立补丁
+
+0007-systemos-union.patch 单独挂在 24B156 的 load_init_program。仅在 Apple 根认证成功且底层为只读时使用。以实际 SystemOS UUID 所在的已验证提供者查找 BSD 名称，按只读联合挂载到 /。回读来源设备号、APFS 类型、根节点和挂载标志全部符合才更新 dyld_flags 的 bit 3 并同步 commpage。挂载错误不继续。不会把 owner 观察值当作授权。开发镜像停在 AUTH 时只能确认编译链接，不能宣称执行过挂载。

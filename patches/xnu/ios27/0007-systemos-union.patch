@@ -1,0 +1,63 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -8330,4 +8330,59 @@ load_init_program(proc_t p)
+ 	    VM_MAP_KERNEL_FLAGS_ANYWHERE());
+ 	user_addr_t init_envp = USER_ADDR_NULL;
++#if DEVELOPMENT && defined(ROTHKO_AUDIT_ONLY)
++	/* This is reached only after bsd_init accepted the original root.
++	 * Never use the diagnostic owner result as an authorization decision. */
++	{
++		extern int rothkoSystemOsEvidence(char *, size_t, dev_t *);
++		extern void commpage_update_dyld_flags(uint64_t);
++		extern void rothkoPmsgStage(const char *, const char *);
++		extern volatile int native_owner_root_apple_autherr;
++		char path[64] = {0};
++		dev_t selected = NODEV;
++		vnode_t oldroot = rootvnode;
++		if (native_owner_root_apple_autherr || !oldroot ||
++		    !(vfs_flags(vnode_mount(oldroot)) & MNT_RDONLY) ||
++		    !scratch_addr || map_page_size < 0x350 ||
++		    !rothkoSystemOsEvidence(path, sizeof(path), &selected)) {
++			panic("rothko: missing verified OS or SystemOS media");
++		}
++		user64_addr_t spec = scratch_addr + 0x160;
++		uint8_t data[0x150] = {0};
++		uint64_t flags = MNT_RDONLY;
++		uint16_t mode = 1;
++		uint32_t anon = 99;
++		memcpy(data, &spec, sizeof(spec));
++		memcpy(data + 8, &flags, sizeof(flags));
++		memcpy(data + 16, &mode, sizeof(mode));
++		memcpy(data + 0x144, &anon, sizeof(anon));
++		memcpy(data + 0x148, &anon, sizeof(anon));
++		struct mount_args request = {
++			.type = scratch_addr + 0x100, .path = scratch_addr + 0x120,
++			.flags = MNT_RDONLY | MNT_UNION, .data = scratch_addr + 0x200,
++		};
++		int32_t result = 0;
++		int err = copyout("apfs", request.type, 5);
++		if (!err) err = copyout("/", request.path, 2);
++		if (!err) err = copyout(path, spec, strlen(path) + 1);
++		if (!err) err = copyout(data, request.data, sizeof(data));
++		if (!err) err = mount(p, &request, &result);
++		vnode_t top = NULLVP;
++		if (!err) err = vnode_lookup("/", 0, &top, vfs_context_current());
++		if (err || !top) panic("rothko: SystemOS union error %d", err);
++		mount_t mp = vnode_mount(top);
++		vnode_t device = vfs_devvp(mp);
++		dev_t actual = device ? vnode_specrdev(device) : NODEV;
++		if (device) vnode_put(device);
++		int valid = (vfs_flags(mp) & (MNT_RDONLY | MNT_UNION)) == (MNT_RDONLY | MNT_UNION) &&
++		    vnode_mountedhere(oldroot) == mp && rootvnode == top && selected == actual &&
++		    !strcmp(vfs_statfs(mp)->f_fstypename, "apfs");
++		vnode_put(top);
++		if (!valid) panic("rothko: unexpected SystemOS mount");
++		rothkoPmsgStage("SYS_MOUNT_OK", path);
++		dyld_flags |= UINT64_C(8);
++		commpage_update_dyld_flags(dyld_flags);
++		rothkoPmsgStage("DYLD_FLAGS_8", NULL);
++	}
++#endif
+ #if defined(XNU_OWNER_CACHE_MOUNT) && XNU_OWNER_CACHE_MOUNT
+ 	int cache_error = native_owner_cache_prepare(p, (user_addr_t)scratch_addr, &init_envp);
