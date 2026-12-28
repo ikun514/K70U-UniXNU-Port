@@ -198,6 +198,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The simulated F44d writer reports separate mountpoint, device and source lookup errors and retains the RAMVAR stage.",
   "VARPATH separately reports mountpoint, md0 identity and source-file lookup errors before the APFS mount.",
   "F44c registered md0. Mount returned ENOENT at stage 4 with no directories created. The shared region was mapped after all 81 positive cache reads.",
   "F44c uses a fresh 32 MiB APFS image for md0 with no UFS write path. Verify the backing range and writable mount before populating directories.",
@@ -222,6 +223,7 @@ next_action = [
   "Distinguish md0 resolution, mountpoint lookup and APFS mount status before populating volatile Data.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py clang++", revision = "da41677bcb5a0356e21c183a4eee5ed1c59e6050", result = "Host replay passed with Zig cc, 185489 bytes. The simulated TCR does not measure hardware."},
   {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "85ae0bca3d111e0aebfb20a58a0d0642a39a91ff", result = "Host replay of 114 ordered patches for iPhone18,2 on 4 KiB arm64e. No device outcome inferred."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and local 24B156 cache address correlation", revision = "204bb98b5b36031f7a04cc34be42f3d2e0253e4f", result = "K70U-F44c/boot.lab.bin. SystemOS disk3s1, RAMVAR 4/2/0, 81/81, REGION 83/105/0. Signal 11 at the same unslid address as F44b."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect --layout LAYOUT", revision = "ab5f82ca12dfd6b35fb9fa05e5f5425b17dcd94c", result = "Extracted 22 directory attributes. Added nine startup directories and parents. ADT readback changed only the requested property."},
@@ -461,6 +463,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "The F44d trace test injects a synthetic TCR on every host, checks 43/38-bit reporting and preserves 64-bit fault context after generic trace saturation.",
   "VMABI samples user and kernel address widths and the TG0 encoding during the first successful numbered cache read.",
   "F44c captured slide 0x90e0000 and translation fault 0x92000004. The PC resolves to libobjc.A.dylib at 0x18041b170 after mprotect #648.",
   "RAMVAR records setup stage, errno and completed directory count. SLIDE and CONTEXT identify the shared region and failed user access.",
@@ -483,6 +486,7 @@ next_action = [
   "Test the 24B156 user address geometry while keeping 4 KiB pages and the existing TTBR1 mapping.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py clang++", revision = "da41677bcb5a0356e21c183a4eee5ed1c59e6050", result = "Host replay passed with Zig cc, 185489 bytes. The simulated TCR does not measure hardware."},
   {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "85ae0bca3d111e0aebfb20a58a0d0642a39a91ff", result = "Host replay of 114 ordered patches for iPhone18,2 on 4 KiB arm64e. No device outcome inferred."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and local 24B156 cache address correlation", revision = "204bb98b5b36031f7a04cc34be42f3d2e0253e4f", result = "K70U-F44c/boot.lab.bin. SystemOS disk3s1, RAMVAR 4/2/0, 81/81, REGION 83/105/0. Signal 11 at the same unslid address as F44b."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect --layout LAYOUT", revision = "ab5f82ca12dfd6b35fb9fa05e5f5425b17dcd94c", result = "Extracted 22 directory attributes. Added nine startup directories and parents. ADT readback changed only the requested property."},
