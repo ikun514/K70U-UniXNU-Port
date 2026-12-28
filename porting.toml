@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "The 114-patch profile samples existing ArmCpu counters without enabling secondary CPUs.",
   "F44g adds spawn and event hooks to the existing 114-patch 4 KiB profile.",
   "F44f sampled 43/38/0 both before volume creation and at cache access. The IPC panic and libobjc fault did not recur.",
   "F44f sets the final user geometry at bootstrap identity-map retirement and checks it at user table installation. TTBR1, IPC and pointer authentication are unchanged.",
@@ -37,6 +38,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "186113-byte synthetic trace and 114-patch replay passed. Runtime service availability pending."},
   {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "33a30e0223f94abcb7ceca0f5d8f14c281e06873", result = "The launchd tracing patch replayed in the 114-patch series for 24B156."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and bsd/kern/syscalls.master", revision = "9197763ddabca9a819c9d69ced779addde32df71", result = "K70U-F44f/boot.lab.bin. RAMVAR 8/0/31, SYS32K and repeated PID 1 event processing. Child readiness and reset cause unconfirmed."},
   {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "9197763ddabca9a819c9d69ced779addde32df71", result = "114 patches replayed on 24B156 arm64e. Boot timing still needs a device measurement."},
@@ -65,6 +67,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Positive event counts and successful PID 1 spawns share the same bounded three reloads within 45 seconds of the final cache header.",
   "F44g returned to Android A in 581 seconds. No additional event-driven watchdog reload was requested.",
   "The existing watchdog mode, timeout and automatic B retry policy are retained. Event progress reloads have a separate 10-second minimum spacing.",
   "B returned to Android A after 578 seconds. F44f passed the previous IPC exception and entered launchd event processing.",
@@ -93,6 +96,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "186113-byte synthetic trace and 114-patch replay passed. Runtime service availability pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "33a30e0223f94abcb7ceca0f5d8f14c281e06873", result = "K70U-F44g/boot.lab.bin. 13/14 successful PID 1 spawns. Last entry 1367 workq_kernreturn. No panic, PID 1 exit or service identity captured."},
   {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "33a30e0223f94abcb7ceca0f5d8f14c281e06873", result = "The launchd tracing patch replayed in the 114-patch series for 24B156."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and bsd/kern/syscalls.master", revision = "9197763ddabca9a819c9d69ced779addde32df71", result = "K70U-F44f/boot.lab.bin. RAMVAR 8/0/31, SYS32K and repeated PID 1 event processing. Child readiness and reset cause unconfirmed."},
@@ -224,6 +228,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Host tests cover service snapshot fields and shared watchdog limits without altering the verified UFS transport.",
   "F44g maintained RAMVAR 8/0/31, 81/81 numbered reads, successful shared mapping and SYS32K.",
   "The local var_input.py --inspect --spawns report matches a synthetic logd identifier in the 733-entry catalog and leaves an unknown identifier unresolved.",
   "Cache header servicing remains bounded. Only a positive PID 1 event result can request one of three additional reloads within 45 seconds of the final header.",
@@ -258,6 +263,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "186113-byte synthetic trace and 114-patch replay passed. Runtime service availability pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "33a30e0223f94abcb7ceca0f5d8f14c281e06873", result = "K70U-F44g/boot.lab.bin. 13/14 successful PID 1 spawns. Last entry 1367 workq_kernreturn. No panic, PID 1 exit or service identity captured."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and var_input.py --inspect --spawns PMSG", revision = "fbedbea158064dd2ce7cde8e20466d63e83a1cac", result = "Synthetic 186084-byte trace and local catalog lookup passed. No child readiness inferred."},
   {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "33a30e0223f94abcb7ceca0f5d8f14c281e06873", result = "The launchd tracing patch replayed in the 114-patch series for 24B156."},
@@ -442,6 +448,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F44h retains the same source-crypto profile, local RAM layout and signed boot-only format.",
   "K70U-F44g/boot.lab.bin retained the 93536256-byte strict fileset and 49786880-byte AVB extent. Storage class sizes match the 24B156 original.",
   "The F44g diagnostic build keeps the same trust-media and volatile Data inputs.",
   "K70U-F44f/boot.lab.bin passed local AVB verification over 49786880 bytes with zero missing or stubbed references in the 93536256-byte strict fileset.",
@@ -471,6 +478,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "186113-byte synthetic trace and 114-patch replay passed. Runtime service availability pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "33a30e0223f94abcb7ceca0f5d8f14c281e06873", result = "K70U-F44g/boot.lab.bin. 13/14 successful PID 1 spawns. Last entry 1367 workq_kernreturn. No panic, PID 1 exit or service identity captured."},
   {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "33a30e0223f94abcb7ceca0f5d8f14c281e06873", result = "The launchd tracing patch replayed in the 114-patch series for 24B156."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and bsd/kern/syscalls.master", revision = "9197763ddabca9a819c9d69ced779addde32df71", result = "K70U-F44f/boot.lab.bin. RAMVAR 8/0/31, SYS32K and repeated PID 1 event processing. Child readiness and reset cause unconfirmed."},
@@ -521,6 +529,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F44h captures a system executable ID immediately after exec_save_path and reports activation status before execargs_free. Event returns trigger bounded snapshots of 16 IOKit classes.",
   "F44g logged 25 direct kevent_id successes with zero events and 13 non-shadow child exit requests. Spawn 921 returned ENOENT. No saved-path tags survived at the late cleanup site.",
   "Host trace replay checks child status, positive event delivery, reload limits and a synthetic service identifier.",
   "F44g samples completed kevent_id calls, catalog identifiers from saved system executable paths and child exit reasons. No arguments or full path strings are logged.",
@@ -552,6 +561,7 @@ next_action = [
   "Sample the saved executable identifier before execargs_free. Distinguish direct event returns from workqueue dispatch and check live service publication.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "186113-byte synthetic trace and 114-patch replay passed. Runtime service availability pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "33a30e0223f94abcb7ceca0f5d8f14c281e06873", result = "K70U-F44g/boot.lab.bin. 13/14 successful PID 1 spawns. Last entry 1367 workq_kernreturn. No panic, PID 1 exit or service identity captured."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and var_input.py --inspect --spawns PMSG", revision = "fbedbea158064dd2ce7cde8e20466d63e83a1cac", result = "Synthetic 186084-byte trace and local catalog lookup passed. No child readiness inferred."},
   {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "33a30e0223f94abcb7ceca0f5d8f14c281e06873", result = "The launchd tracing patch replayed in the 114-patch series for 24B156."},
