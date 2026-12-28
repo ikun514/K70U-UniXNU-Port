@@ -451,3 +451,12 @@ F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在�
 - 只读接口检查平台程序或相应 entitlement，返回内核 getter 的真实状态。此前的 SIGABRT 消失。129 条 kevent_id 中 #5778、#6326、#6343、#6384 各返回一个事件。106 次激活中 104 次成功。按本机 24B156 服务目录匹配，PID 29 对应 SpringBoard，另有 81 次 xpcproxy。路径标识可能碰撞，尚不证明服务就绪或界面可见。4 次服务快照仍只确认 IOSurfaceRoot、IOCPU 和 IOMedia。
 - 首试 `--fast-reset`。同版 mtk_wdt.ko 的 restart 走独立 SWRST。FDT 的 57 个固定保留区无明确可用的专属页，未借用 NONRST、pstore 空洞或其他固件内存。按 [AOSP bootloader_control](https://android.googlesource.com/platform/bootable/recovery/+/refs/tags/android-10.0.0_r25/bootloader_message/include/bootloader_message/bootloader_message.h) 只读校验槽位，实测首轮 B 余 5 次，优先级 A/B 为 6/7。厂商环中匹配压缩长度的记录有三条。
 - pmsg 356,867 字节，一次 UFSIN。#8192 sendto 返回 55。首 356,421 字节与其后的 16 字节校验行一致，但再后仍有 430 字节，含 #9216 workq_kernreturn 和 #9217 续期。LAST 停在 #8192，不能当成末次调用。校验行未位于末尾，不能满足快速重试条件。本轮未加速。需排除计算校验时强制写入和续期并发，单独验证硬件复位。
+
+### F44l 真机结果
+
+源码 `f8a074f`，产物 `K70U-F44l/boot.lab.bin`，原生 23,941,064 字节，严格预链接 93,536,256 字节，0 未解析引用、0 存根，AVB 覆盖 49,790,976 字节。沿用 F44k 固件、内存、RAM Data、HS-G1、机内策略和所有者信任。仅刷 `boot_b` 并正常切槽，A 可用，B 余 6 次。298 秒 ADB 恢复，311 秒 Android A 完成启动，SELinux Enforcing。只读复核 A 成功，B 剩余次数和优先级均为 0。
+
+- 策略读取 104.95 MiB/s，认证 176,544 µs。`ACCEPT`、`SYS_MOUNT_OK: /dev/disk3s1`、`DYLD_FLAGS_8`、RAMVAR 8/0/31、81/81、82 次 SIGDONE 成功、REGION 83/105/0、SYS32K、521 个缺页样本均成功。未见 BREAK、FAIL、REASON 或 K70PAN。
+- 102 次激活中 100 次成功，包括 77 个 xpcproxy 候选及 PID 29 的 SpringBoard 候选。新增的映像替换记录只见 PID 7，尚未识别 backboardd。#5581、#6519、#6523 各返回一个事件。
+- 冻结所有写入和续期后再校验。首轮 B 余 5 次。#8192 sendto 返回 55，内核时间 150,447,222 µs。pmsg 共 356,518 字节，UFSIN 仅一次，`RESET remaining=5 crc=ok trailing=0`。首轮日志完整保留，校验行只能证明已准备复位。
+- 厂商环中 7 至 0 的计数依次递减，6、4、2 后各有一次与本轮压缩长度一致的加载记录。按 RTC 秒级时间，6→5 为 177 秒，4→3 与 2→1 各 46 秒。总耗时比 F44k 减少 337 秒。未确认 SWRST 在一秒内生效。真机 FDT 和 SoC 描述均为 PSCI 1.0，通道 SMC。下轮对照标准系统复位，继续核验完整性及耗时。
