@@ -282,7 +282,10 @@ extern "C" void rothkoServiceSnapshot(unsigned call)
     unsigned checked = 0, present = 0, timers = 0, loaded = 0, total = 0;
     const OSMetaClass *meta[count] = {};
     for (unsigned i = 0; i < count; ++i) {
-        meta[i] = OSMetaClass::getMetaClassWithName(classes[i]);
+        const OSSymbol *symbol = OSSymbol::existingSymbolForCString(classes[i]);
+        if (!symbol) continue;
+        meta[i] = OSMetaClass::getMetaClassWithName(symbol);
+        symbol->release();
         if (meta[i]) loaded |= 1U << i;
     }
     auto *query = IOService::serviceMatching("IOService");
