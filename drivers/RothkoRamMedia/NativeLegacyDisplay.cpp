@@ -260,8 +260,8 @@ void rothkoStartDisplay()
     bool attached = false;
     if (ready) {
         // Android physical density on this N12 36 panel: 445.614 dpi, not UI density.
-        const uint32_t dpi = 446, dpiFloat = 0x43dece98;
-        const char type[] = "display-subsystem";
+        uint32_t dpi = 446, dpiFloat = 0x43dece98;
+        char type[] = "display-subsystem";
         nub->setName("gop-display", gIODTPlane);
         attached = nub->setProperty("device_type", type, sizeof(type)) &&
                    nub->setProperty("dot-pitch", &dpi, sizeof(dpi)) &&

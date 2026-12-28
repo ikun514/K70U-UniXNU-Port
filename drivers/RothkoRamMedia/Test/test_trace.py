@@ -41,6 +41,17 @@ int main() {
     rothkoTrace35("VARMNT", 2, 12, 0);
     rothkoTrace35("VARPATH", 0, 2, 13);
     rothkoTrace35("RAMVAR", 4, 2, 0);
+    assert(!native_aks_state_enabled());
+    rothkoTrace35("RAMVAR", 8, 1, 31);
+    rothkoTrace35("RAMVAR", 8, 0, 30);
+    assert(!native_aks_state_enabled());
+    rothkoTrace35("RAMVAR", 8, 0, 31);
+    assert(native_aks_state_enabled());
+    for (unsigned i=0; i<80; ++i) rothkoTrace35("AKSSTATE", 3, 7, 0);
+    rothkoTrace35("MOBILE", 12, 1, 0);
+    rothkoTrace35("MCLIENT", 65, 0, 0);
+    rothkoTrace35("MSWAP", 65, 0, 0x42475241);
+    rothkoTrace35("MCOMMIT", 1, 200, 5);
     rothkoTrace35("SLIDE", 0x90000, 0x120000, 83);
     for (unsigned n = 1; n <= 32769; ++n) {
         unsigned ticket = rothkoTrace35("CALL", 153, 0, 0);
@@ -225,11 +236,16 @@ def run(compiler):
         log = log.replace(guard, '#if 1\n        uint64_t tcr;')
         log = log.replace(read_tcr, 'tcr = (26ULL << 16) | 21;')
         source = media / "test.cpp"
-        source.write_text(HOST + log + MAIN)
+        source.write_text("#define ROTHKO_MOBILE_DISPLAY 1\n" + HOST + log + MAIN)
         exe = d / "trace.exe"
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         data = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
         lines = list(DECODE(data))
+        assert lines.count("AKSSTATE event=3 selector=7 result=0") == 48
+        assert "MOBILE stage=12 status=1 detail=0" in lines
+        assert "MCLIENT pid=65 type=0 result=0" in lines
+        assert "MSWAP pid=65 check=0 format=1111970369" in lines
+        assert "MCOMMIT sequence=1 nonblack=200 pulse=5" in lines
         assert b"private-name" not in data and b"private-path" not in data
         assert [s for s in lines if s.startswith("IOPATH ")] == [
             "IOPATH role=backboardd target=IODeviceTree:/arm-io reserved=0 found=1"]

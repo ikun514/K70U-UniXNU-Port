@@ -1,7 +1,7 @@
 """Compile the actual service against a narrow host lifecycle test double.
 
 Checks the open/answer boundaries, not real IOKit registration. Without sheng-aks every open is refused (closed boundary);
-with it the user client answers the handshake/bookkeeping selectors, get_system (14), lock state (7) and device state (17, 35; decoded below the way libaks decodes it) and rejects the rest.
+with it the user client answers the handshake, get_system (14), lock state (7) and device state (17, 35; decoded below the way libaks decodes it) and rejects the rest.
 """
 from pathlib import Path
 import subprocess
@@ -69,6 +69,7 @@ public:
     (work / "IOKit/IOUserClient.h").write_text("#pragma once\n#include <IOKit/IOService.h>\n")
     (work / "test.cpp").write_text(r'''
 #include <cassert>
+#include <cstdint>
 #include <cstring>
 #include <initializer_list>
 #include <map>
@@ -87,7 +88,8 @@ extern "C" void native_aks_call(uint32_t, int32_t) { ++calls; }
 static bool decode(const uint8_t *p, size_t n, std::map<std::string, int64_t> &out) {
     size_t i = 0;
     auto len = [&](size_t &l) { if (i >= n) return false; uint8_t b = p[i++]; if (b < 0x80) { l = b; return true; }
-        if (b != 0x81 || i >= n) return false; l = p[i++]; return true; };
+        if (b != 0x81 || i >= n) return false;
+        l = p[i++]; return true; };
     if (n < 2 || p[i++] != 0x31) return false;
     size_t total; if (!len(total) || i + total != n) return false;
     while (i < n) {
@@ -131,14 +133,14 @@ int main() {
     IOExternalMethodArguments a{in, 1, outScalar, 1, nullptr, 0};
     assert(client->externalMethod(7, &a) == kIOReturnSuccess && outScalar[0] == 4);
     a.scalarInputCount = 2; assert(client->externalMethod(7, &a) == kIOReturnBadArgument);
-    // get_system hands out the system bag handle 0; handshake and bookkeeping selectors succeed without outputs.
+    // get_system hands out the system bag handle 0; only the handshake succeeds without outputs.
     outScalar[0] = 99; IOExternalMethodArguments sys{in, 0, outScalar, 1, nullptr, 0};
     assert(client->externalMethod(14, &sys) == kIOReturnSuccess && outScalar[0] == 0 && sys.scalarOutputCount == 1);
     IOExternalMethodArguments nosys{in, 0, nullptr, 0, nullptr, 0};
     assert(client->externalMethod(14, &nosys) == kIOReturnBadArgument);
-    for (uint32_t sel : {0u, 4u, 5u, 9u, 12u, 13u, 26u, 27u, 55u, 101u, 102u}) {
+    {
         IOExternalMethodArguments h{nullptr, 0, nullptr, 0, nullptr, 0};
-        assert(client->externalMethod(sel, &h) == kIOReturnSuccess);
+        assert(client->externalMethod(0, &h) == kIOReturnSuccess);
     }
     uint8_t buffer[0x1000];
     for (uint32_t want : {0u, 3u}) {
@@ -167,7 +169,7 @@ int main() {
         }
     }
     // Everything else is unsupported (keys, bags, passcodes are not provided); a missing argument block is an error.
-    for (uint32_t sel : {1u, 2u, 3u, 6u, 10u, 11u, 15u, 16u, 18u, 36u, 73u, 1000u}) {
+    for (uint32_t sel : {1u, 2u, 3u, 4u, 5u, 6u, 9u, 10u, 11u, 12u, 13u, 15u, 16u, 18u, 26u, 27u, 36u, 55u, 73u, 101u, 102u, 1000u}) {
         IOExternalMethodArguments x{in, 1, outScalar, 1, buffer, sizeof buffer};
         assert(client->externalMethod(sel, &x) == (IOReturn)0xe00002c7);
     }
@@ -190,4 +192,4 @@ int main() {
                     "-I", str(work), "-I", str(root), str(work / "test.cpp"),
                     "-o", str(work / "test")], check=True)
     subprocess.run([str(work / "test")], check=True)
-print("PASS: closed boundary by default; state mode answers the state/bookkeeping selectors and rejects every other selector")
+print("PASS: closed boundary by default; state mode answers the state selectors and rejects every other selector")
