@@ -69,8 +69,8 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
  
  bad_notrans:
 +#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
-+	if (!(imgp->ip_flags & IMGPF_EXEC) && proc_getpid(p) > 1) {
-+		rothkoTrace35("SPAWN", proc_getpid(p), rothko_job, (unsigned)error);
++	if (proc_getpid(p) > 1 && rothko_job) {
++		rothkoTrace35((imgp->ip_flags & IMGPF_EXEC) ? "EXEC" : "SPAWN", proc_getpid(p), rothko_job, (unsigned)error);
 +	}
 +#endif
  	if (imgp->ip_strings) {

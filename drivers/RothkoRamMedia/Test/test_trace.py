@@ -59,6 +59,7 @@ int main() {
     rothkoCacheRead("dyld_shared_cache_arm64e.28", 0, 16384);
     rothkoCacheRead("dyld_shared_cache_arm64e.29", 1, 16384);
     rothkoTrace35("SPAWN", 9, rothkoJobId("/usr/libexec/logd"), 0);
+    rothkoTrace35("EXEC", 9, rothkoJobId("/usr/libexec/logd"), 0);
     rothkoTrace35("SPAWN", 10, rothkoJobId("/private/hidden"), 2);
     rothkoTrace35("SERVICES", 731, 65534, 24576);
     rothkoTrace35("CPUS", 0, 0, 1);
@@ -109,7 +110,7 @@ RESET = r'''
 static uint8_t ctl[32] = {'_', 'b', 0, 0, 'B','C','A','B', 1, 2, 0, 0, 0x9e, 0, 0x5f, 0};
 static void boot(unsigned remaining) {
     regs[0] = 125; regs[1] = 51200; regs[5] = 0;
-    gHeader = nullptr; gInited = armedTries = priorTries = 0;
+    gHeader = nullptr; gInited = armedTries = priorTries = sealed = 0;
     cacheWdt = nullptr;
     ctl[14] = (remaining << 4) | 15;
     rothkoMapLabLog();
@@ -135,7 +136,16 @@ int main() {
     assert(!regs[5]);
     regs[1] = 51200;
     rothkoTrace35("CLEAN", 6, 0, 1);
-    assert(regs[5] == 0x1209 && !gHeader);
+    assert(regs[5] == 0x1209 && frozen());
+    auto end = page[1];
+    gBusy = 1;
+    rothkoPmsgStage("K70PAN", "forced during checksum");
+    gBusy = 0;
+    rothkoLastCall(9216, 368, 0);
+    finalHeader = 1;
+    now = 18000000000ULL;
+    rothkoSpawnProgress(9217);
+    assert(!regs[2] && page[1] == end && page[2] == end);
     static uint32_t original[sizeof(page)/4];
     memcpy(original, page, sizeof(page));
     for (int tries = 5; tries >= 0; --tries) {
@@ -189,7 +199,8 @@ def run(compiler):
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         pilot = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
         decoded = list(DECODE(pilot))
-        assert "RESET remaining=5 crc=ok" in decoded and any("K70PAN" in x for x in decoded)
+        assert "RESET remaining=5 crc=ok trailing=430" in list(DECODE(pilot + bytes(430)))
+        assert "RESET remaining=5 crc=ok trailing=0" in decoded and any("K70PAN" in x for x in decoded)
         try:
             list(DECODE(pilot.replace(b"terminal", b"corrupt!")))
         except ValueError as error:
@@ -197,6 +208,7 @@ def run(compiler):
         else:
             raise AssertionError("damaged reset log accepted")
         for expected in ("VMABI user_bits=43 kernel_bits=38 tg0=0",
+                         "EXEC pid=9 job=1583682340 error=0",
                          "SPAWN pid=9 job=1583682340 error=0",
                          "SPAWN pid=10 job=0 error=2",
                          "CHILD pid=9 status=11 namespace=2 reason32=11",

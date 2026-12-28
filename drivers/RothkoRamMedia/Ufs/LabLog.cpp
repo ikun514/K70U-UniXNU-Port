@@ -15,6 +15,11 @@ static volatile uint32_t *gHeader;
 static unsigned gBusy;
 static unsigned gInited;
 #if defined(ROTHKO_FAST_RESET)
+static unsigned sealed;
+static bool frozen()
+{
+    return __atomic_load_n(&sealed, __ATOMIC_ACQUIRE) != 0;
+}
 static void inspectPrevious();
 static void finishSample();
 #endif
@@ -30,9 +35,19 @@ static inline bool acquireSpin(bool force)
 
 static void writeBytes(const char *s, uint32_t len, uint32_t cap, bool force)
 {
+#if defined(ROTHKO_FAST_RESET)
+    if (frozen()) return;
+#endif
     if (!gHeader || !s || !len) return;
     const bool locked = acquireSpin(force);
     if (!locked && !force) return;
+#if defined(ROTHKO_FAST_RESET)
+    // A panic cannot force its way through a checksum in progress.
+    if (frozen()) {
+        if (locked) __atomic_store_n(&gBusy, 0u, __ATOMIC_RELEASE);
+        return;
+    }
+#endif
     if (gHeader[0] == 0x43474244U) {
         uint32_t tail = gHeader[1];
         if (tail == gHeader[2] && tail < cap) {
@@ -167,11 +182,17 @@ static bool matches(volatile const uint8_t *data, const char *text, unsigned len
     return true;
 }
 
-static uint32_t logCrc(volatile const uint8_t *data, unsigned length)
+static uint32_t logCrc(volatile const uint32_t *words, unsigned length)
 {
     uint32_t crc = ~0u;
-    for (unsigned i = 0; i < length; ++i) {
-        crc ^= data[i];
+    // Aligned accesses to the reserved mapping, one load per four bytes.
+    for (unsigned i = 0; i < length / 4; ++i) {
+        crc ^= words[i];
+        for (unsigned j = 0; j < 32; ++j) crc = (crc >> 1) ^ (0xedb88320U & (0u - (crc & 1)));
+    }
+    const auto *bytes = reinterpret_cast<volatile const uint8_t *>(words);
+    for (unsigned i = length & ~3u; i < length; ++i) {
+        crc ^= bytes[i];
         for (unsigned j = 0; j < 8; ++j) crc = (crc >> 1) ^ (0xedb88320U & (0u - (crc & 1)));
     }
     return ~crc;
@@ -182,7 +203,8 @@ static uint32_t logCrc(volatile const uint8_t *data, unsigned length)
 static void inspectPrevious()
 {
     if (!validLog()) { gHeader = nullptr; return; }
-    const auto *bytes = reinterpret_cast<volatile const uint8_t *>(gHeader + 3);
+    const auto *words = gHeader + 3;
+    const auto *bytes = reinterpret_cast<volatile const uint8_t *>(words);
     const unsigned n = gHeader[1];
     for (unsigned i = 0; i + 16 <= n; ++i) {
         if (bytes[i] != 'K' || !matches(bytes + i, ROTHKO_UFS_PREFIX "UFSIN!\n", 16)) continue;
@@ -190,7 +212,7 @@ static void inspectPrevious()
         const auto *tail = bytes + n - trailerBytes;
         if (!matches(tail, "F44:R", 5) || tail[5] < '4' || tail[5] > '5' ||
             tail[6] != ':' || tail[15] != '\n') return;
-        const uint32_t crc = logCrc(bytes, n - trailerBytes);
+        const uint32_t crc = logCrc(words, n - trailerBytes);
         for (unsigned j = 0; j < 8; ++j)
             if (tail[7+j] != digits[(crc >> (28 - 4*j)) & 15]) return;
         priorTries = tail[5] - '0';
@@ -221,7 +243,10 @@ extern "C" void rothkoObserveSlot(const uint8_t *ctl)
     if (tries > 5) return;
     if (priorTries && tries < priorTries) {
         cacheWdt = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x1c00b000, 0x100));
-        if (resetReady()) requestReset();
+        if (resetReady()) {
+            __atomic_store_n(&sealed, 1u, __ATOMIC_RELEASE);
+            requestReset();
+        }
         return;
     }
     if (!validLog()) return;
@@ -235,14 +260,16 @@ extern "C" void rothkoObserveSlot(const uint8_t *ctl)
 
 static void finishSample()
 {
-    if (!armedTries || !resetReady() || !validLog() || !acquireSpin(false)) return;
+    if (frozen() || !armedTries || !resetReady() || !validLog() || !acquireSpin(false)) return;
     const unsigned n = gHeader[1];
     if (n > kPmsgCap - trailerBytes || !n) {
         __atomic_store_n(&gBusy, 0u, __ATOMIC_RELEASE);
         return;
     }
+    // Freeze ordinary, panic and rolling writers before any slow MMIO reads.
+    __atomic_store_n(&sealed, 1u, __ATOMIC_RELEASE);
     auto *bytes = reinterpret_cast<volatile uint8_t *>(gHeader + 3);
-    const uint32_t crc = logCrc(bytes, n);
+    const uint32_t crc = logCrc(gHeader + 3, n);
     char tail[] = "F44:R0:00000000\n";
     static_assert(sizeof(tail) == trailerBytes + 1, "reset log length");
     tail[5] = '0' + armedTries;
@@ -252,9 +279,8 @@ static void finishSample()
     gHeader[1] = n + trailerBytes;
     gHeader[2] = n + trailerBytes;
     __asm__ volatile("dsb sy" ::: "memory");
-    const bool committed = validLog() && gHeader[1] == n + trailerBytes &&
-        matches(bytes + n, tail, trailerBytes) && logCrc(bytes, n) == crc;
-    gHeader = nullptr;
+    const bool committed = logCrc(gHeader + 3, n) == crc && validLog() &&
+        gHeader[1] == n + trailerBytes && matches(bytes + n, tail, trailerBytes);
     armedTries = 0;
     __atomic_store_n(&gBusy, 0u, __ATOMIC_RELEASE);
     if (committed && resetReady()) requestReset();
@@ -264,6 +290,9 @@ static uint64_t finalHeader;
 static unsigned watchdogBusy;
 static void serviceCacheWatchdog(unsigned part)
 {
+#if defined(ROTHKO_FAST_RESET)
+    if (frozen()) return;
+#endif
     auto &wdt = cacheWdt;
     static unsigned highest;
     static uint64_t start;
@@ -298,6 +327,9 @@ static void rothkoCacheProgress(unsigned part)
 
 static void rothkoEventProgress(unsigned call)
 {
+#if defined(ROTHKO_FAST_RESET)
+    if (frozen()) return;
+#endif
     static unsigned reloads;
     static uint64_t last;
     if (__atomic_exchange_n(&watchdogBusy, 1u, __ATOMIC_ACQUIRE)) return;
@@ -321,6 +353,12 @@ static void rothkoLastCall(uint32_t ticket, uint32_t code, uint32_t error)
 {
     static volatile uint8_t *slot;
     if (!gHeader || !acquireSpin(false)) return;
+#if defined(ROTHKO_FAST_RESET)
+    if (frozen()) {
+        __atomic_store_n(&gBusy, 0u, __ATOMIC_RELEASE);
+        return;
+    }
+#endif
     char line[] = "[S]LAST: 0x00000000 0x00000000 0x00000000 0x00000000\n";
     constexpr unsigned length = sizeof(line) - 1;
     uint32_t tail = gHeader[1];

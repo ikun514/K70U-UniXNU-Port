@@ -84,7 +84,7 @@ def inspect_spawns(volume, jobs, trace):
                 if key:
                     programs[key].add(path)
     for line in decode(trace.read_bytes()):
-        match = re.fullmatch(r"SPAWN pid=(\d+) job=(\d+) error=(\d+)", line)
+        match = re.fullmatch(r"(?:SPAWN|EXEC) pid=(\d+) job=(\d+) error=(\d+)", line)
         if not match:
             continue
         candidates = programs[int(match[2])]

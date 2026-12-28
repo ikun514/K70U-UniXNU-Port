@@ -87,7 +87,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "CACHE")) {
         static unsigned reads;
         if (next(reads) > 256) return 0;
-    } else if (same(kind, "SPAWN") || same(kind, "CHILD") ||
+    } else if (same(kind, "SPAWN") || same(kind, "EXEC") || same(kind, "CHILD") ||
                same(kind, "KEVENT") || same(kind, "ACTIVE") ||
                same(kind, "SERVICES") || same(kind, "CPUS")) {
         static unsigned jobs;
