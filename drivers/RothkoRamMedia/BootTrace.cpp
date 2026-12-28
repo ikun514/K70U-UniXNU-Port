@@ -129,6 +129,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "LIVE")) {
         static unsigned samples;
         if (!same(kind, "WINDOW") && next(samples) > 640) return 0;
+    } else if (same(kind, "MSABI")) {
+        static unsigned replies;
+        if (next(replies) > 8) return 0;
     } else if (same(kind, "MLAYER") || same(kind, "MDIMS")) {
         static unsigned layers;
         if (next(layers) > 48) return 0;
@@ -252,7 +255,11 @@ extern "C" void rothkoIORequest(const char *actor, const char *op, const char *n
             if (same(name, classes[i])) { id = i; break; }
         }
     }
-    // Keep the original per-role stream intact. Repeated cancellations
+    if (same(op, "MSABI")) {
+        if (role == 2) rothkoTrace35(op, role, argument, result);
+        return;
+    }
+    // Keep the original per-role stream intact. Repeated queries
     // must not hide the first surface or a later, different framebuffer call.
     if (role == 2 && same(op, "IOMETHOD") && name && argument < 128) {
         bool display = same(name, "IOMobileFramebufferUserClient");

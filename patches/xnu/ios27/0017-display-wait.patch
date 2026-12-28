@@ -1,24 +1,38 @@
 diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 --- a/bsd/dev/arm/systemcalls.c
 +++ b/bsd/dev/arm/systemcalls.c
-@@ -98,4 +98,35 @@
+@@ -98,4 +98,49 @@
 +/* Current backboardd thread only. Never read user buffers or Mach payloads. */
 +void rothko_display_wait(unsigned);
 +void
 +rothko_display_wait(unsigned site)
 +{
-+	static unsigned display_pid, serial, sem, bsd, calls;
++	static unsigned display_pid, serial, sem, bsd, loop, queries, begin, end, gpu, surface, create;
 +	unsigned pid = (unsigned)proc_pid(current_proc());
 +	if (site >= 1000) {
 +		if (rothko_role(current_proc()) != 2) return;
 +		__atomic_store_n(&display_pid, pid, __ATOMIC_RELEASE);
-+		if (site != 1082 && site != 1005 && site != 1004) return;
-+		if (__atomic_add_fetch(&calls, 1u, __ATOMIC_RELAXED) > 6) return;
++		unsigned *counter;
++		switch (site) {
++		case 1082: counter = &queries; break;
++		case 1004: counter = &begin; break;
++		case 1005: counter = &end; break;
++		case 1201: counter = &gpu; break;
++		case 1213: counter = &surface; break;
++		case 1200: counter = &create; break;
++		default: return;
++		}
++		if (__atomic_add_fetch(counter, 1u, __ATOMIC_RELAXED) > 2) return;
 +	} else {
 +		if (!pid || pid != __atomic_load_n(&display_pid, __ATOMIC_ACQUIRE)) return;
-+		unsigned *counter = site == 334 ? &bsd : &sem;
-+		unsigned n = __atomic_add_fetch(counter, 1u, __ATOMIC_RELAXED);
-+		if (n > 128 || (n & (n - 1))) return;
++		if (site == 75) {
++			if (__atomic_load_n(&queries, __ATOMIC_RELAXED) < 4) return;
++			unsigned n = __atomic_add_fetch(&loop, 1u, __ATOMIC_RELAXED);
++			if (n != 1 && n != 2 && n != 63 && n != 512 && n != 1025 && n != 2048) return;
++		} else {
++			unsigned *counter = site == 334 ? &bsd : &sem;
++			if (__atomic_add_fetch(counter, 1u, __ATOMIC_RELAXED) > 2) return;
++		}
 +	}
 +	if (!rothkoWindow()) return;
 +	unsigned id = __atomic_add_fetch(&serial, 1u, __ATOMIC_RELAXED);
@@ -37,9 +51,9 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
  	unsigned role, count;
  	uint64_t last, failure;
  	uint64_t send;
-@@ -354,3 +385,4 @@
+@@ -354,3 +399,4 @@
  		if (role != 17 && n == 1) rothkoTrace35("APPSTART", role, pid, code);
-+		if (role == 2 && code == 334) rothko_display_wait(334);
++		if (role == 2 && (code == 334 || code == 75)) rothko_display_wait(code);
  	}
  #endif
 diff --git a/osfmk/arm64/bsd_arm64.c b/osfmk/arm64/bsd_arm64.c
@@ -60,11 +74,34 @@ diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
  extern "C" unsigned rothkoWindow(void);
 +extern "C" void rothko_display_wait(unsigned);
  extern "C" void rothkoIORequest(const char *, const char *, const char *, unsigned, unsigned);
-@@ -2753,3 +2754,7 @@
+@@ -2753,3 +2754,13 @@
  	rothkoIORequest(actor, op, name, argument, result);
 +	if (name && !strcmp(actor, "backboardd") && !strcmp(op, "IOMETHOD") &&
 +	    !strcmp(name, "IOMobileFramebufferUserClient") && argument < 128) {
 +		rothko_display_wait(1000 + argument);
++	} else if (name && !strcmp(actor, "backboardd") && !strcmp(op, "IOFIND") &&
++	    !strcmp(name, "AGXAccelerator")) {
++		rothko_display_wait(1201);
++	} else if (name && !strcmp(actor, "backboardd") && !strcmp(op, "IOMETHOD") &&
++	    !strcmp(name, "IOSurfaceRootUserClient") && (argument == 13 || argument == 0)) {
++		rothko_display_wait(1200 + argument);
 +	}
  }
+ #endif
+@@ -5256,5 +5267,16 @@
+ 		ret = client->callExternalMethod( selector, &args );
+ 	}
+ #if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
+ 	rothko_io_result("IOMETHOD", nullptr, client, selector, ret);
++	// Only the fixed kernel-side reply shape checked by 24B156 IOSurface.
++	if (selector == 13 && ret == kIOReturnSuccess && !outputMD && rothkoWindow() &&
++	    !strcmp(client->getMetaClass()->getClassName(), "IOSurfaceRootUserClient")) {
++		char actor[32] = {};
++		proc_selfname(actor, sizeof(actor));
++		uint16_t version = 0;
++		if (*inband_outputCnt >= 40 && args.structureOutputSize == 40 && inband_output) {
++			memcpy(&version, (const uint8_t *)inband_output + 34, sizeof(version));
++		}
++		rothkoIORequest(actor, "MSABI", nullptr, args.structureOutputSize, version == 1);
++	}
  #endif

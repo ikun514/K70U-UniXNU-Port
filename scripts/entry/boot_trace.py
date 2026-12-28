@@ -51,6 +51,7 @@ IO_REQUESTS = {
 }
 FIELDS = {
     **IO_REQUESTS,
+    "MSABI": "actor bytes version_ok",
     "MFBOP": "selector calls result", "MSURFOP": "selector calls result",
     "MLAYER": "updated disabled options", "MDIMS": "width height background",
     "CPUDISP": "stage status detail",
