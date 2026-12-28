@@ -46,6 +46,20 @@ int main() {
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
     build["stage_mobile"](root, Path(sys.argv[1]), pin)
+    assert not (root / "RothkoCPUDisplay.cpp").exists()
+    assert "ROTHKO_CPU_COMPOSITOR" not in (root / "UfsConfig.h").read_text()
+    cpu = root / "cpu"
+    cpu.mkdir()
+    build["stage_mobile"](cpu, Path(sys.argv[1]), pin, cpu_compositor=True)
+    assert (cpu / "RothkoCPUDisplay.cpp").is_file()
+    assert (cpu / "diting-iogpu-24B156.json").is_file()
+    assert "#define ROTHKO_CPU_COMPOSITOR 1" in (cpu / "UfsConfig.h").read_text()
+    try:
+        build["build"](None, None, 1, False, False, cpu_compositor=True)
+    except SystemExit as e:
+        assert "requires --mobile-display" in str(e)
+    else:
+        raise AssertionError("CPU path without a mobile display")
     tools = runpy.run_path(str(root / "build-diting-ios27-drivers.py"))
     abi = tools["emit_legacy_display_header"](root / "legacy-display-24B156.json",
                                                root / "OriginalLegacyFramebufferABI.h")

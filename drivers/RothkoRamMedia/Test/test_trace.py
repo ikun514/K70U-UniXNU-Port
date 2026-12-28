@@ -59,6 +59,10 @@ int main() {
     for (unsigned i=0; i<60; ++i)
         rothkoTrace35("MSEND", 65, 22, (28ULL<<48) | (5ULL<<40) | (5ULL<<32) | 0xffffffff);
     rothkoTrace35("MOBILE", 12, 1, 0);
+    rothkoTrace35("CPUDISP", 1, 0, 136);
+    rothkoTrace35("CPUDISP", 4, 1, 1);
+    rothkoIORequest("backboardd", "IOITER", "IOAcceleratorES", 0, 1);
+    rothkoIORequest("backboardd", "IOFIND", "IOSurfaceAccelerator", 0, 0xe00002f0);
     rothkoTrace35("MCLIENT", 65, 0, 0);
     rothkoTrace35("MSWAP", 65, 0, 0x42475241);
     rothkoTrace35("MCOMMIT", 1, 200, 5);
@@ -290,6 +294,10 @@ def run(compiler):
         assert "AKSPID pid=65 event=2 result=0" in lines
         assert lines.count("MSEND pid=65 seconds=22 receiver=28 depth=5 limit=5 msgid=4294967295") == 48
         assert "MOBILE stage=12 status=1 detail=0" in lines
+        assert "CPUDISP stage=1 status=0 detail=136" in lines
+        assert "CPUDISP stage=4 status=1 detail=1" in lines
+        assert "IOITER role=backboardd target=IOAcceleratorES reserved=0 iterator=1" in lines
+        assert "IOFIND role=backboardd target=IOSurfaceAccelerator reserved=0 result=0xe00002f0" in lines
         assert "MCLIENT pid=65 type=0 result=0" in lines
         assert "MSWAP pid=65 check=0 format=1111970369" in lines
         assert "MCOMMIT sequence=1 nonblack=200 pulse=5" in lines

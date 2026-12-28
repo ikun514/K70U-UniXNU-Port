@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "F45b gates --cpu-compositor on --mobile-display. No CPU discovery endpoint in the default build.",
   "F45a resolves 120 patches including selective backboardd user stacks after mobile display use.",
   "F44y resolves 119 patches and allows 55 seconds only on the optional mobile path.",
   "F44x stages the pinned 24B156 display manifest and state-only service behind --mobile-display.",
@@ -55,6 +56,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "9228d10d42d669f831ec6854ecf2ff41f8dbd5be", result = "CPU staging and negative configuration, packed frames, 333950-byte trace and reset tests passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "503c3a852d038e64b82ed6f9da551c3282a1c07e", result = "120 patches applied. 333830-byte synthetic trace passed including stack limits."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "4d39c4b1311b965e8cf2cb4e204ffecd77069e1d", result = "119 patches applied. 318949-byte fixture, extended progress cap and reset retention passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python3 drivers/NativeKeyStoreEvents/test_closed_boundary.py", revision = "ef739ca86ff3c84f4b6556942abe4a053158f4ed", result = "Packed request and state tests passed. 316953-byte trace fixture. Linux media archive and separate AppleKeyStoreState arm64e audit passed."},
@@ -101,6 +103,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F45b keeps 55 s, firmware scanout and fast reset with no new ADT nodes.",
   "F45a first attempt 396970 bytes. One start, valid CRC, no suffix. ADB 332 s, Android A ready 344 s. B retries and priority zero.",
   "F45a retains the reset trailer path and a separate limit for wait stack records.",
   "F44z single first-attempt trace, 388462 bytes with valid CRC and no suffix. ADB 332 s, Android A 344 s and B priority and retries zero.",
@@ -173,6 +176,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "9228d10d42d669f831ec6854ecf2ff41f8dbd5be", result = "CPU staging and negative configuration, packed frames, 333950-byte trace and reset tests passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "503c3a852d038e64b82ed6f9da551c3282a1c07e", result = "K70U-F45a/boot.lab.bin. QuartzCore waited for IOAcceleratorES. No compositor frame. Automatic return to A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "503c3a852d038e64b82ed6f9da551c3282a1c07e", result = "120 patches applied. 333830-byte synthetic trace passed including stack limits."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "50b41e17e754c62270111dbb1a0da9a7961f737a", result = "K70U-F44z/boot.lab.bin. Active native clients with no observed vsync subscription. No swap. Automatic A."},
@@ -364,6 +368,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Trace fixture retained its progress and reset tests alongside the new discovery records.",
   "F45a HS-G1 104.76 MiB/s. Owner ACCEPT, SystemOS /dev/disk3s1, 81/81, SYS64K and RAMVAR 8/0/31.",
   "Synthetic F45a trace includes stack error and record saturation while retaining cache and CRC checks.",
   "F44z HS-G1 104.80 MiB/s. ACCEPT, SystemOS /dev/disk3s1, 81/81, SYS64K and RAMVAR 8/0/31.",
@@ -440,6 +445,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "9228d10d42d669f831ec6854ecf2ff41f8dbd5be", result = "CPU staging and negative configuration, packed frames, 333950-byte trace and reset tests passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "503c3a852d038e64b82ed6f9da551c3282a1c07e", result = "K70U-F45a/boot.lab.bin. QuartzCore waited for IOAcceleratorES. No compositor frame. Automatic return to A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "503c3a852d038e64b82ed6f9da551c3282a1c07e", result = "120 patches applied. 333830-byte synthetic trace passed including stack limits."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "50b41e17e754c62270111dbb1a0da9a7961f737a", result = "K70U-F44z/boot.lab.bin. Active native clients with no observed vsync subscription. No swap. Automatic A."},
@@ -533,11 +539,12 @@ evidence = [
 id = "display"
 status = "device-verified"
 components = ["GopFramebuffer", "NativeMobileDisplay"]
-paths = ["scripts/legacy/boot_logo.*", "drivers/NativeMobileDisplay/**", "drivers/RothkoRamMedia/BootFrame.cpp", "drivers/RothkoRamMedia/RothkoPanel.h", "drivers/RothkoRamMedia/NativeLegacyDisplay.cpp", "drivers/RothkoRamMedia/RothkoSwap.h", "drivers/RothkoRamMedia/Test/test_mobile.py", "drivers/RothkoRamMedia/Test/test_panel.cpp", "kits/rothko/**", "board.toml"]
+paths = ["scripts/legacy/boot_logo.*", "drivers/NativeMobileDisplay/**", "drivers/RothkoRamMedia/BootFrame.cpp", "drivers/RothkoRamMedia/RothkoPanel.h", "drivers/RothkoRamMedia/NativeLegacyDisplay.cpp", "drivers/RothkoRamMedia/RothkoCPUDisplay.cpp", "drivers/RothkoRamMedia/RothkoSwap.h", "drivers/RothkoRamMedia/Test/test_mobile.py", "drivers/RothkoRamMedia/Test/test_panel.cpp", "kits/rothko/**", "board.toml"]
 inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F45b tests the hakios discovery approach with a 136-byte native parent and no hardware plug-ins. Keep checking the first genuine IOSurface request.",
   "F45a observed the same 14 display methods as F44y/z and no kick, swap or commit. Eight backboardd waits traced to the 24B156 QuartzCore IOAcceleratorES enumeration loop. Await review.",
   "F45a captures selected mobile method return paths and sampled BSD 334 and Mach semaphore waits in backboardd only.",
   "F44z backboardd opened NativeLegacyDisplay. Same 14 display calls as F44y. Powered, no observed listener, kick or swap. Timer scheduled at 216666 ticks.",
@@ -587,6 +594,7 @@ limits = [
 ]
 next_action = ["Await manual review after F44y, F44z and F45a. Determine what follows the bounded IOAcceleratorES wait before attempting GPU changes."]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "9228d10d42d669f831ec6854ecf2ff41f8dbd5be", result = "CPU staging and negative configuration, packed frames, 333950-byte trace and reset tests passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "503c3a852d038e64b82ed6f9da551c3282a1c07e", result = "K70U-F45a/boot.lab.bin. QuartzCore waited for IOAcceleratorES. No compositor frame. Automatic return to A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "503c3a852d038e64b82ed6f9da551c3282a1c07e", result = "120 patches applied. 333830-byte synthetic trace passed including stack limits."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "50b41e17e754c62270111dbb1a0da9a7961f737a", result = "K70U-F44z/boot.lab.bin. Active native clients with no observed vsync subscription. No swap. Automatic A."},
@@ -736,6 +744,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The 24B156 kernelcache matched the diting accelerator manifest. CPU mode stages only the native IOAcceleratorES bindings and the discovery subclass.",
   "F45a native 24067856 bytes. Strict 93601792 bytes with no unresolved or stubbed references. All 212 original branches unchanged from F44z. AVB verified 49836032 bytes.",
   "The 24B156 resolver applied 120 ordered patches for arm64e 4096 bytes.",
   "F44z strict 93601792 bytes, zero unresolved and zero stubbed, 212 original branches. Only directly inherited stop and free removed after timer lifecycle overrides.",
@@ -810,6 +819,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "9228d10d42d669f831ec6854ecf2ff41f8dbd5be", result = "CPU staging and negative configuration, packed frames, 333950-byte trace and reset tests passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "503c3a852d038e64b82ed6f9da551c3282a1c07e", result = "K70U-F45a/boot.lab.bin. QuartzCore waited for IOAcceleratorES. No compositor frame. Automatic return to A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "503c3a852d038e64b82ed6f9da551c3282a1c07e", result = "120 patches applied. 333830-byte synthetic trace passed including stack limits."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "50b41e17e754c62270111dbb1a0da9a7961f737a", result = "K70U-F44z/boot.lab.bin. Active native clients with no observed vsync subscription. No swap. Automatic A."},
@@ -905,6 +915,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "CPUDISP separates family load, subclass registration, startup and base service lookup. IOITER now identifies IOAcceleratorES by name.",
   "F45a 14 backtraces of 16 frames with zero unwind errors. All eight BSD 334 samples return from usleep to QuartzCore +0x3e6694. SpringBoard and backboardd present through 55 s. No observed graphical SIGTRAP.",
   "MSTACK and MFRAME track 22 current-thread samples of up to 16 frames independently of SpringBoard SIGTRAP evidence.",
   "F44z all six backboardd AppleKeyStoreUserClient methods successful. Repeated backboardd syscall 334 snapshots. No graphical SIGTRAP.",
@@ -981,6 +992,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "9228d10d42d669f831ec6854ecf2ff41f8dbd5be", result = "CPU staging and negative configuration, packed frames, 333950-byte trace and reset tests passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "503c3a852d038e64b82ed6f9da551c3282a1c07e", result = "K70U-F45a/boot.lab.bin. QuartzCore waited for IOAcceleratorES. No compositor frame. Automatic return to A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "503c3a852d038e64b82ed6f9da551c3282a1c07e", result = "120 patches applied. 333830-byte synthetic trace passed including stack limits."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "50b41e17e754c62270111dbb1a0da9a7961f737a", result = "K70U-F44z/boot.lab.bin. Active native clients with no observed vsync subscription. No swap. Automatic A."},

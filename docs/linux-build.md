@@ -191,6 +191,19 @@ IOPATH 表明路径查询是否返回对象，IOCHILD 只说明子项迭代器�
 
 用当轮 SLIDE 和本机 24B156 缓存核对所属镜像。只发布脱敏的模块及相对位置。调用入口的栈反映当前调用者，不能证明长时间睡眠，也不能代表进程内其他线程。未采集 IPC 消息或用户缓冲区内容。
 
+### F45b 软件合成发现路径
+
+F45a 的线程已从 IOServiceGetMatchingServices 返回，空枚举后在 QuartzCore 调用 usleep。等待来自用户态轮询。没有证据指向 IOServiceWaitQuiet。首轮保留 55 秒窗口，在 F45a 参数上加 `--cpu-compositor`。未选择时不编译此服务。
+
+| 核对对象 | 可复用的部分及边界 |
+|---|---|
+| [UniXNU 988d8aff](https://github.com/UniXNU/UniXNU/blob/988d8affbe863b62a4101cef5164b8acfd1e555e/scripts/build-arm-driver.py#L17-L49) | NativeOfflineAccelerator 是辅助编译目标。[diting 中的离线实现](https://github.com/dddqmmx/UniXNU-diting/blob/54b7cd546edd1124323e92cfff363812d05beaa9/drivers/AdrenoMetal/NativeOfflineAccelerator.cpp) 只验证生命周期，没有发布服务。 |
+| [diting 24B156](https://github.com/dddqmmx/UniXNU-diting/blob/54b7cd546edd1124323e92cfff363812d05beaa9/drivers/DitingAdreno/DitingAdrenoAccelerator.cpp#L25-L70) | 加载原生 IOGPUFamily，校验 IOAcceleratorES 父类。其 Adreno 730 后端有真实 Metal 插件。K70U 只复用 [ABI 清单](https://github.com/dddqmmx/UniXNU-diting/blob/54b7cd546edd1124323e92cfff363812d05beaa9/configs/diting-iogpu-24B156.json) 和构造、析构、元类绑定生成器。 |
+| [YukinoXNU 03d8b58](https://github.com/Yukino-XNU/YukinoXNU/blob/03d8b58faea76a81ae85382e0aea0fddc2e0a37a/application/xnu/kernel_framebuffer.cpp#L26-L55) | CPU 合成，SwapEnd 后把 IOSurface 层复制到继承的面板缓冲。其 0x46c 请求结构不适用于本机的原生 24B156 队列。该文件没有给出解决 IOAcceleratorES 轮询的实现。 |
+| [hakios 63fc2b4](https://github.com/oosexgang/hakios-xnu-kernel/blob/63fc2b4633bac3af8e57dadab9f5a8d4cb940438/xnu/files/iokit/Kernel/MiniIOMobileFramebuffer.cpp#L1998-L2035) | 默认发布 IOAcceleratorES，省略 Metal 和 OpenGL ES 驱动属性，让 CoreAnimation 继续软件渲染。本次验证这一发现行为在 24B156 是否成立。 |
+
+只在显示启动成功后，单独延迟注册 RothkoCPUDisplay 子类。没有 GPU 寄存器访问、Metal/GL 插件名或 GPU 用户客户端。CPUDISP 1 记录框架加载结果和父类字节数，2 为元类注册结果，3 为 attach/start，4 为按基类查找及对象身份核对。IOITER 仅报告迭代器是否创建，不能证明取得了对象。通过重复枚举、等待栈及后续新调用判断是否前进。MSWAP 为请求校验，MCOMMIT 记录面板触发，MOBILE 14 代表执行了完成方法。开机图和定时通知均不计入换帧。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
