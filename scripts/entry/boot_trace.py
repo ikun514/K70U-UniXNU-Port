@@ -39,7 +39,7 @@ IO_CLASSES = (
         "IOMFBNumLayers", "IOFBDependentID", "IOFBDependentIndex", "IOFBOnline",
         "IOFBMainDisplay", "IOFBDisplayType", "DisplayVendorID", "DisplayProductID",
         "DisplayAttributes", "display-size", "display-id", "display-count", "display-pipes",
-        "panel-id", "IOHIDEventServiceProperties",
+        "panel-id", "IOHIDEventServiceProperties", "NativeLegacyDisplay", "AppleKeyStoreUserClient",
 )
 IO_REQUESTS = {
     "IOPATH": "role target reserved found", "IOCHILD": "role target reserved iterator",
@@ -51,6 +51,7 @@ IO_REQUESTS = {
 FIELDS = {
     **IO_REQUESTS,
     "MOBILE": "stage status detail", "MCLIENT": "pid type result",
+    "MREFRESH": "event value detail", "MKICK": "subscribed pending powered",
     "MSEND": "pid seconds receiver depth limit msgid", "AKSPID": "pid event result",
     "AKSSTATE": "event selector result", "MSWAP": "pid check format",
     "MCOMMIT": "sequence nonblack pulse",

@@ -129,6 +129,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "LIVE")) {
         static unsigned samples;
         if (!same(kind, "WINDOW") && next(samples) > 640) return 0;
+    } else if (same(kind, "MREFRESH") || same(kind, "MKICK")) {
+        static unsigned refresh, kicks;
+        if (next(same(kind, "MKICK") ? kicks : refresh) > 48) return 0;
     } else if (same(kind, "MSEND") || same(kind, "AKSPID")) {
         static unsigned sends, openers;
         if (next(same(kind, "MSEND") ? sends : openers) > 48) return 0;
@@ -228,7 +231,7 @@ extern "C" void rothkoIORequest(const char *actor, const char *op, const char *n
         "IOMFBNumLayers", "IOFBDependentID", "IOFBDependentIndex", "IOFBOnline",
         "IOFBMainDisplay", "IOFBDisplayType", "DisplayVendorID", "DisplayProductID",
         "DisplayAttributes", "display-size", "display-id", "display-count", "display-pipes",
-        "panel-id", "IOHIDEventServiceProperties",
+        "panel-id", "IOHIDEventServiceProperties", "NativeLegacyDisplay", "AppleKeyStoreUserClient",
     };
     unsigned id = 0;
     if (name) {

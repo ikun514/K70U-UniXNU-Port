@@ -48,6 +48,9 @@ int main() {
     rothkoTrace35("RAMVAR", 8, 0, 31);
     assert(native_aks_state_enabled());
     for (unsigned i=0; i<80; ++i) rothkoTrace35("AKSSTATE", 3, 7, 0);
+    for (unsigned i=0; i<50; ++i) rothkoTrace35("MKICK", 1, 0, 1);
+    rothkoTrace35("MREFRESH", 3, 64, 60);
+    rothkoIORequest("backboardd", "IOFIND", "NativeLegacyDisplay", 0, 0);
     rothkoTrace35("AKSPID", 65, 2, 0);
     for (unsigned i=0; i<60; ++i)
         rothkoTrace35("MSEND", 65, 22, (28ULL<<48) | (5ULL<<40) | (5ULL<<32) | 0xffffffff);
@@ -273,6 +276,9 @@ def run(compiler):
         data = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
         lines = list(DECODE(data))
         assert lines.count("AKSSTATE event=3 selector=7 result=0") == 48
+        assert lines.count("MKICK subscribed=1 pending=0 powered=1") == 48
+        assert "MREFRESH event=3 value=64 detail=60" in lines
+        assert "IOFIND role=backboardd target=NativeLegacyDisplay reserved=0 result=0x00000000" in lines
         assert "AKSPID pid=65 event=2 result=0" in lines
         assert lines.count("MSEND pid=65 seconds=22 receiver=28 depth=5 limit=5 msgid=4294967295") == 48
         assert "MOBILE stage=12 status=1 detail=0" in lines

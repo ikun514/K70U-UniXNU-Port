@@ -51,6 +51,8 @@ with tempfile.TemporaryDirectory() as folder:
                                                root / "OriginalLegacyFramebufferABI.h")
     assert len(abi["slots"]) == 379 and abi["instance_size"] == "0x1de0"
     assert abi["methods"]["completeCurrentSwap"] == 312
+    assert abi["display"]["vsync_clients"] == 6840
+    assert "_native_legacy_vsync_notify" in abi["bindings"]
     assert abi["request"]["surfaces"] == 2944
     constants = next(line for line in (root / "OriginalLegacyFramebufferABI.h").read_text().splitlines()
                      if line.startswith("static constexpr unsigned kRequestRect0="))
