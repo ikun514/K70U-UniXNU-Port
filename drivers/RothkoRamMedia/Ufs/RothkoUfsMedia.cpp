@@ -507,6 +507,10 @@ bool rothkoPublishUfsAndApp(const unsigned char *appBytes, const RothkoUfsLayout
 #if defined(ROTHKO_BOOT_FRAME)
     // After retry selection and storage verification, before publishing volumes.
     rothkoBootFrame(1);
+#if defined(ROTHKO_MOBILE_DISPLAY)
+    extern void rothkoStartDisplay();
+    rothkoStartDisplay();
+#endif
 #endif
 
     OSDictionary *match = IOService::serviceMatching("IOMedia");

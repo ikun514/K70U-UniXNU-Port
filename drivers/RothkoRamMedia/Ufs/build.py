@@ -40,6 +40,16 @@ def build(tree: Path, storage: Path, output: Path):
                    HERE / "Runtime.cpp", HERE / "LabLog.cpp")
         if (HERE / "BootFrame.cpp").is_file():
             sources += (HERE / "BootFrame.cpp",)
+        display = HERE / "NativeLegacyDisplay.cpp"
+        aks = HERE / "NativeKeyStoreEvents.cpp"
+        if display.is_file():
+            abi_tools = runpy.run_path(str(HERE / "build-diting-ios27-drivers.py"))
+            abi = abi_tools["emit_legacy_display_header"](
+                HERE / "legacy-display-24B156.json", root / "OriginalLegacyFramebufferABI.h")
+            if (abi["instance_size"] != "0x1de0" or len(abi["slots"]) != 379 or
+                    abi["methods"]["validateSwap"] != 313 or abi["methods"]["kickSwapQueue"] != 307):
+                raise ValueError("Unexpected 24B156 display family")
+            sources += (display, aks)
         cpp_record = record
         if (HERE / "UfsAnchor.h").is_file():
             sources += (HERE / "verified_root.c", HERE / "xnu_crypto.c")
@@ -48,13 +58,15 @@ def build(tree: Path, storage: Path, output: Path):
             record = c_record if path.suffix == ".c" else cpp_record
             dest = root / (path.stem + ".o")
             flags = ["-fno-lto", "-Wno-error=missing-designated-field-initializers"]
-            if path.name == "BootFrame.cpp":
+            if path in (display, aks):
+                flags += ["-Wno-error=deprecated-declarations", "-Wno-error=overloaded-virtual"]
+            if path.name == "BootFrame.cpp" or path == display:
                 for inc in ("pexpert", "osfmk"):
                     flags += ["-I", str(tree / ".cache/xnu-work" / inc)]
             if path == base:
                 flags.append("-Wno-error=deprecated-declarations")
             cmd = compiler(record, path, dest, ["-I", str(root), "-I", str(HERE)], flags)
-            if path in (base, HERE / "RothkoUfsMedia.cpp"):
+            if path in (base, HERE / "RothkoUfsMedia.cpp", display, aks):
                 symbol = "__GLOBAL__sub_I_" + path.name
                 assembly = dest.with_suffix(".s")
                 cmd[cmd.index("-c")] = "-S"
@@ -80,6 +92,9 @@ def build(tree: Path, storage: Path, output: Path):
             sections = subprocess.check_output(["llvm-objdump", "--section-headers", dest], text=True)
             if "__mod_init_func" in sections:
                 raise ValueError(f"unexpected eager constructor in {path.name}")
+            if path == display:
+                # The pinned generator verifies the complete compiled vtable before binding.
+                objects.extend(abi_tools["build_legacy_display_bindings"](abi, dest, root, triple[9:]))
             objects.append(dest)
         archive = root / "libRothkoRamMedia.a"
         subprocess.run(["llvm-ar", "rcs", archive, *objects], check=True)

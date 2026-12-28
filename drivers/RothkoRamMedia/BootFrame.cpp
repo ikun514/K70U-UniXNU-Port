@@ -4,6 +4,10 @@
 #include <console/video_console.h>
 #include <pexpert/pexpert.h>
 #include "RothkoPanel.h"
+#if __has_include("RothkoSwap.h")
+#include "NativeLegacyRequest.h"
+#define ROTHKO_SCANOUT 1
+#endif
 
 extern "C" vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
 extern "C" vm_offset_t ml_io_map_wcomb(vm_offset_t, vm_size_t);
@@ -129,6 +133,11 @@ struct Ports {
         return t;
     }
 };
+#if defined(ROTHKO_SCANOUT)
+Ports live;
+volatile uint32_t *primaryPixels, *packedPixels;
+unsigned panelReady, copying, sequence;
+#endif
 } // namespace
 
 extern "C" struct vc_info vinfo;
@@ -218,6 +227,38 @@ extern "C" void rothkoBootFrame(unsigned phase)
         }
     rothkoTrace35("MIRROR", 1, copied, mirrored);
     unsigned state = visible && visible == ink && copied == ink && mirrored == ink ? submit(ports, held, firmware) : 0;
+#if defined(ROTHKO_SCANOUT)
+    if (state && firmware) {
+        live = ports;
+        primaryPixels = pixels;
+        packedPixels = other;
+        __atomic_store_n(&panelReady, 1u, __ATOMIC_RELEASE);
+    }
+#endif
     ports.snapshot(phase + 2);
     rothkoTrace35("PANEL", ink, visible, state);
 }
+
+#if defined(ROTHKO_SCANOUT)
+bool rothkoPanelReady()
+{
+    return __atomic_load_n(&panelReady, __ATOMIC_ACQUIRE) && firmwareHandoff(live);
+}
+
+// The source is held by the caller until both stores and the command submit finish.
+bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
+{
+    if (!rothkoPanelReady() || __atomic_exchange_n(&copying, 1u, __ATOMIC_ACQUIRE)) return false;
+    unsigned state = 0, ink = 0;
+    if (firmwareHandoff(live) && native_legacy_copy_pixels(primaryPixels, bytes, pitch,
+            source, length, stride, width, height)) {
+        live.barrier();
+        ink = mirror(primaryPixels, packedPixels);
+        live.barrier();
+        state = submit(live, true, true);
+    }
+    rothkoTrace35("MCOMMIT", ++sequence, ink, state);
+    __atomic_store_n(&copying, 0u, __ATOMIC_RELEASE);
+    return state != 0;
+}
+#endif

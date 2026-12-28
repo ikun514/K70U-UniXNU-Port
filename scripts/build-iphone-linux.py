@@ -116,11 +116,25 @@ def enable_appos_media(core, trace=False, wake=False, audit=False, trust=False, 
 ''' + link))
 
 
+def stage_mobile(target, donor, revision):
+    """Use only the pinned 24B156 interface generator, never the donor SoC backend."""
+    for name in ("scripts/build-diting-ios27-drivers.py", "configs/legacy-display-24B156.json"):
+        (target / Path(name).name).write_bytes(git(donor, "show", f"{revision}:{name}"))
+    for source in ("RothkoRamMedia/NativeLegacyDisplay.cpp", "RothkoRamMedia/RothkoSwap.h",
+                   "NativeMobileDisplay/NativeLegacyRequest.h", "NativeKeyStoreEvents/NativeKeyStoreEvents.cpp"):
+        shutil.copyfile(ROOT / "drivers" / source, target / Path(source).name)
+    with (target / "UfsConfig.h").open("a", encoding="ascii") as flags:
+        flags.write("#define ROTHKO_MOBILE_DISPLAY 1\n")
+
+
 def trace_builder(work, anchor=None, g1=False, probe_io=False, matching=None):
     return MEDIA["stage"](work / "trace-media", anchor, g1, probe_io, matching)
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False):
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False):
+    if mobile_display:
+        require(boot_frame and fast_reset and ram_var and matching == "trust",
+                "--mobile-display requires the timed F44 RAM Data boot frame")
     if boot_frame:
         require(graphics_seconds is not None, "--boot-frame requires timed graphics sampling")
     if graphics_seconds is not None:
@@ -180,6 +194,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                     flags.write("#define ROTHKO_BOOT_FRAME 1\n")
                     for name in ("BootFrame.cpp", "RothkoPanel.h"):
                         shutil.copyfile(ROOT / "drivers/RothkoRamMedia" / name, builder.parent / name)
+        if mobile_display:
+            stage_mobile(builder.parent, deps / "diting", revision)
         os.environ["ROTHKO_MEDIA_BUILDER"] = str(builder)
         enable_appos_media(core, trace, matching in ("wake", "trust"), matching == "audit", matching == "trust", boot_frame)
     if matching in ("audit", "trust"):
@@ -267,6 +283,8 @@ if __name__ == "__main__":
                        help="F44: HS-G1, signed source storage, owner-verified root trust and SystemOS union")
     media.add_argument("--audit-media", type=Path, metavar="PUBLIC_ANCHOR",
                        help="F42: HS-G1, signed source storage and read-only mounted-device audit")
+    parser.add_argument("--mobile-display", action="store_true",
+                        help="24B156 mobile framebuffer and ephemeral KeyStore state on the lab phone")
     parser.add_argument("--boot-frame", action="store_true",
                         help="submit one XNU boot picture on the verified N12 36 panel")
     parser.add_argument("--graphics-seconds", type=int,
@@ -308,4 +326,4 @@ if __name__ == "__main__":
     probe = args.probe_media or args.sync_os or args.sample_os or args.trace_wake or args.audit_media or args.trust_media
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
           args.appos_media, args.trace_boot, args.verified_media or args.g1_media or probe,
-          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame)
+          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display)

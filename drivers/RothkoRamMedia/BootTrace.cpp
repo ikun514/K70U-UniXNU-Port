@@ -66,9 +66,21 @@ extern "C" unsigned rothkoWindow()
 }
 #endif
 
+#if defined(ROTHKO_MOBILE_DISPLAY)
+static unsigned volatileDataReady;
+extern "C" bool native_aks_state_enabled()
+{
+    return __atomic_load_n(&volatileDataReady, __ATOMIC_ACQUIRE) != 0;
+}
+#endif
+
 extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 {
     unsigned ticket = 0;
+#if defined(ROTHKO_MOBILE_DISPLAY)
+    if (same(kind, "RAMVAR") && a == 8 && !b && c == 31)
+        __atomic_store_n(&volatileDataReady, 1u, __ATOMIC_RELEASE);
+#endif
     if (same(kind, "FAULT")) {
         ticket = next(faults);
 #if ROTHKO_UFS_TRACE
@@ -117,6 +129,12 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "LIVE")) {
         static unsigned samples;
         if (!same(kind, "WINDOW") && next(samples) > 640) return 0;
+    } else if (same(kind, "MOBILE") || same(kind, "MCLIENT") || same(kind, "AKSSTATE") ||
+               same(kind, "MSWAP") || same(kind, "MCOMMIT")) {
+        static unsigned init, clients, aks, swaps, commits;
+        unsigned &budget = same(kind, "MOBILE") ? init : same(kind, "MCLIENT") ? clients :
+            same(kind, "AKSSTATE") ? aks : same(kind, "MSWAP") ? swaps : commits;
+        if (next(budget) > 48) return 0;
     } else if (same(kind, "APPTRAP") || same(kind, "APPESR") ||
                same(kind, "APPSTACK") || same(kind, "APPFRAME")) {
         static unsigned traps;

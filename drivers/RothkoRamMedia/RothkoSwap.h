@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#pragma once
+#include <stdint.h>
+#include "NativeLegacyRequest.h"
+
+// The family supplies a kernel-owned, packed request. Only single-layer,
+// untransformed, full-frame CPU surfaces can be consumed by this backend.
+namespace RothkoSwap {
+inline uint32_t word(const unsigned char *data, unsigned off)
+{
+    uint32_t value;
+    __builtin_memcpy(&value, data + off, sizeof(value));
+    return value;
+}
+
+inline bool fullFrame(const unsigned char *data, uint32_t width, uint32_t height)
+{
+    if (!data || !width || !height ||
+        !native_legacy_single_layer_state(word(data, kRequestMasks), word(data, kRequestMasks + 4),
+                                          word(data, kRequestMasks + 8))) return false;
+    const unsigned rects[] = {kRequestRect0, kRequestRect1};
+    for (unsigned start : rects) {
+        if (word(data, start) || word(data, start + 4) ||
+            word(data, start + 8) != width || word(data, start + 12) != height) return false;
+    }
+    return !word(data, kRequestOptions) && !word(data, kRequestOptions + 4) &&
+           !word(data, kRequestOptions + 8) && word(data, kRequestDims) == width &&
+           word(data, kRequestDims + 4) == height;
+}
+
+inline bool format(uint32_t code, uint32_t planes)
+{
+    return (code == 0x42475241 && !planes) || (code == 0x26424741 && planes <= 1);
+}
+}

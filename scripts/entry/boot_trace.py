@@ -50,6 +50,9 @@ IO_REQUESTS = {
 }
 FIELDS = {
     **IO_REQUESTS,
+    "MOBILE": "stage status detail", "MCLIENT": "pid type result",
+    "AKSSTATE": "event selector result", "MSWAP": "pid check format",
+    "MCOMMIT": "sequence nonblack pulse",
     "APPTRAP": "pid pc lr", "APPESR": "pid role esr",
     "APPSTACK": "pid frames error", "APPFRAME": "pid index pc",
     "FRAMEPATH": "phase firmware intsta",
