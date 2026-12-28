@@ -496,3 +496,9 @@ F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在�
 - `PANEL ink=0 readback=0 pulse=0`。首次服务快照时显示寄存器映射或就绪检查失败，尚未写入启动图，未触发 DSI 提交。现场可能有短暂闪动，画面内容未确认。下一步拆分映射、DSI 模式与忙位、同步组和叠加层拒绝原因，保留写入前检查。
 - HS-G1 104.89 MiB/s，`ACCEPT`、`DYLD_FLAGS_8`、81/81 分卷、`SYS64K`。窗口在第 25 秒 PID 1 #12890 到期。SpringBoard PID 29 累计 661 次，backboardd PID 65 累计 1,392 次，两者首个枚举线程均在等端口接收。末次匹配仍为 IOSurfaceRoot、IOCPU、IOMedia。
 - 367,400 字节单起点，`RESET remaining=5 crc=ok trailing=0`。首段 RTC 173 秒，后续可测间隔 22/22/21/22 秒。298 秒 ADB 恢复，314 秒 Android A 启动完成，SELinux Enforcing。A 成功、B 次数与优先级归零。
+
+#### 触控报文主机检查
+
+Android A 当前绑定的模块为 `focaltech_touch_rothko`，驱动信息确认 10 个槽、坐标上限 121999 / 271199。本机核对该模块的读取和中断处理路径，发现多种上报格式。[离线解析器](../kits/rothko/FocalTechReport.h) 只接受其中类型 2 的完整读响应。其坐标以 1/16 像素表示，不能将 Android 的显示坐标单位直接用在报文上。尚未确认真机当前使用哪种格式和长度。
+
+主机使用 `clang++ -std=c++17 kits/rothko/test_focaltech.cpp -o /tmp/ftcheck && /tmp/ftcheck`。合成样本覆盖 CRC、状态、截断、非目标类型、重复 ID、边缘坐标和 10 个触点。未接入启动镜像，未操作 SPI、供电或复位引脚。
