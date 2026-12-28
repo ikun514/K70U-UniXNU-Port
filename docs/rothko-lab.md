@@ -469,3 +469,21 @@ F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在�
 - 128 条 kevent_id 中 #5753、#6262、#6280、#6322 各交付一个事件。102 条激活记录中 100 次成功，包括 77 个 xpcproxy 候选。PID 29 成功激活的路径标识匹配 SpringBoard，此后同 PID、进程名 SpringBoard 的系统调用采样依次为 1、2、4、8、16、32、64、128。第 128 次为 madvise。此证据覆盖进程执行，尚不能确认 UI 主循环或首帧。采样前未见 backboardd。两项均有 RunAtLoad、KeepAlive 和 mobile 用户配置。3 次服务查询仍只确认 IOSurfaceRoot、IOCPU 和 IOMedia，仅 CPU 0 有计时器活动。
 - [限时采样](linux-build.md#f44-限时采样) 在首轮 PID 1 #8192 fstat64 成功返回后冻结，时间戳 153,222,943 µs。该点是人为选择的结束条件。pmsg 356,628 字节，单一起点，`SLOT remaining=5`，`RESET remaining=5 crc=ok trailing=0`。只读取已有槽位状态，不借用空闲物理页或寄存器。未主动制造 panic，panic 路径仅做主机模拟。
 - 将复位请求换为 PSCI SYSTEM_RESET。厂商环内 6→1 均有匹配本次压缩长度 49,769,419 的加载记录。按 RTC 秒级数据，6→5 为 154 秒，5→4、4→3、3→2、2→1 依次为 22、21、22、21 秒。没有 0 对应的同类 RTC 数据。后续间隔包含固件和 XNU 早期路径。判定通过即发出 SMC，尚不能用 RTC 验证复位信号的亚秒延迟。与 F44k 相比，Android A 完整回退缩短 353 秒。下一次深入测试应调整采样目标，观察 backboardd 和 SpringBoard 的运行及显示依赖。
+
+### F44n 真机结果
+
+源码 `54772fb`，镜像 `K70U-F44n/boot.lab.bin`，固件 `966c370:f44`。24B156 原生内核 23,942,800 字节，严格预链接 93,536,256 字节，0 未解析引用、0 存根，AVB 验证 49,795,072 字节。沿用 F44m 配置、机内 16128 MiB 偏移策略和 32 MiB 易失 Data，追加 [25 秒窗口](linux-build.md#f44n-进程与服务快照)。仅刷 `boot_b`，标准切槽，A 已成功、B 余 6 次。
+
+- HS-G1 104.86 MiB/s，`ACCEPT`、`DYLD_FLAGS_8`、81/81 分卷正读取量、`SYS64K`，522 对抽样缺页均成功。PID 1 从 #4096 定时至 #13180，末次为 `workq_kernreturn` 入口。窗口按计划结束，未见 BREAK、FAIL、REASON 或 K70PAN。
+- 第 2/7/12/17/22/25 秒分别看到 11/82/84/87/88/89 个进程。末次仍有 41 个 xpcproxy。路径标识与进程名交叉匹配。两位目标均未记录退出，调用计数仍在增加。
+
+| 进程 | 累计 BSD 调用 | 首个枚举线程 | 第 25 秒快照 |
+| --- | --- | --- | --- |
+| SpringBoard PID 29 | 61 → 273 → 581 → 689 → 707 → 728 | 第 12 秒 workloop 同步等待，此后端口接收 | 6 线程中 5 等待，最近 workq_kernreturn 未见同步返回，最近非零 unlink 返回 1 |
+| backboardd PID 65 | 第 17 秒起 203 → 1,212 → 1,425 | 第 17 秒 workloop 同步等待，此后端口接收 | 7 线程中 4 等待，最近 kevent_id 返回 0，最近非零 persona 返回 3 |
+
+首个线程的提示不含端口对端。调用记录为进程级跨线程汇总，不能将最近一次错误认作停点。runningboardd 仍存活，早期 keybagd PID 12 退出状态为 0，后续 PID 50 仍在运行。未采到独立 WindowServer、mobileactivationd、applekeystored 或 securityd。启动目录中没有独立 WindowServer 项，按需服务缺少样本不能认定已退出。
+
+10 次有效注册表遍历均看到 66 个提供者。32 项中仅 IOSurfaceRoot、IOCPU、IOMedia 匹配。IOAESAccelerator、AppleEffaceableStorage、IOCryptoAccelerator、IOHIDDevice、IOHIDEventService 已有类但没有匹配实例。IOMobileFramebuffer、IOFramebuffer、AGX、IOGPU、AppleMultitouchDevice、AppleKeyStore、AppleSEPManager 和 AppleSEPKeyStore 未见匹配。副核请求与运行计数均为 0，定时器掩码 1。尚无 UI 就绪或哪个服务导致等待的证据。
+
+首轮保留 367,785 字节，单起点，`RESET remaining=5 crc=ok trailing=0`。6 次加载，首段 RTC 间隔 173 秒，后续可测间隔 21/22/21/22 秒（含固件）。298 秒 ADB 恢复，314 秒 Android A 启动完成，SELinux Enforcing。A 成功，B 优先级和次数均归零。下一步只在实际交接参数匹配时验证 N12 36 的 XNU 启动画面，独立核对移动帧缓冲服务。

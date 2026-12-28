@@ -4,7 +4,7 @@ schema_version = 1
 name = "rothko"
 soc = "MT6989"
 os_profile = "ios-27.2.1-24B156"
-summary = "Redmi K70 Ultra 24B156. F44m observed 128 or more SpringBoard process syscalls and four positive kevent_id results. Android A recovered in 295 s. No backboardd or display confirmation."
+summary = "Redmi K70 Ultra 24B156. F44n sampled SpringBoard and backboardd through 25 seconds. IOSurfaceRoot matched. No framebuffer or touch provider confirmed. Android A returned in 314 seconds."
 
 [[area]]
 id = "configuration"
@@ -85,6 +85,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F44n armed the 25 s timer at PID 1 call 4096 and reached call 13180. One intact pmsg. Automatic Android A recovery in 314 seconds.",
   "F44n uses the optional 25 s timer with the F44m guarded reset.",
   "The first build failed in BSD before packaging. No phone operation. The corrected series retains the timer and reset guards.",
   "The additional catalog fields are read by the host inspection mode only, with no firmware or reset configuration changes.",
@@ -130,6 +131,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "K70U-F44n/boot.lab.bin. Two active UI processes, IOSurfaceRoot match, 367785 bytes retained CRC OK, Android A successful."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/build-iphone-linux.py DEPS OUT --trust-media ANCHOR --audit-crypto source --ram-var --fast-reset --graphics-seconds 25 and strict_fileset.py", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "Incremental kernel build, local strict fileset and signed boot verification passed."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "4067c61a05cd9fe958c8ab8629c843bbfa325e68", result = "Synthetic trace 313323 bytes. Replay of 115 patches passed."},
   {kind = "host", reference = "scripts/entry/var_input.py", command = "python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect", revision = "075a08f909b866b7b19c8982733a319fe36054ef", result = "733 jobs inspected from the existing 24B156 inputs."},
@@ -195,6 +197,7 @@ inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
 findings = [
+  "F44n CPU counters reported zero requested and running secondaries and timer bit 0 only. SMP not established.",
   "At calls 740 and 1163 ArmCpu reported no SMP request, no running secondaries and timer activity on CPU 0 only.",
   "F19 returned from vfsinit and IOKitBSDInit. IOFindBSDRoot reached RDARGS and RDWAIT with IOMedia. No root selection, mount or launchd. Separate security service waits remain.", "F18 default platform registration ran configuration workers. CPUWAK CPUGOT PERFOK BSDINI IOTIME MATCHW UNLOCK VFSINI. The 4080-byte pmsg reached its trace limit. No proof of accelerator availability or root mount.", "F18 with kernel 283db29 retains default platform registration for the first time since the typed notification fix. Host emulation verified argument zero and 41 markers including configuration worker and BSD calls.", "F17 observed an IOAESAccelerator wait after boot CPU registration.", "F16 reached an unbounded IOKit matching wait during top-level publication.", "F15 completed typed notification delivery and boot CPU registration. Eight probes do not imply eight running cores.", "F15 host build with the 283db29 callback: 93503488-byte strict fileset, 37 emulated call sites, no change to display or storage.", "F14 observed a kernel exception after PLATPM in platform expert startup.", "F13 reached the candidate start call during synchronous matching.", "F12 entered the CPU registration wait in kperf_init_early.", "F11 reached VMLIM! after initiating IOKit service matching.", "F10 reached the __PRELINK_TEXT mapping update in arm_vm_prot_finalize.", "F09 reached machine_lockdown after OSKextRemoveKextBootstrap.", "F08 completed PE_init_iokit and initialize_screen after adding AAPL,phandle.", "F07 reached IRQMAP 16. The GIC node has phandle but lacks AAPL,phandle.", "F06 completed IOLibInit and reached IODeviceTreeAlloc.", "F05 entered kernel_bootstrap_thread and reached the call to PE_init_iokit.", "F04 passed arm_vm_init, established an XNU IO mapping and reached the kernel_bootstrap branch after machine_conf.", "F03 entered high-VA arm_init, completed cpu_init and reached the arm_vm_init call site.", "F02 reached the physical XNU stack and table checkpoints after the loader handoff.", "BootCpuData, first thread and the configured 13 MHz time base were checked immediately after rtclock_early_init. b1720b host readback from topology_info and the early clock reports eight configured CPUs, two clusters, boot CPU zero and a 13 MHz platform timebase. Android reports arch_timer on GICv3 INTID 27. K70U ArmCpu uses ArmCpuStartupPolicy.h and omits obsolete framebuffer markers. The shared ArmDTPlatform is linked. The host test checks the device CPU affinities, GICv3, PSCI and 13 MHz timer settings. Android measured advancing 13 MHz counters on all eight CPUs across two runs. CPU 7 required a targeted sample while awake. The matching vendor base DTB maps node names to the same eight reg values used by the generated ADT.",
 ]
@@ -204,6 +207,7 @@ next_action = [
   "Measure timer interrupts and secondary CPU starts independently of PID 1 progress.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "K70U-F44n/boot.lab.bin. Two active UI processes, IOSurfaceRoot match, 367785 bytes retained CRC OK, Android A successful."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and local program ID correlation", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "K70U-F44h/boot.lab.bin. 22/23 PID 1 spawns. Call 1826 mprotect returned 0 before memorystatus panic. Timers mask 1, secondaries 0."},
   {kind = "device", reference = "docs/archive/rothko-lab-f01-f26.md", command = "Read boot_b header and pmsg-ramoops-0 from Android A after automatic recovery", revision = "f272c74836842514503aecab2890dda73131c676", result = "K70U-F19/boot.lab.bin reached VFSOUT BSDOUT ROOTIN RDWAIT W19:IOMedia TIMED!. No root mounted. Android A recovered in 253 seconds."},
   {kind = "device", reference = "docs/archive/rothko-lab-f01-f26.md", command = "Read boot_b header and pmsg-ramoops-0 from Android A after automatic recovery", revision = "7083ad36cf1debe671590d8d18b1d68151904832", result = "K70U-F18/boot.lab.bin reached BSD initialization and the call to vfsinit. Android A recovered after 253 seconds."},
@@ -292,6 +296,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F44n HS-G1 104.86 MiB/s. All 81 parts, SYS64K and owner ACCEPT. No change to the installed policy.",
   "Source-backed media with the service scan built on Linux. HS-G1 and policy untouched.",
   "Timed and fixed UFS log retention still pass the synthetic test.",
   "The existing seed and OS job catalog remain local. Inspection only reports activation flags and service counts.",
@@ -341,6 +346,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "K70U-F44n/boot.lab.bin. Two active UI processes, IOSurfaceRoot match, 367785 bytes retained CRC OK, Android A successful."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/build-iphone-linux.py DEPS OUT --trust-media ANCHOR --audit-crypto source --ram-var --fast-reset --graphics-seconds 25 and strict_fileset.py", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "Incremental kernel build, local strict fileset and signed boot verification passed."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "4067c61a05cd9fe958c8ab8629c843bbfa325e68", result = "Synthetic trace 313323 bytes. Replay of 115 patches passed."},
   {kind = "host", reference = "scripts/entry/var_input.py", command = "python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect", revision = "075a08f909b866b7b19c8982733a319fe36054ef", result = "733 jobs inspected. No dynamic readiness inferred."},
@@ -412,6 +418,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "IOSurfaceRoot, IOCPU and IOMedia matched in all ten 32-class scans. No IOMobileFramebuffer or IOFramebuffer match. Process activity alone does not verify display.",
   "Early tests used the boot logo helper now archived in scripts/legacy. F43b records PID 1 execution only.",
   "F17 models bounded matching labels after TOPLST on 24 emulated sites. The F15 drivers and hardware policy remain unchanged.",
   "F16 host check passed 40 top-level publication and wait markers with the F15 kernel. No peripheral or storage changes.",
@@ -433,6 +440,7 @@ limits = [
 ]
 next_action = ["Verify an XNU-originated frame is submitted on the command-mode panel after screen acquisition."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "K70U-F44n/boot.lab.bin. Two active UI processes, IOSurfaceRoot match, 367785 bytes retained CRC OK, Android A successful."},
   {kind = "device", reference = "docs/archive/rothko-lab-f01-f26.md", command = "Read F09 boot_b header and pmsg after A recovery", revision = "3c5b6e9653fa78a49237f722d1b5900c8566e2a6", result = "K70U-F09/boot.lab.bin. 16 markers through LOCKIN. A recovered."},
   {kind = "device", reference = "docs/archive/rothko-lab-f01-f26.md", command = "Read F08 boot_b header and pmsg after A recovery", revision = "83bad2b0c4a6223f7275338a0cdfc4f4592ffb94", result = "K70U-F08/boot.lab.bin. 117 markers through COMMPG after 20 IRQMAP calls. A recovered."},
   {kind = "device", reference = "docs/archive/rothko-lab-f01-f26.md", command = "Read F07 boot_b header and pmsg after A recovery", revision = "58d83995424452d4465ffd2c46e9945812ac2e5b", result = "K70U-F07/boot.lab.bin. 68 markers through IRQMAP 16. A recovered."},
@@ -457,10 +465,15 @@ paths = ["drivers/NativeHidInput/**", "kits/rothko/InputProbe.cpp", "kits/rothko
 inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Input is disabled pending ABI validation."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
-findings = ["Android reports SPI6 on GICv3 INTID 303 and FocalTech on mtk-eint 4. Android binds focaltech_ts on spi6.0 with ten slots. DTBO specifies 100 units per pixel and a 15 MHz SPI ceiling. The legacy Goodix initialization is unsuitable for this unit. Input remains disabled."]
+findings = [
+  "No matching IOHIDDevice, IOHIDEventService or AppleMultitouchDevice. Android reports focaltech_ts.",
+  "Android reports SPI6 on GICv3 INTID 303 and FocalTech on mtk-eint 4. Android binds focaltech_ts on spi6.0 with ten slots. DTBO specifies 100 units per pixel and a 15 MHz SPI ceiling. The legacy Goodix initialization is unsuitable for this unit. Input remains disabled."]
 completion = ["Verify UI hit targets and key wake across lock cycles."]
-limits = ["No iOS 27.2.1 device evidence for this area."]
+limits = ["Provider census only. No device evidence for working input."]
 next_action = ["Identify the FocalTech controller and packet format before enabling a transport."]
+evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "K70U-F44n/boot.lab.bin. Two active UI processes, IOSurfaceRoot match, 367785 bytes retained CRC OK, Android A successful."},
+]
 
 [[area]]
 id = "gpu"
@@ -470,10 +483,15 @@ paths = ["scripts/legacy/boot_logo.*", "drivers/NativeMobileDisplay/**", "dts/ro
 inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["No native GPU driver selected."]
 procedure = ["Document GPU firmware, address translation and driver requirements."]
-findings = ["The archived boot_logo helper draws through the inherited framebuffer. Its output does not establish GPU acceleration.", "F17 models bounded matching labels after TOPLST on 24 emulated sites. The F15 drivers and hardware policy remain unchanged.", "F16 host check passed 40 top-level publication and wait markers with the F15 kernel. No peripheral or storage changes.", "F15 host build with the 283db29 callback: 93503488-byte strict fileset, 37 emulated call sites, no change to display or storage.", "The b1720a controller observation adds no MMIO stores and submits no GPU commands. b17209 preserves display routing and uses no GPU work. Only the existing display mutex and DSI START can be written. d02 only changes the DRM handoff condition. No GPU work is submitted. d01 uses DRM dumb buffers without GPU command submission. b17208 boot_logo.c uses CPU stores to boot display RAM only. It does not start the GPU or use the compositor. No native GPU driver selected."]
+findings = [
+  "No AGXAccelerator, AGXDevice, IOGPU or IOAccelerator match across ten snapshots.",
+  "The archived boot_logo helper draws through the inherited framebuffer. Its output does not establish GPU acceleration.", "F17 models bounded matching labels after TOPLST on 24 emulated sites. The F15 drivers and hardware policy remain unchanged.", "F16 host check passed 40 top-level publication and wait markers with the F15 kernel. No peripheral or storage changes.", "F15 host build with the 283db29 callback: 93503488-byte strict fileset, 37 emulated call sites, no change to display or storage.", "The b1720a controller observation adds no MMIO stores and submits no GPU commands. b17209 preserves display routing and uses no GPU work. Only the existing display mutex and DSI START can be written. d02 only changes the DRM handoff condition. No GPU work is submitted. d01 uses DRM dumb buffers without GPU command submission. b17208 boot_logo.c uses CPU stores to boot display RAM only. It does not start the GPU or use the compositor. No native GPU driver selected."]
 completion = ["Verify a rendered frame with independent completion evidence."]
-limits = ["No iOS 27.2.1 device evidence for this area."]
+limits = ["Provider census only. No device evidence for working gpu."]
 next_action = ["Document GPU firmware, address translation and driver requirements."]
+evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "K70U-F44n/boot.lab.bin. Two active UI processes, IOSurfaceRoot match, 367785 bytes retained CRC OK, Android A successful."},
+]
 
 [[area]]
 id = "network"
@@ -540,6 +558,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F44n strict fileset with 0 unresolved references and 0 stubs booted after local AVB verification.",
   "F44n native 23942800 bytes and strict 93536256 bytes. Zero unresolved and zero stubs. Local AVB verified 49795072 bytes.",
   "Decoder includes the Apple KeyStore daemon. No bundle or key changes.",
   "Static launch job inspection does not alter the volatile startup layout or any image.",
@@ -587,6 +606,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "K70U-F44n/boot.lab.bin. Two active UI processes, IOSurfaceRoot match, 367785 bytes retained CRC OK, Android A successful."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/build-iphone-linux.py DEPS OUT --trust-media ANCHOR --audit-crypto source --ram-var --fast-reset --graphics-seconds 25 and strict_fileset.py", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "Incremental kernel build, local strict fileset and signed boot verification passed."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "4067c61a05cd9fe958c8ab8629c843bbfa325e68", result = "Synthetic trace 313323 bytes. Replay of 115 patches passed."},
   {kind = "host", reference = "scripts/entry/var_input.py", command = "python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect", revision = "075a08f909b866b7b19c8982733a319fe36054ef", result = "733 jobs inspected. No dynamic readiness inferred."},
@@ -655,6 +675,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "SpringBoard PID 29 and backboardd PID 65 reached 728 and 1425 Unix calls. Both first sampled threads waited for port receive at the end. No recorded exit for either. No identification of the remote port.",
   "A service scan uses existing OSSymbol names and a matched service enumeration. Process scans include applekeystored. Timed runtime results pending.",
   "The BSD build exposes opaque tasks. Moved thread inspection to the Mach translation unit and added applekeystored as role 18 without renumbering proxies.",
   "The 733-entry 24B156 catalog includes regular SpringBoard and backboardd binaries with RunAtLoad and KeepAlive. No standalone com.apple.WindowServer entry. mobileactivationd and applekeystored each declare two Mach services without an explicit RunAtLoad flag.",
@@ -701,9 +722,10 @@ limits = [
   "F44b reached SIGSEGV after successful shared-region mapping. No evidence links the fault to a Data write. Elapsed fallback time does not identify a watchdog reset.",
 ]
 next_action = [
-  "Measure backboardd and SpringBoard service readiness beyond PID 1 call 8192, including display and input dependencies.",
+  "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "K70U-F44n/boot.lab.bin. Two active UI processes, IOSurfaceRoot match, 367785 bytes retained CRC OK, Android A successful."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/build-iphone-linux.py DEPS OUT --trust-media ANCHOR --audit-crypto source --ram-var --fast-reset --graphics-seconds 25 and strict_fileset.py", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "Incremental kernel build, local strict fileset and signed boot verification passed."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "4067c61a05cd9fe958c8ab8629c843bbfa325e68", result = "Synthetic trace 313323 bytes. Replay of 115 patches passed."},
   {kind = "host", reference = "scripts/entry/var_input.py", command = "python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect", revision = "075a08f909b866b7b19c8982733a319fe36054ef", result = "733 jobs inspected. No dynamic readiness inferred."},
