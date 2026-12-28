@@ -178,6 +178,13 @@ IOPATH 表明路径查询是否返回对象，IOCHILD 只说明子项迭代器�
 
 0016 在发送队列满且即将等待时，从持锁的端口提取接收进程 PID。仅对已由 BSD 入口识别的三个图形角色，每 PID 原子覆盖一条记录，下次进程枚举时才输出 MSEND。不收集端口名或消息正文。receiver 65535 表示未知或超过范围，队列深度和限制各在 255 饱和。seconds 对应读取快照时刻。消息编号为无符号 32 位。这个事件可能已经解除，需要和 LIVE 的线程数及等待提示一起看。AKSPID 记录打开时的进程，event 1 拒绝、2 成功。AKSSTATE 3 仍只报告选择器与结果。
 
+### F44z 刷新通知
+
+沿用 F44y 构建参数。参考 [NativeMobileDisplay](../drivers/NativeMobileDisplay/NativeLegacyDisplay.cpp) 的工作循环定时器，使用 [24B156 清单](https://github.com/dddqmmx/UniXNU-diting/blob/54b7cd546edd1124323e92cfff363812d05beaa9/configs/legacy-display-24B156.json) 的 `vsync_clients` 偏移 6840 和原生通知函数。保留原有 family 刷新属性。按 60 Hz 安排软件通知，不代表物理面板 VSYNC 中断或实际帧率。
+
+- MREFRESH 0 记录定时器周期（Mach 时间单位）和初次调度结果。1 是空闲检查，detail 是供电请求状态。空闲时每 250 ms 检查一次，每 16 次抽样一条。2 是从队列触发的定时，3 是调用通知函数后累计次数与目标频率，4 是续排失败。只有上电且存在订阅者才通知，错过截止时间时重新排期。
+- MKICK 分别记录订阅、待处理请求和供电状态。独立检查 MSWAP 和 MCOMMIT。即使 MKICK 进入多次也可能没有提交。给 IOFIND 和 IOOPEN 等的名称表追加 NativeLegacyDisplay 和 AppleKeyStoreUserClient，不改变旧编号。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
