@@ -32,6 +32,24 @@ extern "C" vm_offset_t ml_io_map(vm_offset_t pa, vm_size_t size) {
 static uint64_t mach_absolute_time() { return now; }
 static void absolutetime_to_nanoseconds(uint64_t t, uint64_t *out) { *out = t; }
 '''
+RENDER = r"""
+#include <string.h>
+struct backtrace_user_info { unsigned btui_error; uintptr_t btui_next_frame_addr; };
+#define BTUINFO_INIT {}
+static uintptr_t framePCs[6], nextFrame = 0x15430;
+static unsigned char stackData[0x5440];
+static unsigned backtrace_user(uintptr_t *p, unsigned n, void *, backtrace_user_info *info) {
+    assert(n == 4);
+    memcpy(p, framePCs, n * sizeof(*p));
+    info->btui_next_frame_addr = nextFrame;
+    return n;
+}
+static int copyin(uintptr_t addr, void *out, size_t n) {
+    if (addr < 0x10000 || addr > 0x15440 || n > 0x15440 - addr) return 1;
+    memcpy(out, stackData + (addr - 0x10000), n);
+    return 0;
+}
+"""
 MAIN = r'''
 int main() {
     rothkoMapLabLog();
@@ -108,6 +126,23 @@ int main() {
         rothkoIORequest("backboardd", "IOMETHOD", "IOMobileFramebufferUserClient", 82, 0);
     rothkoIORequest("backboardd", "IOMETHOD", "IOMobileFramebufferUserClient", 82, 0xe00002c2);
     rothkoIORequest("backboardd", "IOMETHOD", "IOMobileFramebufferUserClient", 5, 0);
+    const uintptr_t quartz = 0x1842d4000ULL + 0x10000;
+    framePCs[2] = quartz + 0x94354;
+    framePCs[3] = quartz + 0x32154;
+    framePCs[4] = quartz + 0xa348;
+    framePCs[5] = quartz + 0x9420;
+    stackData[0x130] = 247;
+    stackData[0x1a8] = 7;
+    stackData[0x11c] = 1;
+    rothko_render_sample(framePCs, 6, 1); // mismatched caller
+    memcpy(stackData + 0x5438, &framePCs[4], 8);
+    rothko_render_sample(framePCs, 6, 2);
+    nextFrame += 16;
+    rothko_render_sample(framePCs, 6, 3); // copyin fails
+    nextFrame -= 16;
+    framePCs[5]++;
+    rothko_render_sample(framePCs, 6, 4); // different stack
+    rothkoTrace35("MSLIMIT", 8192, 8192, 32768);
     rothkoIORequest("SpringBoard", "MSABI", nullptr, 40, 1);
     rothkoIORequest("backboardd", "MSABI", nullptr, 40, 1);
     rothkoIORequest("backboardd", "MSABI", nullptr, 32, 0);
@@ -286,7 +321,10 @@ def run(compiler):
         log = log.replace(guard, '#if 1\n        uint64_t tcr;')
         log = log.replace(read_tcr, 'tcr = (26ULL << 16) | 21;')
         source = media / "test.cpp"
-        source.write_text("#define ROTHKO_MOBILE_DISPLAY 1\n" + HOST + log + MAIN)
+        patch = (ROOT / "patches/xnu/ios27/0017-display-wait.patch").read_text()
+        helper = patch[patch.index("+static void\n+rothko_render_sample"):patch.index("+void rothko_display_wait")]
+        sample = "\n".join(line[1:] for line in helper.splitlines())
+        source.write_text("#define ROTHKO_MOBILE_DISPLAY 1\n" + HOST + log + RENDER + sample + MAIN)
         exe = d / "trace.exe"
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         data = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
@@ -318,6 +356,9 @@ def run(compiler):
         assert "APPSTACK pid=29 frames=1 error=0" in lines
         assert "APPFRAME pid=29 index=0 pc=0x190000120" in lines
         assert sum(line.startswith("IOMETHOD ") for line in lines) == 48
+        assert "MSLIMIT width=8192 height=8192 row_bytes=32768" in lines
+        assert [s for s in lines if s.startswith("MRENDER ")] == [
+            "MRENDER sample=2 status=247 entries=7 updated=1"]
         assert [line for line in lines if line.startswith("MSABI ")] == [
             "MSABI actor=2 bytes=40 version_ok=1", "MSABI actor=2 bytes=32 version_ok=0"]
         assert "MSURFOP selector=7 calls=32 result=0x00000000" in lines

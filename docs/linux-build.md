@@ -216,6 +216,13 @@ F45a 的线程已从 IOServiceGetMatchingServices 返回，空枚举后在 Quart
 
 MSTACK site 1201 对应 AGXAccelerator 查找，1213 对应 IOSurfaceRootUserClient 初始化，1200 对应方法 0，1004、1005、1082 为移动显示调用。各保留两份。F45c 对照中 52 至 77 秒每 5 秒约新增 600 次 BSD 调用，多次采到 madvise。第 4 次保护选项查询后，对该进程的 madvise（75）保留六份稀疏栈以确认来源，不能凭快照把它直接归给渲染线程。总计仍最多 22 份。
 
+### F45e 首次分配前的更新状态
+
+沿用 F45d 的 80 秒参数。24B156 的两处 AGX 查找在失败后各自有返回路径。第一处位于 CADeviceInfo 的对齐初始化。四次 madvise 经过 QuartzCore 的更新函数（+0x2e004 到 +0x33670），其中 +0x32154 在释放前一次更新的数据后。单凭这些调用无法判断有没有可画内容。
+
+- MRENDER 仅针对当前 backboardd 线程。把四处返回地址与本机 24B156 的位置及同一个缓存偏移相核对，复核栈记录后读取三个定长整数。+0x2e030 与 +0x2e048 的栈布局给出 0x5430 的差值。status 是局部 +0x130 的低字节，entries 为 +0x1a8 的列表计数，updated 为 +0x11c 的标志。后两者都不能当成帧数。任何位置不匹配、超界或读取失败均跳过。不跟随帧中的对象指针。
+- MSLIMIT 来自 F45d 已验证的 IOSurface 同步内联回复。按 24B156 IOSurfaceClientGetPropertyMaximum 中的键名和字段顺序，+8 为每行字节数上限，+16 为宽度上限，+24 为高度上限。与 1220 × 2712 的 BGRA 最低需求比较。上限符合不能代替实际分配证据。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
