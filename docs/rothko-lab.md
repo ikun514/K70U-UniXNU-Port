@@ -391,3 +391,11 @@ F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在�
 - 主机检查原生内核 `gT0Sz=21`、`gT1Sz=26`，用户与内核地址宽度函数依次返回 43、38。未到达首卷读取，缺少 `VMABI` 实机读数。
 - HS-G1 策略读取 105.13 MiB/s，认证 175,670 µs。只读绑定、`ACCEPT`、`SYS_MOUNT_OK: /dev/disk3s1`、`DYLD_FLAGS_8`。挂载点、md0 块设备身份及记录文件查询均成功，`VARPATH 0/0/0`。随后 `RAMVAR stage=4 error=2 dirs=0`，需定位挂载内部的 ENOENT。
 - 和 F44c 相同，首个候选 `INIT index=0 errno=2` 后有影子进程清理、`ENTRY` 和 `SWITCH new_pid=1 old_shadow=1 new_shadow=0`。随后出现 `K70PAN`，仅保留带 PC、LR 和保存状态的格式串。未到 `INIT index=1`，无 CALL、FAULT、REASON、BREAK 或 FAIL。本轮早于 F44b/c 的 libobjc 故障，尚不能判定用户地址调整的效果。Android 复位字段为 reboot 和 bootloader。
+
+### F44e 真机结果
+
+内核源码 `9723e62`，产物 `K70U-F44e/boot.lab.bin`，固件 `966c370:f44`。保留 F44d 构建参数、HS-G1、上游所有者信任及机内策略。原生内核 23,938,616 字节，严格预链接 93,536,256 字节，0 未解析引用、0 存根。AVB 校验覆盖 49,786,880 字节。仅刷 `boot_b`，正常切槽，A 可用、B 余 6 次。237 秒 ADB 恢复，253 秒 Android A 完成启动，SELinux Enforcing。pmsg 共 5,248 字节。
+
+- 策略读取 105.12 MiB/s，认证 176,487 µs。`ACCEPT`、`SYS_MOUNT_OK: /dev/disk3s1`、`DYLD_FLAGS_8`。首次实测 `VMSTART user_bits=43 kernel_bits=38 tg0=0`。
+- 用独立的 32 MiB RAM 块设备取代 md0，保留原空卷及本机目录输入。只在只读联合挂载核对后发布。`VARVOL attempt=0 observed=15 matches=1` 表示唯一卷的 UUID、提供者、可写属性和 BSD 节点都通过检查。`VARPATH 0/0/0`、`VARMNT error=0 flags=24`、`VRWR01`、`RAMVAR stage=8 error=0 dirs=31`。挂载后核对了卷设备、APFS、可写、nosuid 和 nodev，完成 31 个目录和 43,016 字节记录文件的写入。重启即丢弃。67 个 LOOKUP 都在初始设置期间，不能用于推断用户服务的文件需求。
+- `ENTRY` 和 `SWITCH` 后出现 `KSTATE`，随后 `K70PAN`。ESR 为 `0x72000002`。按文件集中 com.apple.kernel 的 `__TEXT_EXEC` 段内偏移 0x5c464 对照同次原生内核和指令，PC 位于 `ipc_kobject_disable_locked+0x38`，为数据指针认证异常。未见第二个 INIT、用户缺页或系统调用。F44d 只有格式串，两轮在同一阶段停止。下一轮核对用户地址宽度配置的生效时机，保持认证检查完整。
