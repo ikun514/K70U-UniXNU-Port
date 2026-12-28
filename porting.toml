@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "115 patches applied with a separate EXEC tag for system image replacement.",
   "Opt-in --fast-reset requires --trust-media, source crypto and --ram-var. Disabled by default.",
   "The 115-patch 24B156 replay includes a development-only read-only public state handler.",
   "The 114-patch 24B156 replay includes bounded backtrace_user samples for PID 1 at __pthread_kill and abort_with_payload.",
@@ -43,6 +44,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "f8a074f8ead8ba4ba60502173c0555a2a58031cc", result = "313102-byte synthetic baseline and fast reset simulations passed with forced writer, 430-byte suffix and rolling slot cases."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "972fe417e12e5b74d7b13330e8038d4c8b2da101", result = "Synthetic 313070-byte baseline and isolated fast-reset pilot passed, including corruption and retry simulations. Device retention unconfirmed."},
   {kind = "host", reference = "patches/xnu/ios27/0012-public-state.patch", command = "python scripts/resolve-iphone.py DEPS", revision = "590651770fe2241a394f121d9de1dc67a12291d5", result = "115 patches applied. Native kernel build succeeded. Runtime state lookup pending."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "ba1e3c29e3f193ce48c6d27bba39524e0e6fa142", result = "313070-byte synthetic trace and 114-patch replay passed. Signal path not yet tested on device."},
@@ -77,6 +79,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Frozen trace simulations also suppress cache and event watchdog refreshes after the target.",
   "F44k captured remaining=5 with valid B slot metadata. First trace CRC at call 8192 verified but 430 bytes followed. A returned after 648 seconds. Fast retries not confirmed.",
   "Only the vendor MT6989 restart request is used after a trace CRC readback. No boot slot writes or scratch registers. A valid decreasing B retry count and intact trace are required to request an early restart.",
   "F44j fell back to Android A in 612 seconds. Three vendor records match its compressed size, with one retained UFS start. Actual XNU attempt count unknown.",
@@ -114,6 +117,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "f8a074f8ead8ba4ba60502173c0555a2a58031cc", result = "313102-byte synthetic baseline and fast reset simulations passed with forced writer, 430-byte suffix and rolling slot cases."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "972fe417e12e5b74d7b13330e8038d4c8b2da101", result = "K70U-F44k/boot.lab.bin. PID 1 passed the previous abort and reached at least 9217 calls. SpringBoard activation candidate, no display confirmation."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "972fe417e12e5b74d7b13330e8038d4c8b2da101", result = "Synthetic 313070-byte baseline and isolated fast-reset pilot passed, including corruption and retry simulations. Device retention unconfirmed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ba1e3c29e3f193ce48c6d27bba39524e0e6fa142", result = "K70U-F44j/boot.lab.bin. RAMVAR 8/0/31, 81/81, call 2854 ENOENT then SIGABRT at call 2858."},
@@ -268,6 +272,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F44k host replay verified the CRC before 430 trailing bytes. The pilot freezes forced and rolling writers before CRC readback.",
   "HS-G1 measured 104.87 MiB/s. The pilot observed A/B priorities 6/7 via one READ(10) at LBA 8. Android A recovered with B remaining zero.",
   "The pilot reads one 4 KiB sector at LBA 8 through READ(10) only after GPT header, entries and exact misc location checks. Only CRC-checked slot fields are inspected.",
   "The F44j trace regression checks the terminal events independently of positive cache reads. HS-G1 and the owner policy are unchanged.",
@@ -309,6 +314,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "f8a074f8ead8ba4ba60502173c0555a2a58031cc", result = "313102-byte synthetic baseline and fast reset simulations passed with forced writer, 430-byte suffix and rolling slot cases."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "972fe417e12e5b74d7b13330e8038d4c8b2da101", result = "K70U-F44k/boot.lab.bin. PID 1 passed the previous abort and reached at least 9217 calls. SpringBoard activation candidate, no display confirmation."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "972fe417e12e5b74d7b13330e8038d4c8b2da101", result = "Synthetic 313070-byte baseline and isolated fast-reset pilot passed, including corruption and retry simulations. Device retention unconfirmed."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "ba1e3c29e3f193ce48c6d27bba39524e0e6fa142", result = "313070-byte synthetic trace and 114-patch replay passed. Signal path not yet tested on device."},
@@ -500,6 +506,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The existing --fast-reset option still requires source crypto, owner media and a volatile RAM volume.",
   "F44k used the gated public state query, 384 MiB memory request and opt-in reset pilot. Strict prelink remained at zero unresolved references and zero stubs.",
   "Existing RAM volume, HS-G1, VerifiedRoot owner policy and AVB layout are retained.",
   "The native Linux build completed with the 24B156 sysctl handler and source crypto.",
@@ -539,6 +546,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "f8a074f8ead8ba4ba60502173c0555a2a58031cc", result = "313102-byte synthetic baseline and fast reset simulations passed with forced writer, 430-byte suffix and rolling slot cases."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "972fe417e12e5b74d7b13330e8038d4c8b2da101", result = "K70U-F44k/boot.lab.bin. PID 1 passed the previous abort and reached at least 9217 calls. SpringBoard activation candidate, no display confirmation."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "972fe417e12e5b74d7b13330e8038d4c8b2da101", result = "Synthetic 313070-byte baseline and isolated fast-reset pilot passed, including corruption and retry simulations. Device retention unconfirmed."},
   {kind = "host", reference = "patches/xnu/ios27/0012-public-state.patch", command = "python scripts/resolve-iphone.py DEPS", revision = "590651770fe2241a394f121d9de1dc67a12291d5", result = "115 patches applied. Native kernel build succeeded. Runtime state lookup pending."},
@@ -599,6 +607,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F44l distinguishes image replacement from initial activation and reports bytes after a valid reset checksum.",
   "Four positive kevent_id results, successful activation matching SpringBoard at PID 29 and 81 matching xpcproxy. No terminal signal, panic or evidence of GUI readiness.",
   "Simulated retries keep the first pmsg byte-identical. Missing or truncated terminal CRC, invalid slot metadata and unexpected watchdog state do not trigger the retry shortcut.",
   "The new query is limited to platform binaries or holders of the state entitlement. It calls get_lockdown_mode_state, preserving the existing policy and state source.",
@@ -640,6 +649,7 @@ next_action = [
   "Correlate xpcproxy image replacements, SpringBoard lifecycle and IOService readiness. Verify terminal CRC across retries.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "f8a074f8ead8ba4ba60502173c0555a2a58031cc", result = "313102-byte synthetic baseline and fast reset simulations passed with forced writer, 430-byte suffix and rolling slot cases."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "972fe417e12e5b74d7b13330e8038d4c8b2da101", result = "K70U-F44k/boot.lab.bin. PID 1 passed the previous abort and reached at least 9217 calls. SpringBoard activation candidate, no display confirmation."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "972fe417e12e5b74d7b13330e8038d4c8b2da101", result = "Synthetic 313070-byte baseline and isolated fast-reset pilot passed, including corruption and retry simulations. Device retention unconfirmed."},
   {kind = "host", reference = "patches/xnu/ios27/0012-public-state.patch", command = "python scripts/resolve-iphone.py DEPS", revision = "590651770fe2241a394f121d9de1dc67a12291d5", result = "115 patches applied. Native kernel build succeeded. Runtime state lookup pending."},
