@@ -114,6 +114,16 @@ python3 scripts/build-iphone-linux.py ../deps ../build-f44-pilot \
 - `APPCALL` 汇总 PID 小于 512 的指定进程的 BSD 调用，跨线程覆盖，未观察到同步返回时保留 0xffffffff。`APPERROR` 保留最近一次非零值。两者均不能单独定位阻塞调用。结合 `SPAWN`、`EXEC`、`CHILD` 和本地 `var_input.py --inspect --spawns PMSG` 解析的程序路径核对。
 - `REGISTRY` 记录可见的类及枚举规模。`SERVICES` 仅对有效且非空的匹配集报告缺失。类已载入、服务已匹配和用户客户端可用是三个独立条件。使用同一版本的 `boot_trace.py` 解码。
 
+### F44o 单帧显示检查
+
+仅在这台 N12 36 实验机上给 F44n 追加 `--boot-frame`。使用同一套源码构建时选择的 XNU 自带 `pexpert/AppleBoot.h`。编译前无需复制图像。默认构建不开启此功能。
+
+1. 在 Android A 回读实时 FDT，确认 `/chosen/atag,videolfb` 指定 `n12_36_02_0b_dsc_cmd_lcm_drv`、帧缓冲独立保留范围为 `[0xfd91f000, 0xfffff000)`，显示同步组、DSI0、叠加层寄存器页与 [b1720a](archive/rothko-lab-f01-f26.md#b1720a-刷新后的控制器状态) 一致。此项由上机前的主机检查完成。
+2. 在 XNU 第一次服务快照检查当前控制台。只允许 1220 × 2712、32 位、行距 4992、无旋转或偏移的首层。逐页核对地址，只在继承的同步组 0、寄存器组掩码 7、单一对应图层与 DSI 空闲时写帧。提交前重新检查，沿用已有时钟、路由和显示模式。
+3. 解码时依次检查 `GOP`、`SCANOUT`、`FBMAP`、`FBPAGE`（仅映射不符时出现）和 `PANEL`。后者的 ink 和 readback 分别是绘制与读回的非黑像素数。pulse 为 0 表示没有提交，1 表示未观测到忙位上升，2 表示仅上升，3 表示看到忙位升起后回落。以现场观察确认屏幕内容。单帧结果不能证明移动帧缓冲服务、用户态合成或 HID 事件已经可用。
+
+在主机上运行 `clang++ -std=c++17 drivers/RothkoRamMedia/Test/test_panel.cpp -o /tmp/test_panel && /tmp/test_panel` 可检查模拟寄存器和帧缓冲边界。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。

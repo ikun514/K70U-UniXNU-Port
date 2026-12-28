@@ -487,3 +487,12 @@ F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在�
 10 次有效注册表遍历均看到 66 个提供者。32 项中仅 IOSurfaceRoot、IOCPU、IOMedia 匹配。IOAESAccelerator、AppleEffaceableStorage、IOCryptoAccelerator、IOHIDDevice、IOHIDEventService 已有类但没有匹配实例。IOMobileFramebuffer、IOFramebuffer、AGX、IOGPU、AppleMultitouchDevice、AppleKeyStore、AppleSEPManager 和 AppleSEPKeyStore 未见匹配。副核请求与运行计数均为 0，定时器掩码 1。尚无 UI 就绪或哪个服务导致等待的证据。
 
 首轮保留 367,785 字节，单起点，`RESET remaining=5 crc=ok trailing=0`。6 次加载，首段 RTC 间隔 173 秒，后续可测间隔 21/22/21/22 秒（含固件）。298 秒 ADB 恢复，314 秒 Android A 启动完成，SELinux Enforcing。A 成功，B 优先级和次数均归零。下一步只在实际交接参数匹配时验证 N12 36 的 XNU 启动画面，独立核对移动帧缓冲服务。
+
+### F44o 真机结果
+
+源码 `07fab8f`，镜像 `K70U-F44o/boot.lab.bin`，固件 `966c370:f44`。F44n 基线上追加 [单帧显示检查](linux-build.md#f44o-单帧显示检查)。24B156 原生内核 23,960,504 字节，严格预链接 93,536,256 字节，0 未解析引用、0 存根，AVB 验证 49,795,072 字节。Android A 实时 FDT 确认 N12 36、保留区与显示寄存器范围。仅刷 `boot_b`，标准切槽，A 成功、B 余 6 次。
+
+- `GOP` 为 1220 × 2712、行距 4992。`SCANOUT` 核对 32 位深度、启动参数及控制台物理基址均匹配。`FBMAP` 地址对齐，逐页核对通过。
+- `PANEL ink=0 readback=0 pulse=0`。首次服务快照时显示寄存器映射或就绪检查失败，尚未写入启动图，未触发 DSI 提交。现场可能有短暂闪动，画面内容未确认。下一步拆分映射、DSI 模式与忙位、同步组和叠加层拒绝原因，保留写入前检查。
+- HS-G1 104.89 MiB/s，`ACCEPT`、`DYLD_FLAGS_8`、81/81 分卷、`SYS64K`。窗口在第 25 秒 PID 1 #12890 到期。SpringBoard PID 29 累计 661 次，backboardd PID 65 累计 1,392 次，两者首个枚举线程均在等端口接收。末次匹配仍为 IOSurfaceRoot、IOCPU、IOMedia。
+- 367,400 字节单起点，`RESET remaining=5 crc=ok trailing=0`。首段 RTC 173 秒，后续可测间隔 22/22/21/22 秒。298 秒 ADB 恢复，314 秒 Android A 启动完成，SELinux Enforcing。A 成功、B 次数与优先级归零。
