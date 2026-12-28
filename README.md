@@ -2,7 +2,7 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
-**[F44f](docs/rothko-lab.md#f44f-真机结果) 真机已进入 `launchd` 事件循环。** 同一次启动中，可写的临时 `/private/var` 初始化成功，81 个编号分卷读取和共享缓存映射完成，SystemOS 达到 `SYS32K`。[F44h](docs/rothko-lab.md#f44h-真机结果) 记录到 PID 1 的 22 次成功派生，随后触发内存压力相关的内核恐慌。[F44i](docs/rothko-lab.md#f44i-真机结果) 请求 384 MiB 内存后推进至第 2,856 次系统调用，PID 1 因 `SIGABRT` 退出。尚未证实 `backboardd` 或 `SpringBoard` 启动。实验机已自动回退 Android A。
+**[F44f](docs/rothko-lab.md#f44f-真机结果) 真机已进入 `launchd` 事件循环。** 同一次启动中，可写的临时 `/private/var` 初始化成功，81 个编号分卷读取和共享缓存映射完成，SystemOS 达到 `SYS32K`。[F44h](docs/rothko-lab.md#f44h-真机结果) 记录到 PID 1 的 22 次成功派生，随后触发内存压力相关的内核恐慌。[F44i](docs/rothko-lab.md#f44i-真机结果) 请求 384 MiB 内存后推进至第 2,856 次系统调用，PID 1 因 `SIGABRT` 退出。[F44j](docs/rothko-lab.md#f44j-真机结果) 捕获到缺失的只读系统状态查询。尚未证实 `backboardd` 或 `SpringBoard` 启动。实验机已自动回退 Android A。
 
 [真机日志](docs/rothko-lab.md) · [构建说明](docs/linux-build.md) · [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目](docs/mt6989.md)
 

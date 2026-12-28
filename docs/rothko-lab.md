@@ -434,3 +434,11 @@ F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在�
 - HS-G1 104.89 MiB/s，认证 176,471 µs。机内策略与所有者信任不变。`ACCEPT`、`SYS_MOUNT_OK: /dev/disk3s1`、`DYLD_FLAGS_8`，VMSTART 和 VMABI 均为 43/38/0。RAMVAR 8/0/31、81/81、REGION 83/105/0，达到 SYS16K，未见 SYS32K。两次服务采样结果同 F44h，计时器掩码 1。
 - 24 条程序激活记录中 22 次成功。PID 1 的 23 次派生中 #920 返回 ENOENT，其余成功。失败的两项激活与 F44h 相同。本机 `var_input.py --inspect --spawns PMSG` 自 `857a512` 起也读取 launchd 的 XML 字符串和 MSUEarlyBootTask 的固定字符串，能关联这两轮的所有激活标识。两者未阻止后续程序执行。
 - 没有复现内存恐慌。44 次直接 kevent_id 返回均为 0 个事件。末次 `LAST #2856 syscall=328 return error=0`，即 `__pthread_kill`，随后 `REASON status=6 namespace=2 reason=6`、`CLEAN status=6 shadow=0 current_init=1`。未见 BREAK、FAIL、K70PAN。还需定位终止线程的用户栈和 #2048 之后的错误。此次未独立测量内核可用内存大小。
+
+### F44j 真机结果
+
+内核源码 `ba1e3c2`，产物 `K70U-F44j/boot.lab.bin`，固件 `966c370:f44`。原生内核 23,939,488 字节，严格预链接 93,536,256 字节，0 未解析引用、0 存根，AVB 覆盖 49,790,976 字节。仅刷 `boot_b`，正常切槽后确认 A 可用，B 余 6 次。596 秒 ADB 恢复，612 秒 Android A 启动完成，SELinux Enforcing。pmsg 共 265,628 字节，只有一项 UFSIN!。厂商环中匹配本次压缩长度 49,767,257 的记录有三条。无法据此确定执行过几次 XNU 或哪一次留下日志。
+
+- 保持原策略和所有者信任。HS-G1 105.00 MiB/s，认证 176,484 µs。`ACCEPT`、`SYS_MOUNT_OK: /dev/disk5s1`、`DYLD_FLAGS_8`、RAMVAR 8/0/31、81/81、82 次 SIGDONE 成功、REGION 83/105/0、SYS16K。519 个缺页样本全为 0。实测 max_mem 为 402,653,184 字节，#2858 时可用页计数 33,473。
+- 24 条程序激活、22 次 PID 1 派生成功，#925 返回 ENOENT。40 次直接 kevent_id 返回均为 0 个事件。服务快照同 F44h。sysstatuscheck 和 prng_seedctl 的启动项未显式要求 RequireSuccess，后续 launchd_cache_loader 和 init_exclavekit 均成功退出。
+- #2854 `__sysctl` 返回 ENOENT。#2858 `__pthread_kill` 返回 0，随后 REASON 6/2/6、CLEAN 6/0/1。未见 BREAK、FAIL、K70PAN。用主程序头和共享区域滑移核对 24 帧回溯，launchd +0x24f68 的前一条调用为 os_lockdown_mode_enabled。libsystem_darwin +0x52c0 前的失败分支对应 `security.mac.lockdown_mode_state_public`。24B156 原版有该只读整数接口，当前内核只有内部状态项。F44i 和 F44j 连续两轮在信号 6 终止。下一轮需保留调用者资格检查并返回内核实际状态，不更改策略。
