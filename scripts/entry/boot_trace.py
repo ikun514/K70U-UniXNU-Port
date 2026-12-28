@@ -31,14 +31,27 @@ IO_CLASSES = (
         "IOPlatformExpertDevice", "IOHIDEventDriver", "IOHIDEventServiceUserClient",
         "AppleMCCSControl", "AppleEmbeddedOSSupportHost", "AppleHIDTransportDevice",
         "AppleMultitouchSPI", "IOGPUDeviceUserClient", "AppleDisplayCrossbar",
+        "IODeviceTree:/arm-io", "IODeviceTree:/arm-io/disp0", "IODeviceTree:/arm-io/clcd",
+        "IODeviceTree:/arm-io/displaypipe", "IODeviceTree:/arm-io/dispext0",
+        "IODeviceTree:/arm-io/exdisplaypipe", "IODeviceTree:/chosen", "arm-io", "disp0", "clcd",
+        "displaypipe", "exdisplaypipe", "dispext0", "device_type", "display-subsystem",
+        "dot-pitch", "dot-pitch-float", "display-timing-info", "IOMFBDisplayRefresh",
+        "IOMFBNumLayers", "IOFBDependentID", "IOFBDependentIndex", "IOFBOnline",
+        "IOFBMainDisplay", "IOFBDisplayType", "DisplayVendorID", "DisplayProductID",
+        "DisplayAttributes", "display-size", "display-id", "display-count", "display-pipes",
+        "panel-id", "IOHIDEventServiceProperties",
 )
 IO_REQUESTS = {
+    "IOPATH": "role target reserved found", "IOCHILD": "role target reserved iterator",
+    "IOPROP": "role target reserved direct",
     "IOFIND": "role target reserved result", "IOITER": "role target reserved iterator",
     "IONOTIFY": "role target notification registered", "IOOPEN": "role target type result",
     "IOMETHOD": "role target selector result",
 }
 FIELDS = {
     **IO_REQUESTS,
+    "APPTRAP": "pid pc lr", "APPESR": "pid role esr",
+    "APPSTACK": "pid frames error", "APPFRAME": "pid index pc",
     "FRAMEPATH": "phase firmware intsta",
     "DSIEN": "step con intsta",
     "DSISNAP": "stage valid reserved",

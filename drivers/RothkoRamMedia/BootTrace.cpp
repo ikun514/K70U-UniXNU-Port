@@ -117,6 +117,13 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "LIVE")) {
         static unsigned samples;
         if (!same(kind, "WINDOW") && next(samples) > 640) return 0;
+    } else if (same(kind, "APPTRAP") || same(kind, "APPESR") ||
+               same(kind, "APPSTACK") || same(kind, "APPFRAME")) {
+        static unsigned traps;
+        if (next(traps) > 64) return 0;
+    } else if (same(kind, "IOPATH") || same(kind, "IOCHILD") || same(kind, "IOPROP")) {
+        static unsigned discovery[3];
+        if (a < 1 || a > 3 || !b || next(discovery[a - 1]) > 96) return 0;
     } else if (same(kind, "IOFIND") || same(kind, "IOITER") || same(kind, "IONOTIFY") ||
                same(kind, "IOOPEN") || same(kind, "IOMETHOD")) {
         // Per-role budgets prevent IOSurface traffic from hiding later matches.
@@ -191,7 +198,16 @@ extern "C" void rothkoIORequest(const char *actor, const char *op, const char *n
         "AppleM2ScalerCSCDriver", "AppleDCP", "IOMFB", "AppleBacklightDisplay",
         "IOPlatformExpertDevice", "IOHIDEventDriver", "IOHIDEventServiceUserClient",
         "AppleMCCSControl", "AppleEmbeddedOSSupportHost", "AppleHIDTransportDevice",
-        "AppleMultitouchSPI", "IOGPUDeviceUserClient", "AppleDisplayCrossbar"
+        "AppleMultitouchSPI", "IOGPUDeviceUserClient", "AppleDisplayCrossbar",
+        "IODeviceTree:/arm-io", "IODeviceTree:/arm-io/disp0", "IODeviceTree:/arm-io/clcd",
+        "IODeviceTree:/arm-io/displaypipe", "IODeviceTree:/arm-io/dispext0",
+        "IODeviceTree:/arm-io/exdisplaypipe", "IODeviceTree:/chosen", "arm-io", "disp0", "clcd",
+        "displaypipe", "exdisplaypipe", "dispext0", "device_type", "display-subsystem",
+        "dot-pitch", "dot-pitch-float", "display-timing-info", "IOMFBDisplayRefresh",
+        "IOMFBNumLayers", "IOFBDependentID", "IOFBDependentIndex", "IOFBOnline",
+        "IOFBMainDisplay", "IOFBDisplayType", "DisplayVendorID", "DisplayProductID",
+        "DisplayAttributes", "display-size", "display-id", "display-count", "display-pipes",
+        "panel-id", "IOHIDEventServiceProperties",
     };
     unsigned id = 0;
     if (name) {

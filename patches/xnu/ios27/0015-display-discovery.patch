@@ -1,0 +1,105 @@
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -81,4 +81,18 @@
+ }
+ 
++// No user memory reads in the EL0 exception path.
++void rothko_display_trap(uint64_t, uint64_t, uint64_t);
++void
++rothko_display_trap(uint64_t pc, uint64_t lr, uint64_t esr)
++{
++	if (!rothkoWindow()) return;
++	proc_t p = current_proc();
++	unsigned role = rothko_role(p);
++	if (role != 1 && role != 2) return;
++	unsigned pid = (unsigned)proc_pid(p);
++	rothkoTrace35("APPTRAP", pid, pc, lr);
++	rothkoTrace35("APPESR", pid, role, esr);
++}
++
+ struct rothko_activity {
+ 	unsigned role, count;
+diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
+--- a/osfmk/arm64/sleh.c
++++ b/osfmk/arm64/sleh.c
+@@ -1543,4 +1543,8 @@
+ 	}
+ 
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	extern void rothko_display_trap(uint64_t, uint64_t, uint64_t);
++	rothko_display_trap(get_saved_state_pc(state), get_saved_state_lr(state), esr);
++#endif
+ 	codes[1] = get_saved_state_pc(state);
+ 	exception_triage(exception, codes, numcodes);
+diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -1653,4 +1653,16 @@
+ 		    (uint32_t)exit_reason->osr_code : 0;
+ 		rothkoTrace35("CHILD", proc_getpid(p), (unsigned)rv, cause);
++		extern unsigned rothkoWindow(void);
++		if (p == current_proc() && exit_reason && exit_reason->osr_namespace == OS_REASON_SIGNAL &&
++		    exit_reason->osr_code == SIGTRAP && rothkoWindow() &&
++		    (!strncmp(p->p_comm, "SpringBoard", sizeof(p->p_comm)) ||
++		    !strncmp(p->p_comm, "backboardd", sizeof(p->p_comm)))) {
++			uintptr_t frames[16] = {0};
++			struct backtrace_user_info info = BTUINFO_INIT;
++			unsigned n = backtrace_user(frames, 16, NULL, &info);
++			rothkoTrace35("APPSTACK", proc_getpid(p), n, (unsigned)info.btui_error);
++			for (unsigned i = 0; i < n && i < 16; ++i)
++				rothkoTrace35("APPFRAME", proc_getpid(p), i, frames[i]);
++		}
+ #endif
+ 	}
+diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
+--- a/iokit/Kernel/IOUserClient.cpp
++++ b/iokit/Kernel/IOUserClient.cpp
+@@ -3404,4 +3404,15 @@
+ }
+ 
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++// Paths and property names are compared to a fixed list and never persisted.
++static void
++rothko_tree_result(const char *op, const char *key, bool present)
++{
++	if (!rothkoWindow()) return;
++	char actor[32] = {};
++	proc_selfname(actor, sizeof(actor));
++	rothkoIORequest(actor, op, key, 0, present);
++}
++#endif
+ /* Routine io_registry_entry_from_path */
+ kern_return_t
+@@ -3433,4 +3444,7 @@
+ 	}
+ 
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	rothko_tree_result("IOPATH", path, entry != nullptr);
++#endif
+ 	*registry_entry = entry;
+ 
+@@ -3484,4 +3498,7 @@
+ 	if ((KERN_SUCCESS == err) && (KERN_SUCCESS == res)) {
+ 		entry = IORegistryEntry::fromPath(cpath);
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++		rothko_tree_result("IOPATH", cpath, entry != nullptr);
++#endif
+ 		res = entry ? kIOReturnSuccess : kIOReturnNotFound;
+ 	}
+@@ -3657,4 +3674,7 @@
+ 
+ 	obj = regEntry->copyProperty(name);
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	rothko_tree_result("IOPROP", name, obj != nullptr);
++#endif
+ 	if (obj) {
+ 		return obj;
+@@ -4227,4 +4247,7 @@
+ 	*iterator = IOUserIterator::withIterator(entry->getChildIterator(
+ 		    IORegistryEntry::getPlane( plane )));
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	rothko_tree_result("IOCHILD", entry->getName(), *iterator != nullptr);
++#endif
+ 
+ 	return kIOReturnSuccess;

@@ -80,6 +80,13 @@ int main() {
     for (unsigned i = 0; i < 60; ++i)
         rothkoIORequest("backboardd", "IOMETHOD", "IOSurfaceRootUserClient", 7, 0);
     rothkoIORequest("backboardd", "IOOPEN", "IOSurfaceRoot", 3, 0);
+    rothkoIORequest("backboardd", "IOPATH", "IODeviceTree:/arm-io", 0, 1);
+    rothkoIORequest("backboardd", "IOPATH", "private-path", 0, 1);
+    rothkoIORequest("SpringBoard", "IOPROP", "dot-pitch", 0, 0);
+    rothkoTrace35("APPTRAP", 29, 0x190000120, 0x191112220);
+    rothkoTrace35("APPESR", 29, 1, 0xf2000001);
+    rothkoTrace35("APPSTACK", 29, 1, 0);
+    rothkoTrace35("APPFRAME", 29, 0, 0x190000120);
     rothkoTrace35("REGISTRY", 731, 36, 0x6080);
     rothkoTrace35("SERVICES", 731, 65534, 24576);
     rothkoTrace35("CPUS", 0, 0, 1);
@@ -223,7 +230,14 @@ def run(compiler):
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         data = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
         lines = list(DECODE(data))
-        assert b"private-name" not in data
+        assert b"private-name" not in data and b"private-path" not in data
+        assert [s for s in lines if s.startswith("IOPATH ")] == [
+            "IOPATH role=backboardd target=IODeviceTree:/arm-io reserved=0 found=1"]
+        assert "IOPROP role=SpringBoard target=dot-pitch reserved=0 direct=0" in lines
+        assert "APPTRAP pid=29 pc=0x190000120 lr=0x191112220" in lines
+        assert "APPESR pid=29 role=SpringBoard esr=0xf2000001" in lines
+        assert "APPSTACK pid=29 frames=1 error=0" in lines
+        assert "APPFRAME pid=29 index=0 pc=0x190000120" in lines
         assert sum(line.startswith("IOMETHOD ") for line in lines) == 48
         assert sum(line.startswith("IOOPEN ") for line in lines) == 1
         assert "IOFIND role=SpringBoard target=IOMobileFramebuffer reserved=0 result=0xe00002f0" in lines

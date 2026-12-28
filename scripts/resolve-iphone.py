@@ -29,6 +29,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0012-public-state.patch",
     "patches/xnu/ios27/0013-display-handoff.patch",
     "patches/xnu/ios27/0014-display-clients.patch",
+    "patches/xnu/ios27/0015-display-discovery.patch",
 )
 
 
