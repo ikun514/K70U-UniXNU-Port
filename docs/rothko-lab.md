@@ -1420,3 +1420,16 @@ OS 设备收到发布和匹配通知。MSTATE 是三个设备共用的首次状�
 `--sample-os PUBLIC_ANCHOR` 和 `fileset_volume.py --f40` 保持 F38 的两卷预读和逐块认证。按 256 块分组，每组结束、发现窗口关闭后请求休眠 1 ms。VRYLD!、VRWAKE 单独标记第一次让出和返回。加载耗时包括这些调度等待。
 
 OS 设备采用 kIOServiceAsynchronous，OSBACK 仅表示异步调用返回。保留两项 OS 通知到第 5 次采样结束。相邻采样分别请求等待 1、9、40、150 ms，实际时间由 TUS 给出。STA 和 BSY 为设备状态及繁忙计数，CST 和 CBS 来自持有引用的首个直接 IOService 子节点。GRAND! 表明该子节点还挂有客户端。它们无法单独证明文件系统类型或挂载成功。主机验证 F39 与 F40 的注册选项独立，以及 F39 日志后合成 F40 样本的状态解码。
+
+### F40 真机结果
+
+[948162f](https://github.com/ikun514/K70U-UniXNU-Port/commit/948162fb1b9c7494488cc2cb1a142d7a6b54ea43) 构建 K70U-F40/boot.lab.bin，固件 966c370。24B156 严格预链接 93519872 字节，未解析引用及占位函数均为 0。保留现有 B 槽完整父描述与 init_boot，只写 boot_b。硬件 Fastboot 确认 A 成功、B 余 6 次。08:14:39 重启，08:18:37 Android A 重新连接。随后确认 sys.boot_completed=1、KernelSU uid 0、SELinux Enforcing。boot_b 版本 k70u.uefi=966c370:f40，pmsg 共 480 字节。
+
+```text
+UFSIN! APPHDR CLASOK HOFOK! RSTOK! LNKOK! DSCOK! GPTOK! MANOK! G1REQ! G1GOOD
+VRLOAD VRHEAD VRYLD!
+PRE=0x55 PMC=0x1
+blocks=128 us=68443
+```
+
+第一次让出在 256 块传输完成、发现窗口关闭后，紧接着调用 IOSleep(1)。VRYLD! 出现而 VRWAKE 缺失。先前复位阶段 IOSleep(100) 已经返回。没有到达本轮的通知注册、客户端采样或上层 IO。不能由此断定计时器故障或复位原因。需要在切速及策略分配前后区分可恢复的调度点并捕获 panic。
