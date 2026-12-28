@@ -4,7 +4,7 @@ schema_version = 1
 name = "rothko"
 soc = "MT6989"
 os_profile = "ios-27.2.1-24B156"
-summary = "Redmi K70 Ultra, iPhone18,2 24B156. F43b (b441caf) reached owner-verified root ACCEPT, read-only SystemOS union and launchd executing dyld. SYS02K observed. Writable Data and the launchd main loop remain unconfirmed."
+summary = "Redmi K70 Ultra 24B156. F44 reproduced verified root and SystemOS. PID 1 read 17/81 numbered cache headers. Last observed fcntl #129 had no reply. Writable Data and the launchd loop remain unconfirmed."
 
 [[area]]
 id = "configuration"
@@ -45,6 +45,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F44 reached the f44 pmsg tag. ADB returned on Android A after 237 seconds. Boot reason values reboot and bootloader do not identify the reset source.",
   "The offline Data inspection reads the pinned 24B156 image and tar index without accessing handset storage.",
   "F44 packaging checks the 966c370 label and requires SYS08K, SYS32K and terminal diagnostics in the fileset.",
   "F44 preserves firmware 966c370 and adds a distinct UFS trace tag.",
@@ -60,6 +61,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG after boot_b header readback and Android A recovery", revision = "c3c5be6dc71383f82a45d03002e72713e731b377", result = "K70U-F44/boot.lab.bin, kernel 83823b3, firmware 966c370. HS-G1 104.84 MiB/s, ACCEPT, SYS_MOUNT_OK /dev/disk1s1, DYLD_FLAGS_8, PID 1, 17/81 positive numbered reads, fcntl #129 outstanding."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect", revision = "c3c5be6dc71383f82a45d03002e72713e731b377", result = "24B156. Found launchd configuration, log and run directories. The catalog lists 733 jobs. All eight sampled executables resolve to regular files."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "Read boot_b identity and pmsg-ramoops-0 after Android A recovery. Decode PID 1 records with python scripts/entry/boot_trace.py PMSG.", revision = "b441cafa54ce6a9fa8323e0ca12185ef061a75b9", result = "K70U-F43b/boot.lab.bin, firmware 966c370. Header k70u.uefi=966c370:f43. SystemOS mounted and PID 1 started. Automatic Android A fallback after 242 seconds."},
   {kind = "device", reference = "docs/archive/rothko-lab-f01-f26.md", command = "Read boot_b header and pmsg-ramoops-0 from Android A after automatic recovery", revision = "f272c74836842514503aecab2890dda73131c676", result = "K70U-F19/boot.lab.bin reached VFSOUT BSDOUT ROOTIN RDWAIT W19:IOMedia TIMED!. No root mounted. Android A recovered in 253 seconds."},
@@ -178,6 +180,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F44 read headers from the main cache and numbered parts 01 through 17. SYS02K was reached during fcntl #117. No SYS04K or shared region result.",
   "The offline F44 cache decoder counts distinct positive reads for the 81 expected numbered parts, separately from region mapping results.",
   "F44 adds SYS08K and SYS32K plus numeric PID 1 cache pread results. Policy and device binding are unchanged.",
   "F43b (b441caf) loaded 32241 policy blocks over HS-G1 at 104.89 MiB/s. Apple EAUTH (80) was recorded. The owner-verified root was accepted with owner_authorized=1.",
@@ -195,6 +198,7 @@ next_action = [
   "Check the 81 cache parts and shared-region mapping independently of I/O counts. Validate a separate writable Data mount using the existing var_input.py seed.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG after boot_b header readback and Android A recovery", revision = "c3c5be6dc71383f82a45d03002e72713e731b377", result = "K70U-F44/boot.lab.bin, kernel 83823b3, firmware 966c370. HS-G1 104.84 MiB/s, ACCEPT, SYS_MOUNT_OK /dev/disk1s1, DYLD_FLAGS_8, PID 1, 17/81 positive numbered reads, fcntl #129 outstanding."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "Read boot_b identity and pmsg-ramoops-0 after Android A recovery. Decode PID 1 records with python scripts/entry/boot_trace.py PMSG.", revision = "b441cafa54ce6a9fa8323e0ca12185ef061a75b9", result = "K70U-F43b/boot.lab.bin, firmware 966c370. HS-G1 104.89 MiB/s. XNU_OWNER_ROOT_TRUST=1, owner=1, readonly=1, rootdev=mount_device=selected_device=0x1000007. ACCEPT, SYS_MOUNT_OK: /dev/disk5s1, DYLD_FLAGS_8 and SYS02K."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python drivers/RothkoRamMedia/Test/test_stage.py", revision = "9b009c81644b5ebf4503e2c49729b5a8e42ee5ab", result = "Nine profiles staged with the expected feature flags. Incomplete trust inputs rejected."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "Read F42 boot_b header and decode pmsg-ramoops-0 on Android A", revision = "dce666e3b205a9b91231d786baeeffa3fcaa3b64", result = "K70U-F42/boot.lab.bin firmware 966c370. HS-G1 104.84 MiB/s. VRFREE VROK!! SUBMIT OSR001 OSUUID ROOT BIND POLICY AUTH. owner=1 readonly=1 mount_device=selected_device=rootdev=0x1000008 apple_autherr=80 trust=0 owner_authorized=0. No ACCEPT. Android A recovered."},
@@ -362,6 +366,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "K70U-F44/boot.lab.bin used a 23834480-byte native kernel and 93519872-byte strict fileset with zero unresolved references and zero stubs.",
   "The existing 246-entry Data seed lacks six of the directories created by the reference seed builder. Keep the archive outside the boot image.",
   "fileset_volume.py --f44 and lab_sign.py use the f44 header while retaining independent F43 input validation.",
   "The F44 trust build keeps source crypto and the F43b SystemOS checks.",
@@ -377,6 +382,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG after boot_b header readback and Android A recovery", revision = "c3c5be6dc71383f82a45d03002e72713e731b377", result = "K70U-F44/boot.lab.bin, kernel 83823b3, firmware 966c370. HS-G1 104.84 MiB/s, ACCEPT, SYS_MOUNT_OK /dev/disk1s1, DYLD_FLAGS_8, PID 1, 17/81 positive numbered reads, fcntl #129 outstanding."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect", revision = "c3c5be6dc71383f82a45d03002e72713e731b377", result = "24B156. Found launchd configuration, log and run directories. The catalog lists 733 jobs. All eight sampled executables resolve to regular files."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python scripts/entry/fileset_volume.py --f43 DEPS DTB MANIFEST FILESET IMAGES SHIM FD OUTPUT.offline.bin", revision = "9b009c81644b5ebf4503e2c49729b5a8e42ee5ab", result = "Repacked the existing F43b fileset offline. LZ4 49784632 bytes, ADT 14352 bytes, trust caches 97432 bytes."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py ../../work", revision = "283db29457000c331854b73c26fc0ac37ca938c0", result = "105 patches applied to pinned 4 KiB target."},
@@ -413,6 +419,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F44 logged 199 successful fault results and 128 paired calls. CALL #129 entered fcntl (92) at 43147982 us with no observed return or panic.",
   "Inspect the launchd job catalog and program paths separately from runtime service publication.",
   "A synthetic 32769-call host replay exercised the fixed last-transition slot, pairing, lookup categories, cache suffixes and terminal events in 185174 bytes.",
   "F44 samples calls 1 through 2048 and faults 1 through 512, then milestones. A fixed pmsg slot tracks later syscall transitions.",
@@ -422,12 +429,13 @@ findings = [
 ]
 completion = ["Reproduce early kernel checkpoints with redacted evidence."]
 limits = [
-  "The first 128 calls do not establish completion of all 81 parts or entry into the launchd main loop. Elapsed fallback time does not identify a watchdog reset.",
+  "F44 stopped before the shared-region result or any sampled launchd Data lookup. Elapsed fallback time does not identify a watchdog reset.",
 ]
 next_action = [
-  "Measure later calls, faults, SYS08K and SYS32K, cache mapping results, service dependencies and reset cause.",
+  "Measure the fcntl operation, verified I/O cost and reset source while retaining the original trust policy.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG after boot_b header readback and Android A recovery", revision = "c3c5be6dc71383f82a45d03002e72713e731b377", result = "K70U-F44/boot.lab.bin, kernel 83823b3, firmware 966c370. HS-G1 104.84 MiB/s, ACCEPT, SYS_MOUNT_OK /dev/disk1s1, DYLD_FLAGS_8, PID 1, 17/81 positive numbered reads, fcntl #129 outstanding."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect", revision = "c3c5be6dc71383f82a45d03002e72713e731b377", result = "24B156. Found launchd configuration, log and run directories. The catalog lists 733 jobs. All eight sampled executables resolve to regular files."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "Read boot_b identity and pmsg-ramoops-0 after Android A recovery. Decode PID 1 records with python scripts/entry/boot_trace.py PMSG.", revision = "b441cafa54ce6a9fa8323e0ca12185ef061a75b9", result = "K70U-F43b/boot.lab.bin, firmware 966c370. INIT index=1 errno=0, launchd PID 1. FAULT #1..32/#128 all result=0. CALL #128 returned from 153 with error=0. SYS02K observed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "Read F42 boot_b header and decode pmsg-ramoops-0 on Android A", revision = "dce666e3b205a9b91231d786baeeffa3fcaa3b64", result = "K70U-F42/boot.lab.bin firmware 966c370. HS-G1 104.84 MiB/s. VRFREE VROK!! SUBMIT OSR001 OSUUID ROOT BIND POLICY AUTH. owner=1 readonly=1 mount_device=selected_device=rootdev=0x1000008 apple_autherr=80 trust=0 owner_authorized=0. No ACCEPT. Android A recovered."},

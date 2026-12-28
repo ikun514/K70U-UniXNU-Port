@@ -2,15 +2,16 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
-**F43b 已在真机启动 `launchd`，并观察到 PID 1 在 `dyld` 中执行。** [b441caf](https://github.com/ikun514/K70U-UniXNU-Port/commit/b441cafa54ce6a9fa8323e0ca12185ef061a75b9) 记录了本轮结果。设备随后自动回退 Android A。共享缓存的全部 81 个分卷、可写 Data 卷、`launchd` 主循环和图形界面仍待验证。
+**[F44](docs/rothko-lab.md#f44-真机结果) 真机记录到 PID 1 读取第 17 个共享缓存分卷的头部。** 最后一次记录为 `CALL #129 fcntl(92)`，未见返回。设备已回退 Android A。其余 64 个分卷、共享区域映射、可写 Data 卷和 `launchd` 主循环仍待验证。
 
 [真机日志](docs/rothko-lab.md) · [构建说明](docs/linux-build.md) · [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目](docs/mt6989.md)
 
-## F43b 真机结果
+## F43b 与 F44 真机结果
 
-- 实验机从独立 `unixnu` 分区读取 OS 和 SystemOS，复用偏移 16,128 MiB 处的签名策略包。HS-G1 加载策略包实测 **104.89 MiB/s**。
-- `--trust-media` 启用上游 `XNU_OWNER_ROOT_TRUST=1`。Apple 认证返回 `EAUTH(80)`，只读设备绑定与所有者校验通过后记录 `ACCEPT`。SystemOS 只读联合挂载成功，日志依次出现 `SYS_MOUNT_OK: /dev/disk5s1` 和 `DYLD_FLAGS_8`。设备名由本轮运行时解析。
-- `FAULT #1..32` 和 `#128` 的 `result` 均为 0。前 128 对 `CALL/RETURN` 已记录，`SYS02K` 表示 SystemOS 已完成 2,048 次成功读请求。[采样范围与后续验证](docs/rothko-lab.md#f43b)
+- 实验机从独立 `unixnu` 分区读取 OS 和 SystemOS，复用偏移 16,128 MiB 处的签名策略包。F43b 的 HS-G1 加载策略包实测 **104.89 MiB/s**。
+- `--trust-media` 启用上游 `XNU_OWNER_ROOT_TRUST=1`。Apple 认证返回 `EAUTH(80)`，只读设备绑定与所有者校验通过后记录 `ACCEPT`。SystemOS 只读联合挂载成功，日志依次出现 `SYS_MOUNT_OK: /dev/disk5s1` 和 `DYLD_FLAGS_8`。F44 对应设备为 `/dev/disk1s1`，设备名由运行时解析。
+- F43b 的 `FAULT #1..32` 和 `#128` 的 `result` 均为 0。前 128 对 `CALL/RETURN` 已记录，`SYS02K` 表示 SystemOS 已完成 2,048 次成功读请求。[采样范围与后续验证](docs/rothko-lab.md#f43b)
+- F44 的 199 次缺页全部成功，主缓存和 17 个编号分卷均有正字节读取。未记录 `REGION`、`BREAK`、`FAIL`、`REASON` 或 `K70PAN`。
 
 ## 真机里程碑
 
@@ -23,12 +24,13 @@
 | [F37](docs/rothko-lab.md#f37-真机结果) | HS-G1 加载签名策略，达到 `VROK!!` |
 | [F42](docs/rothko-lab.md#f42-真机验收通过) | 只读设备绑定通过，审计模式停在 `AUTH` |
 | [F43b](docs/rothko-lab.md#f43b) | `ACCEPT`、SystemOS 联合挂载、`launchd` 启动和 `SYS02K` |
+| [F44](docs/rothko-lab.md#f44-真机结果) | 17/81 个分卷有读取证据，`#129 fcntl` 未见返回 |
 
 [早期入口与 F01–F26 归档](docs/archive/rothko-lab-f01-f26.md) · [F27–F34 交接](docs/handover-f27-f34.md) · [历史事故审计](docs/offline-audit-2026-11-07.md)
 
 ## 构建与设备边界
 
-主线驱动位于 [drivers/RothkoRamMedia/Ufs](drivers/RothkoRamMedia/Ufs/)。[Linux 构建器](scripts/build-iphone-linux.py)通过 `--trust-media PUBLIC_ANCHOR --audit-crypto source` 选择 F43b 路径。严格预链接后使用 [fileset_volume.py](scripts/entry/fileset_volume.py) 的 `--f43` 选项。镜像头仍为 `f43`。旧实验工具见 [scripts/legacy](scripts/legacy/)。
+主线驱动位于 [drivers/RothkoRamMedia/Ufs](drivers/RothkoRamMedia/Ufs/)。[Linux 构建器](scripts/build-iphone-linux.py)通过 `--trust-media PUBLIC_ANCHOR --audit-crypto source` 选择 F44 路径。严格预链接后使用 [fileset_volume.py](scripts/entry/fileset_volume.py) 的 `--f44` 选项。镜像头为 `f44`。旧实验工具见 [scripts/legacy](scripts/legacy/)。
 
 > [!CAUTION]
 > 本仓库提供实验源码，尚无完整可安装系统。现有布局只适用于已核实的实验机。只允许写 `boot_b`，槽位记录由引导程序维护。禁止直接写 `misc`，禁止改动 `lk`、`boot_a`、`init_boot_a`、`super` 或 `flashinfo`。原生内核、离线载荷和旧探针均不可直接刷入。

@@ -345,3 +345,17 @@ F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在�
 
 - 246 项种子中，`db/com.apple.xpc.launchd/config` 和 `log/com.apple.xpc.launchd` 均为 0:0、0755，`run` 为 0:1、0775，`tmp` 为 0:0、1777。相对上游 `make-data-seed.py` 还需补齐 `keybags`、`mobile/tmp` 和 `containers/{Bundle,Data/System,Shared/SystemGroup,Temp}`。
 - `LaunchDaemons` 含 733 项。抽查的 `logd`、`notifyd`、`configd`、`securityd`、`mobile.keybagd`、`watchdogd`、`backboardd`、`SpringBoard` 都能定位到常规文件。其中 `logd`、`mobile.keybagd`、`backboardd`、`SpringBoard` 设置了 `RunAtLoad`。静态检查无法确认作业加载、凭据可用性或进程存活。
+
+### F44 真机结果
+
+- 内核源码 `83823b3`，打包与解码 `c3c5be6`，产物 `K70U-F44/boot.lab.bin`，镜像头 `k70u.uefi=966c370:f44`。Linux 复用工具链和 Clang 缓存，浅克隆 core `988d8aff`。沿用 `--trust-media "$ANCHOR" --audit-crypto source`、HS-G1 和机内 16,128 MiB 偏移的策略包。未传输策略或更改 AUTH。
+- 原生内核 23,834,480 字节，严格预链接 93,519,872 字节，0 未解析引用、0 存根。离线主体 49,795,072 字节，AVB 覆盖 49,811,456 字节。签名留在本机，核对完整父链的 boot 公钥，`avbtool verify_image` 校验签名和摘要。仅刷 `boot_b`，通过硬件 fastboot 切换 B，重进引导程序确认 A 可用、B 剩余 6 次。
+- `python scripts/entry/service_inventory.py CORE FILESET --compare-storage ORIGINAL_KC` 确认四种存储对象的大小与 24B156 一致。文件集含 IOCryptoAcceleratorFamily，未见直接声明 IOAESAccelerator 的 personality。SoftwareAES 没有列出此 iOS 配置。是否有子类发布服务需运行时证据。
+- 用 `python scripts/entry/boot_trace.py PMSG` 解码。密集记录前 2,048 次 PID 1 系统调用和前 512 次缺页，随后稀疏采样，`LAST` 单独保存后续最新的系统调用进出状态。`CACHE` 标识 PID 1 按实际 vnode 文件名发出的定位读取，序号 0 是主缓存。正字节数只能证明读到数据。另记 `REGION` 及系统调用 536 的结果以核对共享区域映射。
+
+实机回读镜像头匹配。B 启动后 237 秒 ADB 恢复，253 秒 Android A 完成启动，SELinux Enforcing。pmsg 共 27,002 字节，只有一个 F44 起始标记。
+
+- HS-G1 读 32,241 块用时 1,201,268 µs（104.84 MiB/s），认证 175,432 µs。只读绑定 `0x1000008`，`trust=1`、`apple_autherr=80`、`owner_authorized=1`、`ACCEPT`。动态解析 `SYS_MOUNT_OK: /dev/disk1s1`、`DYLD_FLAGS_8`，`INIT index=1 errno=0`。
+- `FAULT #1..199` 全部成功。前 128 对调用都有返回。19 条 `CACHE` 包括主缓存两次和 `.01` 至 `.17` 各一次。第 128 次 `pread(153)` 读取 `.17` 的 16,384 字节，错误码 0。未观察到 `.18` 至 `.81`、`REGION`、`LOOKUP`、`BREAK`、`FAIL`、`REASON` 或 `K70PAN`。
+- 第 512、1,024、2,048 次 SystemOS 读完成时分别在 #45、#69、#117，时间戳为 26,282,859、31,366,000、41,570,517 µs。未达到 SYS04K、SYS08K、SYS32K。奇数分卷的 `fcntl` 至下个 `mmap` 入口间隔约 2.5 秒，偶数分卷约 6 毫秒。
+- 最后一条为 `CALL #129 syscall=92 faults=199 us=43147982`，即 `fcntl` 入口。未见返回。时间戳是内核时钟读数。Android `ro.boot.bootreason=reboot`、`sys.boot.reason=bootloader`，不能据此判定看门狗超时。下轮区分具体 fcntl 命令、逐块校验耗时与读请求大小。
