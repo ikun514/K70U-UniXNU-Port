@@ -21,11 +21,13 @@ diff --git a/osfmk/arm64/proc_reg.h b/osfmk/arm64/proc_reg.h
 diff --git a/osfmk/arm/pmap/pmap_pt_geometry.h b/osfmk/arm/pmap/pmap_pt_geometry.h
 --- a/osfmk/arm/pmap/pmap_pt_geometry.h
 +++ b/osfmk/arm/pmap/pmap_pt_geometry.h
-@@ -169,7 +169,12 @@
+@@ -169,7 +169,14 @@
  #else /* ARM_PARAMETERIZED_PMAP */
  
  /* The page table attributes are fixed (to allow for const propagation) */
 +#if defined(ROTHKO_USER_VA43)
++/* pmap.h includes these inline walkers before declaring kernel_pmap. */
++extern struct pmap * const kernel_pmap;
 +extern const struct page_table_attr rothko_user_pt_attr;
 +#define pmap_get_pt_attr(pmap) (((pmap) == kernel_pmap) ? native_pt_attr : &rothko_user_pt_attr)
 +#else

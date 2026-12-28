@@ -15,11 +15,12 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "The 24B156 trust build uses a 43-bit TTBR0 with a 16-entry L0 root, 4 KiB pages, and the original TTBR1 and bootstrap identity tables.",
   "F44c adds an opt-in --ram-var mode restricted to source crypto and the existing owner-trust build.",
   "The Linux builder and clean resolver share one ordered device patch check.",
   "F44b adds a bounded cache progress watchdog test only on the DEVELOPMENT trust path.",
   "The Linux build selects F35 through F42 and F44 from one media profile. Only --trust-media enables the existing F43 owner trust flags.",
-  "The pinned iPhone profile resolves to arm64e, 4096-byte pages and 113 ordered patches including the optional volatile Data path and shared-region trace.",
+  "The pinned iPhone profile resolves to arm64e, 4096-byte pages and 114 ordered patches including the optional volatile Data path and shared-region trace.",
   "The F43b boot path uses --trust-media PUBLIC_ANCHOR --audit-crypto source. The default configuration does not enable owner trust.",
 ]
 completion = ["Resolve a complete arm64e source tree with no legacy device patches."]
@@ -30,6 +31,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "85ae0bca3d111e0aebfb20a58a0d0642a39a91ff", result = "Host replay of 114 ordered patches for iPhone18,2 on 4 KiB arm64e. No device outcome inferred."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect --layout LAYOUT", revision = "ab5f82ca12dfd6b35fb9fa05e5f5425b17dcd94c", result = "Extracted 22 directory attributes. Added nine startup directories and parents. ADT readback changed only the requested property."},
   {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "091c368d39c0c733ef2a3f577ca407fb7d2f08f4", result = "Host resolver replayed 112 patches for arm64e 24B156 including the last two cache trace patches."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "278bc719bfb74fc6bea6284d168af61fa15a2337", result = "Simulated 512 KiB pmsg and watchdog registers. Disabled, duplicate, failed and expired reads did not reload. A new valid part reloaded once."},
@@ -51,6 +53,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F44d switches the user geometry on each CPU at first user table installation. The boot-time identity map is unchanged.",
   "F44c handed off a 16072-byte ADT and reached RAMVAR stage 4. Android A boot completed after 578 seconds.",
   "Local packaging extends only /chosen with 31 startup directory records. The 16072-byte ADT fits the 16 KiB limit.",
   "F44b recorded WDT mode 125 length 51200 and 81 bounded reloads. Android A returned after 565 seconds, boot complete after 580 seconds.",
@@ -71,6 +74,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "85ae0bca3d111e0aebfb20a58a0d0642a39a91ff", result = "Host replay of 114 ordered patches for iPhone18,2 on 4 KiB arm64e. No device outcome inferred."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and local 24B156 cache address correlation", revision = "204bb98b5b36031f7a04cc34be42f3d2e0253e4f", result = "K70U-F44c/boot.lab.bin. SystemOS disk3s1, RAMVAR 4/2/0, 81/81, REGION 83/105/0. Signal 11 at the same unslid address as F44b."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect --layout LAYOUT", revision = "ab5f82ca12dfd6b35fb9fa05e5f5425b17dcd94c", result = "Extracted 22 directory attributes. Added nine startup directories and parents. ADT readback changed only the requested property."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG after Android A recovery", revision = "091c368d39c0c733ef2a3f577ca407fb7d2f08f4", result = "K70U-F44b/boot.lab.bin, 966c370. HS-G1 104.86 MiB/s. ACCEPT, SystemOS disk4s1, DYLD_FLAGS_8. CALL #520 syscall 536 returned 0. FAIL and REASON after #646."},
@@ -194,6 +198,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "VARPATH separately reports mountpoint, md0 identity and source-file lookup errors before the APFS mount.",
   "F44c registered md0. Mount returned ENOENT at stage 4 with no directories created. The shared region was mapped after all 81 positive cache reads.",
   "F44c uses a fresh 32 MiB APFS image for md0 with no UFS write path. Verify the backing range and writable mount before populating directories.",
   "F44b reached SYS08K. All 81 numbered parts had positive reads. 82 signature registrations returned zero. Shared region mapping succeeded with 83 files and 105 mappings.",
@@ -217,6 +222,7 @@ next_action = [
   "Distinguish md0 resolution, mountpoint lookup and APFS mount status before populating volatile Data.",
 ]
 evidence = [
+  {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "85ae0bca3d111e0aebfb20a58a0d0642a39a91ff", result = "Host replay of 114 ordered patches for iPhone18,2 on 4 KiB arm64e. No device outcome inferred."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and local 24B156 cache address correlation", revision = "204bb98b5b36031f7a04cc34be42f3d2e0253e4f", result = "K70U-F44c/boot.lab.bin. SystemOS disk3s1, RAMVAR 4/2/0, 81/81, REGION 83/105/0. Signal 11 at the same unslid address as F44b."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect --layout LAYOUT", revision = "ab5f82ca12dfd6b35fb9fa05e5f5425b17dcd94c", result = "Extracted 22 directory attributes. Added nine startup directories and parents. ADT readback changed only the requested property."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG after Android A recovery", revision = "091c368d39c0c733ef2a3f577ca407fb7d2f08f4", result = "K70U-F44b/boot.lab.bin, 966c370. HS-G1 104.86 MiB/s. ACCEPT, SystemOS disk4s1, DYLD_FLAGS_8. CALL #520 syscall 536 returned 0. FAIL and REASON after #646."},
@@ -390,6 +396,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The user table geometry is selected only for the owner-trust diagnostic kernel.",
   "K70U-F44c/boot.lab.bin contains the empty RAM APFS pages and a local directory layout. Verified the signed 49778688-byte payload.",
   "The blank APFS volume is generated at build time. Seed metadata is added locally before signing. No archive or filesystem is tracked.",
   "K70U-F44b/boot.lab.bin used a 23836376-byte native kernel and 93519872-byte strict fileset. AVB verified the signed 49811456-byte payload.",
@@ -411,6 +418,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "85ae0bca3d111e0aebfb20a58a0d0642a39a91ff", result = "Host replay of 114 ordered patches for iPhone18,2 on 4 KiB arm64e. No device outcome inferred."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and local 24B156 cache address correlation", revision = "204bb98b5b36031f7a04cc34be42f3d2e0253e4f", result = "K70U-F44c/boot.lab.bin. SystemOS disk3s1, RAMVAR 4/2/0, 81/81, REGION 83/105/0. Signal 11 at the same unslid address as F44b."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect --layout LAYOUT", revision = "ab5f82ca12dfd6b35fb9fa05e5f5425b17dcd94c", result = "Extracted 22 directory attributes. Added nine startup directories and parents. ADT readback changed only the requested property."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG after Android A recovery", revision = "091c368d39c0c733ef2a3f577ca407fb7d2f08f4", result = "K70U-F44b/boot.lab.bin, 966c370. HS-G1 104.86 MiB/s. ACCEPT, SystemOS disk4s1, DYLD_FLAGS_8. CALL #520 syscall 536 returned 0. FAIL and REASON after #646."},
@@ -453,6 +461,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "VMABI samples user and kernel address widths and the TG0 encoding during the first successful numbered cache read.",
   "F44c captured slide 0x90e0000 and translation fault 0x92000004. The PC resolves to libobjc.A.dylib at 0x18041b170 after mprotect #648.",
   "RAMVAR records setup stage, errno and completed directory count. SLIDE and CONTEXT identify the shared region and failed user access.",
   "All 646 recorded F44b calls returned. After mprotect, PID 1 reported an invalid address at PC 0x18b84f170 and REASON 11/2/11. The first var lookup followed exit handling.",
@@ -474,6 +483,7 @@ next_action = [
   "Test the 24B156 user address geometry while keeping 4 KiB pages and the existing TTBR1 mapping.",
 ]
 evidence = [
+  {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "85ae0bca3d111e0aebfb20a58a0d0642a39a91ff", result = "Host replay of 114 ordered patches for iPhone18,2 on 4 KiB arm64e. No device outcome inferred."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and local 24B156 cache address correlation", revision = "204bb98b5b36031f7a04cc34be42f3d2e0253e4f", result = "K70U-F44c/boot.lab.bin. SystemOS disk3s1, RAMVAR 4/2/0, 81/81, REGION 83/105/0. Signal 11 at the same unslid address as F44b."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect --layout LAYOUT", revision = "ab5f82ca12dfd6b35fb9fa05e5f5425b17dcd94c", result = "Extracted 22 directory attributes. Added nine startup directories and parents. ADT readback changed only the requested property."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG after Android A recovery", revision = "091c368d39c0c733ef2a3f577ca407fb7d2f08f4", result = "K70U-F44b/boot.lab.bin, 966c370. HS-G1 104.86 MiB/s. ACCEPT, SystemOS disk4s1, DYLD_FLAGS_8. CALL #520 syscall 536 returned 0. FAIL and REASON after #646."},
