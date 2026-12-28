@@ -80,7 +80,7 @@ def app_disk(manifest):
     return data
 
 
-def add_ram_layout(adt, layout):
+def add_ram_layout(adt, layout, window_mib=None):
     """Keep the locally exported startup metadata in the signed handoff only."""
     from unixnu.devicetree import node
     read = runpy.run_path(str(ROOT / "scripts/check-iphone-adt.py"))["read_adt"]
@@ -108,8 +108,15 @@ def add_ram_layout(adt, layout):
             "unexpected chosen node")
     count = struct.unpack_from("<I", adt, start-8)[0]
     require(count == len(chosen), "chosen property count")
-    chosen["rothko-var"] = bytes(data)
-    new = node("chosen", [*props, ("rothko-var", bytes(data))])
+    extra = [("rothko-var", bytes(data))]
+    if window_mib is not None:
+        # DarwinBoot must allocate the entire window as conventional memory.
+        # Do not select a base, add exclusions or extend an existing span.
+        require(window_mib == 384 and not any(k.startswith("darwinboot-") for k in chosen),
+                "expected the unmodified F44 contiguous-window handoff")
+        extra.append(("darwinboot-memory-size", struct.pack("<Q", window_mib * MIB)))
+    chosen.update(extra)
+    new = node("chosen", [*props, *extra])
     result = new[:4] + adt[start-4:start] + new[8:]
     result = adt[:start-8] + result + adt[start+len(original)-8:]
     require(len(result) <= 0x4000 and read(result) == nodes, "unexpected ADT change")
@@ -205,6 +212,8 @@ def main():
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
     cli.add_argument("--ram-var", type=Path, metavar="LAYOUT", help="local var_input.py --layout for RAM Data")
+    cli.add_argument("--window-mib", type=int, choices=(384,),
+                     help="request a larger contiguous DarwinBoot allocation with --f44 --ram-var")
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--f44", action="store_true",
                       help="F44 owner-trusted media with PID 1 cache and syscall diagnostics")
@@ -290,11 +299,13 @@ def main():
     config = CONFIG
     adt, trust = inputs(args.deps, args.dtb, args.manifest, xnu_handle=tag >= "F08",
                         match_os=tag >= "F20", ramdisk=tag in SPARSE_TAGS)
+    if args.window_mib is not None:
+        require(tag == "F44" and args.ram_var, "--window-mib requires --f44 --ram-var")
     if args.ram_var:
         require(tag == "F44" and b"rothko-var\0" in kernel
                 and uuid.UUID("11d026ae-d2ce-41fb-bdc3-61ad7a156e55").bytes in kernel,
                 "expected RAM Data kernel")
-        adt = add_ram_layout(adt, args.ram_var)
+        adt = add_ram_layout(adt, args.ram_var, args.window_mib)
     if tag in ("F35", "F36", "F37", "F38", "F39", "F40", "F41", "F42", "F43", "F44"):
         if tag in ("F42", "F43", "F44"):
             for marker in (f"K70U-{tag}:VRFREE\n".encode(), f"K70U-{tag}:OSR001\n".encode(), b"BIND\0", b"POLICY\0"):
