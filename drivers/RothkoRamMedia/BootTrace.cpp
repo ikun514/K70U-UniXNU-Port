@@ -129,6 +129,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "LIVE")) {
         static unsigned samples;
         if (!same(kind, "WINDOW") && next(samples) > 640) return 0;
+    } else if (same(kind, "MSEND") || same(kind, "AKSPID")) {
+        static unsigned sends, openers;
+        if (next(same(kind, "MSEND") ? sends : openers) > 48) return 0;
     } else if (same(kind, "MOBILE") || same(kind, "MCLIENT") || same(kind, "AKSSTATE") ||
                same(kind, "MSWAP") || same(kind, "MCOMMIT")) {
         static unsigned init, clients, aks, swaps, commits;

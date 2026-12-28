@@ -1,0 +1,57 @@
+diff --git a/osfmk/ipc/ipc_mqueue.c b/osfmk/ipc/ipc_mqueue.c
+--- a/osfmk/ipc/ipc_mqueue.c
++++ b/osfmk/ipc/ipc_mqueue.c
+@@ -479,4 +479,11 @@
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++		/* The port lock is held. No allocation, stack walks or logging here. */
++		extern void rothko_send_wait(unsigned, unsigned, unsigned, unsigned, unsigned);
++		rothko_send_wait((unsigned)task_pid(current_task()),
++		    (unsigned)ipc_port_get_receiver_task_locked(port, NULL),
++		    mqueue->imq_msgcount, mqueue->imq_qlimit, (unsigned)ikm_header(kmsg)->msgh_id);
++#endif
+ 		thread_set_pending_block_hint(cur_thread, kThreadWaitPortSend);
+ 
+ 		send_turnstile = turnstile_prepare((uintptr_t)port,
+ 		    port_send_turnstile_address(port),
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -98,7 +98,23 @@
+ struct rothko_activity {
+ 	unsigned role, count;
+ 	uint64_t last, failure;
++	uint64_t send;
+ };
+ static struct rothko_activity activity[512];
++
++/* Coalesce full-queue attempts until the next census. No port names or bodies. */
++void rothko_send_wait(unsigned, unsigned, unsigned, unsigned, unsigned);
++void
++rothko_send_wait(unsigned pid, unsigned peer, unsigned depth, unsigned limit, unsigned msg)
++{
++	if (pid < 2 || pid >= 512) return;
++	unsigned role = __atomic_load_n(&activity[pid].role, __ATOMIC_ACQUIRE);
++	if (!role || role > 3) return;
++	uint64_t info = ((uint64_t)MIN(peer, 65535U) << 48) |
++	    ((uint64_t)MIN(depth, 255U) << 40) |
++	    ((uint64_t)MIN(limit, 255U) << 32) | msg;
++	__atomic_store_n(&activity[pid].send, info, __ATOMIC_RELEASE);
++}
++
+ static unsigned last_launchd_call;
+ static thread_call_t graphics_timer;
+@@ -127,5 +145,7 @@
+ 		struct rothko_activity *entry = &activity[pid];
++		uint64_t send = __atomic_exchange_n(&entry->send, 0, __ATOMIC_ACQ_REL);
++		if (send) rothkoTrace35("MSEND", pid, scan->phase, send);
+ 		unsigned count = __atomic_load_n(&entry->count, __ATOMIC_RELAXED);
+ 		rothkoTrace35("APPCALL", pid, count, __atomic_load_n(&entry->last, __ATOMIC_RELAXED));
+ 		uint64_t failure = __atomic_load_n(&entry->failure, __ATOMIC_RELAXED);
+ 		if (failure) rothkoTrace35("APPERROR", pid, failure >> 32, (unsigned)failure);
+@@ -327,5 +347,6 @@
+ 			__atomic_store_n(&entry->count, 0, __ATOMIC_RELAXED);
++			__atomic_store_n(&entry->send, 0, __ATOMIC_RELAXED);
+ 			__atomic_store_n(&entry->failure, 0, __ATOMIC_RELAXED);
+ 			__atomic_store_n(&entry->role, role, __ATOMIC_RELEASE);
+ 		}
+ 		unsigned n = __atomic_add_fetch(&entry->count, 1u, __ATOMIC_RELAXED);

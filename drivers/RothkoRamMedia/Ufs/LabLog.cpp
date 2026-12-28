@@ -345,7 +345,14 @@ static void rothkoEventProgress(unsigned call)
     static uint64_t last;
     if (__atomic_exchange_n(&watchdogBusy, 1u, __ATOMIC_ACQUIRE)) return;
     const uint64_t now = rothkoTraceUsec();
-    if (cacheWdt && finalHeader && now - finalHeader <= 45000000 && reloads < 3 &&
+    // The longer mobile sample still requires actual launchd progress.
+    // Keep the original hardware timeout and stop feeding on stalled IPC.
+#if defined(ROTHKO_FAST_RESET) && defined(ROTHKO_MOBILE_DISPLAY) && ROTHKO_GRAPHICS_SECONDS > 30
+    const unsigned cap = resetReady() && armedTries == 5 ? 7 : 3;
+#else
+    const unsigned cap = 3;
+#endif
+    if (cacheWdt && finalHeader && now - finalHeader <= (cap == 7 ? 85000000 : 45000000) && reloads < cap &&
         now - (last ? last : finalHeader) >= 10000000) {
         const uint32_t mode = cacheWdt[0], length = cacheWdt[1];
         if ((mode & 1) && mode != 0xffffffffU && (length & 0xffe0) && length != 0xffffffffU) {

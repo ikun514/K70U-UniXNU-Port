@@ -138,8 +138,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
     if boot_frame:
         require(graphics_seconds is not None, "--boot-frame requires timed graphics sampling")
     if graphics_seconds is not None:
-        require(fast_reset and 5 <= graphics_seconds <= 30,
-                "--graphics-seconds requires --fast-reset and a 5 to 30 second window")
+        require(fast_reset and 5 <= graphics_seconds <= (55 if mobile_display else 30),
+                "--graphics-seconds requires --fast-reset and 5..30 seconds (up to 55 with --mobile-display)")
     if fast_reset:
         require(ram_var and matching == "trust" and crypto == "source",
                 "fast reset requires --trust-media with --ram-var and source crypto")

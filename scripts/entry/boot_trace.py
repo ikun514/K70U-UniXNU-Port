@@ -51,6 +51,7 @@ IO_REQUESTS = {
 FIELDS = {
     **IO_REQUESTS,
     "MOBILE": "stage status detail", "MCLIENT": "pid type result",
+    "MSEND": "pid seconds receiver depth limit msgid", "AKSPID": "pid event result",
     "AKSSTATE": "event selector result", "MSWAP": "pid check format",
     "MCOMMIT": "sequence nonblack pulse",
     "APPTRAP": "pid pc lr", "APPESR": "pid role esr",
@@ -196,6 +197,9 @@ def decode(log):
             parts.add(words[0])
         if kind == "LOOKUP":
             label += " " + groups.get(words[0], "unknown")
+        if kind == "MSEND":
+            pid, stamp, packed = words
+            words = [pid, stamp, packed >> 48, (packed >> 40) & 255, (packed >> 32) & 255, packed & 0xffffffff]
         if kind == "LIVE":
             stamp, pid, packed = words
             words = [stamp >> 8, stamp & 255, pid, *(packed >> i & 65535 for i in (48, 32, 16, 0))]
