@@ -555,3 +555,13 @@ Android A 当前绑定的模块为 `focaltech_touch_rothko`，驱动信息确认
 - 物理入口和卷发布前的 DSI、时钟、OVL 状态复现 F44r。第一次通过双层检查，`START=0` 读回成功。向初值全零的 CON_CTRL 写入 DSI_EN，`DSIEN step=2`，立即回读和用户空间阶段均为 0。两次读数中 START 均为 0，INTSTA 仍为 0x800a5014，DBG6/7 仍为 0x01000008 / 1。没有写图或发送新帧。现场首段只见闪动或黑屏。
 - 此次实验证明通用寄存器定义中的使能位未按预期读回。无法据此认定控制器关闭。下一轮去掉 CON 写入和通用使能位前提，限定实测交接特征，执行板级固件原有的同步组与 START 顺序。
 - 25 秒到期 PID 1 #13015，SpringBoard 686 次、backboardd 1,379 次。HS-G1 104.92 MiB/s、`ACCEPT`、`DYLD_FLAGS_8`、81/81 和 `SYS64K`。首轮 370,933 字节，单起点，CRC 正确、尾随 0。298 秒 ADB 恢复，314 秒 Android A 启动完成，SELinux Enforcing。A 成功、B 次数和优先级归零。
+
+### F44t 真机结果
+
+源码 `c69641b`，镜像 `K70U-F44t/boot.lab.bin`，固件 `966c370:f44`。原生 23,978,304 字节，严格预链接 93,536,256 字节，0 未解析引用、0 存根，AVB 验证 49,799,168 字节。沿用 `--trust-media --audit-crypto source --ram-var --fast-reset --graphics-seconds 25 --boot-frame`、HS-G1 和机内策略包。仅刷 `boot_b`，正常切槽。
+
+- **机主确认苹果图案持续可见。** 只提交一帧。主层和镜像层分别读回 51,849 个非黑像素。现场观察覆盖首轮的一段时间，未计时到复位。
+- 从 XNU 物理入口到提交前、提交后和用户空间采样，`START=1 INTSTA=0x800a5014 CON=0 MODE_CTRL=0 TXRX=0x1023c`，两路 OVL RDMA 都为 1。物理入口是最接近交接的读数，未取得 UEFI 最后一次刷新时的直接日志。
+- 卷发布前等待约 50 ms（96,192 次轮询）后，交接状态符合板级条件，`FRAMEPATH phase=1 firmware=1`。使能三个同步组后写 START 0→1。没有写 CON、清中断、切 TE 或调时钟和 PHY。`pulse=5` 未观察到新的 BUSY 边沿。后期 `ready=0` 时已用完单次提交机会。实测表明该路径不能仅凭 BUSY 高或 CON 读零拒绝刷新，尚不能解释该位一直为高的硬件原因。
+- HS-G1 104.92 MiB/s、`ACCEPT`、`DYLD_FLAGS_8`、81/81 和 `SYS64K`。25 秒采样结束时 PID 1 #13223，SpringBoard（29）659 次、backboardd（65）1,140 次系统调用。匹配 IOSurfaceRoot、IOCPU、IOMedia，未匹配移动帧缓冲、AGX 或 HID。下一步核对 24B156 的帧缓冲服务和真实换帧请求。
+- 17:03:38 从 B 启动。首轮 370,575 字节，单起点，CRC 正确、尾随 0。301 秒 ADB 恢复，314 秒 Android A 完成启动，SELinux Enforcing。A 成功、B 次数和优先级归零。
