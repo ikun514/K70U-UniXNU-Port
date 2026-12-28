@@ -212,6 +212,8 @@ def main():
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
     cli.add_argument("--ram-var", type=Path, metavar="LAYOUT", help="local var_input.py --layout for RAM Data")
+    cli.add_argument("--display-node", action="store_true",
+                     help="describe the Rothko internal display in the F44v timed handoff")
     cli.add_argument("--window-mib", type=int, choices=(384,),
                      help="request a larger contiguous DarwinBoot allocation with --f44 --ram-var")
     mode = cli.add_mutually_exclusive_group()
@@ -306,6 +308,12 @@ def main():
                 and uuid.UUID("11d026ae-d2ce-41fb-bdc3-61ad7a156e55").bytes in kernel,
                 "expected RAM Data kernel")
         adt = add_ram_layout(adt, args.ram_var, args.window_mib)
+    if args.display_node:
+        require(tag == "F44" and args.ram_var and args.window_mib == 384 and
+                all(marker in kernel for marker in (b"FRAMEPATH\0", b"APPTRAP\0", b"IOPATH\0",
+                                                    b"IOCHILD\0", b"IOPROP\0", b"F44:R0:")),
+                "Expected the F44v panel and discovery trace with timed RAM Data")
+        adt = runpy.run_path(str(ROOT / "scripts/check-iphone-adt.py"))["display_node"](adt)
     if tag in ("F35", "F36", "F37", "F38", "F39", "F40", "F41", "F42", "F43", "F44"):
         if tag in ("F42", "F43", "F44"):
             for marker in (f"K70U-{tag}:VRFREE\n".encode(), f"K70U-{tag}:OSR001\n".encode(), b"BIND\0", b"POLICY\0"):

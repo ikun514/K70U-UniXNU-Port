@@ -82,6 +82,33 @@ def gic_handle(blob):
     return result
 
 
+def display_node(blob):
+    """Describe a single internal panel without claiming Apple controller resources."""
+    from unixnu.devicetree import node
+
+    nodes = read_adt(blob)
+    arm = "/device-tree/arm-io"
+    intc = arm + "/intc"
+    require(arm in nodes and {p for p in nodes if p.startswith(arm + "/")} == {intc}
+            and nodes[intc].get("compatible") == b"arm,gic-v3\0",
+            "Expected only the K70U GIC under arm-io")
+
+    def props(path):
+        return [(k, v) for k, v in nodes[path].items() if k != "name"]
+
+    gic = node("intc", props(intc))
+    original = node("arm-io", props(arm), [gic])
+    require(blob.count(original) == 1, "Expected a unique arm-io subtree")
+    display = {"device_type": b"display-subsystem\0", "compatible": b"xiaomi,rothko-display\0"}
+    panel = node("disp0", display.items())
+    updated = node("arm-io", props(arm), [gic, panel])
+    result = blob.replace(original, updated, 1)
+    nodes[arm + "/disp0"] = {"name": b"disp0\0", **display}
+    require(len(result) <= 0x4000 and read_adt(result) == nodes,
+            "Display node exceeds the ADT budget or changed another node")
+    return result
+
+
 def verify(tree, blob, *, trust=False, root_uuid=None, ramdisk=False):
     nodes = read_adt(blob)
     root = "/device-tree"
@@ -271,6 +298,17 @@ def check(deps, dtb, output, images):
         tree = read_fdt(dtb.read_bytes())
         blob = gic_handle(generate(dtb, config, unique_chip_id=TEST_ID))
         count = verify(tree, blob)
+        # Exercise the opt-in variant in memory. Keep the ordinary test output unchanged.
+        panel = display_node(blob)
+        require(read_adt(panel)["/device-tree/arm-io/disp0"] == {
+            "name": b"disp0\0", "device_type": b"display-subsystem\0",
+            "compatible": b"xiaomi,rothko-display\0"}, "Invalid panel properties")
+        try:
+            display_node(panel)
+        except ValueError:
+            pass
+        else:
+            raise ValueError("A duplicate display was accepted")
         if images:
             compare_android(images, tree, blob, read_fdt)
     except Error as exc:
