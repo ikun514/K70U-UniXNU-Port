@@ -48,6 +48,9 @@ int main() {
     rothkoTrace35("RAMVAR", 8, 0, 31);
     assert(native_aks_state_enabled());
     for (unsigned i=0; i<80; ++i) rothkoTrace35("AKSSTATE", 3, 7, 0);
+    rothkoTrace35("AKSPID", 65, 2, 0);
+    for (unsigned i=0; i<60; ++i)
+        rothkoTrace35("MSEND", 65, 22, (28ULL<<48) | (5ULL<<40) | (5ULL<<32) | 0xffffffff);
     rothkoTrace35("MOBILE", 12, 1, 0);
     rothkoTrace35("MCLIENT", 65, 0, 0);
     rothkoTrace35("MSWAP", 65, 0, 0x42475241);
@@ -220,6 +223,34 @@ int main() {
 '''
 
 
+LONG_WINDOW = r"""
+int main() {
+    regs[0] = 125; regs[1] = 51200; cacheWdt = regs;
+    assert(rothkoWindow() == 55);
+    finalHeader = now / 1000;
+    armedTries = 5;
+    for (unsigned i = 0; i < 8; ++i) {
+        now += 10000000000ULL;
+        rothkoEventReturn(i + 1, 0);
+        assert(!regs[2]);
+        if (i == 3) {
+            armedTries = 4;
+            rothkoEventReturn(i + 1, 1);
+            assert(!regs[2]);
+            armedTries = 5;
+            regs[1] = 1;
+            rothkoEventReturn(i + 1, 1);
+            assert(!regs[2]);
+            regs[1] = 51200;
+        }
+        rothkoEventReturn(i + 1, 1);
+        assert(regs[2] == (i < 7 ? 0x1971 : 0));
+        regs[2] = 0;
+    }
+}
+"""
+
+
 def run(compiler):
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
@@ -242,6 +273,8 @@ def run(compiler):
         data = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
         lines = list(DECODE(data))
         assert lines.count("AKSSTATE event=3 selector=7 result=0") == 48
+        assert "AKSPID pid=65 event=2 result=0" in lines
+        assert lines.count("MSEND pid=65 seconds=22 receiver=28 depth=5 limit=5 msgid=4294967295") == 48
         assert "MOBILE stage=12 status=1 detail=0" in lines
         assert "MCLIENT pid=65 type=0 result=0" in lines
         assert "MSWAP pid=65 check=0 format=1111970369" in lines
@@ -268,6 +301,10 @@ def run(compiler):
         source.write_text("#define ROTHKO_FAST_RESET 1\n#define ROTHKO_GRAPHICS_SECONDS 20\n" + HOST + log + RESET)
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         assert subprocess.check_output([exe]).replace(b"\r\n", b"\n") == pilot
+        source.write_text("#define ROTHKO_FAST_RESET 1\n#define ROTHKO_GRAPHICS_SECONDS 55\n"
+                          "#define ROTHKO_MOBILE_DISPLAY 1\n" + HOST + log + LONG_WINDOW)
+        subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
+        subprocess.run([exe], check=True)
         service, = [line for line in lines if line.startswith("SERVICES ")]
         assert "active=IOCPU,IOMedia unknown=IOAESAccelerator,AGXAccelerator" in service
         assert "no_match=AppleKeyStore,AppleSEPManager" in service

@@ -288,7 +288,7 @@ if __name__ == "__main__":
     parser.add_argument("--boot-frame", action="store_true",
                         help="submit one XNU boot picture on the verified N12 36 panel")
     parser.add_argument("--graphics-seconds", type=int,
-                        help="sample live jobs for 5-30 seconds from PID 1 call 4096, then reset")
+                        help="sample from PID 1 call 4096 for 5-30 seconds (55 max with --mobile-display), then reset")
     parser.add_argument("--fast-reset", action="store_true",
                         help="F44 lab only, guarded MT6989 reset on panic, PID 1 exit or 8192 calls")
     parser.add_argument("--ram-var", action="store_true", help="build an empty volatile APFS volume with mkapfs and apfsck")

@@ -172,6 +172,12 @@ IOPATH 表明路径查询是否返回对象，IOCHILD 只说明子项迭代器�
 
 主机用 `python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc`、`test_trace.py zig cc`、`python3 drivers/NativeKeyStoreEvents/test_closed_boundary.py`。已准备的内核树中另跑 `UNIXNU_XNU_ARCH=arm64e UNIXNU_IOS_VERSION=27.2 CCC_OVERRIDE_OPTIONS=+-Wno-error=missing-designated-field-initializers python3 scripts/build-arm-driver.py AppleKeyStoreState`。Clang 24 的 XNU 分配器宏缺字段告警与集成构建同级处理。
 
+### F44y 图形进程发送等待
+
+在 F44x 的 `--mobile-display` 上使用 `--graphics-seconds 55`。仅在首次 B 启动剩余 5 次、WDT 模式和长度仍为 125/51200、窗口大于 30 秒时，将第 81 个缓存分卷后由 launchd 进展触发的续期上限从 3 次调整到 7 次，总时限从 45 秒调整到 85 秒。仍至少间隔 10 秒，采样定时器不续期。不改硬件超时设置。时限取决于进程调度，不能保证拿到尾标。
+
+0016 在发送队列满且即将等待时，从持锁的端口提取接收进程 PID。仅对已由 BSD 入口识别的三个图形角色，每 PID 原子覆盖一条记录，下次进程枚举时才输出 MSEND。不收集端口名或消息正文。receiver 65535 表示未知或超过范围，队列深度和限制各在 255 饱和。seconds 对应读取快照时刻。消息编号为无符号 32 位。这个事件可能已经解除，需要和 LIVE 的线程数及等待提示一起看。AKSPID 记录打开时的进程，event 1 拒绝、2 成功。AKSSTATE 3 仍只报告选择器与结果。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
