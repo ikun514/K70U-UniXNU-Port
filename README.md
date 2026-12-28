@@ -4,7 +4,7 @@
 
 **[F44f](docs/rothko-lab.md#f44f-真机结果) 真机已进入 `launchd` 事件循环。** 同一次启动中，可写的临时 `/private/var` 初始化成功，81 个编号分卷读取和共享缓存映射完成，SystemOS 达到 `SYS32K`。[F44h](docs/rothko-lab.md#f44h-真机结果) 记录到 PID 1 的 22 次成功派生，随后触发内存压力相关的内核恐慌。[F44i](docs/rothko-lab.md#f44i-真机结果) 请求 384 MiB 内存后推进至第 2,856 次系统调用，PID 1 因 `SIGABRT` 退出。尚未证实 `backboardd` 或 `SpringBoard` 启动。实验机已自动回退 Android A。
 
-[真机日志](docs/rothko-lab.md) · [构建说明](docs/linux-build.md) · [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目](docs/mt6989.md)
+[真机日志](docs/rothko-lab.md) · [构建说明](docs/linux-build.md) · [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目](docs/mt6989.md) · [工程导航与接手流程](docs/engineering-layout.md)
 
 ## F43b 至 F44h 真机结果
 

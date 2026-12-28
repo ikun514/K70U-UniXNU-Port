@@ -1,4 +1,6 @@
-# Verification record
+# Verification record — historical iPadOS 17 baseline
+
+> **历史资料，不是当前 iOS 27.2.1 真机验收结果。** 本页保留原有记录以便追溯。当前状态请先看 [README](../README.md)、[porting.toml](../porting.toml) 和 [真机日志](rothko-lab.md)，不要将旧样本的多核、显示或激活表现计入当前分支。
 
 This file is the compact, repository-relative evidence index for `porting.toml`. Large pstore, dmesg, unixnu ring and firmware captures remain in the parent K70U bring-up workspace because they are proprietary or too large for this repository.
 
