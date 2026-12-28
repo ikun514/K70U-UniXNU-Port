@@ -648,3 +648,11 @@ Android A 当前绑定的模块为 `focaltech_touch_rothko`，驱动信息确认
 - backboardd（65）打开 KeyStore 与 NativeLegacyDisplay，记录到原生移动显示方法 41 次。原 14 次后出现 25、12、79、6、27、84、50，随后有 20 次 82 成功返回。24B156 的 IOMobileFramebufferSwapCancel 使用 82。此时每角色 IOMETHOD 的 48 条限额已经用完，不能当作总调用数。两次直接查询 IOMFBDisplayRefresh 均未找到。45 条空闲检查未见订阅，未观察到独立记录的 MKICK、MSWAP 或 MCOMMIT。启动图双层读回各 51,849 个非黑像素，pulse=5。屏幕内容未获独立确认。
 - PID 1 #15483。backboardd 4,464 次 BSD 调用、19 线程。SpringBoard（29）1,906 次、5 线程，也成功打开 KeyStore。未见两进程 CHILD、APPTRAP 或 PID 1 REASON、BREAK、FAIL、K70PAN。另有 5 次 SIGKILL。下一步区分取消和提交调用，独立记录 IOSurface 活动。
 - HS-G1 104.85 MiB/s，`ACCEPT`、`SYS_MOUNT_OK: /dev/disk3s1`、`DYLD_FLAGS_8`、81/81、SYS64K、RAMVAR 8/0/31。02:39:55 从 B 启动，单起点，首轮 390,567 字节，CRC 正确、剩余 5 次、尾随 0。332 秒 ADB，344 秒 Android A 完成，SELinux Enforcing，A 成功、B 优先级和次数归零。
+
+### F45c 真机结果
+
+源码 `ba8e760`，镜像 `K70U-F45c/boot.lab.bin`。[独立采样取消与提交](linux-build.md#f45c-区分取消与提交)。原生 24,072,856 字节，严格预链接 93,618,176 字节，0 未解析、0 存根，原生分支 214 个，AVB 验证 49,840,128 字节。已删除云机和启动盘。只刷 boot_b，正常切槽。
+
+- MOBILE 16 为 1/1，刷新属性已发布。CPUDISP 4 为 1/1。两个显示客户端来自 PID 61、99。backboardd 未到显示打开阶段，无法判断刷新属性对取消的影响。MKICK、MSWAP、MCOMMIT 均为 0。启动图双层读回各 51,849 个非黑像素，pulse=5。
+- 第 27 秒 backboardd（65）向 logd（28）发送 11603 时队列 6/6，随后仍成功打开 KeyStore。第 32 秒前收到 SIGKILL。五个 backboardd（65、112、117、131、142）均打开 KeyStore 后以信号 9 退出。SpringBoard（29）退出，重启的 116、119 收到信号 9。全程共 32 条信号 9 退出记录。不能把队列快照当作退出原因。PID 1 #23095，满 80 秒。未见 APPTRAP、REASON、BREAK、FAIL 或 K70PAN。
+- HS-G1 104.80 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk1s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。03:01:00 从 B 启动，首轮 396,473 字节，单起点，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，371 秒 Android A 完成。Enforcing，A 成功、B 优先级和次数归零。
