@@ -460,3 +460,12 @@ F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在�
 - 102 次激活中 100 次成功，包括 77 个 xpcproxy 候选及 PID 29 的 SpringBoard 候选。新增的映像替换记录只见 PID 7，尚未识别 backboardd。#5581、#6519、#6523 各返回一个事件。
 - 冻结所有写入和续期后再校验。首轮 B 余 5 次。#8192 sendto 返回 55，内核时间 150,447,222 µs。pmsg 共 356,518 字节，UFSIN 仅一次，`RESET remaining=5 crc=ok trailing=0`。首轮日志完整保留，校验行只能证明已准备复位。
 - 厂商环中 7 至 0 的计数依次递减，6、4、2 后各有一次与本轮压缩长度一致的加载记录。按 RTC 秒级时间，6→5 为 177 秒，4→3 与 2→1 各 46 秒。总耗时比 F44k 减少 337 秒。未确认 SWRST 在一秒内生效。真机 FDT 和 SoC 描述均为 PSCI 1.0，通道 SMC。下轮对照标准系统复位，继续核验完整性及耗时。
+
+### F44m 真机结果
+
+源码 `e8efc18`，产物 `K70U-F44m/boot.lab.bin`，固件 `966c370:f44`。原生 23,941,408 字节，严格预链接 93,536,256 字节，0 未解析引用、0 存根，AVB 覆盖 49,790,976 字节。与 F44l 使用相同的 384 MiB 请求、RAM Data、机内策略、所有者信任和 HS-G1。仅刷 `boot_b` 并正常切槽，确认 A 可用、B 余 6 次。280 秒 ADB 恢复，295 秒 Android A 完成启动，SELinux Enforcing。回读 A 成功，B 剩余次数及优先级均为 0。
+
+- 104.88 MiB/s，认证 176,149 µs。`ACCEPT`、`SYS_MOUNT_OK: /dev/disk5s1`、`DYLD_FLAGS_8`、RAMVAR 8/0/31、81/81、82 次 SIGDONE 成功、REGION 83/105/0、SYS32K、521 个缺页样本均为 0。未见 BREAK、FAIL、REASON 或 K70PAN。
+- 128 条 kevent_id 中 #5753、#6262、#6280、#6322 各交付一个事件。102 条激活记录中 100 次成功，包括 77 个 xpcproxy 候选。PID 29 成功激活的路径标识匹配 SpringBoard，此后同 PID、进程名 SpringBoard 的系统调用采样依次为 1、2、4、8、16、32、64、128。第 128 次为 madvise。此证据覆盖进程执行，尚不能确认 UI 主循环或首帧。采样前未见 backboardd。两项均有 RunAtLoad、KeepAlive 和 mobile 用户配置。3 次服务查询仍只确认 IOSurfaceRoot、IOCPU 和 IOMedia，仅 CPU 0 有计时器活动。
+- [限时采样](linux-build.md#f44-限时采样) 在首轮 PID 1 #8192 fstat64 成功返回后冻结，时间戳 153,222,943 µs。该点是人为选择的结束条件。pmsg 356,628 字节，单一起点，`SLOT remaining=5`，`RESET remaining=5 crc=ok trailing=0`。只读取已有槽位状态，不借用空闲物理页或寄存器。未主动制造 panic，panic 路径仅做主机模拟。
+- 将复位请求换为 PSCI SYSTEM_RESET。厂商环内 6→1 均有匹配本次压缩长度 49,769,419 的加载记录。按 RTC 秒级数据，6→5 为 154 秒，5→4、4→3、3→2、2→1 依次为 22、21、22、21 秒。没有 0 对应的同类 RTC 数据。后续间隔包含固件和 XNU 早期路径。判定通过即发出 SMC，尚不能用 RTC 验证复位信号的亚秒延迟。与 F44k 相比，Android A 完整回退缩短 353 秒。下一次深入测试应调整采样目标，观察 backboardd 和 SpringBoard 的运行及显示依赖。

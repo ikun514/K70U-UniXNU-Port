@@ -2,11 +2,11 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
-**[F44k](docs/rothko-lab.md#f44k-真机结果) 真机已观测到 `launchd` 事件交付，PID 29 的成功激活记录匹配 `SpringBoard`。** 81 个编号分卷读取和共享缓存映射完成，SystemOS 达到 `SYS32K`，临时 `/private/var` 可写。尚未证实 `backboardd` 就绪、图形界面出现或触控可用。实验机已自动回退 Android A。
+**[F44m](docs/rothko-lab.md#f44m-真机结果) 已观测到 `launchd` 事件交付和 `SpringBoard` 进程的至少 128 次系统调用。** 81 个编号分卷读取和共享缓存映射完成，SystemOS 达到 `SYS32K`，临时 `/private/var` 可写。尚未证实 `backboardd` 就绪、图形界面出现或触控可用。[限时采样](docs/linux-build.md#f44-限时采样) 保留了完整首轮日志，实验机在 295 秒后自动回到 Android A。
 
 [真机日志](docs/rothko-lab.md) · [构建说明](docs/linux-build.md) · [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目](docs/mt6989.md)
 
-## F43b 至 F44k 真机结果
+## F43b 至 F44m 真机结果
 
 - 实验机从独立 `unixnu` 分区读取 OS 和 SystemOS，复用偏移 16,128 MiB 处的签名策略包。F43b 的 HS-G1 加载策略包实测 **104.89 MiB/s**。
 - `--trust-media` 启用上游 `XNU_OWNER_ROOT_TRUST=1`。Apple 认证返回 `EAUTH(80)`，只读设备绑定与所有者校验通过后记录 `ACCEPT`。SystemOS 只读联合挂载成功，日志依次出现 `SYS_MOUNT_OK: /dev/disk5s1` 和 `DYLD_FLAGS_8`。F44 对应设备为 `/dev/disk1s1`，设备名由运行时解析。
@@ -36,6 +36,7 @@
 | [F44h](docs/rothko-lab.md#f44h-真机结果) | 22 次派生成功，CPU 0 有计时器活动，最终出现 memorystatus 恐慌 |
 | [F44i](docs/rothko-lab.md#f44i-真机结果) | 请求 384 MiB 连续内存，未复现内核恐慌，`__pthread_kill` 后收到信号 6 |
 | [F44k](docs/rothko-lab.md#f44k-真机结果) | 补齐 [F44j](docs/rothko-lab.md#f44j-真机结果) 定位的只读状态接口后，4 次事件交付，程序激活标识匹配 SpringBoard |
+| [F44m](docs/rothko-lab.md#f44m-真机结果) | PID 29 同时匹配 SpringBoard 程序路径标识和进程名，采样到其第 128 次系统调用 |
 
 [早期入口与 F01–F26 归档](docs/archive/rothko-lab-f01-f26.md) · [F27–F34 交接](docs/handover-f27-f34.md) · [历史事故审计](docs/offline-audit-2026-11-07.md)
 

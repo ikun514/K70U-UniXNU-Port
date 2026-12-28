@@ -91,6 +91,21 @@ F36 编译只需要介质签名身份的 395 字节公开锚点。可用 kits/Ve
 python3 scripts/build-iphone-linux.py ../deps ../check-k70u --prepare-only
 ```
 
+## F44 限时采样
+
+仅供这台已验证可回退 A 的实验机。默认构建不启用主动复位。以下命令需要现有公开锚点、已固定的工具链以及 mkapfs 和 apfsck。
+
+```sh
+python3 scripts/build-iphone-linux.py ../deps ../build-f44-pilot \
+  --trust-media ../anchor.bin --audit-crypto source --ram-var --fast-reset -j 32
+```
+
+- 该开关只适用于上述组合。沿用机内策略，原生内核仍需在本机严格预链接、打包和验签。只用本机签名的 `boot_b` 实验镜像，保留可启动的 Android A。
+- 在校验 GPT 后，仅用 READ(10) 读取首个 misc 扇区中的槽位元数据。需 CRC 正确、A 已成功、B 优先级更高且未确认。剩 4 或 5 次时才允许首轮主动复位。LK 负责计数，实验代码没有槽位写入路径。
+- 首轮达到 panic、当前非影子 PID 1 退出或第 8,192 次及以后选中的系统调用返回时，冻结采样与续期，校验整段 pmsg 并追加 16 字节校验行。F44m 使用 [PSCI SYSTEM_RESET](https://android.googlesource.com/kernel/common/+/refs/heads/android-mainline/drivers/firmware/psci/psci.c)，若调用返回则继续由现有硬件看门狗兜底。看门狗模式、时长和非复位寄存器均不改动。
+- 重试在第一次写日志之前检查保留内容。一旦发现已有 F44 起点，本轮停止写日志。仅当结尾校验通过且 B 剩余次数低于首轮时才可跳过采样。没有申请额外保留页，也没有向 pstore 的日志区外写入标记。
+- 回到 Android A 后，在仓库外保存 pmsg，使用 `python scripts/entry/boot_trace.py PMSG` 核对单一起点、SLOT 和 `RESET remaining=5 crc=ok trailing=0`。校验行不能单独证明复位耗时。需同时复查 A 成功、B 剩余次数归零和厂商启动时间。去掉 `--fast-reset` 可继续采集超过目标的日志。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
