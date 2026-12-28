@@ -143,6 +143,14 @@ F44s 对照 [MTK 的使能函数](https://github.com/OnePlusOSS/android_kernel_m
 
 F44s 的 DSI_EN 写入没有读回，F44t 移除该写入。`FRAMEPATH firmware=1` 只在阶段 1、物理入口和已映射的交接特征匹配、忙位经过有界等待、两个 RDMA 均为 1 且双层几何和地址检查通过时出现。回读像素满足条件后再次检查，按 966c370 对应同步组的三个使能位、START 0、START 1 的顺序提交一次。仍不修改中断、模式、TE、PHY 或时钟。历史 F44s 的 DSIEN 字段继续可解码。PANEL 的 pulse 4 或 5 必须结合阶段 3 寄存器与现场观察解释。
 
+### F44u 图形进程的 IOKit 请求
+
+沿用 F44t 的单帧路径，将 `--graphics-seconds` 调到 30。启用限时采样时，补丁 0014 在 IOKit 用户接口返回路径上记录 SpringBoard、backboardd 和 WindowServer 的有限事件。每个角色最多 128 条查询、订阅和打开记录，另有 48 条方法记录。未识别的类只输出 `other`。不保存字典内容、端口、参数缓冲区或指针。
+
+- `IOFIND` 记录单项匹配结果。`IOITER` 只表明是否取得迭代器，不遍历结果。`IONOTIFY` 只说明订阅是否已注册。
+- `IOOPEN` 记录到达正常返回路径的连接类型和返回码。参数校验等提前返回不在其中。`IOMETHOD` 记录用户客户端的选择器和分派阶段返回码，后续复制结果仍可能失败。
+- 目标名称仅按顶层 IOProviderClass、缺少该字符串时的 IONameMatch 或对象的元类归类。服务枚举仍由 `REGISTRY` 和 `SERVICES` 单独记录。打开 IOSurface 不能证明已向显示设备提交帧。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
