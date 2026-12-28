@@ -210,6 +210,12 @@ F45a 的线程已从 IOServiceGetMatchingServices 返回，空枚举后在 Quart
 
 24B156 本轮选择器 82 的调用方是 IOMobileFramebufferGetProtectionOptions。F45b 的 48 条方法记录没有覆盖后续调用。本轮按选择器分别采样 backboardd 的 MFBOP、MSURFOP，保留首个错误，另对 82、5、4 采集有限调用栈。原生显示框架在注册前设置刷新属性，MOBILE 16 分别报告调用结果和 IOMFBDisplayRefresh 是否存在。MLAYER 和 MDIMS 只记录被拒请求的掩码和尺寸。不能凭一次查询或属性命中推断已产生合成帧。
 
+### F45d 核对 IOSurface 初始化
+
+沿用 F45c 参数。24B156 的 IOSurface +0x4fec 经 IOConnectCallMethod 选择器 13 请求 40 字节输出。成功后还要求偏移 34 的 16 位字段等于 1。MSABI 只在 backboardd 同步调用成功、使用内核内联回复时报告长度及该检查是否通过，不改返回值。匹配初始化响应也不能证明已分配 IOSurface。
+
+MSTACK site 1201 对应 AGXAccelerator 查找，1213 对应 IOSurfaceRootUserClient 初始化，1200 对应方法 0，1004、1005、1082 为移动显示调用。各保留两份。F45c 对照中 52 至 77 秒每 5 秒约新增 600 次 BSD 调用，多次采到 madvise。第 4 次保护选项查询后，对该进程的 madvise（75）保留六份稀疏栈以确认来源，不能凭快照把它直接归给渲染线程。总计仍最多 22 份。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。

@@ -108,6 +108,9 @@ int main() {
         rothkoIORequest("backboardd", "IOMETHOD", "IOMobileFramebufferUserClient", 82, 0);
     rothkoIORequest("backboardd", "IOMETHOD", "IOMobileFramebufferUserClient", 82, 0xe00002c2);
     rothkoIORequest("backboardd", "IOMETHOD", "IOMobileFramebufferUserClient", 5, 0);
+    rothkoIORequest("SpringBoard", "MSABI", nullptr, 40, 1);
+    rothkoIORequest("backboardd", "MSABI", nullptr, 40, 1);
+    rothkoIORequest("backboardd", "MSABI", nullptr, 32, 0);
     rothkoIORequest("backboardd", "IOOPEN", "IOSurfaceRoot", 3, 0);
     rothkoIORequest("backboardd", "IOPATH", "IODeviceTree:/arm-io", 0, 1);
     rothkoIORequest("backboardd", "IOPATH", "private-path", 0, 1);
@@ -315,6 +318,8 @@ def run(compiler):
         assert "APPSTACK pid=29 frames=1 error=0" in lines
         assert "APPFRAME pid=29 index=0 pc=0x190000120" in lines
         assert sum(line.startswith("IOMETHOD ") for line in lines) == 48
+        assert [line for line in lines if line.startswith("MSABI ")] == [
+            "MSABI actor=2 bytes=40 version_ok=1", "MSABI actor=2 bytes=32 version_ok=0"]
         assert "MSURFOP selector=7 calls=32 result=0x00000000" in lines
         assert "MFBOP selector=82 calls=64 result=0x00000000" in lines
         assert "MFBOP selector=82 calls=65 result=0xe00002c2" in lines
