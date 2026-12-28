@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Catalog matching also checks the launchd and MSUEarlyBootTask inputs from the verified 24B156 OS profile.",
   "F44i is opt-in via --f44 --ram-var LAYOUT --window-mib 384. The default ADT stays at the F44h configuration.",
   "The 114-patch profile samples existing ArmCpu counters without enabling secondary CPUs.",
   "F44g adds spawn and event hooks to the existing 114-patch 4 KiB profile.",
@@ -39,6 +40,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "host", reference = "scripts/entry/var_input.py", command = "python scripts/entry/var_input.py DITING OS.dmg SEED --inspect --spawns PMSG", revision = "857a512abddc8c69386ebe666a2ce2d2cf728614", result = "F44h metadata replay matched 23 distinct candidate paths."},
   {kind = "host", reference = "scripts/entry/fileset_volume.py", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 384 --ram-var LAYOUT ...", revision = "90dc0a49337d14a8da14e1e7fe3d42418234170e", result = "Parsed both ADTs and compared every other field. Only the additional 44-byte size property differs. Other sizes rejected."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "186113-byte synthetic trace and 114-patch replay passed. Runtime service availability pending."},
   {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "33a30e0223f94abcb7ceca0f5d8f14c281e06873", result = "The launchd tracing patch replayed in the 114-patch series for 24B156."},
@@ -69,6 +71,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Startup program correlation runs after Android fallback with the saved pmsg and local 24B156 inputs. It does not modify the firmware.",
   "The 16116-byte F44i ADT differs from F44h only by the chosen darwinboot-memory-size value of 402653184.",
   "F44h returned to Android A in 657 seconds. Two bounded reloads were observed after reading the last numbered cache header.",
   "Positive event counts and successful PID 1 spawns share the same bounded three reloads within 45 seconds of the final cache header.",
@@ -100,6 +103,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "host", reference = "scripts/entry/var_input.py", command = "python scripts/entry/var_input.py DITING OS.dmg SEED --inspect --spawns PMSG", revision = "857a512abddc8c69386ebe666a2ce2d2cf728614", result = "F44h metadata replay matched 23 distinct candidate paths."},
   {kind = "host", reference = "scripts/entry/fileset_volume.py", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 384 --ram-var LAYOUT ...", revision = "90dc0a49337d14a8da14e1e7fe3d42418234170e", result = "Parsed both ADTs and compared every other field. Only the additional 44-byte size property differs. Other sizes rejected."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and local program ID correlation", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "K70U-F44h/boot.lab.bin. 22/23 PID 1 spawns. Call 1826 mprotect returned 0 before memorystatus panic. Timers mask 1, secondaries 0."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "186113-byte synthetic trace and 114-patch replay passed. Runtime service availability pending."},
@@ -244,6 +248,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "HorizonSetup and snapshottool activation errors match absent paths on the unmounted local 24B156 OS image.",
   "The F44i handoff preserves all RAM directory metadata and existing verified storage inputs.",
   "RAMVAR 8/0/31, 81/81, successful region map and SYS32K in the same F44h boot. HorizonSetup and snapshottool were absent from the local OS scan.",
   "Host tests cover service snapshot fields and shared watchdog limits without altering the verified UFS transport.",
@@ -281,6 +286,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "host", reference = "scripts/entry/var_input.py", command = "python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect --spawns PMSG", revision = "857a512abddc8c69386ebe666a2ce2d2cf728614", result = "F44h trace replay. 24 unique candidate matches across 23 distinct paths. No executable or trace exported."},
   {kind = "host", reference = "scripts/entry/fileset_volume.py", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 384 --ram-var LAYOUT ...", revision = "90dc0a49337d14a8da14e1e7fe3d42418234170e", result = "Parsed both ADTs and compared every other field. Only the additional 44-byte size property differs. Other sizes rejected."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and local program ID correlation", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "K70U-F44h/boot.lab.bin. 22/23 PID 1 spawns. Call 1826 mprotect returned 0 before memorystatus panic. Timers mask 1, secondaries 0."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "186113-byte synthetic trace and 114-patch replay passed. Runtime service availability pending."},
@@ -468,6 +474,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The extended --spawns inspection only reads existing local OS inputs. It leaves the signed handoff and var seed unchanged.",
   "F44i reused the exact F44h strict fileset, 0 missing and 0 stubbed. Verified the signed AVB extent of 49786880 bytes.",
   "K70U-F44h/boot.lab.bin used the default DarwinBoot window and a 93536256-byte strict fileset, zero missing or stubbed references and a verified 49786880-byte AVB extent.",
   "F44h retains the same source-crypto profile, local RAM layout and signed boot-only format.",
@@ -500,6 +507,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "scripts/entry/var_input.py", command = "python scripts/entry/var_input.py DITING OS.dmg SEED --inspect --spawns PMSG", revision = "857a512abddc8c69386ebe666a2ce2d2cf728614", result = "24 F44h matches, no new seed generated."},
   {kind = "host", reference = "scripts/entry/fileset_volume.py", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 384 --ram-var LAYOUT ...", revision = "90dc0a49337d14a8da14e1e7fe3d42418234170e", result = "Parsed both ADTs and compared every other field. Only the additional 44-byte size property differs. Other sizes rejected."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and local program ID correlation", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "K70U-F44h/boot.lab.bin. 22/23 PID 1 spawns. Call 1826 mprotect returned 0 before memorystatus panic. Timers mask 1, secondaries 0."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "186113-byte synthetic trace and 114-patch replay passed. Runtime service availability pending."},
@@ -553,6 +561,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "Local launchd XML and MSUEarlyBootTask C strings supplement the job catalog. Ambiguous IDs remain unresolved. All 24 F44h activations have a single local candidate.",
   "F44i retains the F44h event and pressure traces to compare the contiguous memory request with the prior boot.",
   "F44h captured 24 program activations and 22 successful PID 1 spawns. IOSurfaceRoot, IOCPU and IOMedia were observed twice. All other queried classes were inconclusive.",
   "F44h captures a system executable ID immediately after exec_save_path and reports activation status before execargs_free. Event returns trigger bounded snapshots of 16 IOKit classes.",
@@ -587,6 +596,7 @@ next_action = [
   "Measure launchd progress under a larger UEFI-allocated contiguous memory window and identify the memory pressure cause.",
 ]
 evidence = [
+  {kind = "host", reference = "scripts/entry/var_input.py", command = "python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect --spawns PMSG", revision = "857a512abddc8c69386ebe666a2ce2d2cf728614", result = "F44h trace replay. 24 unique candidate matches across 23 distinct paths. No executable or trace exported."},
   {kind = "host", reference = "scripts/entry/fileset_volume.py", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 384 --ram-var LAYOUT ...", revision = "90dc0a49337d14a8da14e1e7fe3d42418234170e", result = "Identical F44h kernel and trace format in a locally verified payload."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and local program ID correlation", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "K70U-F44h/boot.lab.bin. 22/23 PID 1 spawns. Call 1826 mprotect returned 0 before memorystatus panic. Timers mask 1, secondaries 0."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "157f9119f0a5bdc82c4161a33652087d0a6020d5", result = "186113-byte synthetic trace and 114-patch replay passed. Runtime service availability pending."},
