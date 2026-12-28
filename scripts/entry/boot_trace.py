@@ -17,7 +17,28 @@ SERVICES = (
 ROLES = ("unknown", "SpringBoard", "backboardd", "WindowServer", "mobileactivationd",
          "securityd", "keybagd", "runningboardd", "watchdogd", "trustd", "notifyd",
          "logd", "coreauthd", "usermanagerd", "configd", "launchservicesd", "mediaserverd", "xpcproxy", "applekeystored")
+IO_CLASSES = (
+        "other", "IOService", "IOFramebuffer", "IOMobileFramebuffer",
+        "IOMobileFramebufferService", "IOMobileFramebufferAP", "IOMobileFramebufferLegacy",
+        "IOMobileFramebufferShim", "IOMobileFramebufferUserClient", "AppleMobileFramebuffer",
+        "IODisplay", "AppleDisplay", "IOSurfaceRoot", "IOSurfaceRootUserClient",
+        "IOSurfaceUserClient", "IOGPU", "IOGPUDevice", "IOAccelerator", "AGXAccelerator",
+        "AGXDevice", "IOHIDSystem", "IOHIDEventSystem", "IOHIDEventService", "IOHIDDevice",
+        "IOHIDInterface", "AppleMultitouchDevice", "AppleKeyStore", "AppleSEPManager",
+        "IOAESAccelerator", "IOCryptoAccelerator", "AppleARMWatchdogTimer",
+        "IOHIDEventSystemUserClient", "IOHIDUserDevice", "IOResources", "AppleCLCD",
+        "AppleM2ScalerCSCDriver", "AppleDCP", "IOMFB", "AppleBacklightDisplay",
+        "IOPlatformExpertDevice", "IOHIDEventDriver", "IOHIDEventServiceUserClient",
+        "AppleMCCSControl", "AppleEmbeddedOSSupportHost", "AppleHIDTransportDevice",
+        "AppleMultitouchSPI", "IOGPUDeviceUserClient", "AppleDisplayCrossbar",
+)
+IO_REQUESTS = {
+    "IOFIND": "role target reserved result", "IOITER": "role target reserved iterator",
+    "IONOTIFY": "role target notification registered", "IOOPEN": "role target type result",
+    "IOMETHOD": "role target selector result",
+}
 FIELDS = {
+    **IO_REQUESTS,
     "FRAMEPATH": "phase firmware intsta",
     "DSIEN": "step con intsta",
     "DSISNAP": "stage valid reserved",
@@ -162,7 +183,7 @@ def decode(log):
         if kind == "LIVE":
             stamp, pid, packed = words
             words = [stamp >> 8, stamp & 255, pid, *(packed >> i & 65535 for i in (48, 32, 16, 0))]
-        if kind == "APPCALL":
+        if kind == "APPCALL" or kind in IO_REQUESTS:
             words = [words[0], words[1], words[2] >> 32, words[2] & 0xffffffff]
         if kind == "CHILD":
             names = "pid status namespace reason32"
@@ -172,7 +193,11 @@ def decode(log):
             if (kind == "FRAMEPATH" and name == "intsta") or (kind == "DSIEN" and name != "step") or kind in ("DSISTART", "DSICON", "DSICMD", "DSIFSM", "OVLDMA", "OVLDMAB",
                         "DISPCG", "DSICG", "OVLCG", "DISPPWR", "DISPPWRB", "DSISYNC"):
                 radix = "#010x"
-            if name == "role" and value < len(ROLES):
+            if kind in IO_REQUESTS and name == "result":
+                radix = "#010x"
+            if name == "target" and kind in IO_REQUESTS:
+                fields.append("target=" + (IO_CLASSES[value] if value < len(IO_CLASSES) else "unknown"))
+            elif name == "role" and value < len(ROLES):
                 fields.append("role=" + ROLES[value])
             elif kind == "APPCALL" and name == "error" and value == 0xffffffff:
                 fields.append("error=pending")

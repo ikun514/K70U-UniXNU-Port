@@ -1,0 +1,88 @@
+diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
+--- a/iokit/Kernel/IOUserClient.cpp
++++ b/iokit/Kernel/IOUserClient.cpp
+@@ -2729,4 +2729,28 @@
+ }
+ 
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++extern "C" unsigned rothkoWindow(void);
++extern "C" void rothkoIORequest(const char *, const char *, const char *, unsigned, unsigned);
++
++// Observe only completed operations. Never consume an iterator or reissue a match.
++static void
++rothko_io_result(const char *op, OSDictionary *dict, IOService *provider,
++    unsigned argument, unsigned result)
++{
++	if (!rothkoWindow()) return;
++	char actor[32] = {};
++	proc_selfname(actor, sizeof(actor));
++	const char *name = nullptr;
++	if (dict) {
++		auto *key = OSDynamicCast(OSString, dict->getObject("IOProviderClass"));
++		if (!key) key = OSDynamicCast(OSString, dict->getObject("IONameMatch"));
++		if (key) name = key->getCStringNoCopy();
++	} else if (provider) {
++		name = provider->getMetaClass()->getClassName();
++	}
++	rothkoIORequest(actor, op, name, argument, result);
++}
++#endif
++
+ static kern_return_t
+ internal_io_service_get_matching_services(
+@@ -2750,4 +2774,7 @@
+ 		IOTaskRegistryCompatibilityMatching(current_task(), dict);
+ 		*existing = IOUserIterator::withIterator(IOService::getMatchingServices( dict ));
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++		rothko_io_result("IOITER", dict, nullptr, 0, *existing != nullptr);
++#endif
+ 		kr = kIOReturnSuccess;
+ 	} else {
+@@ -2834,4 +2861,7 @@
+ 		*service = IOService::copyMatchingService( dict );
+ 		kr = *service ? kIOReturnSuccess : kIOReturnNotFound;
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++		rothko_io_result("IOFIND", dict, nullptr, 0, kr);
++#endif
+ 	} else {
+ 		kr = kIOReturnBadArgument;
+@@ -2964,4 +2994,7 @@
+ 		notify = IOService::addMatchingNotification( sym, dict,
+ 		    &userNotify->_handler, userNotify );
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++		rothko_io_result("IONOTIFY", dict, nullptr, userMsgType, notify != nullptr);
++#endif
+ 		if (notify) {
+ 			*notification = userNotify;
+@@ -4605,4 +4638,7 @@
+ 	*connection = client;
+ 	*result = res;
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	rothko_io_result("IOOPEN", nullptr, service, connect_type, res);
++#endif
+ 
+ 	return err;
+@@ -5096,4 +5132,7 @@
+ 		ret = client->callExternalMethod(selector, &args);
+ 	}
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	rothko_io_result("IOMETHOD", nullptr, client, selector, ret);
++#endif
+ 
+ 	*scalar_outputCnt = args.scalarOutputCount;
+@@ -5217,4 +5256,7 @@
+ 		ret = client->callExternalMethod( selector, &args );
+ 	}
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	rothko_io_result("IOMETHOD", nullptr, client, selector, ret);
++#endif
+ 
+ 	*scalar_outputCnt = args.scalarOutputCount;
+@@ -5331,4 +5373,7 @@
+ 		ret = client->callExternalMethod( selector, &args );
+ 	}
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	rothko_io_result("IOMETHOD", nullptr, client, selector, ret);
++#endif
+ 
+ 	*scalar_outputCnt = args.scalarOutputCount;

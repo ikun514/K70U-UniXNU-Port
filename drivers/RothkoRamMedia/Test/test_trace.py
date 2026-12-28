@@ -73,6 +73,13 @@ int main() {
     rothkoTrace35("LIVE", (7 << 8) | 4, 40, (3ULL << 48) | (2ULL << 32) | (1 << 16) | 2);
     rothkoTrace35("LIVE", (2 << 8) | 2, 35, 0xffffULL << 48);
     rothkoTrace35("APPCALL", 40, 250, (375ULL << 32) | 0xffffffff);
+    rothkoIORequest("SpringBoard", "IOFIND", "IOMobileFramebuffer", 0, 0xe00002f0);
+    rothkoIORequest("backboardd", "IOITER", "private-name", 0, 1);
+    rothkoIORequest("WindowServer", "IONOTIFY", nullptr, 2, 1);
+    rothkoIORequest("other", "IOOPEN", "IOSurfaceRoot", 123, 0);
+    for (unsigned i = 0; i < 60; ++i)
+        rothkoIORequest("backboardd", "IOMETHOD", "IOSurfaceRootUserClient", 7, 0);
+    rothkoIORequest("backboardd", "IOOPEN", "IOSurfaceRoot", 3, 0);
     rothkoTrace35("REGISTRY", 731, 36, 0x6080);
     rothkoTrace35("SERVICES", 731, 65534, 24576);
     rothkoTrace35("CPUS", 0, 0, 1);
@@ -216,6 +223,14 @@ def run(compiler):
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         data = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
         lines = list(DECODE(data))
+        assert b"private-name" not in data
+        assert sum(line.startswith("IOMETHOD ") for line in lines) == 48
+        assert sum(line.startswith("IOOPEN ") for line in lines) == 1
+        assert "IOFIND role=SpringBoard target=IOMobileFramebuffer reserved=0 result=0xe00002f0" in lines
+        assert "IOITER role=backboardd target=other reserved=0 iterator=1" in lines
+        assert "IONOTIFY role=WindowServer target=other notification=2 registered=1" in lines
+        assert "IOOPEN role=backboardd target=IOSurfaceRoot type=3 result=0x00000000" in lines
+        assert "IOMETHOD role=backboardd target=IOSurfaceRootUserClient selector=7 result=0x00000000" in lines
         source.write_text("#define ROTHKO_FAST_RESET 1\n" + HOST + log + RESET)
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         pilot = subprocess.check_output([exe]).replace(b"\r\n", b"\n")

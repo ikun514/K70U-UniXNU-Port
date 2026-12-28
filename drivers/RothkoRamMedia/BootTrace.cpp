@@ -117,6 +117,14 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "LIVE")) {
         static unsigned samples;
         if (!same(kind, "WINDOW") && next(samples) > 640) return 0;
+    } else if (same(kind, "IOFIND") || same(kind, "IOITER") || same(kind, "IONOTIFY") ||
+               same(kind, "IOOPEN") || same(kind, "IOMETHOD")) {
+        // Per-role budgets prevent IOSurface traffic from hiding later matches.
+        static unsigned matches[3], methods[3];
+        if (a < 1 || a > 3) return 0;
+        if (same(kind, "IOMETHOD")) {
+            if (next(methods[a - 1]) > 48) return 0;
+        } else if (next(matches[a - 1]) > 128) return 0;
     } else if (same(kind, "SPRING") || same(kind, "BACKBOARD")) {
         static unsigned samples;
         if (next(samples) > 64) return 0;
@@ -163,6 +171,37 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 }
 
 #if ROTHKO_UFS_TRACE
+// A name outside this list is recorded only as zero. No dictionary or method payload.
+extern "C" void rothkoIORequest(const char *actor, const char *op, const char *name,
+                                unsigned argument, unsigned result)
+{
+    unsigned role = same(actor, "SpringBoard") ? 1 : same(actor, "backboardd") ? 2 :
+                    same(actor, "WindowServer") ? 3 : 0;
+    if (!role) return;
+    static const char *const classes[] = {
+        "other", "IOService", "IOFramebuffer", "IOMobileFramebuffer",
+        "IOMobileFramebufferService", "IOMobileFramebufferAP", "IOMobileFramebufferLegacy",
+        "IOMobileFramebufferShim", "IOMobileFramebufferUserClient", "AppleMobileFramebuffer",
+        "IODisplay", "AppleDisplay", "IOSurfaceRoot", "IOSurfaceRootUserClient",
+        "IOSurfaceUserClient", "IOGPU", "IOGPUDevice", "IOAccelerator", "AGXAccelerator",
+        "AGXDevice", "IOHIDSystem", "IOHIDEventSystem", "IOHIDEventService", "IOHIDDevice",
+        "IOHIDInterface", "AppleMultitouchDevice", "AppleKeyStore", "AppleSEPManager",
+        "IOAESAccelerator", "IOCryptoAccelerator", "AppleARMWatchdogTimer",
+        "IOHIDEventSystemUserClient", "IOHIDUserDevice", "IOResources", "AppleCLCD",
+        "AppleM2ScalerCSCDriver", "AppleDCP", "IOMFB", "AppleBacklightDisplay",
+        "IOPlatformExpertDevice", "IOHIDEventDriver", "IOHIDEventServiceUserClient",
+        "AppleMCCSControl", "AppleEmbeddedOSSupportHost", "AppleHIDTransportDevice",
+        "AppleMultitouchSPI", "IOGPUDeviceUserClient", "AppleDisplayCrossbar"
+    };
+    unsigned id = 0;
+    if (name) {
+        for (unsigned i = 1; i < sizeof(classes) / sizeof(classes[0]); ++i) {
+            if (same(name, classes[i])) { id = i; break; }
+        }
+    }
+    rothkoTrace35(op, role, id, (static_cast<Word>(argument) << 32) | result);
+}
+
 // Match only system executable paths against the on-host launchd catalog.
 // FNV-1a is an identifier, never a trust or authorization decision.
 extern "C" unsigned rothkoJobId(const char *path)
