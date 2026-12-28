@@ -4,7 +4,7 @@ schema_version = 1
 name = "rothko"
 soc = "MT6989"
 os_profile = "ios-27.2.1-24B156"
-summary = "Redmi K70 Ultra 24B156. F44b/c mapped all cache parts. F44e mounted and seeded volatile Data but hit a kernel IPC exception after the PID 1 switch."
+summary = "Redmi K70 Ultra 24B156. F44f mounted and seeded volatile Data, mapped all cache parts and reached launchd event processing with 13 successful spawns. Service readiness and graphics pending."
 
 [[area]]
 id = "configuration"
@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "F44f sampled 43/38/0 both before volume creation and at cache access. The IPC panic and libobjc fault did not recur.",
   "F44f sets the final user geometry at bootstrap identity-map retirement and checks it at user table installation. TTBR1, IPC and pointer authentication are unchanged.",
   "F44e sampled live TCR fields at VMSTART. TTBR0 covers 43 bits, TTBR1 covers 38 and TG0 is 0.",
   "F44e resolves 114 patches for the 4 KiB arm64e profile and adds an early TCR sample.",
@@ -35,6 +36,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and bsd/kern/syscalls.master", revision = "9197763ddabca9a819c9d69ced779addde32df71", result = "K70U-F44f/boot.lab.bin. RAMVAR 8/0/31, SYS32K and repeated PID 1 event processing. Child readiness and reset cause unconfirmed."},
   {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "9197763ddabca9a819c9d69ced779addde32df71", result = "114 patches replayed on 24B156 arm64e. Boot timing still needs a device measurement."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and matching native __TEXT_EXEC offset", revision = "9723e628a6329768bd9ad551fee1185330fca68c", result = "K70U-F44e/boot.lab.bin. Writable RAM Data seeded. VMSTART 43/38/0. ESR 0x72000002 in kernel IPC. No user calls."},
   {kind = "host", reference = "scripts/build-iphone-linux.py", command = "python scripts/resolve-iphone.py DEPS and incremental unixnu kernel --skip-prelink", revision = "9723e628a6329768bd9ad551fee1185330fca68c", result = "114 patches replayed and 23938616-byte 24B156 arm64e kernel built. Device test pending."},
@@ -61,6 +63,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "B returned to Android A after 578 seconds. F44f passed the previous IPC exception and entered launchd event processing.",
   "F44f uses the same invalid TTBR0 handoff on the boot CPU and CPU resume paths before ordinary task activation.",
   "F44e handed off the 31-directory layout and booted Android A again in 253 seconds after the B test.",
   "F44e retains the local 31-directory handoff and requests a separate volatile IOKit volume after the read-only union check.",
@@ -86,6 +89,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and bsd/kern/syscalls.master", revision = "9197763ddabca9a819c9d69ced779addde32df71", result = "K70U-F44f/boot.lab.bin. RAMVAR 8/0/31, SYS32K and repeated PID 1 event processing. Child readiness and reset cause unconfirmed."},
   {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "9197763ddabca9a819c9d69ced779addde32df71", result = "114 patches replayed on 24B156 arm64e. Boot timing still needs a device measurement."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and matching native __TEXT_EXEC offset", revision = "9723e628a6329768bd9ad551fee1185330fca68c", result = "K70U-F44e/boot.lab.bin. Writable RAM Data seeded. VMSTART 43/38/0. ESR 0x72000002 in kernel IPC. No user calls."},
   {kind = "host", reference = "scripts/build-iphone-linux.py", command = "python scripts/resolve-iphone.py DEPS and incremental unixnu kernel --skip-prelink", revision = "9723e628a6329768bd9ad551fee1185330fca68c", result = "114 patches replayed and 23938616-byte 24B156 arm64e kernel built. Device test pending."},
@@ -214,6 +218,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "One boot reached RAMVAR 8/0/31, 81/81 numbered reads, 82 successful registrations, REGION 83/105/0 and SYS32K.",
   "The F44e RAM volume and read-only UFS providers are unchanged for the F44f timing comparison.",
   "F44e mounted separate writable RAM-backed APFS at /private/var after the union check. VARVOL 0/15/1, VARMNT 0, first RAM write and RAMVAR 8/0/31 including the local directory record file.",
   "Mock descriptors confirmed that OS, SystemOS and AppOS reject writes. Volatile Data rejects short buffers, block overflows and out-of-range requests, and round-trips the last block.",
@@ -241,9 +246,10 @@ limits = [
   "The verified path covers read-only OS and SystemOS on this lab device. F44b confirmed the shared-region mapping. Writable /private/var has no runtime confirmation.",
 ]
 next_action = [
-  "Measure PID 1 Data lookups after the initial directory population and identify additional files required by launchd.",
+  "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and bsd/kern/syscalls.master", revision = "9197763ddabca9a819c9d69ced779addde32df71", result = "K70U-F44f/boot.lab.bin. RAMVAR 8/0/31, SYS32K and repeated PID 1 event processing. Child readiness and reset cause unconfirmed."},
   {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "9197763ddabca9a819c9d69ced779addde32df71", result = "114 patches replayed on 24B156 arm64e. Boot timing still needs a device measurement."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and matching native __TEXT_EXEC offset", revision = "9723e628a6329768bd9ad551fee1185330fca68c", result = "K70U-F44e/boot.lab.bin. Writable RAM Data seeded. VMSTART 43/38/0. ESR 0x72000002 in kernel IPC. No user calls."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_vario.py", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "6ceb331c4dabba113deaebb8701a7b458c734736", result = "Host replay passed for the actual block transfer method with mocked IOKit dependencies."},
@@ -424,6 +430,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "K70U-F44f/boot.lab.bin passed local AVB verification over 49786880 bytes with zero missing or stubbed references in the 93536256-byte strict fileset.",
   "The F44f timing patch is selected by the existing trust-media kernel profile and leaves boot image layout unchanged.",
   "K70U-F44e/boot.lab.bin passed local AVB verification over 49786880 bytes, with a 93536256-byte strict fileset and zero unresolved references or stubs.",
   "F44e reuses the staged blank APFS pages and local ADT. The native kernel includes the RAM provider and upstream trust checkpoint.",
@@ -450,6 +457,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and bsd/kern/syscalls.master", revision = "9197763ddabca9a819c9d69ced779addde32df71", result = "K70U-F44f/boot.lab.bin. RAMVAR 8/0/31, SYS32K and repeated PID 1 event processing. Child readiness and reset cause unconfirmed."},
   {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "9197763ddabca9a819c9d69ced779addde32df71", result = "114 patches selected for the existing iPhone profile."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and matching native __TEXT_EXEC offset", revision = "9723e628a6329768bd9ad551fee1185330fca68c", result = "K70U-F44e/boot.lab.bin. Writable RAM Data seeded. VMSTART 43/38/0. ESR 0x72000002 in kernel IPC. No user calls."},
   {kind = "host", reference = "scripts/build-iphone-linux.py", command = "python scripts/resolve-iphone.py DEPS and incremental unixnu kernel --skip-prelink", revision = "9723e628a6329768bd9ad551fee1185330fca68c", result = "114 patches replayed and 23938616-byte 24B156 arm64e kernel built. Device test pending."},
@@ -497,6 +505,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "PID 1 interleaved 26 successful kevent_id returns with 14 posix_spawn results, including ENOENT at call 920 and 13 successes. Last observed entry 1366 was workq_kernreturn. No panic or PID 1 exit.",
   "F44f checks for the requested geometry on user table installation. Compare VMSTART, SWITCH and KSTATE with F44e to evaluate the timing change.",
   "F44e KSTATE identifies a kernel pointer authentication exception in ipc_kobject_disable_locked+0x38 after the PID 1 switch. INIT index 1 was not reached.",
   "VMSTART samples TCR before creating volatile Data. KSTATE captures the saved PC, LR and ESR on a kernel exception. VARVOL and VARMNT separate publication from the mount syscall.",
@@ -521,9 +530,10 @@ limits = [
   "F44b reached SIGSEGV after successful shared-region mapping. No evidence links the fault to a Data write. Elapsed fallback time does not identify a watchdog reset.",
 ]
 next_action = [
-  "Check when the final translation regime is established relative to IPC object creation and confirm the first user entry with authentication intact.",
+  "Identify the ENOENT spawn target, child exit reasons and continued event handling beyond SYS32K.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and bsd/kern/syscalls.master", revision = "9197763ddabca9a819c9d69ced779addde32df71", result = "K70U-F44f/boot.lab.bin. RAMVAR 8/0/31, SYS32K and repeated PID 1 event processing. Child readiness and reset cause unconfirmed."},
   {kind = "host", reference = "scripts/resolve-iphone.py", command = "python scripts/resolve-iphone.py DEPS", revision = "9197763ddabca9a819c9d69ced779addde32df71", result = "114 patches replayed on 24B156 arm64e. Boot timing still needs a device measurement."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and matching native __TEXT_EXEC offset", revision = "9723e628a6329768bd9ad551fee1185330fca68c", result = "K70U-F44e/boot.lab.bin. Writable RAM Data seeded. VMSTART 43/38/0. ESR 0x72000002 in kernel IPC. No user calls."},
   {kind = "host", reference = "scripts/build-iphone-linux.py", command = "python scripts/resolve-iphone.py DEPS and incremental unixnu kernel --skip-prelink", revision = "9723e628a6329768bd9ad551fee1185330fca68c", result = "114 patches replayed and 23938616-byte 24B156 arm64e kernel built. Device test pending."},

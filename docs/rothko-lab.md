@@ -399,3 +399,12 @@ F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在�
 - 策略读取 105.12 MiB/s，认证 176,487 µs。`ACCEPT`、`SYS_MOUNT_OK: /dev/disk3s1`、`DYLD_FLAGS_8`。首次实测 `VMSTART user_bits=43 kernel_bits=38 tg0=0`。
 - 用独立的 32 MiB RAM 块设备取代 md0，保留原空卷及本机目录输入。只在只读联合挂载核对后发布。`VARVOL attempt=0 observed=15 matches=1` 表示唯一卷的 UUID、提供者、可写属性和 BSD 节点都通过检查。`VARPATH 0/0/0`、`VARMNT error=0 flags=24`、`VRWR01`、`RAMVAR stage=8 error=0 dirs=31`。挂载后核对了卷设备、APFS、可写、nosuid 和 nodev，完成 31 个目录和 43,016 字节记录文件的写入。重启即丢弃。67 个 LOOKUP 都在初始设置期间，不能用于推断用户服务的文件需求。
 - `ENTRY` 和 `SWITCH` 后出现 `KSTATE`，随后 `K70PAN`。ESR 为 `0x72000002`。按文件集中 com.apple.kernel 的 `__TEXT_EXEC` 段内偏移 0x5c464 对照同次原生内核和指令，PC 位于 `ipc_kobject_disable_locked+0x38`，为数据指针认证异常。未见第二个 INIT、用户缺页或系统调用。F44d 只有格式串，两轮在同一阶段停止。下一轮核对用户地址宽度配置的生效时机，保持认证检查完整。
+
+### F44f 真机结果
+
+内核源码 `9197763`，产物 `K70U-F44f/boot.lab.bin`，固件 `966c370:f44`。沿用 F44e 的所有者信任、机内策略、HS-G1 及 RAM Data。仅将最终用户地址宽度的设置提前到撤下启动页表时，用户表安装时校验宽度。未改动 IPC 或指针认证。原生内核 23,938,624 字节，严格预链接 93,536,256 字节，0 未解析引用、0 存根。AVB 校验覆盖 49,786,880 字节。仅刷 `boot_b` 并正常切槽，A 可用、B 余 6 次。566 秒 ADB 恢复，578 秒 Android A 启动完成，SELinux Enforcing。pmsg 共 159,546 字节。
+
+- 策略读取 105.01 MiB/s，认证 175,577 µs。`ACCEPT`、`SYS_MOUNT_OK: /dev/disk5s1`、`DYLD_FLAGS_8`。VMSTART 和 VMABI 均为 43/38/0。唯一 RAM 卷通过检查，`VARMNT error=0 flags=24`、`VRWR01`、`RAMVAR stage=8 error=0 dirs=31`。
+- `SWITCH` 后达到 `INIT index=1 errno=0`，81 个编号分卷全部有正字节读取，82 次签名登记均成功。#520 系统调用 536 和 `REGION files=83 mappings=105 result=0` 均成功。514 个缺页结果样本全为 0，未见 BREAK、FAIL、REASON 或 K70PAN。SYS16K 在 #662，SYS32K 在 #1366，时间戳分别为 144,241,756 和 151,226,279 µs。
+- 按 24B156 的 `bsd/kern/syscalls.master` 核对，PID 1 的 `kevent_id(375)` 有 26 次成功返回，与 `posix_spawn(244)` 交替出现，包括 #1139/1141、#1157/1159、#1176/1178、#1343/1345。14 次派生中 13 次成功，#920 返回 ENOENT。由此确认已进入事件循环，服务是否就绪及持续运行有待核对。启动设置后记录 45 次 var-other、3 次 var-log、2 次 var-run、9 次 libexec 和 2 次 LaunchDaemons 查询，已达查询采样上限。
+- 1,366 次 CALL，1,314 次直接 RETURN，另有 32 条 RESUME 样本。末次 #1366 为 `workq_kernreturn(368)`，入口时已发生 2,504 次缺页。此类调用可以通过 continuation 恢复，不能把缺少直接返回的 52 个调用判为阻塞。此后仍有 SystemOS 读进度。末次缓存头续期在 129,401,238 µs，Android 复位字段为 reboot 和 bootloader，尚无独立的超时证据。下轮区分派生目标、子进程退出及后续事件。
