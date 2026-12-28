@@ -432,6 +432,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "The device focaltech_touch_rothko module includes a type 2 path with eight-byte contacts and four fractional bits per axis. Host parser validates a complete SPI response and ten unique slots. Active wire variant unconfirmed. No transport enabled.",
   "F44p inspects inherited DSI, group zero and OVL state. Unknown physical addresses are never printed. A busy DSI gets at most 250000 polls or 650000 ticks before rechecking.",
   "F44o GOP and console agree on 1220x2712, depth 32, pitch 4992, verified first layer and page translations. PANEL 0/0/0 before rendering, no DSI request from this code. Screen appearance unconfirmed.",
   "Optional --boot-frame reuses the inherited 1220x2712 command-mode layer. Simulated invalid state refused submission in 12 cases. Hardware observation pending.",
@@ -457,6 +458,7 @@ limits = [
 ]
 next_action = ["Separate register mapping, DSI mode, mutex selection and overlay checks before the first submit."]
 evidence = [
+  {kind = "host", reference = "kits/rothko/test_focaltech.cpp", command = "zig cc -std=c++17 -fno-exceptions -fno-rtti -Wall -Werror kits/rothko/test_focaltech.cpp -o TEST && TEST", revision = "0b707ad5d4261a3a2a129775392e9161a00c884c", result = "Synthetic bounds, CRC, status, report type, distinct IDs, 10 contacts and coordinate limits passed."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "313323-byte synthetic trace passed. Runtime register state pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "07fab8f29810010bee3ba08f62d9a1e8d00d87c7", result = "K70U-F44o/boot.lab.bin. GOP, SCANOUT and FBMAP passed. PANEL 0/0/0. 367400-byte first trace CRC OK."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc drivers/RothkoRamMedia/Test/test_panel.cpp and test_trace.py, test_stage.py, strict_fileset.py", revision = "07fab8f29810010bee3ba08f62d9a1e8d00d87c7", result = "12 rejected configurations, three pulse cases and frame bounds passed. Signed 24B156 image verified."},
