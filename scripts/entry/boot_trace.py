@@ -13,6 +13,7 @@ FIELDS = {
     "RESUME": "syscall error", "FAULT": "pc esr far", "RESULT": "fault result",
     "FCNTL": "call command us", "SIGREAD": "call bytes us", "SIGADD": "call bytes us",
     "SIGDONE": "call error us", "WDT": "mode length us", "RELOAD": "part mode us",
+    "VARPATH": "mountpoint device store", "VMABI": "user_bits kernel_bits tg0",
     "SLIDE": "slide maximum files", "CONTEXT": "esr lr sp", "RAMVAR": "stage error dirs",
     "SYSIO": "requests blocks busy_us",
     "CACHE": "part error bytes", "REGION": "files mappings result",

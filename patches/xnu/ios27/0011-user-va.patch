@@ -1,0 +1,144 @@
+diff --git a/osfmk/arm64/proc_reg.h b/osfmk/arm64/proc_reg.h
+--- a/osfmk/arm64/proc_reg.h
++++ b/osfmk/arm64/proc_reg.h
+@@ -919,6 +919,16 @@
+  * T0SZ:  Virtual address size for TTBR0
+  */
+ 
++#if defined(ROTHKO_USER_VA43)
++/* 24B156 arm64e uses bits 3..42 for the ObjC class address.
++ * The boot identity map and kernel keep their original L1 geometry.
++ * Transition TTBR0 to the independent L0 geometry after retiring V=P. */
++#if defined(APPLE_ARM64_ARCH_FAMILY) || __ARM_16K_PG__ || __ARM_MIXED_PAGE_SIZE__ || __ARM_KERNEL_PROTECT__ || CONFIG_SPTM
++#error Unexpected rothko translation regime
++#endif
++#define ROTHKO_USER_BITS 43ULL
++#define ROTHKO_USER_T0SZ (64ULL - ROTHKO_USER_BITS)
++#endif
+ #define TCR_T0SZ_SHIFT          0ULL
+ #define TCR_T0SZ_MASK           0x3FULL
+ #define TCR_TSZ_BITS            6ULL
+diff --git a/osfmk/arm/pmap/pmap_pt_geometry.h b/osfmk/arm/pmap/pmap_pt_geometry.h
+--- a/osfmk/arm/pmap/pmap_pt_geometry.h
++++ b/osfmk/arm/pmap/pmap_pt_geometry.h
+@@ -169,7 +169,12 @@
+ #else /* ARM_PARAMETERIZED_PMAP */
+ 
+ /* The page table attributes are fixed (to allow for const propagation) */
++#if defined(ROTHKO_USER_VA43)
++extern const struct page_table_attr rothko_user_pt_attr;
++#define pmap_get_pt_attr(pmap) (((pmap) == kernel_pmap) ? native_pt_attr : &rothko_user_pt_attr)
++#else
+ #define pmap_get_pt_attr(pmap) (native_pt_attr)
++#endif
+ #define pmap_get_pt_ops(pmap) (&native_pt_ops)
+ 
+ #endif /* ARM_PARAMETERIZED_PMAP */
+diff --git a/osfmk/arm/pmap/pmap.c b/osfmk/arm/pmap/pmap.c
+--- a/osfmk/arm/pmap/pmap.c
++++ b/osfmk/arm/pmap/pmap.c
+@@ -266,6 +266,29 @@
+ 		.type_block = ARM_TTE_TYPE_L3BLOCK
+ 	}
+ };
++
++#if defined(ROTHKO_USER_VA43)
++/* Same page size, access permissions, ASID and TLBI operations as native
++ * 4K. Only TTBR0 starts one level higher. The L0 root has 16 entries. */
++_Static_assert((ROTHKO_USER_BITS - ARM_4K_TT_L0_SHIFT) == 4, "Unexpected user root");
++const struct page_table_attr rothko_user_pt_attr = {
++	.pta_level_info = pmap_table_level_info_4k,
++	.pta_root_level = 0,
++	.pta_commpage_level = PMAP_TT_L1_LEVEL,
++	.pta_max_level = PMAP_TT_L3_LEVEL,
++	.pta_ops = &native_pt_ops,
++	.ap_ro = ARM_PTE_AP(AP_RORO),
++	.ap_rw = ARM_PTE_AP(AP_RWRW),
++	.ap_rona = ARM_PTE_AP(AP_RONA),
++	.ap_rwna = ARM_PTE_AP(AP_RWNA),
++	.ap_xn = ARM_PTE_PNX | ARM_PTE_NX,
++	.ap_x = ARM_PTE_PNX,
++	.pta_page_size = ARM_PGBYTES,
++	.pta_pagezero_size = ARM_PGBYTES,
++	.pta_page_shift = ARM_PGSHIFT,
++	.pta_va_valid_mask = (1ULL << ROTHKO_USER_BITS) - 1,
++};
++#endif
+ 
+ const struct page_table_attr pmap_pt_attr_4k = {
+ 	.pta_level_info = pmap_table_level_info_4k,
+@@ -3067,7 +3090,11 @@
+ 
+ #if ARM_PARAMETERIZED_PMAP
+ 	/* Default to the native pt_attr */
++#if defined(ROTHKO_USER_VA43)
++	p->pmap_pt_attr = &rothko_user_pt_attr;
++#else
+ 	p->pmap_pt_attr = native_pt_attr;
++#endif
+ #endif /* ARM_PARAMETERIZED_PMAP */
+ #if __ARM_MIXED_PAGE_SIZE__
+ 	if (flags & PMAP_CREATE_FORCE_4K_PAGES) {
+@@ -7946,6 +7973,20 @@
+ 
+ 
+ 	if (pmap != kernel_pmap) {
++#if defined(ROTHKO_USER_VA43)
++		/* Each CPU enters with the L1 identity map. Retire it before
++		 * installing its first user L0 table, including after resume. */
++		uint64_t tcr = get_tcr();
++		if (ARM_PTE_T0SZ(tcr) != ROTHKO_USER_T0SZ) {
++			pmap_clear_user_ttb_internal();
++			flush_mmu_tlb();
++			tcr = (tcr & ~(TCR_T0SZ_MASK << TCR_T0SZ_SHIFT)) |
++			    (ROTHKO_USER_T0SZ << TCR_T0SZ_SHIFT);
++			set_tcr(tcr);
++			flush_mmu_tlb();
++			if (get_tcr() != tcr) panic("rothko: unexpected user TCR");
++		}
++#endif
+ 		set_mmu_ttb((pmap->ttep & TTBR_BADDR_MASK) | (((uint64_t)pmap->hw_asid) << TTBR_ASID_SHIFT));
+ 	} else if (!pmap_user_ttb_is_clear()) {
+ 		pmap_clear_user_ttb_internal();
+@@ -12944,7 +12985,11 @@
+ 	uint64_t tcr_value = pmap_get_pt_attr(pmap)->pta_tcr_value;
+ 	return 64 - ((tcr_value >> TCR_T0SZ_SHIFT) & TCR_TSZ_MASK);
+ #else
++#if defined(ROTHKO_USER_VA43)
++	return ROTHKO_USER_BITS;
++#else
+ 	return 64 - T0SZ_BOOT;
++#endif
+ #endif
+ }
+ 
+diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
+--- a/osfmk/arm64/arm_vm_init.c
++++ b/osfmk/arm64/arm_vm_init.c
+@@ -125,7 +125,11 @@
+ SECURITY_READ_ONLY_LATE(unsigned long) gVirtBase;
+ SECURITY_READ_ONLY_LATE(unsigned long) gPhysBase;
+ SECURITY_READ_ONLY_LATE(unsigned long) gPhysSize;
++#if defined(ROTHKO_USER_VA43)
++SECURITY_READ_ONLY_LATE(unsigned long) gT0Sz = ROTHKO_USER_T0SZ;
++#else
+ SECURITY_READ_ONLY_LATE(unsigned long) gT0Sz = T0SZ_BOOT;
++#endif
+ SECURITY_READ_ONLY_LATE(unsigned long) gT1Sz = T1SZ_BOOT;
+ 
+ /* 23543331 - step 1 of kext / kernel __TEXT and __DATA colocation is to move
+diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
+--- a/osfmk/arm64/sleh.c
++++ b/osfmk/arm64/sleh.c
+@@ -1661,7 +1661,11 @@
+ 		 * EnhancedPAC2 CPUs don't encode error codes at fixed positions, so
+ 		 * treat all non-canonical address bits like potential poison bits.
+ 		 */
++#if defined(ROTHKO_USER_VA43)
++		uint64_t mask = fault_addr_bitmask(ROTHKO_USER_BITS, 54);
++#else
+ 		uint64_t mask = fault_addr_bitmask(64 - T0SZ_BOOT, 54);
++#endif
+ 		if (!tbi) {
+ 			mask |= fault_addr_bitmask(56, 63);
+ 		}

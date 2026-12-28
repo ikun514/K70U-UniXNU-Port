@@ -102,7 +102,7 @@ def enable_appos_media(core, trace=False, wake=False, audit=False, trust=False):
     if audit or trust:
         source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_AUDIT_ONLY=1"')
     if trust:
-        source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_OWNER_TRUST=1 -DROTHKO_CACHE_TRACE=1"')
+        source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_OWNER_TRUST=1 -DROTHKO_CACHE_TRACE=1 -DROTHKO_USER_VA43=1"')
     if wake:
         source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_WAKE_TRACE=1"')
     script.write_text(source.replace(link, '''  MEDIA="$ROOT/build/rothko-media/libRothkoRamMedia.a"

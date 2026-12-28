@@ -1,7 +1,7 @@
 diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 --- a/bsd/kern/kern_exec.c
 +++ b/bsd/kern/kern_exec.c
-@@ -8318,3 +8318,158 @@
+@@ -8318,3 +8318,171 @@
   */
 +#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
 +#include <pexpert/device_tree.h>
@@ -111,6 +111,19 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 +	const char *store = "/private/var/db/DarwinDirectory/local/recordStore.data";
 +	vnode_t src = NULLVP, root = NULLVP;
 +	int source_error = vnode_lookup(store, VNODE_LOOKUP_NOFOLLOW, &src, ctx);
++	vnode_t target = NULLVP, block = NULLVP;
++	int direrr = vnode_lookup("/private/var", 0, &target, ctx);
++	int deverr = vnode_lookup("/dev/md0", 0, &block, ctx);
++	if (!direrr && vnode_vtype(target) != VDIR) direrr = ENOTDIR;
++	if (!deverr && (vnode_vtype(block) != VBLK || vnode_specrdev(block) != device)) deverr = ENXIO;
++	if (target) vnode_put(target);
++	if (block) vnode_put(block);
++	extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++	rothkoTrace35("VARPATH", (unsigned)direrr, (unsigned)deverr, (unsigned)source_error);
++	if (direrr || deverr) {
++		if (src) vnode_put(src);
++		return direrr ? direrr : deverr;
++	}
 +	user64_addr_t spec = scratch + 0x160;
 +	uint8_t data[0x150] = {0};
 +	uint16_t mode = 1;

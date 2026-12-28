@@ -25,6 +25,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0008-cache-trace.patch",
     "patches/xnu/ios27/0009-cache-steps.patch",
     "patches/xnu/ios27/0010-ram-var.patch",
+    "patches/xnu/ios27/0011-user-va.patch",
 )
 
 

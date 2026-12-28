@@ -147,6 +147,11 @@ static void serviceCacheWatchdog(unsigned part)
     if (!part || part > 81 || part <= highest) return;
     if (!highest) {
         start = now;
+#if defined(__aarch64__)
+        uint64_t tcr;
+        __asm__ volatile("mrs %0, tcr_el1" : "=r"(tcr));
+        rothkoTrace35("VMABI", 64 - (tcr & 63), 64 - ((tcr >> 16) & 63), (tcr >> 14) & 3);
+#endif
         wdt = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x1c00b000, 0x100));
         rothkoTrace35("WDT", wdt ? wdt[0] : 0, wdt ? wdt[1] : 0, now);
     }
