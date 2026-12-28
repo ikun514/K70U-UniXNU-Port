@@ -161,6 +161,17 @@ IOPATH 表明路径查询是否返回对象，IOCHILD 只说明子项迭代器�
 
 使用 F44v 的严格预链接产物，在 fileset_volume.py 的 `--f44 --ram-var LAYOUT --window-mib 384` 后追加 `--display-node`。默认关闭。该选项只在原始 arm-io 子树仅有 GIC 时追加一个 disp0，属性为 `device_type=display-subsystem`、`compatible=xiaomi,rothko-display`。不提供 Apple DCP 兼容名、寄存器、时钟、中断或内存映射。回读全部节点，要求新增描述以外的内容一致，最终大小不得超过 16 KiB。该节点本身不会发布 IOMobileFramebuffer。
 
+### F44x 原生移动帧缓冲与临时 Data 状态
+
+在 F44t 参数上使用 `--trust-media ANCHOR --audit-crypto source --ram-var --fast-reset --graphics-seconds 25 --boot-frame --mobile-display`。不加 F44w 的静态节点。限定 iOS 27.2.1 24B156。构建器从固定的 [diting 54b7cd5](https://github.com/dddqmmx/UniXNU-diting/blob/54b7cd546edd1124323e92cfff363812d05beaa9/scripts/build-diting-ios27-drivers.py#L229-L398) 取布局清单和生成器。检查 0x1de0 字节父类与 379 个槽。参照 [diting 显示探测](https://github.com/dddqmmx/UniXNU-diting/blob/54b7cd546edd1124323e92cfff363812d05beaa9/drivers/DitingLegacyDisplayProbe27.cpp#L335-L459) 发布服务，保留板级 F44t 提交路径。
+
+- 加载 IOSurface 并等待 IOSurfaceRoot。检查 IOMobileGraphicsFamily 的 IOMobileFramebufferLegacy 元类与实例大小。子类 NativeLegacyDisplay 必须同时匹配 IOMobileFramebuffer。IOService 提供者 NativeGOPFramebuffer 在 arm-io 下以 gop-display 发布 device_type=display-subsystem、dot-pitch=446、dot-pitch-float 约 445.614。IOMFBNumLayers 中 MaxNumLayers 为 1。默认 IOSurface 为 1220×2712、BGRA、每行 4992 字节。这些是本次实验的输入，尚未逐一证明为必要条件。
+- 保留原生 `IOReturn newUserClient(task_t, void *, UInt32, IOUserClient **)`。覆写槽 313 的 `bool validateSwap(const OriginalLegacySwapRequest *)` 与槽 307 的 `void kickSwapQueue()`。仅处理单层无变换全屏且几何、像素格式和内存范围校验通过的请求。只读映射 IOSurface，逐行复制并镜像到两个缓冲，复核面板状态后提交，再从原生队列取出并调用槽 312 的 `completeCurrentSwap()`。不提供 GPU 加速或独立垂直同步时钟。
+- MOBILE 1 是 AppleKeyStore 启动，3 至 7 检查 IOSurface、元类、实例、父节点和 probe，8 至 12 记录尺寸、默认表面、发布、供电和启动结果。另查 SERVICES 匹配、MCLIENT 打开、MSWAP 请求、MCOMMIT 序号与非黑像素数及硬件触发结果。MOBILE 14 代表调用了完成方法。开机图不计入换帧，触发也不能证明屏幕内容。各类别限 48 条。
+- 复用 AppleKeyStoreState 的 AppleKeyStore 和原有用户客户端。实验室临时 Data 完成 `RAMVAR 8/0/31` 才允许打开。AKSSTATE 1 拒绝，2 打开，3 记录选择器和返回值。只提供 0、7、14、17、35 的握手及空白临时系统状态，锁状态取 0。KeyOperationsAvailable 为 false。不提供密钥、口令和持久化操作。未改 AUTH 或所有者信任。
+
+主机用 `python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc`、`test_trace.py zig cc`、`python3 drivers/NativeKeyStoreEvents/test_closed_boundary.py`。已准备的内核树中另跑 `UNIXNU_XNU_ARCH=arm64e UNIXNU_IOS_VERSION=27.2 CCC_OVERRIDE_OPTIONS=+-Wno-error=missing-designated-field-initializers python3 scripts/build-arm-driver.py AppleKeyStoreState`。Clang 24 的 XNU 分配器宏缺字段告警与集成构建同级处理。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
