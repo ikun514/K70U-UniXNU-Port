@@ -135,7 +135,8 @@ def inspect_seed(volume, archive, layout=None, spawns=None):
     if spawns:
         inspect_spawns(volume, jobs, spawns)
     for label in ("logd", "notifyd", "configd", "securityd", "mobile.keybagd",
-                  "watchdogd", "backboardd", "SpringBoard"):
+                  "watchdogd", "backboardd", "SpringBoard", "runningboardd", "WindowServer",
+                  "mobileactivationd", "applekeystored", "trustd"):
         matches = [job for job in jobs.values() if job.get("Label") == "com.apple." + label]
         if len(matches) != 1:
             print(label, "catalog entries", len(matches))
@@ -144,7 +145,12 @@ def inspect_seed(volume, archive, layout=None, spawns=None):
         program = job.get("Program") or (job.get("ProgramArguments") or [None])[0]
         found = volume.lookup(program) if program and program.startswith("/") else None
         state = "regular" if found and found[1] == 8 else "unresolved"
-        print(label, state, "RunAtLoad", job.get("RunAtLoad", "unset"))
+        # Only summarize static configuration. Do not print service names,
+        # activation parameters or arbitrary nested KeepAlive conditions.
+        keep = job.get("KeepAlive", "unset")
+        print(label, state, "RunAtLoad", job.get("RunAtLoad", "unset"),
+              "KeepAlive", "conditional" if isinstance(keep, dict) else keep,
+              "MachServices", len(job.get("MachServices", {})))
     print("Static inputs only. No writable mount, service publication or process start inferred.")
 
 
