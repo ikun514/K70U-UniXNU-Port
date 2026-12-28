@@ -29,6 +29,9 @@ MAIN = r'''
 int main() {
     rothkoMapLabLog();
     ROTHKO_MARK("UFSIN!");
+    rothkoTrace35("VARPATH", 0, 2, 13);
+    rothkoTrace35("RAMVAR", 4, 2, 0);
+    rothkoTrace35("SLIDE", 0x90000, 0x120000, 83);
     for (unsigned n = 1; n <= 32769; ++n) {
         unsigned ticket = rothkoTrace35("CALL", 153, 0, 0);
         assert(ticket == n);
@@ -60,6 +63,7 @@ int main() {
     rothkoProgress(32768);
     for (unsigned i=0; i<100; ++i) rothkoTrace35("INIT", i, 0, 0);
     const char *kinds[] = {"REASON", "BREAK", "FAIL"}; for (auto k : kinds) rothkoTrace35(k, 2, 3, 4);
+    rothkoTrace35("CONTEXT", 0x92000004, 0x100000001ULL, 0x100000008ULL);
     rothkoPmsgStage("K70PAN", "test %d");
     assert(page[1] == page[2] && page[1] < kConsoleCap);
     fwrite(page+3, 1, page[1], stdout);
@@ -76,12 +80,24 @@ def run(compiler):
         log = (media / "LabLog.cpp").read_text()
         log = log.replace("#include <mach/mach_types.h>", "").replace("#include <kern/clock.h>", "")
         log = log.replace('__asm__ volatile("dsb sy" ::: "memory");', '(void)0;')
+        # Exercise the real field extraction without executing a privileged read on ARM hosts.
+        read_tcr = '__asm__ volatile("mrs %0, tcr_el1" : "=r"(tcr));'
+        guard = '#if defined(__aarch64__)\n        uint64_t tcr;'
+        assert log.count(read_tcr) == log.count(guard) == 1
+        log = log.replace(guard, '#if 1\n        uint64_t tcr;')
+        log = log.replace(read_tcr, 'tcr = (26ULL << 16) | 21;')
         source = media / "test.cpp"
         source.write_text(HOST + log + MAIN)
         exe = d / "trace.exe"
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         data = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
         lines = list(DECODE(data))
+        for expected in ("VMABI user_bits=43 kernel_bits=38 tg0=0",
+                         "VARPATH mountpoint=0 device=2 store=13",
+                         "RAMVAR stage=4 error=2 dirs=0",
+                         "SLIDE slide=0x90000 maximum=0x120000 files=83",
+                         "CONTEXT esr=0x92000004 lr=0x100000001 sp=0x100000008"):
+            assert lines.count(expected) == 1, expected
         for prefix in ("CALL #129 ", "CALL #2048 ", "CALL #32768 ", "FAULT #512 ", "FAULT #8192 ",
                        "LAST #32769 syscall=153 return error=0 us32=1234", "REGION files=82 ",
                        "LOOKUP launchd-db ", "PROGRESS requests=32768 ", "REASON ", "BREAK ", "FAIL ",
