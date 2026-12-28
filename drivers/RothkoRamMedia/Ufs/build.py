@@ -38,6 +38,8 @@ def build(tree: Path, storage: Path, output: Path):
         objects = []
         sources = (base, HERE / "RothkoUfsMedia.cpp", HERE / "RothkoUfsEngine.cpp",
                    HERE / "Runtime.cpp", HERE / "LabLog.cpp")
+        if (HERE / "BootFrame.cpp").is_file():
+            sources += (HERE / "BootFrame.cpp",)
         cpp_record = record
         if (HERE / "UfsAnchor.h").is_file():
             sources += (HERE / "verified_root.c", HERE / "xnu_crypto.c")
@@ -46,6 +48,9 @@ def build(tree: Path, storage: Path, output: Path):
             record = c_record if path.suffix == ".c" else cpp_record
             dest = root / (path.stem + ".o")
             flags = ["-fno-lto", "-Wno-error=missing-designated-field-initializers"]
+            if path.name == "BootFrame.cpp":
+                for inc in ("pexpert", "osfmk"):
+                    flags += ["-I", str(tree / ".cache/xnu-work" / inc)]
             if path == base:
                 flags.append("-Wno-error=deprecated-declarations")
             cmd = compiler(record, path, dest, ["-I", str(root), "-I", str(HERE)], flags)

@@ -18,6 +18,9 @@ ROLES = ("unknown", "SpringBoard", "backboardd", "WindowServer", "mobileactivati
          "securityd", "keybagd", "runningboardd", "watchdogd", "trustd", "notifyd",
          "logd", "coreauthd", "usermanagerd", "configd", "launchservicesd", "mediaserverd", "xpcproxy", "applekeystored")
 FIELDS = {
+    "FBMAP": "width pitch aligned", "FBPAGE": "mismatch reserved1 reserved2",
+    "GOP": "width height pitch", "SCANOUT": "boot_base_ok depth console_base_ok",
+    "PANEL": "ink readback pulse",
     "CENSUS": "seconds processes proxies", "WINDOW": "seconds call state",
     "APPSTART": "role pid syscall", "APPERROR": "pid syscall error",
     "LIVE": "seconds role pid threads waiting first_state first_hint",

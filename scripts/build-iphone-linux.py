@@ -116,7 +116,9 @@ def trace_builder(work, anchor=None, g1=False, probe_io=False, matching=None):
     return MEDIA["stage"](work / "trace-media", anchor, g1, probe_io, matching)
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None):
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False):
+    if boot_frame:
+        require(graphics_seconds is not None, "--boot-frame requires timed graphics sampling")
     if graphics_seconds is not None:
         require(fast_reset and 5 <= graphics_seconds <= 30,
                 "--graphics-seconds requires --fast-reset and a 5 to 30 second window")
@@ -170,6 +172,10 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                 flags.write("#define ROTHKO_FAST_RESET 1\n")
                 if graphics_seconds is not None:
                     flags.write(f"#define ROTHKO_GRAPHICS_SECONDS {graphics_seconds}\n")
+                if boot_frame:
+                    flags.write("#define ROTHKO_BOOT_FRAME 1\n")
+                    for name in ("BootFrame.cpp", "RothkoPanel.h"):
+                        shutil.copyfile(ROOT / "drivers/RothkoRamMedia" / name, builder.parent / name)
         os.environ["ROTHKO_MEDIA_BUILDER"] = str(builder)
         enable_appos_media(core, trace, matching in ("wake", "trust"), matching == "audit", matching == "trust")
     if matching in ("audit", "trust"):
@@ -257,6 +263,8 @@ if __name__ == "__main__":
                        help="F44: HS-G1, signed source storage, owner-verified root trust and SystemOS union")
     media.add_argument("--audit-media", type=Path, metavar="PUBLIC_ANCHOR",
                        help="F42: HS-G1, signed source storage and read-only mounted-device audit")
+    parser.add_argument("--boot-frame", action="store_true",
+                        help="submit one XNU boot picture on the verified N12 36 panel")
     parser.add_argument("--graphics-seconds", type=int,
                         help="sample live jobs for 5-30 seconds from PID 1 call 4096, then reset")
     parser.add_argument("--fast-reset", action="store_true",
@@ -296,4 +304,4 @@ if __name__ == "__main__":
     probe = args.probe_media or args.sync_os or args.sample_os or args.trace_wake or args.audit_media or args.trust_media
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
           args.appos_media, args.trace_boot, args.verified_media or args.g1_media or probe,
-          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds)
+          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame)

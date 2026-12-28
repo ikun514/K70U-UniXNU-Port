@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// Build with a host C++ compiler. No hardware or artwork required.
+#include "../RothkoPanel.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+using namespace RothkoPanel;
+
+struct Fake {
+    unsigned bank[4][1024], layer[3][1024], writes[5], count, polls;
+    unsigned mode, active, pulse;
+    unsigned reg(unsigned b, unsigned off) { return bank[b][off / 4]; }
+    unsigned ovl(unsigned j, unsigned off) { return layer[j][off / 4]; }
+    unsigned dsi(unsigned off) {
+        if (off == 0x14) return mode;
+        assert(off == 12);
+        if (count < 5) return active;
+        return pulse == 2 || (pulse == 3 && polls++ == 1) ? busy : 0;
+    }
+    void enable(unsigned b) { assert(count < 3); writes[count++] = b; }
+    void start(unsigned v) { assert(count < 5); writes[count++] = 10 + v; }
+    unsigned ticks() { return ++polls * 100; }
+    void barrier() {}
+};
+
+static Fake good()
+{
+    Fake io = {};
+    io.bank[0][12] = 1;
+    io.bank[1][12] = 0x8000;
+    io.bank[2][12] = 1;
+    io.layer[0][3] = 1;
+    io.layer[0][11] = 1;
+    io.layer[0][8] = io.layer[0][14] = dim;
+    io.layer[0][12] = 0x2000;
+    io.layer[0][17] = pitch;
+    io.layer[0][0xf40 / 4] = base;
+    return io;
+}
+
+int main()
+{
+    for (unsigned result = 1; result <= 3; ++result) {
+        Fake io = good();
+        io.pulse = result;
+        assert(ready(io));
+        assert(submit(io) == result && io.count == 5);
+        const unsigned expected[] = {0, 1, 2, 10, 11};
+        assert(!memcmp(io.writes, expected, sizeof(expected)));
+    }
+    for (unsigned i = 0; i < 12; ++i) {
+        Fake io = good();
+        switch (i) {
+        case 0: io.active = busy; break;
+        case 1: io.mode = 1; break;
+        case 2: io.layer[0][0xf40/4] += 4096; break;
+        case 3: io.layer[0][0xf4c/4] = 1; break;
+        case 4: io.bank[0][11] = 1; break;
+        case 5: io.layer[0][17] = 4880; break;
+        case 6: io.layer[0][16] = 1; break;
+        case 7: io.layer[0][12] = 0; break;
+        case 8: io.layer[0][14]--; break;
+        case 9: io.bank[3][12] = 1; break;
+        case 10: io.bank[1][20] = 0x8000; io.bank[2][20] = 1; break;
+        case 11: io.layer[0][11] = 0; break;
+        }
+        assert(!submit(io) && !io.count);
+    }
+    static uint32_t frame[bytes / 4 + 2];
+    static unsigned char picture[128*128];
+    picture[0] = 80;
+    picture[128*128-1] = 80;
+    assert(render(frame + 1, picture) == 18);
+    assert(frame[0] == 0 && frame[1 + bytes / 4] == 0);
+    for (unsigned y = 0; y < height; ++y)
+        for (unsigned x = width; x < pitch / 4; ++x)
+            assert(frame[1 + y * pitch / 4 + x] == 0);
+    puts("12 rejected configurations, three pulse outcomes and frame bounds passed");
+}

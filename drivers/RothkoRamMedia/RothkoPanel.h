@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// Single N12 36 command-mode submit. Use only the inherited group and layer.
+// Register layout from RothkoDisplayDxe 68e275f and the b1720a device trace.
+#pragma once
+#include <stdint.h>
+
+namespace RothkoPanel {
+constexpr unsigned width = 1220, height = 2712, pitch = 4992;
+constexpr unsigned dim = width | (height << 16);
+constexpr uintptr_t base = 0xfd91f000;
+constexpr unsigned bytes = height * pitch;
+constexpr unsigned busy = 1U << 31;
+
+template<class Ports> bool ready(Ports &io)
+{
+    if ((io.dsi(0x14) & 3) || (io.dsi(0x0c) & busy)) return false;
+    // Recheck the unique single-mode display mutex (group 0, banks 0..2).
+    unsigned selected = 0, units = 0;
+    for (unsigned g = 0; g < 10; ++g) {
+        unsigned banks = 0, mode = 0, side = 0, overlays = 0;
+        for (unsigned b = 0; b < 4; ++b) {
+            unsigned p = g * 32;
+            unsigned m = io.reg(b, p + 0x30);
+            if (!m && !io.reg(b, p + 0x34)) continue;
+            banks |= 1U << b;
+            mode |= io.reg(b, p + 0x2c) & 7;
+            if (b == 1) side = m & 0x8000;
+            if (b >= 2) overlays |= m & 7;
+        }
+        if (!side || !overlays || mode) continue;
+        if (g || banks != 7) return false;
+        ++selected;
+        units = overlays;
+    }
+    if (selected != 1) return false;
+    unsigned matches = 0;
+    for (unsigned j = 0; j < 3; ++j) {
+        if (!(units & (1U << j))) continue;
+        if (!(io.ovl(j, 12) & 1)) continue;
+        unsigned layers = io.ovl(j, 0x2c);
+        if (!layers) continue;
+        if (layers > 3 || io.ovl(j, 32) != dim) return false;
+        for (unsigned l = 0; l < 2; ++l) {
+            if (!(layers & (1U << l))) continue;
+            unsigned r = l * 32;
+            if ((io.ovl(j, r + 0xf4c) & 15) || io.ovl(j, r + 0xf40) != base) continue;
+            if (io.ovl(j, r + 0x38) != dim || (io.ovl(j, r + 0x30) & 0xf000) != 0x2000 ||
+                (io.ovl(j, r + 0x40) & 15) || (io.ovl(j, r + 0x44) & 65535) != pitch)
+                return false;
+            ++matches;
+        }
+    }
+    return matches == 1;
+}
+
+// Use the boot picture from the selected XNU tree. Never touch stride padding.
+inline unsigned render(volatile uint32_t *pixels, const unsigned char (&picture)[128 * 128])
+{
+    unsigned ink = 0;
+    constexpr unsigned scale = 3, size = 128 * scale;
+    for (unsigned y = 0; y < height; ++y) {
+        volatile uint32_t *row = pixels + y * (pitch / 4);
+        unsigned dy = y - (height - size) / 2;
+        for (unsigned x = 0; x < width; ++x) {
+            unsigned dx = x - (width - size) / 2;
+            unsigned gray = 0;
+            if (dx < size && dy < size) {
+                unsigned sample = picture[dy / scale * 128 + dx / scale];
+                gray = sample >= 80 ? 255 : sample ? ((sample - 1) * 255 + 39) / 79 : 0;
+                if (gray) ++ink;
+            }
+            row[x] = 0xff000000U | (gray * 0x010101);
+        }
+    }
+    return ink;
+}
+
+template<class Ports> unsigned submit(Ports &io)
+{
+    io.barrier();
+    if (!ready(io) || (io.dsi(12) & busy)) return 0;
+    for (unsigned b = 0; b < 3; ++b) io.enable(b);
+    io.barrier();
+    io.start(0);
+    io.barrier();
+    io.start(1);
+    io.barrier();
+    bool rise = false;
+    auto start = io.ticks();
+    for (unsigned i = 0; i < 250000; ++i) {
+        if (io.dsi(12) & busy) rise = true;
+        else if (rise) return 3;
+        if (!(i & 63) && io.ticks() - start >= 650000) break;
+    }
+    return rise ? 2 : 1;
+}
+} // namespace RothkoPanel

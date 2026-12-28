@@ -262,8 +262,14 @@ extern volatile uint32_t armcpu_smp_requested, armcpu_smp_running, armcpu_core_t
 
 // Snapshot already-published providers, without loading drivers or opening clients.
 // Bit positions are decoded by boot_trace.py. Unknown is distinct from absent.
+#if defined(ROTHKO_BOOT_FRAME)
+extern "C" void rothkoBootFrame(void);
+#endif
 extern "C" void rothkoServiceSnapshot(unsigned call)
 {
+#if defined(ROTHKO_BOOT_FRAME)
+    rothkoBootFrame();
+#endif
     static const char *const classes[] = {
         "IOAESAccelerator", "AppleKeyStore", "AppleSEPManager", "AppleEffaceableStorage",
         "IOFramebuffer", "IOMobileFramebuffer", "IOGPU", "IOSurfaceRoot",
