@@ -119,10 +119,19 @@ python3 scripts/build-iphone-linux.py ../deps ../build-f44-pilot \
 仅在这台 N12 36 实验机上给 F44n 追加 `--boot-frame`。使用同一套源码构建时选择的 XNU 自带 `pexpert/AppleBoot.h`。编译前无需复制图像。默认构建不开启此功能。
 
 1. 在 Android A 回读实时 FDT，确认 `/chosen/atag,videolfb` 指定 `n12_36_02_0b_dsc_cmd_lcm_drv`、帧缓冲独立保留范围为 `[0xfd91f000, 0xfffff000)`，显示同步组、DSI0、叠加层寄存器页与 [b1720a](archive/rothko-lab-f01-f26.md#b1720a-刷新后的控制器状态) 一致。此项由上机前的主机检查完成。
-2. F44o、F44p 在首次服务快照检查控制台。F44q 在存储校验后、发布卷前（DISPLAY 1）及首次服务快照（DISPLAY 2）分别检查，最多绘制一次。只允许 1220 × 2712、32 位、行距 4992、无旋转或偏移的首层。逐页核对地址，只在继承的同步组 0、寄存器组掩码 7、对应图层与 DSI 空闲时写帧。从 F44q 起还要求单元 0 的次层为 `0xfe612000`，行距 4880，尺寸与格式同首层，逐页核对后按有效像素逐行复制。提交前重新检查，沿用已有时钟、路由和显示模式。
+2. F44o、F44p 在首次服务快照检查控制台。F44q 在存储校验后、发布卷前（DISPLAY 1）及首次服务快照（DISPLAY 2）分别检查，最多绘制一次。只允许 1220 × 2712、32 位、行距 4992、无旋转或偏移的首层。逐页核对地址，只在继承的同步组 0、寄存器组掩码 7、对应图层与 DSI 状态检查通过后写帧。F44o 至 F44q 还要求忙位为 0。从 F44q 起还要求单元 0 的次层为 `0xfe612000`，行距 4880，尺寸与格式同首层，逐页核对后按有效像素逐行复制。提交前重新检查，沿用已有时钟、路由和显示模式。
 3. 解码时依次检查 `GOP`、`SCANOUT`、`FBMAP`、`FBPAGE`（仅映射不符时出现）和 `PANEL`。后者的 ink 和 readback 分别是绘制与读回的非黑像素数。pulse 为 0 表示没有提交，1 表示未观测到忙位上升，2 表示仅上升，3 表示看到忙位升起后回落。F44p 及以后的 DSIMODE 记录初始忙位，CHECKFB 给出等待轮询次数及是否通过。F44q 的 DSIEND 记录最终忙位与耗时计数，MIRROR 记录次层的复制和回读。以现场观察确认屏幕内容。单帧结果不能证明移动帧缓冲服务、用户态合成或 HID 事件已经可用。
 
 在主机上运行 `clang++ -std=c++17 drivers/RothkoRamMedia/Test/test_panel.cpp -o /tmp/test_panel && /tmp/test_panel` 可检查模拟寄存器和帧缓冲边界。
+
+### F44r 交接状态和命令触发
+
+沿用 `--boot-frame`。先读 Android A 的 FDT，确认 MT6989 的 MMSYS0、MMSYS1、OVLSYS0 和 SPM 页分别在 `0x14000000`、`0x14200000`、`0x14400000`、`0x1c001000`。仅当实际机器和面板均匹配时使用。未启用单帧开关的构建不编入物理入口读数。
+
+- `DSISNAP` 0 是首个 CPU 设置低异常向量后、MMU 开启前继承的状态。检查首层基址和内核数据标记，结果保存在已初始化内核数据中，首轮通过槽位检查后再写入日志。该位置晚于固件停止定时刷新，无法测量最后一次固件写入当拍的状态。1 和 2 分别为卷发布前、首次用户空间服务快照。3 或 4 为对应阶段唯一一次绘制尝试后的回读。
+- `DSISTART`、`DSICON`、`DSICMD`、`DSIFSM` 记录触发、中断、模式、收发、命令及状态字段。`MODE_CTRL[1:0]=0` 表示 CMD_MODE。`TXRX[9]` 是外部 TE 使能，不能单凭该位推断正在等待 TE。OVLDMA 与 OVLDMAB 分别含首层和次层的 RDMA 控制值。DISPCG、DSICG、OVLCG、DISPPWR 和 DISPPWRB 是时钟及电源域寄存器原值。
+- [Silicium-Rothko 966c370 的 PushFrame](https://github.com/ChallengeThePeak/Silicium-Rothko/blob/966c370097752f48c89a81fddd03138c43918fe6/Platforms/Xiaomi/rothkoPkg/Drivers/RothkoDisplayDxe/RothkoDisplayDxe.c#L699-L724) 记载多帧后高位可能常驻。[原板级命令路径](https://github.com/woaphone/UniXNU-rothko/blob/d5808a2aec900ff9b99c027e96f375a3bf120bf8/patches/xnu/0008-rothko-push-console-frames-to-the-command-mode-DSI-p.patch#L190-L216)、[MT6989 厂商驱动](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/drm/mediatek/mediatek_v2/mtk_dsi.c#L2580-L2595) 和 [Linux 主线](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/mediatek/mtk_dsi.c#L594-L609) 均采用 START 先 0 后 1。[Linux 的中断处理](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/mediatek/mtk_dsi.c#L645-L665) 有独立的接收确认和清状态流程，本实验不接管中断。时钟与域偏移参照 [MT6989 时钟检查表](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/clk/mediatek/clkchk-mt6989.c#L1682-L1770)。
+- F44r 检查命令模式、控制器已启用、无复位或睡眠、继承的同步组与两个图层。如果忙位持续高，须经过 50 ms 且 START、CON、MODE_CTRL 的前后读数一致才可尝试一次固件同序提交。不写 INTSTA、RACK、TE、OVL 配置、时钟或电源域。新增 pulse 4 表示起始已忙且后来见低，5 表示起始已忙且未见低。两者都不足以证明出现可见画面。用 `python drivers/RothkoRamMedia/Test/test_handoff.py` 检查两套采样地址和解码字段。
 
 ## 单独检查公开设备树
 
