@@ -368,3 +368,10 @@ F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在�
 - HS-G1 策略读取 104.86 MiB/s，认证 175,379 µs，`ACCEPT`、`SYS_MOUNT_OK: /dev/disk4s1`、`DYLD_FLAGS_8`、`INIT index=1 errno=0`。第 129 次调用为 `fcntl` 命令 97，约 2.50 秒后登记成功。主缓存和 81 个编号分卷都有读取，82 次 `SIGDONE` 全为 0。末卷在 #513 完成登记，#520 进入系统调用 536，`REGION files=83 mappings=105 result=0` 且返回错误码 0。达到 SYS04K、SYS08K，最后一组 SYSIO 为 14,848 个请求、1,467,595 块，未达到 SYS16K 或 SYS32K。
 - 646 次系统调用都有返回。#641 `objc_bp_assist_cfg_np` 返回 5，随后 #642 至 #646 均成功。#646 为 `mprotect(74)`，入口时已发生 1,173 次缺页。普通采样中的 513 条 RESULT 全部为 0。独立的失败标记为 `FAIL pc=0x18b84f170 result=1 far=0x541f9201370`，随后 `REASON status=11 namespace=2 reason=11`、`CLEAN status=11 shadow=0 current_init=1`。无 BREAK 或 K70PAN。唯一的 var-other 查询在 CLEAN 之后，不能据此把信号 11 归因于 Data。
 - pmsg 105,375 字节。B 启动后 565 秒 ADB 恢复，580 秒 Android A 启动完成，SELinux Enforcing。Android 复位字段仍为 reboot 和 bootloader。后续要解析共享区域实际滑移和故障指令，再判断可写 Data 对启动的影响。
+
+### F44c 内存盘构建与判据
+
+- 本机运行 `python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect --layout LAYOUT`。仅从本地导出 22 个固定启动目录的数字属主和权限。打包器核对清单，补齐 9 个目录（含父目录），将 31 条记录写入 `/chosen/rothko-var`。核对 ADT 其余属性未变，长度 16,072 字节。清单、种子和私钥均留在本机。
+- Linux 环境使用 [apfsprogs b9c4cb4](https://github.com/linux-apfs/apfsprogs/tree/b9c4cb404f88ffab6c4f260bbab29a8fb4784907) 的 `mkapfs`、`apfsck`（分别在对应子目录运行 make 并加入 PATH）。原构建参数 `--trust-media "$ANCHOR" --audit-crypto source` 增加 `--ram-var`，生成全新 32 MiB 区分大小写的空 APFS 卷，检查后只编入非零页。离线打包使用 `--f44 --ram-var LAYOUT`。未启用该选项的内核不创建内存盘。
+- SystemOS 校验完成后检查 md0 空闲、专属内存范围、APFS 设备号和挂载标志。只对该临时卷建目录，从已挂载的只读系统复制 DarwinDirectory 的 43,016 字节记录文件。重启即丢弃。没有持久化、设置向导修改或任何 UFS 写入。该最小输入不包含预装资源、完整用户偏好和时区链接。
+- `RAMVAR` 阶段 1 至 5 对应清单与设备占用、内存分配、md0 范围、挂载、设备和可写标志检查。6 是目录创建，7 是文件复制，8 且 errno 为 0、目录数 31 表示上述操作全部完成。若缺失标记，不能推断挂载成功。

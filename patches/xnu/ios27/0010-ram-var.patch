@@ -1,0 +1,200 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -8318,3 +8318,158 @@
+  */
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#include <pexpert/device_tree.h>
++extern dev_t mdevlookup(int);
++extern dev_t mdevadd(int, uint64_t, unsigned int, int);
++extern int mdevgetrange(int, uint64_t *, uint64_t *);
++extern unsigned rothkoVarSeed(void *, unsigned);
++
++struct rothko_var_dir {
++	uint16_t uid, gid, mode;
++	char name[48];
++};
++
++static int
++rothko_var_directory(proc_t p, user_addr_t scratch, mount_t mp, const struct rothko_var_dir *row)
++{
++	char path[64] = "/private/var/";
++	size_t len = strnlen(row->name, sizeof(row->name));
++	if (!len || len >= sizeof(row->name) || row->name[0] == '/' ||
++	    row->name[len - 1] == '/' || (row->mode & ~01777)) return EINVAL;
++	for (size_t i = 0; i < len; i++) {
++		char c = row->name[i];
++		if (c == '.' && (!i || row->name[i - 1] == '/')) return EINVAL;
++		if (c == '/' && (!i || row->name[i - 1] == '/')) return EINVAL;
++		if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
++		    c == '.' || c == '/')) return EINVAL;
++	}
++	strlcat(path, row->name, sizeof(path));
++	int err = copyout(path, scratch, strlen(path) + 1);
++	struct mkdir_args req = {.path = scratch, .mode = 0700};
++	int32_t result = 0;
++	if (!err) err = mkdir(p, &req, &result);
++	if (err) return err;
++	vfs_context_t ctx = vfs_context_current();
++	vnode_t vp = NULLVP;
++	err = vnode_lookup(path, VNODE_LOOKUP_NOFOLLOW, &vp, ctx);
++	if (err) return err;
++	if (vnode_mount(vp) != mp || vnode_vtype(vp) != VDIR) {
++		err = EXDEV;
++	} else {
++		struct vnode_attr va;
++		VATTR_INIT(&va);
++		VATTR_SET(&va, va_uid, row->uid);
++		VATTR_SET(&va, va_gid, row->gid);
++		VATTR_SET(&va, va_mode, row->mode);
++		err = vnode_setattr(vp, &va, ctx);
++	}
++	vnode_put(vp);
++	return err;
++}
++
++static int
++rothko_var_store(proc_t p, mount_t mp, const char *path, vnode_t src)
++{
++	vfs_context_t ctx = vfs_context_current();
++	const int size = 43016;
++	off_t length = 0;
++	int err = vnode_size(src, &length, ctx);
++	if (err || length != size || vnode_vtype(src) != VREG ||
++	    !(vfs_flags(vnode_mount(src)) & MNT_RDONLY)) return EINVAL;
++	char *data = kalloc_data(size, Z_WAITOK);
++	if (!data) return ENOMEM;
++	int resid = 0;
++	err = vn_rdwr(UIO_READ, src, data, size, 0, UIO_SYSSPACE, 0, kauth_cred_get(), &resid, p);
++	if (!err && resid) err = EIO;
++	vnode_t dest = NULLVP;
++	if (!err) err = vnode_open(path, FWRITE | O_CREAT | O_EXCL | O_NOFOLLOW, 0644, 0, &dest, ctx);
++	if (!err) {
++		if (vnode_mount(dest) != mp || vnode_vtype(dest) != VREG) err = EXDEV;
++		if (!err) err = vn_rdwr(UIO_WRITE, dest, data, size, 0, UIO_SYSSPACE, 0,
++		    kauth_cred_get(), &resid, p);
++		if (!err && resid) err = EIO;
++		int closeerr = vnode_close(dest, FWRITE, ctx);
++		if (!err) err = closeerr;
++	}
++	kfree_data(data, size);
++	return err;
++}
++
++static int
++rothko_var_mount(proc_t p, user_addr_t scratch, unsigned *stage, unsigned *completed)
++{
++	const unsigned bytes = 32U << 20;
++	DTEntry chosen;
++	const void *layout = NULL;
++	unsigned length = 0;
++	*stage = 1;
++	if (SecureDTLookupEntry(NULL, "/chosen", &chosen) != kSuccess ||
++	    SecureDTGetProperty(chosen, "rothko-var", &layout, &length) != kSuccess ||
++	    length != 8 + 31 * sizeof(struct rothko_var_dir) || memcmp(layout, "VAR1\037\0\0\0", 8)) return EINVAL;
++	if (mdevlookup(0) != NODEV) return EBUSY;
++	*stage = 2;
++	char *base = kalloc_data(bytes, Z_WAITOK | Z_ZERO);
++	if (!base) return ENOMEM;
++	if (((uintptr_t)base & 4095) || rothkoVarSeed(base, bytes) != bytes) {
++		kfree_data(base, bytes);
++		return EINVAL;
++	}
++	/* After registration the buffer belongs to md0 for this boot. */
++	dev_t device = mdevadd(0, (uintptr_t)base >> 12, bytes >> 12, 0);
++	uint64_t actual_base = 0, actual_size = 0;
++	*stage = 3;
++	if (device == NODEV || device != mdevlookup(0) || mdevgetrange(0, &actual_base, &actual_size) ||
++	    actual_base != (uintptr_t)base || actual_size != bytes) return ENXIO;
++
++	vfs_context_t ctx = vfs_context_current();
++	const char *store = "/private/var/db/DarwinDirectory/local/recordStore.data";
++	vnode_t src = NULLVP, root = NULLVP;
++	int source_error = vnode_lookup(store, VNODE_LOOKUP_NOFOLLOW, &src, ctx);
++	user64_addr_t spec = scratch + 0x160;
++	uint8_t data[0x150] = {0};
++	uint16_t mode = 1;
++	uint32_t anon = 99;
++	memcpy(data, &spec, sizeof(spec));
++	memcpy(data + 16, &mode, sizeof(mode));
++	memcpy(data + 0x144, &anon, sizeof(anon));
++	memcpy(data + 0x148, &anon, sizeof(anon));
++	struct mount_args req = {.type = scratch + 0x100, .path = scratch + 0x120,
++	    .flags = MNT_NOSUID | MNT_NODEV, .data = scratch + 0x200};
++	int32_t result = 0;
++	*stage = 4;
++	int err = copyout("apfs", req.type, 5);
++	if (!err) err = copyout("/private/var", req.path, 13);
++	if (!err) err = copyout("/dev/md0", spec, 9);
++	if (!err) err = copyout(data, req.data, sizeof(data));
++	if (!err) err = mount(p, &req, &result);
++	if (err) goto done;
++	*stage = 5;
++	err = vnode_lookup("/private/var", 0, &root, ctx);
++	if (err) goto done;
++	mount_t mp = vnode_mount(root);
++	vnode_t dev = vfs_devvp(mp);
++	dev_t actual = dev ? vnode_specrdev(dev) : NODEV;
++	if (dev) vnode_put(dev);
++	if (actual != device || (vfs_flags(mp) & MNT_RDONLY) ||
++	    strcmp(vfs_statfs(mp)->f_fstypename, "apfs")) {
++		err = EXDEV;
++		goto done;
++	}
++	*stage = 6;
++	const struct rothko_var_dir *rows = (const void *)((const char *)layout + 8);
++	for (unsigned i = 0; i < 31; i++) {
++		err = rothko_var_directory(p, scratch + 0x100, mp, &rows[i]);
++		if (err) goto done;
++		++*completed;
++	}
++	*stage = 7;
++	err = source_error ? source_error : rothko_var_store(p, mp, store, src);
++	if (!err) *stage = 8;
++done:
++	if (src) vnode_put(src);
++	if (root) vnode_put(root);
++	return err;
++}
++#endif
++
+ void
+ load_init_program(proc_t p)
+@@ -8400,4 +8400,12 @@
+ 		rothkoPmsgStage("DYLD_FLAGS_8", NULL);
+ 	}
++#if defined(ROTHKO_CACHE_TRACE)
++	if (rothkoVarSeed(NULL, 0)) {
++		extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++		unsigned stage = 0, count = 0;
++		int varerr = rothko_var_mount(p, scratch_addr, &stage, &count);
++		rothkoTrace35("RAMVAR", stage, (unsigned)varerr, count);
++	}
++#endif
+ #endif
+ #if defined(XNU_OWNER_CACHE_MOUNT) && XNU_OWNER_CACHE_MOUNT
+diff --git a/bsd/vm/vm_unix.c b/bsd/vm/vm_unix.c
+--- a/bsd/vm/vm_unix.c
++++ b/bsd/vm/vm_unix.c
+@@ -2135,4 +2135,10 @@
+ 	for (f = 0; f < files_count; ++f) {
+ 		shared_files[f].sf_slide = slide_amount;
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++		if (f == 0 && proc_getpid(p) == 1) {
++			extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++			rothkoTrace35("SLIDE", slide_amount, max_slide, files_count);
++		}
++#endif
+ 		for (i = 0; i < shared_files[f].sf_mappings_count; ++i, ++m) {
+ 			if (m >= mappings_count) {
+diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
+--- a/osfmk/arm64/sleh.c
++++ b/osfmk/arm64/sleh.c
+@@ -1994,4 +1994,7 @@
+ 		if (r35_init && result != KERN_SUCCESS && result != KERN_ABORTED) {
+ 			rothkoTrace35("FAIL", get_saved_state_pc(state), result, fault_addr);
++#if defined(ROTHKO_CACHE_TRACE)
++			rothkoTrace35("CONTEXT", esr, get_saved_state_lr(state), get_saved_state_sp(state));
++#endif
+ 		}
+ #endif

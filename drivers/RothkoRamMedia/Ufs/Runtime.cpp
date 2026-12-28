@@ -67,3 +67,29 @@ extern "C" void rothkoStartRamMedia(uintptr_t base, uintptr_t size)
     if (rothkoPublishUfsAndApp(appData, layout)) ROTHKO_MARK("SUBMIT");
     else ROTHKO_MARK("PUBFL!");
 }
+
+#if ROTHKO_UFS_TRACE
+#if __has_include("RamVar.h")
+#include "RamVar.h"
+#endif
+
+// The caller provides zeroed, page-aligned memory. No UFS provider can
+// receive a write through this independent memory device.
+extern "C" unsigned rothkoVarSeed(void *base, unsigned size)
+{
+#if __has_include("RamVar.h")
+    if (base) {
+        if (size != (32U << 20)) return 0;
+        for (const auto &page : ramPages) {
+            if (page.index >= size / 4096) return 0;
+            memcpy(static_cast<unsigned char *>(base) + page.index * 4096, page.data, 4096);
+        }
+    }
+    return 32U << 20;
+#else
+    (void)base;
+    (void)size;
+    return 0;
+#endif
+}
+#endif

@@ -99,7 +99,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 #endif
     } else if (same(kind, "RESUME")) {
         if (next(resumes) > 32) return 0;
-    } else if (same(kind, "FAIL") || same(kind, "BREAK")) {
+    } else if (same(kind, "FAIL") || same(kind, "BREAK") || same(kind, "CONTEXT")) {
         if (next(failures) > 16) return 0;
     } else if (!same(kind, "RESULT") && !same(kind, "RETURN")) {
         if (next(events) > 64) return 0;

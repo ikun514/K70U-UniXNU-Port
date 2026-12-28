@@ -13,6 +13,7 @@ FIELDS = {
     "RESUME": "syscall error", "FAULT": "pc esr far", "RESULT": "fault result",
     "FCNTL": "call command us", "SIGREAD": "call bytes us", "SIGADD": "call bytes us",
     "SIGDONE": "call error us", "WDT": "mode length us", "RELOAD": "part mode us",
+    "SLIDE": "slide maximum files", "CONTEXT": "esr lr sp", "RAMVAR": "stage error dirs",
     "SYSIO": "requests blocks busy_us",
     "CACHE": "part error bytes", "REGION": "files mappings result",
     "PROGRESS": "requests calls us", "LOOKUP": "group calls us",
@@ -101,7 +102,7 @@ def decode(log):
         if kind == "LOOKUP":
             label += " " + groups.get(words[0], "unknown")
         for name, value in zip(names.split(), words):
-            radix = "#x" if name in ("mount_device", "selected_device", "rootdev", "entry", "stack", "esr", "far", "pc") else "d"
+            radix = "#x" if name in ("mount_device", "selected_device", "rootdev", "entry", "stack", "esr", "far", "pc", "slide", "maximum", "lr", "sp") else "d"
             fields.append(f"{name}={value:{radix}}")
         yield label + " " + " ".join(fields)
     if tag == b"F44":

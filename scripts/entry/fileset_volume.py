@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build a K70U 120 MiB extended Image with a read-only DarwinBoot fileset volume."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import plistlib
@@ -9,6 +10,7 @@ import struct
 import sys
 import tempfile
 import tomllib
+import uuid
 
 import lz4.block
 from pyfatfs.PyFat import PyFat
@@ -76,6 +78,42 @@ def app_disk(manifest):
     require(struct.unpack_from("<4sIQ", data, 32) == (b"NXSB", 4096, 4096) and
             data[72:88] == bytes.fromhex("9c3669b56de743ac8b4a034966b4e557"), "AppOS container")
     return data
+
+
+def add_ram_layout(adt, layout):
+    """Keep the locally exported startup metadata in the signed handoff only."""
+    from unixnu.devicetree import node
+    read = runpy.run_path(str(ROOT / "scripts/check-iphone-adt.py"))["read_adt"]
+    raw = layout.read_bytes()
+    # Pin the exact list of paths, permissions and owners produced from 24B156.
+    if hashlib.sha256(raw).hexdigest() != "792e8decea1aeaa92842168996c0dff365083efedd64803b96fc1718f8b2b190":
+        raise ValueError("unexpected 24B156 startup metadata")
+    rows = json.loads(raw)
+    for name in ("keybags", "containers", "containers/Bundle", "containers/Data",
+                 "containers/Data/System", "containers/Shared", "containers/Shared/SystemGroup",
+                 "containers/Temp"):
+        rows.append((name, 0, 0, 0o755))
+    rows.append(("mobile/tmp", 501, 501, 0o700))
+    data = bytearray(b"VAR1" + struct.pack("<I", len(rows)))
+    for name, uid, gid, mode in rows:
+        path = name.encode("ascii")
+        require(0 < len(path) < 48, "RAM directory length")
+        data.extend(struct.pack("<HHH48s", uid, gid, mode, path))
+    nodes = read(adt)
+    chosen = nodes["/device-tree/chosen"]
+    props = [(k, v) for k, v in chosen.items() if k != "name"]
+    original = node("chosen", props)
+    start = adt.find(original[8:])
+    require(start >= 8 and adt.count(original[8:]) == 1 and "rothko-var" not in chosen,
+            "unexpected chosen node")
+    count = struct.unpack_from("<I", adt, start-8)[0]
+    require(count == len(chosen), "chosen property count")
+    chosen["rothko-var"] = bytes(data)
+    new = node("chosen", [*props, ("rothko-var", bytes(data))])
+    result = new[:4] + adt[start-4:start] + new[8:]
+    result = adt[:start-8] + result + adt[start+len(original)-8:]
+    require(len(result) <= 0x4000 and read(result) == nodes, "unexpected ADT change")
+    return result
 
 
 def inputs(deps, dtb, manifest, *, xnu_handle=False, match_os=False, ramdisk=False):
@@ -166,6 +204,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
+    cli.add_argument("--ram-var", type=Path, metavar="LAYOUT", help="local var_input.py --layout for RAM Data")
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--f44", action="store_true",
                       help="F44 owner-trusted media with PID 1 cache and syscall diagnostics")
@@ -251,6 +290,11 @@ def main():
     config = CONFIG
     adt, trust = inputs(args.deps, args.dtb, args.manifest, xnu_handle=tag >= "F08",
                         match_os=tag >= "F20", ramdisk=tag in SPARSE_TAGS)
+    if args.ram_var:
+        require(tag == "F44" and b"rothko-var\0" in kernel
+                and uuid.UUID("11d026ae-d2ce-41fb-bdc3-61ad7a156e55").bytes in kernel,
+                "expected RAM Data kernel")
+        adt = add_ram_layout(adt, args.ram_var)
     if tag in ("F35", "F36", "F37", "F38", "F39", "F40", "F41", "F42", "F43", "F44"):
         if tag in ("F42", "F43", "F44"):
             for marker in (f"K70U-{tag}:VRFREE\n".encode(), f"K70U-{tag}:OSR001\n".encode(), b"BIND\0", b"POLICY\0"):
@@ -352,7 +396,8 @@ def main():
     with args.output.open("xb") as f:
         f.write(body)
     print(f"{tag} body {len(body)}, LZ4 {struct.unpack_from('<I', body, 8)[0]}, "
-          f"ADT {len(adt)}, trust caches {len(trust)}. No OS or Data volume.")
+          f"ADT {len(adt)}, trust caches {len(trust)}. " +
+          ("Volatile Data requested." if args.ram_var else "No OS or Data volume."))
 
 
 if __name__ == "__main__":

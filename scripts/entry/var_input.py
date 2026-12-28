@@ -7,6 +7,7 @@ isolated target filesystem. Do not extract into a live host root.
 import argparse
 import collections
 import io
+import json
 from pathlib import Path
 import plistlib
 import stat
@@ -23,7 +24,29 @@ ROOT = Path(__file__).resolve().parents[2]
 VOLUME = uuid.UUID("2913A3C9-CACD-44DB-A47E-90F19C3610A5")
 
 
-def inspect_seed(volume, archive):
+def startup_layout(members):
+    """Export only fixed paths and numeric attributes. No archive bytes leave the host."""
+    names = (
+        "db", "db/com.apple.xpc.launchd", "db/com.apple.xpc.launchd/config",
+        "db/DarwinDirectory", "db/DarwinDirectory/local", "db/DarwinDirectory/local/groups",
+        "db/DarwinDirectory/local/users", "db/timezone", "log", "log/com.apple.xpc.launchd",
+        "run", "tmp", "Keychains", "mobile", "mobile/Library", "mobile/Library/Preferences",
+        "root", "root/Library", "root/Library/Preferences", "preferences", "empty", "folders",
+    )
+    result = []
+    for name in names:
+        entry = members.get("private/var/" + name)
+        if (not entry or not entry.isdir() or entry.uid not in (0, 64, 501) or
+                entry.gid not in (0, 1, 3, 501) or entry.mode & ~0o1777):
+            raise ValueError(f"unexpected startup directory {name}")
+        result.append([name, entry.uid, entry.gid, entry.mode])
+    record = members.get("private/var/db/DarwinDirectory/local/recordStore.data")
+    if not record or not record.isfile() or (record.uid, record.gid, record.mode, record.size) != (0, 0, 0o644, 43016):
+        raise ValueError("unexpected 24B156 directory store")
+    return result
+
+
+def inspect_seed(volume, archive, layout=None):
     """Compare an existing seed to the startup directories and launch jobs without extracting."""
     with tarfile.open(archive, "r:gz") as source:
         members = {}
@@ -34,6 +57,13 @@ def inspect_seed(volume, archive):
                     not (item.isdir() or item.isfile() or item.issym())):
                 raise ValueError("unexpected Data archive entry")
             members[name] = item
+    if layout:
+        if layout.resolve().is_relative_to(ROOT):
+            raise ValueError("write startup metadata outside the checkout")
+        rows = startup_layout(members)
+        with layout.open("x", encoding="ascii") as stream:
+            json.dump(rows, stream)
+        print("Startup directories:", len(rows))
     print("Seed entries:", len(members))
     # These are the directories created by the pinned core's make-data-seed.py,
     # plus the launchd paths that occur in the supplied OS.
@@ -66,7 +96,9 @@ def inspect_seed(volume, archive):
     print("Static inputs only. No writable mount, service publication or process start inferred.")
 
 
-def make(diting, os_image, output, inspect=False):
+def make(diting, os_image, output, inspect=False, layout=None):
+    if layout and not inspect:
+        raise ValueError("--layout requires --inspect")
     if output.resolve().is_relative_to(ROOT) or (not inspect and output.exists()):
         raise ValueError("use a fresh output outside Git")
     if os_image.stat().st_size != 10580131840:
@@ -86,7 +118,7 @@ def make(diting, os_image, output, inspect=False):
                 "iPhone OS", "27.2.1", "24B156") or version.get("ReleaseType") == "Restore":
             raise ValueError("unexpected OS")
         if inspect:
-            return inspect_seed(v, output)
+            return inspect_seed(v, output, layout)
         start, kind = v.lookup("/private/var")
         counts = collections.Counter()
         seen = set()
@@ -146,4 +178,5 @@ if __name__ == "__main__":
         parser.add_argument(field, type=Path)
     parser.add_argument("--inspect", action="store_true",
                         help="read an existing seed at OUTPUT and inspect the OS job catalog")
+    parser.add_argument("--layout", type=Path, help="export startup directory metadata with --inspect")
     make(**vars(parser.parse_args()))
