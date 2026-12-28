@@ -348,11 +348,15 @@ static void rothkoEventProgress(unsigned call)
     // The longer mobile sample still requires actual launchd progress.
     // Keep the original hardware timeout and stop feeding on stalled IPC.
 #if defined(ROTHKO_FAST_RESET) && defined(ROTHKO_MOBILE_DISPLAY) && ROTHKO_GRAPHICS_SECONDS > 30
+#if defined(ROTHKO_CPU_COMPOSITOR) && ROTHKO_GRAPHICS_SECONDS > 55
+    const unsigned cap = resetReady() && armedTries == 5 ? 10 : 3;
+#else
     const unsigned cap = resetReady() && armedTries == 5 ? 7 : 3;
+#endif
 #else
     const unsigned cap = 3;
 #endif
-    if (cacheWdt && finalHeader && now - finalHeader <= (cap == 7 ? 85000000 : 45000000) && reloads < cap &&
+    if (cacheWdt && finalHeader && now - finalHeader <= (cap * 10000000ULL + 15000000ULL) && reloads < cap &&
         now - (last ? last : finalHeader) >= 10000000) {
         const uint32_t mode = cacheWdt[0], length = cacheWdt[1];
         if ((mode & 1) && mode != 0xffffffffU && (length & 0xffe0) && length != 0xffffffffU) {

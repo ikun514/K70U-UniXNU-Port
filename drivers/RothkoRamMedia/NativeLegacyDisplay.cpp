@@ -21,6 +21,7 @@
 
 extern "C" {
 extern kmod_info_t g_kernel_kmod_info;
+bool native_legacy_set_refresh_properties(void *);
 void native_legacy_vsync_notify(void *, uint64_t, uint64_t, uint64_t);
 void initDisplay() __asm__("__GLOBAL__sub_I_NativeLegacyDisplay.cpp");
 void initKeys() __asm__("__GLOBAL__sub_I_NativeKeyStoreEvents.cpp");
@@ -214,6 +215,11 @@ public:
         bool single = dict && one && dict->setObject("MaxNumLayers", one) && setProperty("IOMFBNumLayers", dict);
         if (dict) dict->release();
         if (one) one->release();
+#if defined(ROTHKO_CPU_COMPOSITOR)
+        // Let the original family publish its own 60 Hz timing attributes.
+        bool published = primary && native_legacy_set_refresh_properties(this);
+        stage(16, published, getProperty("IOMFBDisplayRefresh") != nullptr);
+#endif
         IOService::registerService(options);
         stage(10, single, primary);
     }
@@ -254,6 +260,13 @@ public:
     {
         auto *surface = layer(request);
         bool valid = primary && surface && backing(surface);
+        if (!valid && request) {
+            auto *data = reinterpret_cast<const unsigned char *>(request);
+            rothkoTrace35("MLAYER", RothkoSwap::word(data, kRequestMasks),
+                          RothkoSwap::word(data, kRequestMasks + 4), RothkoSwap::word(data, kRequestOptions));
+            rothkoTrace35("MDIMS", RothkoSwap::word(data, kRequestDims),
+                          RothkoSwap::word(data, kRequestDims + 4), RothkoSwap::word(data, kRequestMasks + 8));
+        }
         rothkoTrace35("MSWAP", proc_selfpid(), valid ? 0 : (surface ? 2 : 1),
                       surface && surface->metaCast("IOSurface") ? native_legacy_surface_format(surface) : 0);
         return valid;

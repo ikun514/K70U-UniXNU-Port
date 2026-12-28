@@ -51,6 +51,8 @@ IO_REQUESTS = {
 }
 FIELDS = {
     **IO_REQUESTS,
+    "MFBOP": "selector calls result", "MSURFOP": "selector calls result",
+    "MLAYER": "updated disabled options", "MDIMS": "width height background",
     "CPUDISP": "stage status detail",
     "MOBILE": "stage status detail", "MCLIENT": "pid type result",
     "MSTACK": "pid sample site frames error", "MFRAME": "sample index pc",
@@ -220,7 +222,7 @@ def decode(log):
             if (kind == "FRAMEPATH" and name == "intsta") or (kind == "DSIEN" and name != "step") or kind in ("DSISTART", "DSICON", "DSICMD", "DSIFSM", "OVLDMA", "OVLDMAB",
                         "DISPCG", "DSICG", "OVLCG", "DISPPWR", "DISPPWRB", "DSISYNC"):
                 radix = "#010x"
-            if kind in IO_REQUESTS and name == "result":
+            if (kind in IO_REQUESTS or kind in ("MFBOP", "MSURFOP")) and name == "result":
                 radix = "#010x"
             if name == "target" and kind in IO_REQUESTS:
                 fields.append("target=" + (IO_CLASSES[value] if value < len(IO_CLASSES) else "unknown"))

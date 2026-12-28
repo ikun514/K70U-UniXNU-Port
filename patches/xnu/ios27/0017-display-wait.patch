@@ -12,7 +12,7 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 +	if (site >= 1000) {
 +		if (rothko_role(current_proc()) != 2) return;
 +		__atomic_store_n(&display_pid, pid, __ATOMIC_RELEASE);
-+		if (site != 1015 && site != 1072 && site != 1074 && site != 1079) return;
++		if (site != 1082 && site != 1005 && site != 1004) return;
 +		if (__atomic_add_fetch(&calls, 1u, __ATOMIC_RELAXED) > 6) return;
 +	} else {
 +		if (!pid || pid != __atomic_load_n(&display_pid, __ATOMIC_ACQUIRE)) return;

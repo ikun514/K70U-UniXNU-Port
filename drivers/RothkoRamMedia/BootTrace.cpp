@@ -129,6 +129,12 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "LIVE")) {
         static unsigned samples;
         if (!same(kind, "WINDOW") && next(samples) > 640) return 0;
+    } else if (same(kind, "MLAYER") || same(kind, "MDIMS")) {
+        static unsigned layers;
+        if (next(layers) > 48) return 0;
+    } else if (same(kind, "MFBOP") || same(kind, "MSURFOP")) {
+        static unsigned fb, surf;
+        if (next(same(kind, "MFBOP") ? fb : surf) > 160) return 0;
     } else if (same(kind, "CPUDISP")) {
         static unsigned publication;
         if (next(publication) > 8) return 0;
@@ -244,6 +250,19 @@ extern "C" void rothkoIORequest(const char *actor, const char *op, const char *n
     if (name) {
         for (unsigned i = 1; i < sizeof(classes) / sizeof(classes[0]); ++i) {
             if (same(name, classes[i])) { id = i; break; }
+        }
+    }
+    // Keep the original per-role stream intact. Repeated cancellations
+    // must not hide the first surface or a later, different framebuffer call.
+    if (role == 2 && same(op, "IOMETHOD") && name && argument < 128) {
+        bool display = same(name, "IOMobileFramebufferUserClient");
+        if (display || same(name, "IOSurfaceRootUserClient") || same(name, "IOSurfaceUserClient")) {
+            static unsigned counts[2][128], errors[2][128];
+            unsigned family = display ? 0 : 1;
+            unsigned n = next(counts[family][argument]);
+            unsigned e = result ? next(errors[family][argument]) : 0;
+            if (n <= 2 || milestone(n) || e == 1)
+                rothkoTrace35(display ? "MFBOP" : "MSURFOP", argument, n, result);
         }
     }
     rothkoTrace35(op, role, id, (static_cast<Word>(argument) << 32) | result);
