@@ -585,3 +585,15 @@ Android A 当前绑定的模块为 `focaltech_touch_rothko`，驱动信息确认
 - 两层各读回 51,849 个非黑像素，单次提交，`pulse=5`。本轮未单独征询肉眼观察。PID 1 #13561，SpringBoard（29）710 次、backboardd（65）1,373 次。后者在第 12 秒首次被快照捕获。3 次 AppleKeyStore 查询未找到。没有可识别的显示节点查询、移动帧缓冲打开或用户画面提交。未见 APPTRAP 或 PID 29 退出，窗口内活动量低于 F44u，不能判断问题已消失。
 - 核对本机 24B156 共享缓存的 IOMobileFramebuffer 框架，存在 `IODeviceTree:/arm-io`、`device_type`、`display-subsystem` 和 `ext-display-subsystem` 字符串。静态证据不能代替实际查询。主机内存试算表明一个仅描述内屏的子节点可装入现有 16 KiB 设备树，不引入原机硬件地址。
 - HS-G1 104.92 MiB/s、`ACCEPT`、`SYS_MOUNT_OK: /dev/disk1s1`、`DYLD_FLAGS_8`、81/81 和 `SYS64K`。首轮 371,722 字节，单起点，CRC 正确，尾随 0。17:56:15 启动 B，298 秒 ADB，314 秒 Android A 完成，Enforcing。A 成功、B 次数和优先级归零。云机及启动盘已清理。
+
+### F44w 真机结果
+
+打包源码 `0398a26`，内核 `345239f`，镜像 `K70U-F44w/boot.lab.bin`。在 F44v 上仅增加 [内屏描述](linux-build.md#f44w-内屏描述)，设备树 16,116 → 16,284 字节。沿用 93,536,256 字节严格预链接文件，0 未解析、0 存根。AVB 验证 49,803,264 字节。本机打包，未新建云机。仅刷 `boot_b` 并正常切槽。
+
+- `FRAMEPATH firmware=1`，两层各读回 51,849 个非黑像素，`pulse=5`。只记录到 XNU 单帧提交。10 次注册表遍历各有 67 个提供者，所查 32 类中仍仅匹配 IOSurfaceRoot、IOCPU、IOMedia。无选定的 IOPATH、IOCHILD、IOPROP，无 IOOPEN、IOMETHOD。静态节点描述本身没有带来可观测的显示服务或合成器提交。
+- 25 秒采样正常结束，PID 1 #13507。SpringBoard（29）686 次，backboardd（65）1,453 次，最后均为 368 入口。AppleKeyStore 查询未找到 6 次，未复现 F44u 的 SIGTRAP。没有 PID 1 REASON、BREAK、FAIL 或 K70PAN。HS-G1 104.98 MiB/s，`ACCEPT`、`SYS_MOUNT_OK: /dev/disk5s1`、`DYLD_FLAGS_8`、81/81、`SYS64K`。
+- 18:04:27 从 B 启动，首轮 371,298 字节，单起点，剩余 5 次，CRC 正确，尾随 0。298 秒 ADB，314 秒 Android A 完成，SELinux Enforcing。A 成功、B 优先级和次数归零。
+
+#### F44u–F44w 复盘边界
+
+三轮均未从 XNU 启动图推进到移动帧缓冲服务或真实用户态换帧，按约定停止真机实验。F44u 捕获 SIGTRAP 时还没有调用栈探针。F44v/w 没有复现，尚不能定位触发函数。未分类的请求和有限的采样窗口都可能造成漏观测。缺少 KeyStore 的证据不足以解释退出。建议复盘 24B156 显示服务的匹配和打开条件、首个换帧所需的 IOSurface 接口以及如何在现有看门狗预算内捕获首次异常。暂不接入触控。
