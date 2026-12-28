@@ -107,6 +107,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F45d keeps the first-attempt 80 s CPU window and preceding retry rules.",
   "F45c control reused live boot_b. 400051 bytes CRC valid. ADB 356 s, Android A 372 s, B retries and priority zero.",
   "F45c one start. 396473 bytes CRC valid. ADB 356 s, Android A 371 s, B retries and priority zero.",
   "Tested 55 s and 80 s progress caps with no renewals on missing progress, invalid length or a later retry at the extended interval.",
@@ -184,6 +185,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "8ee332600acd12053c6400203cf2c67a82968146", result = "8ee3326, iOS 27.2.1 24B156 arm64e, 4096 byte pages, 120 patches applied."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "K70U-F45c/boot.lab.bin. Reused without flashing. Property present, IOSurfaceRoot opened, no MSWAP or MCOMMIT. Automatic A."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "K70U-F45c/boot.lab.bin. 80 s complete. Earlier backboardd SIGKILL prevented selector 82 sampling. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "334373 bytes. Trace, error samples and both progress caps passed."},
@@ -776,6 +778,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F45d updated patch 0017 in the existing 120-patch chain. No changes to the driver binding list or fileset layout.",
   "F45c native 24072856 bytes. Strict 93618176, zero unresolved, zero stubs, AVB verified 49840128 bytes.",
   "F45c retained strict fileset and owner trust inputs with no new GPU plug-in.",
   "F45b 24072208 bytes native, 93618176 strict, zero unresolved or stubbed. Two new native IOGPUFamily branches. AVB verified 49836032 bytes.",
@@ -854,6 +857,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "8ee332600acd12053c6400203cf2c67a82968146", result = "8ee3326, iOS 27.2.1 24B156 arm64e, 4096 byte pages, 120 patches applied."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "K70U-F45c/boot.lab.bin. 80 s complete. Earlier backboardd SIGKILL prevented selector 82 sampling. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "ba8e760edbcadec65cbe699c3f89bc1b43a57e86", result = "334373 bytes. Trace, error samples and both progress caps passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "9228d10d42d669f831ec6854ecf2ff41f8dbd5be", result = "K70U-F45b/boot.lab.bin. Passed the old polling point and opened IOSurfaceRoot, no compositor commit yet. Automatic A."},
