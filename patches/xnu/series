@@ -3,3 +3,4 @@ ios27/0002-typed-notification-handler.patch
 ios27/0003-optional-appos-media.patch
 ios27/0004-boot-trace.patch
 ios27/0005-wake-trace.patch
+ios27/0006-audit-only.patch

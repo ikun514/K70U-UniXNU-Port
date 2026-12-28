@@ -213,3 +213,13 @@ static bool fetchPolicyPage(uint32_t page, uint8_t *dst)
     if (!ready) { ROTHKO_MARK("PINERR"); return false; }
     ROTHKO_MARK("VRFREE");
     ROTHKO_MARK("VROK!!");""")
+
+    for header in ("AuditOnly.h", "MediaAudit.h"):
+        shutil.copyfile(ROOT / "drivers/RothkoRamMedia" / header, media / header)
+    io = media / "RothkoUfsMedia.cpp"
+    replace(io, 'static char gSysDevPath[64];', '#include "MediaAudit.h"\nstatic char gSysDevPath[64];')
+    replace(io, '    sysDev->registerService();', '''    osDev->retain();
+    sysDev->retain();
+    rothkoDisks[0] = osDev;
+    rothkoDisks[1] = sysDev;
+    sysDev->registerService();''')

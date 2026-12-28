@@ -1,0 +1,27 @@
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -260,3 +260,15 @@
+ dev_t   rootdev;                /* device of the root */
+ dev_t   dumpdev;                /* device to take dumps on */
++#if defined(ROTHKO_AUDIT_ONLY)
++#if !DEVELOPMENT || !XNU_OWNER_ROOT_AUDIT || XNU_OWNER_ROOT_TRUST || XNU_VERIFIED_ROOT_PROBE
++#error Invalid Rothko audit-only build
++#endif
++int rothkoMountedReadOnly(dev_t);
++int
++rothkoMountedReadOnly(dev_t device)
++{
++	mount_t mp = rootvnode ? vnode_mount(rootvnode) : NULL;
++	return mp && device == rootdev && (vfs_flags(mp) & MNT_RDONLY) != 0;
++}
++#endif
+ long    dumplo;                 /* offset into dumpdev */
+@@ -1094,3 +1106,7 @@
+ 				native_owner_root_checkpoint(autherr, owner, device);
++#if defined(ROTHKO_AUDIT_ONLY)
++				rothkoTrace35("BIND", owner, readonly, (uint32_t)device);
++				rothkoTrace35("POLICY", (uint32_t)rootdev, XNU_OWNER_ROOT_TRUST, autherr);
++#endif
+ 			}
+ #endif
