@@ -1,0 +1,19 @@
+diff --git a/osfmk/kern/debug.c b/osfmk/kern/debug.c
+--- a/osfmk/kern/debug.c
++++ b/osfmk/kern/debug.c
+@@ -1106,3 +1106,7 @@
+ panic(const char *str, ...)
+ {
++#if DEVELOPMENT && defined(ROTHKO_WAKE_TRACE)
++	extern void rothkoPmsgStage(const char *, const char *);
++	rothkoPmsgStage("K70PAN", str);
++#endif
+ 	va_list panic_str_args;
+@@ -1116,3 +1120,7 @@
+ panic_with_data(uuid_t uuid, void *addr, uint32_t len, uint64_t debugger_options_mask, const char *str, ...)
+ {
++#if DEVELOPMENT && defined(ROTHKO_WAKE_TRACE)
++	extern void rothkoPmsgStage(const char *, const char *);
++	rothkoPmsgStage("K70DAT", str);
++#endif
+ 	va_list panic_str_args;

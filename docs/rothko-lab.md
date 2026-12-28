@@ -1433,3 +1433,9 @@ blocks=128 us=68443
 ```
 
 第一次让出在 256 块传输完成、发现窗口关闭后，紧接着调用 IOSleep(1)。VRYLD! 出现而 VRWAKE 缺失。先前复位阶段 IOSleep(100) 已经返回。没有到达本轮的通知注册、客户端采样或上层 IO。不能由此断定计时器故障或复位原因。需要在切速及策略分配前后区分可恢复的调度点并捕获 panic。
+
+### F41 唤醒边界与 panic 记录
+
+`--trace-wake PUBLIC_ANCHOR` 和 `fileset_volume.py --f41` 在 F40 路径上增加三次单独的 IOSleep(1)。PREYLD、PREWAK 位于 HS-G1 切速前，G1YLD!、G1WAKE 位于切速回读后，MEMYLD、MEMWAK 位于策略内存分配成功且尚未读入数据的位置。其后保留原有的 VRYLD! 和 VRWAKE。各等待点之前均无未完成的读请求。
+
+0005-wake-trace.patch 仅在 DEVELOPMENT 且启用 ROTHKO_WAKE_TRACE 时向现有 pmsg 写入 panic 或 panic_with_data 的格式字符串，不展开参数，不改变 panic 处理。其他崩溃路径或尚未映射记录区时可能无记录。主机验证唤醒点生成顺序及合成 panic 格式的解码。

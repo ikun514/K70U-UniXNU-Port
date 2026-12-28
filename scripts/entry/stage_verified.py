@@ -138,7 +138,7 @@ static bool mediaPublished(''')
     if (pn) pn->remove();
     if (matched) matched->release();
     if (pub) pub->release();'''
-        if matching == "sample":
+        if matching in ("sample", "wake"):
             replace(media / "LabLog.h", "K70U-F39:", "K70U-F40:")
             replace(media / "LabLog.cpp", "'F','3','9',':'", "'F','4','0',':'")
             replace(builder, "(F39 synchronous OS match)", "(F40 cooperative async OS match)")
@@ -157,3 +157,20 @@ static bool mediaPublished(''')
     sampleOsMatch(osDev);
 '''
         replace(io, "    osDev->registerService();", notification + sync + cleanup)
+
+        if matching == "wake":
+            replace(media / "LabLog.h", "K70U-F40:", "K70U-F41:")
+            replace(media / "LabLog.cpp", "'F','4','0',':'", "'F','4','1',':'")
+            replace(builder, "(F40 cooperative async OS match)", "(F41 wake trace)")
+            replace(engine, '        ROTHKO_MARK("G1REQ!");', '''        ROTHKO_MARK("PREYLD");
+        IOSleep(1);
+        ROTHKO_MARK("PREWAK");
+        ROTHKO_MARK("G1REQ!");''')
+            replace(engine, '        policyStart = mach_absolute_time();', '''        ROTHKO_MARK("G1YLD!");
+        IOSleep(1);
+        ROTHKO_MARK("G1WAKE");
+        policyStart = mach_absolute_time();''')
+            replace(media / "PolicyWindow.h", '    ROTHKO_MARK("VRLOAD");', '''    ROTHKO_MARK("VRLOAD");
+    ROTHKO_MARK("MEMYLD");
+    IOSleep(1);
+    ROTHKO_MARK("MEMWAK");''')

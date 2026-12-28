@@ -87,7 +87,7 @@ def release_reference(core, args, jobs):
     print(f"RELEASE comparison kernel for offline prelink: {ref}")
 
 
-def enable_appos_media(core, trace=False):
+def enable_appos_media(core, trace=False, wake=False):
     """Compile the optional provider after the bootstrap pass has produced IOKit flags."""
     script = core / "scripts/build-xnu-4k-baseline.sh"
     source = script.read_text()
@@ -97,6 +97,8 @@ def enable_appos_media(core, trace=False):
     source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_APPOS_MEDIA=1"')
     if trace:
         source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_BOOT_TRACE=1"')
+    if wake:
+        source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_WAKE_TRACE=1"')
     script.write_text(source.replace(link, '''  MEDIA="$ROOT/build/rothko-media/libRothkoRamMedia.a"
   python3 "$ROTHKO_MEDIA_BUILDER" "$ROOT" "$ROOT/refer/IOStorageFamily" "$MEDIA"
   KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES -Wl,-force_load,$MEDIA"
@@ -167,7 +169,7 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
     if appos_media or trace:
         builder = trace_builder(work, anchor, g1, probe_io, matching) if trace else ROOT / "drivers/RothkoRamMedia/build.py"
         os.environ["ROTHKO_MEDIA_BUILDER"] = str(builder)
-        enable_appos_media(core, trace)
+        enable_appos_media(core, trace, matching == "wake")
     args = ["-D", device, "--local-module", f"soc:mt6989={work / 'soc'}", "--out", work / "out"]
     cli = [sys.executable, core / "unixnu"]
     subprocess.run([*cli, "defconfig", "rothko_defconfig", *args], cwd=core, check=True)
@@ -182,11 +184,12 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
     require(status["configured"] and board["os"]["name"] == PROFILE
             and board["arch"]["name"] == "arm64e" and board["ipsw"]["product"] == "iPhone18,2"
             and xnu == [pins["iphone_reference"]["xnu_revision"]]
-            and len(status["patch_order"]) == 107 and
-            Path(status["patch_order"][-1]) == device / "patches/xnu/ios27/0004-boot-trace.patch"
-            and Path(status["patch_order"][-2]) == device / "patches/xnu/ios27/0003-optional-appos-media.patch"
-            and Path(status["patch_order"][-3]) == device / "patches/xnu/ios27/0002-typed-notification-handler.patch"
-            and Path(status["patch_order"][-4]) == device / "patches/xnu/ios27/0001-guarded-stack-alignment.patch",
+            and len(status["patch_order"]) == 108 and
+            Path(status["patch_order"][-1]) == device / "patches/xnu/ios27/0005-wake-trace.patch"
+            and Path(status["patch_order"][-2]) == device / "patches/xnu/ios27/0004-boot-trace.patch"
+            and Path(status["patch_order"][-3]) == device / "patches/xnu/ios27/0003-optional-appos-media.patch"
+            and Path(status["patch_order"][-4]) == device / "patches/xnu/ios27/0002-typed-notification-handler.patch"
+            and Path(status["patch_order"][-5]) == device / "patches/xnu/ios27/0001-guarded-stack-alignment.patch",
             "Unexpected target or patch selection")
     (work / "status.json").write_text(json.dumps(status, indent=2), encoding="utf8")
     if prepare:
@@ -215,7 +218,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
             require("_rothkoTrace35" in names and b"ROOTAUTH_RO_ALLOW" not in image.read_bytes(),
                     "Unexpected diagnostic kernel")
             if anchor:
-                label = "F40" if matching == "sample" else "F39" if matching else "F38" if probe_io else "F37" if g1 else "F36"
+                label = {"wake": "F41", "sample": "F40", "sync": "F39"}.get(
+                    matching, "F38" if probe_io else "F37" if g1 else "F36")
                 require({"_vr_open", "_vr_verify_block", "_vr_xnu_crypto"}.issubset(names)
                         and f"K70U-{label}:VROK!!".encode() in image.read_bytes(),
                         "missing signed UFS filter")
@@ -229,6 +233,8 @@ if __name__ == "__main__":
     parser.add_argument("work", type=Path, help="New output directory outside the device repository")
     parser.add_argument("-j", type=int, default=min(os.cpu_count() or 4, 16))
     media = parser.add_mutually_exclusive_group()
+    media.add_argument("--trace-wake", type=Path, metavar="PUBLIC_ANCHOR",
+                       help="F41: isolate wakeups around link change and policy allocation")
     media.add_argument("--sample-os", type=Path, metavar="PUBLIC_ANCHOR",
                        help="F40: cooperative policy reads and bounded asynchronous OS matching samples")
     media.add_argument("--sync-os", type=Path, metavar="PUBLIC_ANCHOR",
@@ -256,8 +262,8 @@ if __name__ == "__main__":
         require(linker and Path(linker).is_absolute() and Path(linker).is_file()
                 and os.access(linker, os.X_OK), "set UNIXNU_LTO_LD to an absolute LTO-enabled ld64 path")
         os.environ["UNIXNU_LTO_LD"] = linker
-    matching = "sample" if args.sample_os else "sync" if args.sync_os else None
-    probe = args.probe_media or args.sync_os or args.sample_os
+    matching = "wake" if args.trace_wake else "sample" if args.sample_os else "sync" if args.sync_os else None
+    probe = args.probe_media or args.sync_os or args.sample_os or args.trace_wake
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
           args.appos_media, args.trace_boot, args.verified_media or args.g1_media or probe,
           bool(args.g1_media or probe), bool(probe), matching)
