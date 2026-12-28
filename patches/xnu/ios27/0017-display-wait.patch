@@ -1,0 +1,70 @@
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -98,4 +98,35 @@
++/* Current backboardd thread only. Never read user buffers or Mach payloads. */
++void rothko_display_wait(unsigned);
++void
++rothko_display_wait(unsigned site)
++{
++	static unsigned display_pid, serial, sem, bsd, calls;
++	unsigned pid = (unsigned)proc_pid(current_proc());
++	if (site >= 1000) {
++		if (rothko_role(current_proc()) != 2) return;
++		__atomic_store_n(&display_pid, pid, __ATOMIC_RELEASE);
++		if (site != 1015 && site != 1072 && site != 1074 && site != 1079) return;
++		if (__atomic_add_fetch(&calls, 1u, __ATOMIC_RELAXED) > 6) return;
++	} else {
++		if (!pid || pid != __atomic_load_n(&display_pid, __ATOMIC_ACQUIRE)) return;
++		unsigned *counter = site == 334 ? &bsd : &sem;
++		unsigned n = __atomic_add_fetch(counter, 1u, __ATOMIC_RELAXED);
++		if (n > 128 || (n & (n - 1))) return;
++	}
++	if (!rothkoWindow()) return;
++	unsigned id = __atomic_add_fetch(&serial, 1u, __ATOMIC_RELAXED);
++	if (id > 22) return;
++	uintptr_t frames[16] = {0};
++	struct backtrace_user_info info = BTUINFO_INIT;
++	unsigned count = backtrace_user(frames, 16, NULL, &info);
++	rothkoTrace35("MSTACK", ((uint64_t)pid << 32) | id, site,
++	    ((uint64_t)count << 32) | (unsigned)info.btui_error);
++	for (unsigned i = 0; i < count && i < 16; i++) {
++		rothkoTrace35("MFRAME", id, i, frames[i]);
++	}
++}
++
+ struct rothko_activity {
+ 	unsigned role, count;
+ 	uint64_t last, failure;
+ 	uint64_t send;
+@@ -354,3 +385,4 @@
+ 		if (role != 17 && n == 1) rothkoTrace35("APPSTART", role, pid, code);
++		if (role == 2 && code == 334) rothko_display_wait(334);
+ 	}
+ #endif
+diff --git a/osfmk/arm64/bsd_arm64.c b/osfmk/arm64/bsd_arm64.c
+--- a/osfmk/arm64/bsd_arm64.c
++++ b/osfmk/arm64/bsd_arm64.c
+@@ -298,3 +298,7 @@
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	extern void rothko_display_wait(unsigned);
++	if (call_number == 36 || call_number == 37) rothko_display_wait(call_number);
++#endif
+ 	retval = mach_call(&args);
+ 
+ skip_machcall:
+diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
+--- a/iokit/Kernel/IOUserClient.cpp
++++ b/iokit/Kernel/IOUserClient.cpp
+@@ -2732,2 +2732,3 @@
+ extern "C" unsigned rothkoWindow(void);
++extern "C" void rothko_display_wait(unsigned);
+ extern "C" void rothkoIORequest(const char *, const char *, const char *, unsigned, unsigned);
+@@ -2753,3 +2754,7 @@
+ 	rothkoIORequest(actor, op, name, argument, result);
++	if (name && !strcmp(actor, "backboardd") && !strcmp(op, "IOMETHOD") &&
++	    !strcmp(name, "IOMobileFramebufferUserClient") && argument < 128) {
++		rothko_display_wait(1000 + argument);
++	}
+ }
+ #endif

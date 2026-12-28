@@ -51,6 +51,7 @@ IO_REQUESTS = {
 FIELDS = {
     **IO_REQUESTS,
     "MOBILE": "stage status detail", "MCLIENT": "pid type result",
+    "MSTACK": "pid sample site frames error", "MFRAME": "sample index pc",
     "MREFRESH": "event value detail", "MKICK": "subscribed pending powered",
     "MSEND": "pid seconds receiver depth limit msgid", "AKSPID": "pid event result",
     "AKSSTATE": "event selector result", "MSWAP": "pid check format",
@@ -198,6 +199,9 @@ def decode(log):
             parts.add(words[0])
         if kind == "LOOKUP":
             label += " " + groups.get(words[0], "unknown")
+        if kind == "MSTACK":
+            key, site, status = words
+            words = [key >> 32, key & 0xffffffff, site, status >> 32, status & 0xffffffff]
         if kind == "MSEND":
             pid, stamp, packed = words
             words = [pid, stamp, packed >> 48, (packed >> 40) & 255, (packed >> 32) & 255, packed & 0xffffffff]

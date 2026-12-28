@@ -129,6 +129,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "LIVE")) {
         static unsigned samples;
         if (!same(kind, "WINDOW") && next(samples) > 640) return 0;
+    } else if (same(kind, "MSTACK") || same(kind, "MFRAME")) {
+        static unsigned stacks;
+        if (next(stacks) > 22 * 17) return 0;
     } else if (same(kind, "MREFRESH") || same(kind, "MKICK")) {
         static unsigned refresh, kicks;
         if (next(same(kind, "MKICK") ? kicks : refresh) > 48) return 0;
