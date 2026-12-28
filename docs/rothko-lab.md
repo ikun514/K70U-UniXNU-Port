@@ -665,3 +665,20 @@ Android A 当前绑定的模块为 `focaltech_touch_rothko`，驱动信息确认
 - backboardd（65）成功打开 KeyStore、NativeLegacyDisplay、IOSurfaceRoot。IOMFBDisplayRefresh 直接命中。MFBOP 82 达 #2048，采样均成功。MSURFOP 只见 13 一次。24B156 的 IOSurfaceClientCreateChild 有选择器 0 路径，未见此调用。未见 MFBOP 4/5、MKICK、MSWAP 或 MCOMMIT。47 次空闲检查未见订阅。查询在运行循环内重复，尚不能指认它阻塞渲染或证明软件合成器已创建。
 - 第 77 秒 backboardd 6,892 次 BSD 调用、17 线程，SpringBoard（30）1,886 次、5 线程，未见两者退出或 APPTRAP。另有 13 条信号 9 退出。PID 1 #18611，满 80 秒。无 REASON、BREAK、FAIL、K70PAN。前一次早退未稳定复现。
 - HS-G1 104.79 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk1s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。首轮 400,051 字节，单起点，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，372 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
+
+### F45d 真机结果
+
+源码 `8ee3326`，镜像 `K70U-F45d/boot.lab.bin`，同一 80 秒窗口。[初始化检查和采样点](linux-build.md#f45d-核对-iosurface-初始化)。原生 24,073,632 字节，严格预链接 93,618,176 字节，0 未解析、0 存根，214 个原生分支，AVB 验证 49,840,128 字节。临时云机与启动盘已删除。只刷 boot_b，正常切槽。
+
+| 实测位置 | 24B156 首轮观测 |
+|---|---|
+| 显示与发现 | CPUDISP 4 为 1/1。backboardd（65）打开 KeyStore、NativeLegacyDisplay 和 IOSurfaceRoot。IOMFBDisplayRefresh 直接命中。两次 AGXAccelerator 查找从 QuartzCore +0x137c64 和 +0x3d64d0 返回未找到。没有证据表明这两次调用在内核中持续阻塞。 |
+| IOSurface | **MSABI 40 字节、版本检查通过**。唯一观察到的 MSURFOP 是选择器 13，栈为 QuartzCore +0x138150 → IOSurfaceClientGetPropertyMaximum → _ioSurfaceConnectInternal → IOSurface +0x500c。只能确认初始化及能力查询。 |
+| 运行循环 | 保护选项查询至少 2,048 次，两个样本均为 QuartzCore +0x50530。六个 madvise 样本中四个经 QuartzCore +0x94354、+0x32154、+0xa348、+0x9420 和 CFRunLoopRun。另外两个分别涉及 HID 回调注册和偏好初始化。不能把内存调用或 82 计成帧。 |
+| 提交 | 未观察到 MSURFOP 0 或 MFBOP 4/5。47 次空闲检查未见订阅。MKICK、MSWAP、MCOMMIT 都为 0。启动图双层读回各 51,849 个非黑像素，pulse=5。未获独立的屏幕观察。 |
+
+第 77 秒 backboardd 8,667 次 BSD 调用，19 线程。第 72 秒 SpringBoard（29）1,973 次、4 线程。末尾 backboardd 向 notifyd（102）发送 1026 时队列为 32/32，单次快照无法判定因果。未见两进程退出或 APPTRAP。另有 20 条信号 9 退出。PID 1 #19222，满 80 秒。无 REASON、BREAK、FAIL、K70PAN。
+
+HS-G1 104.85 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk1s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。03:30:52 从 B 启动，单起点，首轮 403,443 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，368 秒 Android A 完成。Enforcing，A 成功、B 优先级和次数归零。
+
+**暂停复盘**。F45b、F45c 同镜像对照、F45d 三份到达 IOSurfaceRoot 的样本都止于首次分配和提交之前。F45c 另一次启动更早退出。复盘重点为 24B156 如何选择渲染后端、是否有首个可绘制场景事务到达。当前无法从两次 AGX 缺失推断必须具备 GPU，也没有证据表明仅发布 IOAcceleratorES 即可启用软件合成。暂不改认证、保护选项或 DSI0。
