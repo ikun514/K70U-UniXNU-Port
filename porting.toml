@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "F44o --boot-frame requires the timed graphics configuration. Baseline unchanged.",
   "115 patches including the Mach census helper replay against 24B156. Hardware behavior pending.",
   "The optional 5-30 second timed window requires --fast-reset with owner media, source crypto and volatile Data. The 115-patch profile replays on a clean checkout.",
   "F44m uses the live FDT PSCI 1.0 SMC conduit. The optional reset requires the existing guarded F44 pilot.",
@@ -47,6 +48,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc drivers/RothkoRamMedia/Test/test_panel.cpp and test_trace.py, test_stage.py, strict_fileset.py", revision = "07fab8f29810010bee3ba08f62d9a1e8d00d87c7", result = "12 rejected configurations, three pulse cases and frame bounds passed. Signed 24B156 image verified."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "4067c61a05cd9fe958c8ab8629c843bbfa325e68", result = "Synthetic trace 313323 bytes. Replay of 115 patches passed."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "ac57b7a6a8d150634760d25c8b8db3003121fa65", result = "313323-byte trace, timed/panic reset, retained CRC and 115-patch replay passed. Runtime process state pending."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "e8efc189e7d65320a5ee4cd21fed2ff01b7ee845", result = "313165-byte host replay, mock PSCI request and 115 patches passed. Hardware reset latency pending."},
@@ -85,6 +87,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "No firmware change. Host validated Android FDT framebuffer reservation, panel ID, display mutex, overlay and DSI ranges.",
   "F44n armed the 25 s timer at PID 1 call 4096 and reached call 13180. One intact pmsg. Automatic Android A recovery in 314 seconds.",
   "F44n uses the optional 25 s timer with the F44m guarded reset.",
   "The first build failed in BSD before packaging. No phone operation. The corrected series retains the timer and reset guards.",
@@ -131,6 +134,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc drivers/RothkoRamMedia/Test/test_panel.cpp and test_trace.py, test_stage.py, strict_fileset.py", revision = "07fab8f29810010bee3ba08f62d9a1e8d00d87c7", result = "12 rejected configurations, three pulse cases and frame bounds passed. Signed 24B156 image verified."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "K70U-F44n/boot.lab.bin. Two active UI processes, IOSurfaceRoot match, 367785 bytes retained CRC OK, Android A successful."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/build-iphone-linux.py DEPS OUT --trust-media ANCHOR --audit-crypto source --ram-var --fast-reset --graphics-seconds 25 and strict_fileset.py", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "Incremental kernel build, local strict fileset and signed boot verification passed."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "4067c61a05cd9fe958c8ab8629c843bbfa325e68", result = "Synthetic trace 313323 bytes. Replay of 115 patches passed."},
@@ -296,6 +300,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Panel code is opt-in and uses the sampling callback. Media staging and trace regression passed.",
   "F44n HS-G1 104.86 MiB/s. All 81 parts, SYS64K and owner ACCEPT. No change to the installed policy.",
   "Source-backed media with the service scan built on Linux. HS-G1 and policy untouched.",
   "Timed and fixed UFS log retention still pass the synthetic test.",
@@ -346,6 +351,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc drivers/RothkoRamMedia/Test/test_panel.cpp and test_trace.py, test_stage.py, strict_fileset.py", revision = "07fab8f29810010bee3ba08f62d9a1e8d00d87c7", result = "12 rejected configurations, three pulse cases and frame bounds passed. Signed 24B156 image verified."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "K70U-F44n/boot.lab.bin. Two active UI processes, IOSurfaceRoot match, 367785 bytes retained CRC OK, Android A successful."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/build-iphone-linux.py DEPS OUT --trust-media ANCHOR --audit-crypto source --ram-var --fast-reset --graphics-seconds 25 and strict_fileset.py", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "Incremental kernel build, local strict fileset and signed boot verification passed."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "4067c61a05cd9fe958c8ab8629c843bbfa325e68", result = "Synthetic trace 313323 bytes. Replay of 115 patches passed."},
@@ -418,6 +424,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Optional --boot-frame reuses the inherited 1220x2712 command-mode layer. Simulated invalid state refused submission in 12 cases. Hardware observation pending.",
   "IOSurfaceRoot, IOCPU and IOMedia matched in all ten 32-class scans. No IOMobileFramebuffer or IOFramebuffer match. Process activity alone does not verify display.",
   "Early tests used the boot logo helper now archived in scripts/legacy. F43b records PID 1 execution only.",
   "F17 models bounded matching labels after TOPLST on 24 emulated sites. The F15 drivers and hardware policy remain unchanged.",
@@ -440,6 +447,7 @@ limits = [
 ]
 next_action = ["Verify an XNU-originated frame is submitted on the command-mode panel after screen acquisition."]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc drivers/RothkoRamMedia/Test/test_panel.cpp and test_trace.py, test_stage.py, strict_fileset.py", revision = "07fab8f29810010bee3ba08f62d9a1e8d00d87c7", result = "12 rejected configurations, three pulse cases and frame bounds passed. Signed 24B156 image verified."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "K70U-F44n/boot.lab.bin. Two active UI processes, IOSurfaceRoot match, 367785 bytes retained CRC OK, Android A successful."},
   {kind = "device", reference = "docs/archive/rothko-lab-f01-f26.md", command = "Read F09 boot_b header and pmsg after A recovery", revision = "3c5b6e9653fa78a49237f722d1b5900c8566e2a6", result = "K70U-F09/boot.lab.bin. 16 markers through LOCKIN. A recovered."},
   {kind = "device", reference = "docs/archive/rothko-lab-f01-f26.md", command = "Read F08 boot_b header and pmsg after A recovery", revision = "83bad2b0c4a6223f7275338a0cdfc4f4592ffb94", result = "K70U-F08/boot.lab.bin. 117 markers through COMMPG after 20 IRQMAP calls. A recovered."},
@@ -558,6 +566,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Strict F44o 93536256 bytes, zero missing and zero stubbed. Local AVB verification 49795072 bytes.",
   "F44n strict fileset with 0 unresolved references and 0 stubs booted after local AVB verification.",
   "F44n native 23942800 bytes and strict 93536256 bytes. Zero unresolved and zero stubs. Local AVB verified 49795072 bytes.",
   "Decoder includes the Apple KeyStore daemon. No bundle or key changes.",
@@ -606,6 +615,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc drivers/RothkoRamMedia/Test/test_panel.cpp and test_trace.py, test_stage.py, strict_fileset.py", revision = "07fab8f29810010bee3ba08f62d9a1e8d00d87c7", result = "12 rejected configurations, three pulse cases and frame bounds passed. Signed 24B156 image verified."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "K70U-F44n/boot.lab.bin. Two active UI processes, IOSurfaceRoot match, 367785 bytes retained CRC OK, Android A successful."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/build-iphone-linux.py DEPS OUT --trust-media ANCHOR --audit-crypto source --ram-var --fast-reset --graphics-seconds 25 and strict_fileset.py", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "Incremental kernel build, local strict fileset and signed boot verification passed."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "4067c61a05cd9fe958c8ab8629c843bbfa325e68", result = "Synthetic trace 313323 bytes. Replay of 115 patches passed."},
@@ -675,6 +685,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "GOP, SCANOUT, FBMAP, FBPAGE and PANEL distinguish mismatch from an observed DSI busy pulse.",
   "SpringBoard PID 29 and backboardd PID 65 reached 728 and 1425 Unix calls. Both first sampled threads waited for port receive at the end. No recorded exit for either. No identification of the remote port.",
   "A service scan uses existing OSSymbol names and a matched service enumeration. Process scans include applekeystored. Timed runtime results pending.",
   "The BSD build exposes opaque tasks. Moved thread inspection to the Mach translation unit and added applekeystored as role 18 without renumbering proxies.",
@@ -725,6 +736,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc drivers/RothkoRamMedia/Test/test_panel.cpp and test_trace.py, test_stage.py, strict_fileset.py", revision = "07fab8f29810010bee3ba08f62d9a1e8d00d87c7", result = "12 rejected configurations, three pulse cases and frame bounds passed. Signed 24B156 image verified."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "K70U-F44n/boot.lab.bin. Two active UI processes, IOSurfaceRoot match, 367785 bytes retained CRC OK, Android A successful."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/build-iphone-linux.py DEPS OUT --trust-media ANCHOR --audit-crypto source --ram-var --fast-reset --graphics-seconds 25 and strict_fileset.py", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "Incremental kernel build, local strict fileset and signed boot verification passed."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python scripts/resolve-iphone.py DEPS", revision = "4067c61a05cd9fe958c8ab8629c843bbfa325e68", result = "Synthetic trace 313323 bytes. Replay of 115 patches passed."},
