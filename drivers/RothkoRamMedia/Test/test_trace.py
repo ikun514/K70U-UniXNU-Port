@@ -58,8 +58,31 @@ int main() {
     regs[2] = 0;
     rothkoCacheRead("dyld_shared_cache_arm64e.28", 0, 16384);
     rothkoCacheRead("dyld_shared_cache_arm64e.29", 1, 16384);
+    rothkoSpawn("/usr/libexec/logd", 9, 0);
+    rothkoSpawn("/private/hidden", 10, 2);
+    rothkoTrace35("CHILD", 9, 11, (2ULL << 32) | 11);
+    rothkoEventReturn(1, 2);
+    assert(!regs[2]);
     now += 121000000000ULL;
     rothkoCacheRead("dyld_shared_cache_arm64e.30", 0, 16384);
+    assert(!regs[2]);
+    // Simulate a last header in the original 120-second cache window.
+    now -= 2000000000ULL;
+    rothkoCacheRead("dyld_shared_cache_arm64e.81.dyldlinkedit", 0, 16384);
+    assert(regs[2] == 0x1971);
+    regs[2] = 0;
+    now += 10000000000ULL;
+    rothkoEventReturn(2, 0);
+    assert(!regs[2]);
+    for (unsigned n = 0; n < 3; ++n) {
+        rothkoEventReturn(3+n, 1);
+        assert(regs[2] == 0x1971 && regs[0] == 1 && regs[1] == 0xf808);
+        regs[2] = 0;
+        rothkoEventReturn(6+n, 1);
+        assert(!regs[2]);
+        now += 10000000000ULL;
+    }
+    rothkoEventReturn(9, 1);
     assert(!regs[2]);
     rothkoCacheStep(0, 97);
     rothkoTrace35("REGION", 82, 250, 0);
@@ -97,6 +120,9 @@ def run(compiler):
         data = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
         lines = list(DECODE(data))
         for expected in ("VMABI user_bits=43 kernel_bits=38 tg0=0",
+                         "SPAWN pid=9 job=1583682340 error=0",
+                         "SPAWN pid=10 job=0 error=2",
+                         "CHILD pid=9 status=11 namespace=2 reason32=11",
                          "VMSTART user_bits=43 kernel_bits=38 tg0=0",
                          "VARVOL attempt=3 observed=15 matches=1",
                          "VARMNT error=2 flags=12 reserved=0",
@@ -113,7 +139,8 @@ def run(compiler):
                        "K70PAN ", "Cache parts with positive reads: 6/81."):
             assert any(line.startswith(prefix) for line in lines), prefix
         assert not any("unmatched" in line or "without logged reply" in line for line in lines)
-        assert data.count(b"[S]RELOAD:") == 1
+        assert data.count(b"[S]RELOAD:") == 2
+        assert data.count(b"[S]ACTIVE:") == 3 and b"/usr/" not in data
         assert data.count(b"[S]LOOKUP:") == 1 and b"/private" not in data
         print(f"F44 synthetic trace: {len(data)} bytes, pairs, tail, cache and error markers passed")
 

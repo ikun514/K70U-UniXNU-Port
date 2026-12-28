@@ -10,6 +10,7 @@ import io
 import json
 from pathlib import Path
 import plistlib
+import re
 import stat
 import subprocess
 import tarfile
@@ -46,7 +47,39 @@ def startup_layout(members):
     return result
 
 
-def inspect_seed(volume, archive, layout=None):
+def job_id(program):
+    """Match the trace identifier. Collisions and shared programs are possible."""
+    if not program or not program.startswith(("/usr/", "/System/", "/bin/", "/sbin/")):
+        return 0
+    result = 2166136261
+    for byte in program.encode("utf8"):
+        result = ((result ^ byte) * 16777619) & 0xffffffff
+    return result
+
+
+def inspect_spawns(volume, jobs, trace):
+    from boot_trace import decode
+
+    programs = collections.defaultdict(set)
+    for job in jobs.values():
+        path = job.get("Program") or (job.get("ProgramArguments") or [None])[0]
+        key = job_id(path)
+        if key:
+            programs[key].add(path)
+    for line in decode(trace.read_bytes()):
+        match = re.fullmatch(r"SPAWN pid=(\d+) job=(\d+) error=(\d+)", line)
+        if not match:
+            continue
+        candidates = programs[int(match[2])]
+        if len(candidates) != 1:
+            print(line, "catalog candidates", len(candidates))
+            continue
+        path, = candidates
+        found = volume.lookup(path)
+        print(line, "candidate", path, "OS type", found[1] if found else "missing")
+
+
+def inspect_seed(volume, archive, layout=None, spawns=None):
     """Compare an existing seed to the startup directories and launch jobs without extracting."""
     with tarfile.open(archive, "r:gz") as source:
         members = {}
@@ -82,6 +115,8 @@ def inspect_seed(volume, archive, layout=None):
         raise ValueError("missing launchd job catalog")
     jobs = plistlib.loads(volume.inode(oid).contents())["LaunchDaemons"]
     print("LaunchDaemons catalog entries:", len(jobs))
+    if spawns:
+        inspect_spawns(volume, jobs, spawns)
     for label in ("logd", "notifyd", "configd", "securityd", "mobile.keybagd",
                   "watchdogd", "backboardd", "SpringBoard"):
         matches = [job for job in jobs.values() if job.get("Label") == "com.apple." + label]
@@ -96,9 +131,9 @@ def inspect_seed(volume, archive, layout=None):
     print("Static inputs only. No writable mount, service publication or process start inferred.")
 
 
-def make(diting, os_image, output, inspect=False, layout=None):
-    if layout and not inspect:
-        raise ValueError("--layout requires --inspect")
+def make(diting, os_image, output, inspect=False, layout=None, spawns=None):
+    if (layout or spawns) and not inspect:
+        raise ValueError("--layout and --spawns require --inspect")
     if output.resolve().is_relative_to(ROOT) or (not inspect and output.exists()):
         raise ValueError("use a fresh output outside Git")
     if os_image.stat().st_size != 10580131840:
@@ -118,7 +153,7 @@ def make(diting, os_image, output, inspect=False, layout=None):
                 "iPhone OS", "27.2.1", "24B156") or version.get("ReleaseType") == "Restore":
             raise ValueError("unexpected OS")
         if inspect:
-            return inspect_seed(v, output, layout)
+            return inspect_seed(v, output, layout, spawns)
         start, kind = v.lookup("/private/var")
         counts = collections.Counter()
         seen = set()
@@ -179,4 +214,5 @@ if __name__ == "__main__":
     parser.add_argument("--inspect", action="store_true",
                         help="read an existing seed at OUTPUT and inspect the OS job catalog")
     parser.add_argument("--layout", type=Path, help="export startup directory metadata with --inspect")
+    parser.add_argument("--spawns", type=Path, help="match F44g pmsg job IDs to local catalog candidates")
     make(**vars(parser.parse_args()))
