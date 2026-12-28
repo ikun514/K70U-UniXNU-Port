@@ -157,6 +157,10 @@ F44s 的 DSI_EN 写入没有读回，F44t 移除该写入。`FRAMEPATH firmware=
 
 IOPATH 表明路径查询是否返回对象，IOCHILD 只说明子项迭代器是否创建，IOPROP 只检查直接属性读取结果（兼容回退前）。每个图形角色最多记录 96 次预设名称的发现事件。忽略其余路径，不输出属性值或原始地址到公开报告。
 
+### F44w 内屏描述
+
+使用 F44v 的严格预链接产物，在 fileset_volume.py 的 `--f44 --ram-var LAYOUT --window-mib 384` 后追加 `--display-node`。默认关闭。该选项只在原始 arm-io 子树仅有 GIC 时追加一个 disp0，属性为 `device_type=display-subsystem`、`compatible=xiaomi,rothko-display`。不提供 Apple DCP 兼容名、寄存器、时钟、中断或内存映射。回读全部节点，要求新增描述以外的内容一致，最终大小不得超过 16 KiB。该节点本身不会发布 IOMobileFramebuffer。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
