@@ -121,6 +121,7 @@ struct Ports {
     uint32_t ovl(unsigned j, unsigned off) { return units[j][off / 4]; }
     uint32_t dsi(unsigned off) { return control[off / 4]; }
     void enable(unsigned bank) { banks[bank][0x20 / 4] = 1; }
+    void setEnable() { control[0x10 / 4] = 2; } // readback was exactly zero
     void start(unsigned value) { control[0] = value; }
     void barrier() { __asm__ volatile("dsb sy" ::: "memory"); }
     uint64_t ticks() {
@@ -177,7 +178,11 @@ extern "C" void rothkoBootFrame(unsigned phase)
     unsigned finalBusy = ports.dsi(12) >> 31;
     bool held = initial && finalBusy && polls && elapsed >= 650000 &&
         ports.dsi(0x14) == mode && ports.dsi(0x10) == con && ports.dsi(0) == startReg;
-    bool valid = ready(ports, held);
+    bool recover = phase == 1 && held && rothkoDisplayHandoff[0] == 1 &&
+        rothkoDisplayHandoff[1] == 1 && rothkoDisplayHandoff[4] == 0 &&
+        rothkoDisplayHandoff[5] == 0 && rothkoDisplayHandoff[6] == 0x1023c &&
+        disabledHandoff(ports);
+    bool valid = recover || ready(ports, held);
     rothkoTrace35("DSIEND", phase, finalBusy, elapsed);
     rothkoTrace35("CHECKFB", 1, polls, valid);
     // Phase 2 compares late state without drawing again.
@@ -197,7 +202,14 @@ extern "C" void rothkoBootFrame(unsigned phase)
             return;
         }
     }
-    if (!ready(ports, held) || __atomic_exchange_n(&attempted, 1U, __ATOMIC_RELEASE)) return;
+    if (__atomic_exchange_n(&attempted, 1U, __ATOMIC_ACQ_REL)) return;
+    if (recover) {
+        unsigned step = enableController(ports);
+        rothkoTrace35("DSIEN", step, ports.dsi(0x10), ports.dsi(12));
+        ports.snapshot(5);
+        if (step != 3) return;
+    }
+    if (!ready(ports, held)) return;
     auto *pixels = reinterpret_cast<volatile uint32_t *>(va);
     unsigned ink = render(pixels, gAppleBootPict);
     ports.barrier();
