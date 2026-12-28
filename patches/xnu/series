@@ -10,3 +10,4 @@ ios27/0009-cache-steps.patch
 ios27/0010-ram-var.patch
 ios27/0011-user-va.patch
 ios27/0012-public-state.patch
+ios27/0013-display-handoff.patch

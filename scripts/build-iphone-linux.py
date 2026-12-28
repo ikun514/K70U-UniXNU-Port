@@ -89,7 +89,7 @@ def release_reference(core, args, jobs):
     print(f"RELEASE comparison kernel for offline prelink: {ref}")
 
 
-def enable_appos_media(core, trace=False, wake=False, audit=False, trust=False):
+def enable_appos_media(core, trace=False, wake=False, audit=False, trust=False, boot_frame=False):
     """Compile the optional provider after the bootstrap pass has produced IOKit flags."""
     script = core / "scripts/build-xnu-4k-baseline.sh"
     source = script.read_text()
@@ -103,6 +103,10 @@ def enable_appos_media(core, trace=False, wake=False, audit=False, trust=False):
         source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_AUDIT_ONLY=1"')
     if trust:
         source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_OWNER_TRUST=1 -DROTHKO_CACHE_TRACE=1 -DROTHKO_USER_VA43=1"')
+    if boot_frame:
+        arch = 'start.o_SFLAGS_ADD=-DXNU_NATIVE_ARCH_TIMER=$NATIVE_ARCH_TIMER'
+        require(trust and source.count(arch) == 1, "unexpected arm64 start flags")
+        source = source.replace(arch, arch + ' -DROTHKO_DSI_HANDOFF=1')
     if wake:
         source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_WAKE_TRACE=1"')
     script.write_text(source.replace(link, '''  MEDIA="$ROOT/build/rothko-media/libRothkoRamMedia.a"
@@ -177,7 +181,7 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                     for name in ("BootFrame.cpp", "RothkoPanel.h"):
                         shutil.copyfile(ROOT / "drivers/RothkoRamMedia" / name, builder.parent / name)
         os.environ["ROTHKO_MEDIA_BUILDER"] = str(builder)
-        enable_appos_media(core, trace, matching in ("wake", "trust"), matching == "audit", matching == "trust")
+        enable_appos_media(core, trace, matching in ("wake", "trust"), matching == "audit", matching == "trust", boot_frame)
     if matching in ("audit", "trust"):
         require(crypto in ("source", "prelinked") and anchor and g1 and probe_io, "invalid audit input")
         trust_val = "y" if matching == "trust" else "n"

@@ -15,9 +15,13 @@ static_assert(base + bytes <= second && second + secondBytes <= 0xfffff000,
               "both layers inside N12 reserved memory");
 constexpr unsigned busy = 1U << 31;
 
-template<class Ports> bool ready(Ports &io)
+// On the N12 36 the inherited engine can keep INTSTA[31] high across
+// multiple working command frames. See Silicium-Rothko 966c370 PushFrame.
+// Only permit that case after a bounded observation in the same mode.
+template<class Ports> bool ready(Ports &io, bool inheritedBusy = false)
 {
-    if ((io.dsi(0x14) & 3) || (io.dsi(0x0c) & busy)) return false;
+    if ((io.dsi(0x14) & 0x100003) || (io.dsi(0x10) & 7) != 2) return false;
+    if ((io.dsi(0) & ~1U) || (!inheritedBusy && (io.dsi(12) & busy))) return false;
     // Recheck the unique single-mode display mutex (group 0, banks 0..2).
     unsigned selected = 0, units = 0;
     for (unsigned g = 0; g < 10; ++g) {
@@ -92,10 +96,12 @@ inline unsigned mirror(const volatile uint32_t *src, volatile uint32_t *dst)
     return ink;
 }
 
-template<class Ports> unsigned submit(Ports &io)
+template<class Ports> unsigned submit(Ports &io, bool inheritedBusy = false)
 {
     io.barrier();
-    if (!ready(io) || (io.dsi(12) & busy)) return 0;
+    if (!ready(io, inheritedBusy)) return 0;
+    bool initial = (io.dsi(12) & busy) != 0;
+    if (initial && !inheritedBusy) return 0;
     for (unsigned b = 0; b < 3; ++b) io.enable(b);
     io.barrier();
     io.start(0);
@@ -106,9 +112,11 @@ template<class Ports> unsigned submit(Ports &io)
     auto start = io.ticks();
     for (unsigned i = 0; i < 250000; ++i) {
         if (io.dsi(12) & busy) rise = true;
+        else if (initial) return 4; // Observed a fall without a new rising edge.
         else if (rise) return 3;
         if (!(i & 63) && io.ticks() - start >= 650000) break;
     }
+    if (initial) return 5; // No completion evidence. Never retry in this call.
     return rise ? 2 : 1;
 }
 } // namespace RothkoPanel

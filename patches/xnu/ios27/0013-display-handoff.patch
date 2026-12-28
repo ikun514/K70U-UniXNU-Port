@@ -1,0 +1,100 @@
+diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -479,4 +479,96 @@
+ 	add		x0, x0, EXT(LowExceptionVectorBase)@pageoff
+ 	MSR_VBAR_EL1_X0
++
++#if defined(ROTHKO_DSI_HANDOFF)
++	// First CPU only. Snapshot the state inherited from DarwinEnter.
++	mrs	x9, SCTLR_EL1
++	tbnz	x9, #0, Lrothko_handoff_done
++	ldr	x9, [x20, #40]
++	movz	x10, #0xf000
++	movk	x10, #0xfd91, lsl #16
++	cmp	x9, x10
++	b.ne	Lrothko_handoff_done
++	adrp	x9, EXT(rothkoDisplayHandoff)@page
++	add	x9, x9, EXT(rothkoDisplayHandoff)@pageoff
++	ldr	w10, [x9]
++	movz	w11, #0x4453
++	movk	w11, #0x524b, lsl #16
++	cmp	w10, w11
++	b.ne	Lrothko_handoff_done
++	movz	x10, #0xa000
++	movk	x10, #0x1420, lsl #16
++	ldr	w11, [x10, #0x0]
++	str	w11, [x9, #4]
++	ldr	w11, [x10, #0x8]
++	str	w11, [x9, #8]
++	ldr	w11, [x10, #0xc]
++	str	w11, [x9, #12]
++	ldr	w11, [x10, #0x10]
++	str	w11, [x9, #16]
++	ldr	w11, [x10, #0x14]
++	str	w11, [x9, #20]
++	ldr	w11, [x10, #0x18]
++	str	w11, [x9, #24]
++	ldr	w11, [x10, #0x1c]
++	str	w11, [x9, #28]
++	ldr	w11, [x10, #0x60]
++	str	w11, [x9, #32]
++	ldr	w11, [x10, #0x6c]
++	str	w11, [x9, #36]
++	ldr	w11, [x10, #0x160]
++	str	w11, [x9, #40]
++	ldr	w11, [x10, #0x164]
++	str	w11, [x9, #44]
++	ldr	w11, [x10, #0xc]
++	str	w11, [x9, #48]
++	movz	x10, #0x2000
++	movk	x10, #0x1440, lsl #16
++	ldr	w11, [x10, #0xc]
++	str	w11, [x9, #52]
++	ldr	w11, [x10, #0x2c]
++	str	w11, [x9, #56]
++	ldr	w11, [x10, #0xc0]
++	str	w11, [x9, #60]
++	ldr	w11, [x10, #0xe0]
++	str	w11, [x9, #64]
++	movz	x10, #0x0
++	movk	x10, #0x1400, lsl #16
++	ldr	w11, [x10, #0x100]
++	str	w11, [x9, #68]
++	ldr	w11, [x10, #0x110]
++	str	w11, [x9, #72]
++	movz	x10, #0x0
++	movk	x10, #0x1420, lsl #16
++	ldr	w11, [x10, #0x100]
++	str	w11, [x9, #76]
++	ldr	w11, [x10, #0x110]
++	str	w11, [x9, #80]
++	movz	x10, #0x0
++	movk	x10, #0x1440, lsl #16
++	ldr	w11, [x10, #0x100]
++	str	w11, [x9, #84]
++	movz	x10, #0x1000
++	movk	x10, #0x1c00, lsl #16
++	ldr	w11, [x10, #0xe8c]
++	str	w11, [x9, #88]
++	ldr	w11, [x10, #0xe98]
++	str	w11, [x9, #92]
++	ldr	w11, [x10, #0xe9c]
++	str	w11, [x9, #96]
++	ldr	w11, [x10, #0xea0]
++	str	w11, [x9, #100]
++	movz	x10, #0x1000
++	movk	x10, #0x1420, lsl #16
++	ldr	w11, [x10, #0x20]
++	str	w11, [x9, #104]
++	ldr	w11, [x10, #0x2c]
++	str	w11, [x9, #108]
++	ldr	w11, [x10, #0x30]
++	str	w11, [x9, #112]
++	mov	w11, #1
++	str	w11, [x9]
++	dsb	sy
++Lrothko_handoff_done:
++#endif
+ 
+ 

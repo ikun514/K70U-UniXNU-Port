@@ -18,6 +18,19 @@ ROLES = ("unknown", "SpringBoard", "backboardd", "WindowServer", "mobileactivati
          "securityd", "keybagd", "runningboardd", "watchdogd", "trustd", "notifyd",
          "logd", "coreauthd", "usermanagerd", "configd", "launchservicesd", "mediaserverd", "xpcproxy", "applekeystored")
 FIELDS = {
+    "DSISNAP": "stage valid reserved",
+    "DSISYNC": "enable sof modules",
+    "DISPPWRB": "ovl0",
+    "DISPPWR": "vcore dis0 dis1",
+    "OVLCG": "cg0",
+    "DSICG": "cg0 cg1",
+    "DISPCG": "cg0 cg1",
+    "OVLDMAB": "rdma1",
+    "OVLDMA": "enable sources rdma0",
+    "DSIFSM": "dbg6 dbg7 intsta",
+    "DSICMD": "psctrl cmdq_size cmd_type",
+    "DSICON": "con mode_ctrl txrx",
+    "DSISTART": "start inten intsta",
     "DISPLAY": "phase reserved1 reserved2", "DSIEND": "phase busy ticks",
     "MIRROR": "mapped copied readback",
     "CHECKFB": "mapped busy_polls ready", "DSIMODE": "mode busy reserved",
@@ -154,6 +167,9 @@ def decode(log):
             words = [words[0], words[1], words[2] >> 32, words[2] & 0xffffffff]
         for name, value in zip(names.split(), words):
             radix = "#x" if name in ("mount_device", "selected_device", "rootdev", "entry", "stack", "header", "esr", "far", "pc", "slide", "maximum", "lr", "sp") else "d"
+            if kind in ("DSISTART", "DSICON", "DSICMD", "DSIFSM", "OVLDMA", "OVLDMAB",
+                        "DISPCG", "DSICG", "OVLCG", "DISPPWR", "DISPPWRB", "DSISYNC"):
+                radix = "#010x"
             if name == "role" and value < len(ROLES):
                 fields.append("role=" + ROLES[value])
             elif kind == "APPCALL" and name == "error" and value == 0xffffffff:

@@ -11,11 +11,16 @@ extern "C" vm_offset_t ml_vtophys(vm_offset_t);
 
 extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
 
+// Initialized kernel data, never in a bootloader scratch page or pstore.
+extern "C" {
+volatile uint32_t rothkoDisplayHandoff[29] = {0x524b4453};
+}
+
 namespace {
 #include <pexpert/AppleBoot.h>
 using namespace RothkoPanel;
 struct Ports {
-    volatile uint32_t *banks[4], *units[3], *control;
+    volatile uint32_t *banks[4], *units[3], *control, *mm, *disp, *ovlsys, *spm;
     static volatile uint32_t *map(uintptr_t pa) {
         return reinterpret_cast<volatile uint32_t *>(ml_io_map(pa, 4096));
     }
@@ -30,7 +35,62 @@ struct Ports {
             units[i] = map(0x14402000 + 4096 * i);
             if (!units[i]) return false;
         }
-        return true;
+        mm = map(0x14000000);
+        disp = map(0x14200000);
+        ovlsys = map(0x14400000);
+        spm = map(0x1c001000);
+        return mm && disp && ovlsys && spm;
+    }
+    static void dump(unsigned stage, const volatile uint32_t *v) {
+        rothkoTrace35("DSISNAP", stage, v[0] == 1, 0);
+        if (v[0] != 1) return;
+        rothkoTrace35("DSISTART", v[1], v[2], v[3]);
+        rothkoTrace35("DSICON", v[4], v[5], v[6]);
+        rothkoTrace35("DSICMD", v[7], v[8], v[9]);
+        rothkoTrace35("DSIFSM", v[10], v[11], v[12]);
+        rothkoTrace35("OVLDMA", v[13], v[14], v[15]);
+        rothkoTrace35("OVLDMAB", v[16], 0, 0);
+        rothkoTrace35("DISPCG", v[17], v[18], 0);
+        rothkoTrace35("DSICG", v[19], v[20], 0);
+        rothkoTrace35("OVLCG", v[21], 0, 0);
+        rothkoTrace35("DISPPWR", v[22], v[23], v[24]);
+        rothkoTrace35("DISPPWRB", v[25], 0, 0);
+        rothkoTrace35("DSISYNC", v[26], v[27], v[28]);
+    }
+    void snapshot(unsigned stage) {
+        uint32_t values[] = {
+            1,
+            control[0x0 / 4],
+            control[0x8 / 4],
+            control[0xc / 4],
+            control[0x10 / 4],
+            control[0x14 / 4],
+            control[0x18 / 4],
+            control[0x1c / 4],
+            control[0x60 / 4],
+            control[0x6c / 4],
+            control[0x160 / 4],
+            control[0x164 / 4],
+            control[0xc / 4],
+            units[0][0xc / 4],
+            units[0][0x2c / 4],
+            units[0][0xc0 / 4],
+            units[0][0xe0 / 4],
+            mm[0x100 / 4],
+            mm[0x110 / 4],
+            disp[0x100 / 4],
+            disp[0x110 / 4],
+            ovlsys[0x100 / 4],
+            spm[0xe8c / 4],
+            spm[0xe98 / 4],
+            spm[0xe9c / 4],
+            spm[0xea0 / 4],
+            banks[1][0x20 / 4],
+            banks[1][0x2c / 4],
+            banks[1][0x30 / 4],
+        };
+        static_assert(sizeof(values) == sizeof(rothkoDisplayHandoff), "handoff register count");
+        dump(stage, values);
     }
     // Record only public geometry and fixed address classes. No framebuffer
     // contents, unknown physical addresses or acknowledgement writes.
@@ -101,14 +161,24 @@ extern "C" void rothkoBootFrame(unsigned phase)
         rothkoTrace35("CHECKFB", 0, 0, 0);
         return;
     }
+    if (phase == 1) Ports::dump(0, rothkoDisplayHandoff);
+    ports.snapshot(phase);
     ports.inspect();
     // One bounded wait for a frame already in flight. Never clear a status bit.
+    unsigned mode = ports.dsi(0x14);
+    unsigned con = ports.dsi(0x10);
+    unsigned startReg = ports.dsi(0);
+    bool initial = (ports.dsi(12) & busy) != 0;
     auto start = ports.ticks();
     unsigned polls = 0;
     while ((ports.dsi(12) & busy) && polls < 250000 && ports.ticks() - start < 650000)
         ++polls;
-    bool valid = ready(ports);
-    rothkoTrace35("DSIEND", phase, ports.dsi(12) >> 31, ports.ticks() - start);
+    auto elapsed = ports.ticks() - start;
+    unsigned finalBusy = ports.dsi(12) >> 31;
+    bool held = initial && finalBusy && polls && elapsed >= 650000 &&
+        ports.dsi(0x14) == mode && ports.dsi(0x10) == con && ports.dsi(0) == startReg;
+    bool valid = ready(ports, held);
+    rothkoTrace35("DSIEND", phase, finalBusy, elapsed);
     rothkoTrace35("CHECKFB", 1, polls, valid);
     // Phase 2 compares late state without drawing again.
     if (__atomic_load_n(&attempted, __ATOMIC_ACQUIRE)) return;
@@ -127,7 +197,7 @@ extern "C" void rothkoBootFrame(unsigned phase)
             return;
         }
     }
-    if (!ready(ports) || __atomic_exchange_n(&attempted, 1U, __ATOMIC_RELEASE)) return;
+    if (!ready(ports, held) || __atomic_exchange_n(&attempted, 1U, __ATOMIC_RELEASE)) return;
     auto *pixels = reinterpret_cast<volatile uint32_t *>(va);
     unsigned ink = render(pixels, gAppleBootPict);
     ports.barrier();
@@ -141,6 +211,7 @@ extern "C" void rothkoBootFrame(unsigned phase)
             if (pixels[y * (pitch / 4) + x] & 0xffffff) ++visible;
         }
     rothkoTrace35("MIRROR", 1, copied, mirrored);
-    unsigned state = visible && visible == ink && copied == ink && mirrored == ink ? submit(ports) : 0;
+    unsigned state = visible && visible == ink && copied == ink && mirrored == ink ? submit(ports, held) : 0;
+    ports.snapshot(phase + 2);
     rothkoTrace35("PANEL", ink, visible, state);
 }

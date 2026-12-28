@@ -27,6 +27,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0010-ram-var.patch",
     "patches/xnu/ios27/0011-user-va.patch",
     "patches/xnu/ios27/0012-public-state.patch",
+    "patches/xnu/ios27/0013-display-handoff.patch",
 )
 
 
