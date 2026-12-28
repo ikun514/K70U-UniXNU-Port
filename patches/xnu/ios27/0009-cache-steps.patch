@@ -1,0 +1,47 @@
+diff --git a/bsd/kern/kern_descrip.c b/bsd/kern/kern_descrip.c
+--- a/bsd/kern/kern_descrip.c
++++ b/bsd/kern/kern_descrip.c
+@@ -2639,4 +2639,10 @@
+ {
+ 	__pthread_testcancel(1);
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	if (proc_getpid(p) == 1) {
++		extern void rothkoCacheStep(unsigned, unsigned);
++		rothkoCacheStep(0, (unsigned)uap->cmd);
++	}
++#endif
+ 	return sys_fcntl_nocancel(p, (struct fcntl_nocancel_args *)uap, retval);
+ }
+@@ -4172,4 +4178,10 @@
+ 				int resid;
+ 
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++				if (proc_getpid(p) == 1) {
++					extern void rothkoCacheStep(unsigned, unsigned);
++					rothkoCacheStep(1, (unsigned)kernel_blob_size);
++				}
++#endif
+ 				error = vn_rdwr(UIO_READ,
+ 				    vp,
+@@ -4196,4 +4208,10 @@
+ 
+ 			blob = NULL;
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++			if (proc_getpid(p) == 1) {
++				extern void rothkoCacheStep(unsigned, unsigned);
++				rothkoCacheStep(2, (unsigned)kernel_blob_size);
++			}
++#endif
+ 			error = ubc_cs_blob_add(vp,
+ 			    proc_platform(p),
+@@ -4208,4 +4226,10 @@
+ 			    csblob_add_flags);
+ 
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++			if (proc_getpid(p) == 1) {
++				extern void rothkoCacheStep(unsigned, unsigned);
++				rothkoCacheStep(3, (unsigned)error);
++			}
++#endif
+ 			/* ubc_blob_add() has consumed "kernel_blob_addr" if it is zeroed */
+ 			if (error) {

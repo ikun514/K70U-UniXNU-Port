@@ -57,16 +57,17 @@ def resolve(deps, tmp):
     refs = [m["pin"] for m in status["modules"] if m["kind"] == "refer" and m["name"] == "xnu"]
     check(refs == [ref["xnu_revision"]], "Wrong XNU source")
     patches = [Path(p).resolve() for p in status["patch_order"]]
-    check(len(patches) == len(set(patches)) == 111, "Unexpected patch count or duplicates")
-    check(patches[-1] == device / "patches/xnu/ios27/0008-cache-trace.patch"
-          and patches[-2] == device / "patches/xnu/ios27/0007-systemos-union.patch"
-          and patches[-3] == device / "patches/xnu/ios27/0006-audit-only.patch"
-          and patches[-4] == device / "patches/xnu/ios27/0005-wake-trace.patch"
-          and patches[-5] == device / "patches/xnu/ios27/0004-boot-trace.patch"
-          and patches[-6] == device / "patches/xnu/ios27/0003-optional-appos-media.patch"
-          and patches[-7] == device / "patches/xnu/ios27/0002-typed-notification-handler.patch"
-          and patches[-8] == device / "patches/xnu/ios27/0001-guarded-stack-alignment.patch"
-          and all(p.is_relative_to((core / "patches/xnu-12377").resolve()) for p in patches[:-8]),
+    check(len(patches) == len(set(patches)) == 112, "Unexpected patch count or duplicates")
+    check(patches[-1] == device / "patches/xnu/ios27/0009-cache-steps.patch"
+          and patches[-2] == device / "patches/xnu/ios27/0008-cache-trace.patch"
+          and patches[-3] == device / "patches/xnu/ios27/0007-systemos-union.patch"
+          and patches[-4] == device / "patches/xnu/ios27/0006-audit-only.patch"
+          and patches[-5] == device / "patches/xnu/ios27/0005-wake-trace.patch"
+          and patches[-6] == device / "patches/xnu/ios27/0004-boot-trace.patch"
+          and patches[-7] == device / "patches/xnu/ios27/0003-optional-appos-media.patch"
+          and patches[-8] == device / "patches/xnu/ios27/0002-typed-notification-handler.patch"
+          and patches[-9] == device / "patches/xnu/ios27/0001-guarded-stack-alignment.patch"
+          and all(p.is_relative_to((core / "patches/xnu-12377").resolve()) for p in patches[:-9]),
           "Unexpected patch source")
     index = tmp / "xnu.git"
     run("git", "init", "--quiet", "--bare", index)

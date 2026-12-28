@@ -15,8 +15,14 @@ HOST = r'''
 using vm_offset_t = uintptr_t;
 using vm_size_t = size_t;
 static uint32_t page[0x80000/4] = {0x43474244};
-extern "C" vm_offset_t ml_io_map(vm_offset_t, vm_size_t) { return (uintptr_t)page; }
-static uint64_t mach_absolute_time() { return 1234000; }
+static uint32_t regs[3] = {0, 0xf808, 0};
+static uint64_t now = 1234000;
+extern "C" vm_offset_t ml_io_map(vm_offset_t pa, vm_size_t size) {
+    if (pa == 0x480f0000 && size == sizeof(page)) return (uintptr_t)page;
+    assert(pa == 0x1c00b000 && size == 0x100);
+    return (uintptr_t)regs;
+}
+static uint64_t mach_absolute_time() { return now; }
 static void absolutetime_to_nanoseconds(uint64_t t, uint64_t *out) { *out = t; }
 '''
 MAIN = r'''
@@ -38,6 +44,18 @@ int main() {
     rothkoCacheRead("dyld_shared_cache_arm64e.25.dylddata", 0, 4096);
     rothkoCacheRead("dyld_shared_cache_arm64e.80.dyldreadonly", 0, 4096);
     rothkoCacheRead("dyld_shared_cache_arm64e.81.dyldlinkedit", 0, 4096);
+    rothkoCacheRead("dyld_shared_cache_arm64e.27", 0, 16384);
+    assert(!regs[2]);
+    regs[0] = 1;
+    rothkoCacheRead("dyld_shared_cache_arm64e.28", 0, 16384);
+    assert(regs[2] == 0x1971 && regs[0] == 1 && regs[1] == 0xf808);
+    regs[2] = 0;
+    rothkoCacheRead("dyld_shared_cache_arm64e.28", 0, 16384);
+    rothkoCacheRead("dyld_shared_cache_arm64e.29", 1, 16384);
+    now += 121000000000ULL;
+    rothkoCacheRead("dyld_shared_cache_arm64e.30", 0, 16384);
+    assert(!regs[2]);
+    rothkoCacheStep(0, 97);
     rothkoTrace35("REGION", 82, 250, 0);
     rothkoProgress(32768);
     for (unsigned i=0; i<100; ++i) rothkoTrace35("INIT", i, 0, 0);
@@ -67,9 +85,11 @@ def run(compiler):
         for prefix in ("CALL #129 ", "CALL #2048 ", "CALL #32768 ", "FAULT #512 ", "FAULT #8192 ",
                        "LAST #32769 syscall=153 return error=0 us32=1234", "REGION files=82 ",
                        "LOOKUP launchd-db ", "PROGRESS requests=32768 ", "REASON ", "BREAK ", "FAIL ",
-                       "K70PAN ", "Cache parts with positive reads: 3/81."):
+                       "WDT mode=0 ", "RELOAD part=28 ", "FCNTL call=32769 command=97 ",
+                       "K70PAN ", "Cache parts with positive reads: 6/81."):
             assert any(line.startswith(prefix) for line in lines), prefix
         assert not any("unmatched" in line or "without logged reply" in line for line in lines)
+        assert data.count(b"[S]RELOAD:") == 1
         assert data.count(b"[S]LOOKUP:") == 1 and b"/private" not in data
         print(f"F44 synthetic trace: {len(data)} bytes, pairs, tail, cache and error markers passed")
 

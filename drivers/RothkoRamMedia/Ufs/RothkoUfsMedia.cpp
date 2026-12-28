@@ -5,6 +5,10 @@
 #include <IOKit/storage/IOBlockStorageDevice.h>
 #include <libkern/c++/OSString.h>
 #include "LabLog.h"
+#if ROTHKO_UFS_TRACE
+#include <kern/clock.h>
+extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
+#endif
 #if ROTHKO_UFS_SAMPLE
 #include "MatchWindow.h"
 #endif
@@ -113,6 +117,9 @@ IOReturn RothkoRamMedia::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 blo
     } else {
         if (!ioLock || !bounce) return kIOReturnNotReady;
         IOLockLock(ioLock);
+#if ROTHKO_UFS_TRACE
+        const uint64_t began = mach_absolute_time();
+#endif
 #if ROTHKO_UFS_PROBE
         if (first) ROTHKO_MARK("LOCKIN");
 #endif
@@ -140,6 +147,20 @@ IOReturn RothkoRamMedia::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 blo
             }
             done += chunkBytes;
         }
+#if ROTHKO_UFS_TRACE
+        if (ufsIndex == 1 && status == kIOReturnSuccess) {
+            // Serialized by the SystemOS device lock, excluding lock wait.
+            static uint64_t blocksRead, ioTime;
+            static unsigned requests;
+            blocksRead += count;
+            ioTime += mach_absolute_time() - began;
+            if (++requests <= 32768 && !(requests % 256)) {
+                uint64_t ns;
+                absolutetime_to_nanoseconds(ioTime, &ns);
+                rothkoTrace35("SYSIO", requests, blocksRead, ns / 1000);
+            }
+        }
+#endif
         IOLockUnlock(ioLock);
         if (status == kIOReturnSuccess) {
             if (ufsIndex == 0) {

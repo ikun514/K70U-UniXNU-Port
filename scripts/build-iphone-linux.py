@@ -189,8 +189,9 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
     require(status["configured"] and board["os"]["name"] == PROFILE
             and board["arch"]["name"] == "arm64e" and board["ipsw"]["product"] == "iPhone18,2"
             and xnu == [pins["iphone_reference"]["xnu_revision"]]
-            and len(status["patch_order"]) == 111 and
-            Path(status["patch_order"][-1]) == device / "patches/xnu/ios27/0008-cache-trace.patch"
+            and len(status["patch_order"]) == 112 and
+            Path(status["patch_order"][-1]) == device / "patches/xnu/ios27/0009-cache-steps.patch"
+            and Path(status["patch_order"][-1]) == device / "patches/xnu/ios27/0008-cache-trace.patch"
             and Path(status["patch_order"][-2]) == device / "patches/xnu/ios27/0007-systemos-union.patch"
             and Path(status["patch_order"][-3]) == device / "patches/xnu/ios27/0006-audit-only.patch"
             and Path(status["patch_order"][-4]) == device / "patches/xnu/ios27/0005-wake-trace.patch"

@@ -133,6 +133,40 @@ static uint64_t rothkoTraceUsec()
     return ns / 1000;
 }
 
+extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
+
+// rothko DT watchdog@1c00b000 (mt6989-wdt, mt6589-wdt). Match the
+// shipping mtk_wdt_ping. Never change mode, length or reset configuration.
+// Only PID 1 reading a new numbered cache header can extend this window.
+static void serviceCacheWatchdog(unsigned part)
+{
+    static volatile uint32_t *wdt;
+    static unsigned highest;
+    static uint64_t start;
+    const uint64_t now = rothkoTraceUsec();
+    if (!part || part > 81 || part <= highest) return;
+    if (!highest) {
+        start = now;
+        wdt = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x1c00b000, 0x100));
+        rothkoTrace35("WDT", wdt ? wdt[0] : 0, wdt ? wdt[1] : 0, now);
+    }
+    highest = part;
+    if (!wdt || now - start > 120000000) return;
+    const uint32_t mode = wdt[0], length = wdt[1];
+    if (!(mode & 1) || mode == 0xffffffffU || !(length & 0xffe0) || length == 0xffffffffU) return;
+    wdt[2] = 0x1971;
+    __asm__ volatile("dsb sy" ::: "memory");
+    rothkoTrace35("RELOAD", part, mode, now);
+}
+
+static void rothkoCacheProgress(unsigned part)
+{
+    static unsigned busy;
+    if (__atomic_exchange_n(&busy, 1u, __ATOMIC_ACQUIRE)) return;
+    serviceCacheWatchdog(part);
+    __atomic_store_n(&busy, 0u, __ATOMIC_RELEASE);
+}
+
 // One fixed-size slot beyond the dense trace. Commit the leading '[' last.
 // This records the latest observed transition, not a thread ownership claim.
 static void rothkoLastCall(uint32_t ticket, uint32_t code, uint32_t error)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// DEVELOPMENT only. No pathnames, userspace buffers or syscall arguments.
+// DEVELOPMENT only. No pathnames, userspace buffers or userspace pointers.
 extern "C" void rothkoPmsgStage(const char *, const char *);
 
 namespace {
@@ -77,6 +77,13 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "RETURN") && a > 2048) {
         rothkoLastCall(static_cast<unsigned>(a), static_cast<unsigned>(b), static_cast<unsigned>(c));
         if (!milestone(a)) return 0;
+    } else if (same(kind, "FCNTL") || same(kind, "SIGREAD") ||
+               same(kind, "SIGADD") || same(kind, "SIGDONE")) {
+        static unsigned steps;
+        if (next(steps) > 512) return 0;
+    } else if (same(kind, "WDT") || same(kind, "RELOAD") || same(kind, "SYSIO")) {
+        static unsigned samples;
+        if (next(samples) > 192) return 0;
     } else if (same(kind, "CACHE")) {
         static unsigned reads;
         if (next(reads) > 256) return 0;
@@ -135,6 +142,14 @@ extern "C" void rothkoCacheRead(const char *leaf, unsigned error, Word bytes)
         if (!same(part + 3, suffix)) return;
     }
     rothkoTrace35("CACHE", index, error, bytes);
+    if (index && !error && bytes == 16384) rothkoCacheProgress(index);
+}
+
+extern "C" void rothkoCacheStep(unsigned step, unsigned value)
+{
+    const char *tag = step == 0 ? "FCNTL" : step == 1 ? "SIGREAD" :
+                      step == 2 ? "SIGADD" : "SIGDONE";
+    rothkoTrace35(tag, current(calls), value, rothkoTraceUsec());
 }
 
 extern "C" void rothkoLookupClass(const char *path)
