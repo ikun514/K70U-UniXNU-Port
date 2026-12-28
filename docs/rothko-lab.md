@@ -1468,3 +1468,58 @@ F37 在 SUBMIT 后没有记录 OSR001，F38 的两次预读成功，F39 的 OSPU
 | source | 23,831,760 | 通过。4 KiB 页的 MH_FILESET 为 93,519,872 字节，mapping_complete 为真、allow_missing 为假、未解析引用 0、存根 0。 |
 
 F42 采用 source，后续 `--audit-media` 也默认选用它。未改动预链接检查。已在原生内核确认只读审计和 SystemOS 设备查询符号，在最终集合确认 SYS_MOUNT_OK 和 DYLD_FLAGS_8 代码标记。标记存在只证明代码已链接。
+
+### F42 复现和交接
+
+实测版本为 [dce666e3b205a9b91231d786baeeffa3fcaa3b64](https://github.com/ikun514/K70U-UniXNU-Port/commit/dce666e3b205a9b91231d786baeeffa3fcaa3b64)，含独立的 0007 联合挂载补丁。策略页改动为 `a2a65dc649c4b4589d2e33f9bf0fdba1cabcc261`，设备审计为 `ed9a6315fc63c80acf6fd7223b78700b2554fced`。默认参数在 `6419b7d3598fb29c137612164dd8bdb8285f759c` 跟进，实测构建显式指定 source。使用 Silicium-Rothko `966c370097752f48c89a81fddd03138c43918fe6` 的 RELEASE 固件。
+
+下列变量指向仓库外的输入和输出。按 [Linux 构建说明](linux-build.md) 准备工具链。DEPS 下的 core、soc、diting、iphone-xnu.git 分别使用 `988d8affbe863b62a4101cef5164b8acfd1e555e`、`1e38ac7b45376680024d5da1217a9d6d7d463215`、`54b7cd546edd1124323e92cfff363812d05beaa9`、`ac9718fb1af618d5ce8678d0dc6e8a58f252216f`。OUT 是已建目录，NEW_WORK 和 FSET 使用新路径。ANCHOR 是现有策略包对应的公钥锚。主机回放用 Windows Zig 和带 libcrypto.dll.a 的 OpenSSL SDK，IMAGES 提供 24B156 的只读卷。以下以 shell 变量表示各平台的绝对路径。
+
+```sh
+python3 scripts/resolve-iphone.py "$DEPS"
+zig cc -std=c++17 drivers/RothkoRamMedia/Test/audit-only.cpp -o "$OUT/audit" && "$OUT/audit"
+python3 drivers/RothkoRamMedia/Test/replay_verified.py "$POLICY_BUNDLE" "$OWNER_PUBLIC_PEM" "$IMAGES" "$ZIG" "$OPENSSL_SDK"
+```
+
+Linux 只编译原生内核。取回 kernel.macho 后，使用 iPhone 24B156 的 BuildManifest、解压内核集合及独立的 RELEASE 参考内核（REF 为 ref-2927be7.macho）严格预链接。DTB、ROM_IMAGES、SHIM 和 FD 分别沿用 rothko.dtb、RisingOS 镜像目录、fileset-shim.bin 和上述固件 SILICIUM_UEFI-966c370-release.fd。
+
+```sh
+export UNIXNU_TOOLCHAIN=/opt/unixnu-linux MAKEFLAGS=-j16
+python3 scripts/build-iphone-linux.py "$DEPS" "$NEW_WORK" --audit-media "$ANCHOR" --audit-crypto source -j 16
+NATIVE="$NEW_WORK/out/rothko/ios-27.2.1-24B156/rothko/kernel/kernel.macho"
+python3 scripts/entry/strict_fileset.py "$DEPS/core" "$DEPS/diting" "$IOS/BuildManifest.plist" "$IOS/kernelcache.decompressed" "$NATIVE" "$REF" "$FSET"
+python3 scripts/entry/fileset_volume.py --f42 "$DEPS" "$DTB" "$IOS/BuildManifest.plist" "$FSET/kernel.macho" "$ROM_IMAGES" "$SHIM" "$FD" "$OUT/F42-boot.offline.bin"
+python3 scripts/entry/lab_sign.py "$OUT/F42-boot.offline.bin" "$KEYDIR" "$AVBTOOL" "$OUT/K70U-F42"
+# avbtool 按分区名定位文件，使用同一镜像的临时硬链接。以下为 POSIX 主机写法。
+( cd "$OUT/K70U-F42" && ln boot.lab.bin boot.bin && trap 'unlink boot.bin' EXIT && python3 "$AVBTOOL" verify_image --image boot.bin --key "$KEYDIR/boot.pem" )
+```
+
+复用机内 unixnu + 16128 MiB 策略包。仅适用于已核实型号的 rothko 实验机，硬件 fastboot、A 已成功、B 槽现有 init_boot 与完整 vbmeta 父描述匹配、签名检查通过且 boot_b 容量为 64 MiB。KEYDIR 仅在本机可用。严禁刷写离线生成的精简父描述。只由引导程序维护槽位记录，不直接写 misc。
+
+```sh
+fastboot -s "$TARGET" flash boot_b "$OUT/K70U-F42/boot.lab.bin"
+fastboot -s "$TARGET" set_active b
+fastboot -s "$TARGET" reboot bootloader
+# 确认 B 为当前槽且可用，剩余次数大于零，A 仍成功后再启动
+fastboot -s "$TARGET" reboot
+# 自动回退 Android A 后，在仓库外读取一次 pmsg
+adb -s "$TARGET" exec-out su -c 'cat /sys/fs/pstore/pmsg-ramoops-0' > "$PMSG"
+python3 scripts/entry/boot_trace.py "$PMSG"
+```
+
+### F42 真机验收通过
+
+2026-12-28，K70U-F42/boot.lab.bin 只写入 boot_b 一次。启动前确认 A 成功、B 剩余 6 次尝试。09:14:46 重启，09:18:44 自动回到 Android A，随后确认 sys.boot_completed=1，SELinux Enforcing。回读 boot_b 的版本标记为 `k70u.uefi=966c370:f42`。未重传策略包，未改卷、GPT 或其他分区，槽位记录由引导程序正常更新。云端构建实例已删除。
+
+从 2410 字节 pmsg 提取到一次 F42 起点。HS-G1 下读取 32241 块花费 1.201246 秒，104.84 MiB/s，策略认证耗时 175573 微秒。记录顺序为 VRFREE → VROK!! → 双卷预读通过 → SUBMIT → OSCALL → OSR001 → OSUUID → ROOT → BIND → POLICY → AUTH。OSR001 来自 doAsyncReadWrite 首次成功交付 OS 数据，预读不计入该标记。
+
+| 审计项 | 实测值 |
+| --- | --- |
+| rootdev、mount_device、selected_device | 三者均为 `0x1000008` |
+| owner、readonly | 均为 1 |
+| trust、owner_authorized | 均为 0 |
+| apple_autherr、apfs_errno | 均为 80（EAUTH） |
+
+F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在注册前释放整张策略表，仅保留页索引及工作页，恢复了此前缺失的首个 OS 读完成，后续达到 OSR128。结果支持大块常驻分配造成内存压力的解释。此次没有对照测量内存水位或复位原因，无法断定唯一根因。
+
+只读设备绑定符合预期。Apple 原有认证失败仍阻止放行，最后为 AUTH，没有 ACCEPT。SystemOS 只读联合挂载及 dyld 标志改动通过编译和严格预链接，未获得运行时证据。交接停在该处。
