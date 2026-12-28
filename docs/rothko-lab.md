@@ -526,3 +526,24 @@ Android A 当前绑定的模块为 `focaltech_touch_rothko`，驱动信息确认
 - HS-G1 104.91 MiB/s，`ACCEPT`、`DYLD_FLAGS_8`、81/81、`SYS64K`。25 秒窗口在 PID 1 #13140 到期，末次 #478 返回 0。SpringBoard PID 29 累计 737 次 BSD 调用，4 线程中 2 等待。backboardd PID 65 累计 1,716 次，9 线程中 4 等待。两个首枚举线程均为可运行状态，不能据此判断服务准备完毕。末次仍仅匹配 IOSurfaceRoot、IOCPU、IOMedia，未观察到副核运行。
 - 369,243 字节单起点，`RESET remaining=5 crc=ok trailing=0`。首段 RTC 175 秒，后续可测间隔 21/22/22/21 秒。301 秒 ADB 恢复，314 秒 Android A 启动完成，SELinux Enforcing。A 成功、B 次数与优先级归零。
 - **三轮复盘点。** F44o、F44p、F44q 均未越过绘制前检查，暂停刷机。建议先比较 [b1720a](archive/rothko-lab-f01-f26.md#b1720a-刷新后的控制器状态) 的早期空闲状态和当前固件最后一次刷新至 XNU 接管之间的差异。现有证据无法区分交接时序、时钟或面板同步问题，不支持忙时强制提交。
+
+### F44r 真机结果
+
+复盘后首轮。源码 `0b9081a`，镜像 `K70U-F44r/boot.lab.bin`，固件 `966c370:f44`。原生内核 23,978,008 字节，严格预链接 93,536,256 字节，0 未解析引用、0 存根，AVB 验证 49,799,168 字节。核对两份 Mach-O 中的 28 次读取与内核数据区目标。只刷 `boot_b`，正常切槽，A 成功、B 余 6 次。
+
+[采样定义与参考源码](linux-build.md#f44r-交接状态和命令触发)。物理入口（阶段 0）、卷发布前（阶段 1）、首次服务快照（阶段 2）的全部字段相同。下表均为十六进制。
+
+| 寄存器组 | 三次共同值 |
+| --- | --- |
+| START / INTEN / INTSTA | 1 / 0 / 800a5014 |
+| CON_CTRL / MODE_CTRL / TXRX | 0 / 0 / 0001023c |
+| PSCTRL / CMDQ_SIZE / CMD_TYPE | 2c0504c4 / 8001 / 50000 |
+| DBG6 / DBG7 / 再读 INTSTA | 01000008 / 1 / 800a5014 |
+| OVL EN / SRC / RDMA0 / RDMA1 | 00e00001 / 3 / 1 / 1 |
+| MMSYS0 CG0、CG1 / MMSYS1 CG0、CG1 / OVLSYS0 CG0 | 0、0 / 0、0 / 0 |
+| SPM 显示 VCORE / DIS0 / DIS1 / OVL0 | e2f10012 / e2f12332 / e2f12332 / e2f12332 |
+| DSI 侧同步组 0 EN / SOF / MOD | 0 / 0 / 8101 |
+
+- CMD_MODE，外部 TE 使能。按厂商位定义，INTSTA 同时含忙、TE 就绪、帧完成、下溢和输入未完成位。共享的历史状态位不能确定各事件先后或证明本帧正在等 TE。两次约 50 ms 后忙位仍高。CON_CTRL 的 DSI_EN 为 0，F44r 在写帧前拒绝。两次 PANEL 均为 0/0/0。机主只看到闪动或黑屏。
+- 当前 RELEASE 固件在 StopRefresh 中仅停止刷新。回到 Android 后，console 与 pmsg 均未找到固件刷屏日志。阶段 0 是 DarwinEnter 交给 XNU 的状态，不能代替固件最后一次 START 写入时的采样。下一步依据厂商 mtk_dsi_stop、mtk_dsi_enable 和 mtk_dsi_start 检验该使能位，保留路由、模式、TE、DSC 和 PHY。
+- `ACCEPT`、`DYLD_FLAGS_8`、HS-G1 104.92 MiB/s、81/81、`SYS64K`。25 秒到期 PID 1 #13130，SpringBoard 671 次、backboardd 1,516 次。首轮 369,672 字节，单起点，CRC 正确、尾随 0。298 秒 ADB 恢复，314 秒 Android A 启动完成，SELinux Enforcing。A 成功、B 次数和优先级归零。
