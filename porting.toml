@@ -87,6 +87,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F44p automatic A in 314 seconds. One retained 368942-byte trace with valid CRC. All six LK loads observed.",
   "The display probe never acknowledges interrupts. Guarded reset is unchanged.",
   "F44o retained one trace with valid CRC. Android A ready after 314 s with all B retries exhausted.",
   "No firmware change. Host validated Android FDT framebuffer reservation, panel ID, display mutex, overlay and DSI ranges.",
@@ -136,6 +137,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "K70U-F44p/boot.lab.bin. Command mode busy, layer identities and geometry validated. CHECKFB ready=0. Android A successful."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "313323-byte synthetic trace passed. Runtime register state pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "07fab8f29810010bee3ba08f62d9a1e8d00d87c7", result = "K70U-F44o/boot.lab.bin. GOP, SCANOUT and FBMAP passed. PANEL 0/0/0. 367400-byte first trace CRC OK."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc drivers/RothkoRamMedia/Test/test_panel.cpp and test_trace.py, test_stage.py, strict_fileset.py", revision = "07fab8f29810010bee3ba08f62d9a1e8d00d87c7", result = "12 rejected configurations, three pulse cases and frame bounds passed. Signed 24B156 image verified."},
@@ -304,6 +306,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "81 cache parts, SYS64K and 104.99 MiB/s on HS-G1.",
   "Sampling still runs through the existing service callback. No UFS register, speed or policy changes.",
   "HS-G1 104.89 MiB/s, 81 positive cache part reads and SYS64K.",
   "Panel code is opt-in and uses the sampling callback. Media staging and trace regression passed.",
@@ -357,6 +360,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "K70U-F44p/boot.lab.bin. Command mode busy, layer identities and geometry validated. CHECKFB ready=0. Android A successful."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "313323-byte synthetic trace passed. Runtime register state pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "07fab8f29810010bee3ba08f62d9a1e8d00d87c7", result = "K70U-F44o/boot.lab.bin. GOP, SCANOUT and FBMAP passed. PANEL 0/0/0. 367400-byte first trace CRC OK."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc drivers/RothkoRamMedia/Test/test_panel.cpp and test_trace.py, test_stage.py, strict_fileset.py", revision = "07fab8f29810010bee3ba08f62d9a1e8d00d87c7", result = "12 rejected configurations, three pulse cases and frame bounds passed. Signed 24B156 image verified."},
@@ -432,6 +436,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F44p DSI command mode started busy and readiness still failed after 96011 polls. OVL unit 0 has two 1220x2712 layers at the known first and second buffers with pitches 4992 and 4880. No DSI start or frame written.",
   "The device focaltech_touch_rothko module includes a type 2 path with eight-byte contacts and four fractional bits per axis. Host parser validates a complete SPI response and ten unique slots. Active wire variant unconfirmed. No transport enabled.",
   "F44p inspects inherited DSI, group zero and OVL state. Unknown physical addresses are never printed. A busy DSI gets at most 250000 polls or 650000 ticks before rechecking.",
   "F44o GOP and console agree on 1220x2712, depth 32, pitch 4992, verified first layer and page translations. PANEL 0/0/0 before rendering, no DSI request from this code. Screen appearance unconfirmed.",
@@ -456,8 +461,9 @@ completion = ["Demonstrate sustained updates at native resolution."]
 limits = [
   "No confirmed XNU frame or sustained iOS compositor output on the command-mode panel.",
 ]
-next_action = ["Separate register mapping, DSI mode, mutex selection and overlay checks before the first submit."]
+next_action = ["Sample DSI before filesystem publication. Require idle and both verified scanout layers for a mirrored boot frame."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "K70U-F44p/boot.lab.bin. Command mode busy, layer identities and geometry validated. CHECKFB ready=0. Android A successful."},
   {kind = "host", reference = "kits/rothko/test_focaltech.cpp", command = "zig cc -std=c++17 -fno-exceptions -fno-rtti -Wall -Werror kits/rothko/test_focaltech.cpp -o TEST && TEST", revision = "0b707ad5d4261a3a2a129775392e9161a00c884c", result = "Synthetic bounds, CRC, status, report type, distinct IDs, 10 contacts and coordinate limits passed."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "313323-byte synthetic trace passed. Runtime register state pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "07fab8f29810010bee3ba08f62d9a1e8d00d87c7", result = "K70U-F44o/boot.lab.bin. GOP, SCANOUT and FBMAP passed. PANEL 0/0/0. 367400-byte first trace CRC OK."},
@@ -582,6 +588,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F44p signed boot_b with 23977176-byte native kernel, strict 93536256-byte fileset, zero unresolved and zero stubbed.",
   "F44p carries the F44o optional display flag and 25 s sampling configuration.",
   "F44o signed boot_b with 23960504-byte native kernel, strict 93536256-byte fileset, zero unresolved and zero stubbed.",
   "Strict F44o 93536256 bytes, zero missing and zero stubbed. Local AVB verification 49795072 bytes.",
@@ -633,6 +640,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "K70U-F44p/boot.lab.bin. Command mode busy, layer identities and geometry validated. CHECKFB ready=0. Android A successful."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "313323-byte synthetic trace passed. Runtime register state pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "07fab8f29810010bee3ba08f62d9a1e8d00d87c7", result = "K70U-F44o/boot.lab.bin. GOP, SCANOUT and FBMAP passed. PANEL 0/0/0. 367400-byte first trace CRC OK."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc drivers/RothkoRamMedia/Test/test_panel.cpp and test_trace.py, test_stage.py, strict_fileset.py", revision = "07fab8f29810010bee3ba08f62d9a1e8d00d87c7", result = "12 rejected configurations, three pulse cases and frame bounds passed. Signed 24B156 image verified."},
@@ -705,6 +713,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F44p reached PID 1 call 13400. SpringBoard 694 calls and backboardd 1440 at 25 seconds. No sampled exit for either.",
   "Added CHECKFB, DSIMODE, MUTEX, OVERLAY, EXTENT, LAYER and FORMAT with a separate service sample budget.",
   "Timer expired at PID 1 call 12890. SpringBoard reached 661 calls, backboardd 1392. No framebuffer provider match or visual confirmation.",
   "GOP, SCANOUT, FBMAP, FBPAGE and PANEL distinguish mismatch from an observed DSI busy pulse.",
@@ -758,6 +767,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "K70U-F44p/boot.lab.bin. Command mode busy, layer identities and geometry validated. CHECKFB ready=0. Android A successful."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_trace.py", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "b154061f2ae28ef02ffe672cd5a470787ddb7c3b", result = "313323-byte synthetic trace passed. Runtime register state pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "07fab8f29810010bee3ba08f62d9a1e8d00d87c7", result = "K70U-F44o/boot.lab.bin. GOP, SCANOUT and FBMAP passed. PANEL 0/0/0. 367400-byte first trace CRC OK."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/test_panel.cpp", command = "zig cc drivers/RothkoRamMedia/Test/test_panel.cpp and test_trace.py, test_stage.py, strict_fileset.py", revision = "07fab8f29810010bee3ba08f62d9a1e8d00d87c7", result = "12 rejected configurations, three pulse cases and frame bounds passed. Signed 24B156 image verified."},
