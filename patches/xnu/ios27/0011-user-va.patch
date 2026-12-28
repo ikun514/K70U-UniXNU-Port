@@ -132,7 +132,20 @@ diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
 diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
 --- a/osfmk/arm64/sleh.c
 +++ b/osfmk/arm64/sleh.c
-@@ -1661,7 +1661,11 @@
+@@ -626,6 +626,12 @@
+ 	arm_saved_state64_t *state = saved_state64(ss);
+ 
+ 	os_atomic_cmpxchg(&original_faulting_state, NULL, state, seq_cst);
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	if (ss_valid) {
++		extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++		rothkoTrace35("KSTATE", VM_KERNEL_UNSLIDE(state->pc), VM_KERNEL_UNSLIDE(state->lr), state->esr);
++	}
++#endif
+ 
+ 	// rdar://80659177
+ 	// Read SoCD tracepoints up to twice — once the first time we call panic and
+@@ -1661,7 +1667,11 @@
  		 * EnhancedPAC2 CPUs don't encode error codes at fixed positions, so
  		 * treat all non-canonical address bits like potential poison bits.
  		 */

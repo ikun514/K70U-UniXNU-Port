@@ -7,6 +7,7 @@
 #include "LabLog.h"
 #if ROTHKO_UFS_TRACE
 #include <kern/clock.h>
+#include <sys/errno.h>
 extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
 #endif
 #if ROTHKO_UFS_SAMPLE
@@ -19,6 +20,10 @@ extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned lon
 
 static_assert(sizeof(IOBlockStorageDevice) == 144, "24B156 storage class size");
 static constexpr UInt64 kBlockBytes = 4096;
+#if ROTHKO_UFS_TRACE
+extern "C" unsigned rothkoVarSeed(void *, unsigned);
+static constexpr unsigned kVarBytes = 32U << 20;
+#endif
 static unsigned gOsReads, gSysReads, gAppReads;
 static unsigned gOsErrLogged, gSysErrLogged;
 
@@ -33,6 +38,29 @@ class RothkoRamMedia final : public IOBlockStorageDevice {
     IOLock *ioLock = nullptr;
 
 public:
+#if ROTHKO_UFS_TRACE
+private:
+    unsigned char *varBytes = nullptr;
+public:
+    bool configureVar() {
+        if (ramBytes || blocks || varBytes || rothkoVarSeed(nullptr, 0) != kVarBytes) return false;
+        ioLock = IOLockAlloc();
+        varBytes = static_cast<unsigned char *>(IOMalloc(kVarBytes));
+        if (!ioLock || !varBytes) return false;
+        bzero(varBytes, kVarBytes);
+        if (rothkoVarSeed(varBytes, kVarBytes) != kVarBytes) return false;
+        ufsIndex = -2;
+        blocks = kVarBytes / kBlockBytes;
+        product = "Volatile Data";
+        return setProperty(kIOBlockStorageDeviceTypeKey, kIOBlockStorageDeviceTypeGeneric);
+    }
+    bool isVar() const {
+        return ufsIndex == -2 && varBytes && ioLock && !ramBytes && !bounce &&
+               blocks == kVarBytes / kBlockBytes;
+    }
+#else
+    bool isVar() const { return false; }
+#endif
     bool configureRam(const unsigned char *data, UInt64 count) {
         ramBytes = data; blocks = count; ufsIndex = -1; product = "AppOS RAM";
         return setProperty(kIOBlockStorageDeviceTypeKey, kIOBlockStorageDeviceTypeGeneric);
@@ -45,6 +73,9 @@ public:
         return setProperty(kIOBlockStorageDeviceTypeKey, kIOBlockStorageDeviceTypeGeneric);
     }
     void free() override {
+#if ROTHKO_UFS_TRACE
+        if (varBytes) { IOFree(varBytes, kVarBytes); varBytes = nullptr; }
+#endif
         if (bounce) { IOFree(bounce, 128 * 1024); bounce = nullptr; }
         if (ioLock) { IOLockFree(ioLock); ioLock = nullptr; }
         IOBlockStorageDevice::free();
@@ -52,7 +83,7 @@ public:
     char *getVendorString() override { return const_cast<char *>("Rothko"); }
     char *getProductString() override { return const_cast<char *>(product); }
     char *getRevisionString() override { return const_cast<char *>("1"); }
-    char *getAdditionalDeviceInfoString() override { return const_cast<char *>("Read-only"); }
+    char *getAdditionalDeviceInfoString() override { return const_cast<char *>(isVar() ? "Volatile" : "Read-only"); }
     IOReturn doEjectMedia() override { return kIOReturnUnsupported; }
     IOReturn doFormatMedia(UInt64) override { return kIOReturnNotWritable; }
     UInt32 doGetFormatCapacities(UInt64 *, UInt32) const override { return 0; }
@@ -64,13 +95,13 @@ public:
     }
     IOReturn reportEjectability(bool *value) override { *value = false; return kIOReturnSuccess; }
     IOReturn reportRemovability(bool *value) override { *value = false; return kIOReturnSuccess; }
-    IOReturn reportWriteProtection(bool *value) override { *value = true; return kIOReturnSuccess; }
+    IOReturn reportWriteProtection(bool *value) override { *value = !isVar(); return kIOReturnSuccess; }
     IOReturn reportMediaState(bool *present, bool *changed) override {
 #if ROTHKO_UFS_PROBE
         static unsigned seenState;
         if (!__atomic_exchange_n(&seenState, 1u, __ATOMIC_RELAXED)) ROTHKO_MARK("MSTATE");
 #endif
-        *present = (ufsIndex >= 0 || ramBytes != nullptr) && blocks > 0;
+        *present = (ufsIndex >= 0 || ramBytes != nullptr || isVar()) && blocks > 0;
         if (changed) *changed = false;
         return kIOReturnSuccess;
     }
@@ -85,13 +116,14 @@ IOReturn RothkoRamMedia::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 blo
                                           IOStorageAttributes *, IOStorageCompletion *completion)
 {
 #if ROTHKO_UFS_PROBE
-    static unsigned entered[3];
-    const unsigned slot = ufsIndex == 0 ? 0 : ufsIndex == 1 ? 1 : 2;
+    static unsigned entered[4];
+    const unsigned slot = ufsIndex == 0 ? 0 : ufsIndex == 1 ? 1 : isVar() ? 3 : 2;
     const bool first = !__atomic_exchange_n(&entered[slot], 1u, __ATOMIC_RELAXED);
     if (first) {
         if (slot == 0) ROTHKO_MARK("OSCALL");
         else if (slot == 1) ROTHKO_MARK("SYCALL");
-        else ROTHKO_MARK("APCALL");
+        else if (slot == 2) ROTHKO_MARK("APCALL");
+        else ROTHKO_MARK("VRCALL");
     }
 #endif
     if (!buffer || !completion || !completion->action || !count ||
@@ -99,6 +131,27 @@ IOReturn RothkoRamMedia::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 blo
         count > 0xFFFFFFFFULL / kBlockBytes ||
         buffer->getLength() < count * kBlockBytes)
         return kIOReturnBadArgument;
+#if ROTHKO_UFS_TRACE
+    // Only the dedicated, privately allocated Data buffer accepts writes.
+    // Never pass it to the UFS transport or to the read-only AppOS path.
+    if (isVar()) {
+        const auto direction = buffer->getDirection();
+        if (direction != kIODirectionIn && direction != kIODirectionOut) return kIOReturnBadArgument;
+        unsigned char *at = varBytes + block * kBlockBytes;
+        const UInt64 size = count * kBlockBytes;
+        IOLockLock(ioLock);
+        const UInt64 copied = direction == kIODirectionOut
+            ? buffer->readBytes(0, at, size) : buffer->writeBytes(0, at, size);
+        IOLockUnlock(ioLock);
+        const auto status = copied == size ? kIOReturnSuccess : kIOReturnIOError;
+        if (direction == kIODirectionOut && copied == size) {
+            static unsigned wrote;
+            if (!__atomic_exchange_n(&wrote, 1u, __ATOMIC_RELAXED)) ROTHKO_MARK("VRWR01");
+        }
+        completion->action(completion->target, completion->parameter, status, copied);
+        return kIOReturnSuccess;
+    }
+#endif
     if (buffer->getDirection() != kIODirectionIn) return kIOReturnNotWritable;
 
 #if ROTHKO_UFS_PROBE
@@ -201,6 +254,77 @@ IOReturn RothkoRamMedia::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 blo
 
 #if ROTHKO_UFS_PAGED
 #include "MediaAudit.h"
+#endif
+#if ROTHKO_UFS_TRACE
+// Called only after the verified read-only union has been checked.
+// Resolve an APFS volume descended from our retained RAM provider.
+extern "C" int rothkoVarDevice(char *path, size_t size, dev_t *device)
+{
+    static RothkoRamMedia *disk;
+    if (!path || !device || disk) return EINVAL;
+    auto *parent = IOService::getResourceService();
+    if (!parent) return ENXIO;
+    auto *ram = new RothkoRamMedia;
+    if (!ram) return ENOMEM;
+    if (!ram->init(nullptr) || !ram->configureVar() || !ram->attach(parent)) {
+        ram->release();
+        return ENOMEM;
+    }
+    if (!ram->start(parent)) {
+        ram->detach(parent);
+        ram->release();
+        return EIO;
+    }
+    disk = ram;
+    ram->registerService(kIOServiceSynchronous);
+    unsigned observations = 0;
+    for (unsigned attempt = 0; attempt < 100; ++attempt) {
+        auto *query = IOService::serviceMatching("IOMedia");
+        if (!query) return ENOMEM;
+        auto *it = IOService::getMatchingServices(query);
+        query->release();
+        if (!it) return EIO;
+        unsigned matches = 0;
+        dev_t found = static_cast<dev_t>(-1);
+        while (auto *obj = it->getNextObject()) {
+            auto *m = OSDynamicCast(IOService, obj);
+            if (!m) continue;
+            auto *uuid = OSDynamicCast(OSString, m->getProperty("UUID"));
+            if (!uuid || !uuid->isEqualTo("11D026AE-D2CE-41FB-BDC3-61AD7A156E55")) continue;
+            observations |= 1;
+            ++matches;
+            if (!fromProvider(m, ram)) continue;
+            observations |= 2;
+            if (m->getProperty("Writable") != kOSBooleanTrue) continue;
+            observations |= 4;
+            auto *maj = OSDynamicCast(OSNumber, m->getProperty("BSD Major"));
+            auto *min = OSDynamicCast(OSNumber, m->getProperty("BSD Minor"));
+            auto *name = OSDynamicCast(OSString, m->getProperty("BSD Name"));
+            if (!maj || !min || !name || maj->unsigned64BitValue() > 255 ||
+                min->unsigned64BitValue() > 0xffffff) continue;
+            const char *s = name->getCStringNoCopy();
+            if (!s || strncmp(s, "disk", 4) || strlen(s) + 6 > size) continue;
+            unsigned i = 4;
+            while (s[i] >= '0' && s[i] <= '9') ++i;
+            if (i == 4 || strcmp(s + i, "s1")) continue;
+            memcpy(path, "/dev/", 5);
+            memcpy(path + 5, s, strlen(s) + 1);
+            found = static_cast<dev_t>((maj->unsigned32BitValue() << 24) | min->unsigned32BitValue());
+            observations |= 8;
+        }
+        bool valid = it->isValid();
+        it->release();
+        if (valid && matches > 1) return EEXIST;
+        if (valid && matches == 1 && found && found != static_cast<dev_t>(-1)) {
+            *device = found;
+            rothkoTrace35("VARVOL", attempt, observations, matches);
+            return 0;
+        }
+        IOSleep(10);
+    }
+    rothkoTrace35("VARVOL", 100, observations, 0);
+    return ETIMEDOUT;
+}
 #endif
 static char gSysDevPath[64];
 static unsigned gSysDevReady;
