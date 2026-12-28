@@ -383,3 +383,11 @@ F38 已验证两卷首块，F39 已观察到 OS 发布与匹配通知。F42 在�
 - 策略 104.84 MiB/s，认证 175,312 µs，`ACCEPT`、`SYS_MOUNT_OK: /dev/disk3s1`、`DYLD_FLAGS_8`。两个启动阶段的 var 查询后记录 `RAMVAR stage=4 error=2 dirs=0`。md0 的内存范围和设备号已核对，挂载阶段返回 ENOENT，尚无可写 Data 的证据。
 - `INIT index=1 errno=0`，81/81，`SYS08K`、`SLIDE slide=0x90e0000`、`REGION files=83 mappings=105 result=0`。最后一组 SYSIO 为 15,360 个请求、1,500,182 块。648 对系统调用，末次 `mprotect` 成功。随后 `FAIL pc=0x1894fb170 result=1 far=0x541f6ead370`，`esr=0x92000004`，`REASON status=11 namespace=2 reason=11`，没有 BREAK 或 K70PAN。
 - 从 PC 减去实测滑移量得到 `0x18041b170`。在 24B156 缓存主表和 .01 中定位到 `/usr/lib/libobjc.A.dylib`，该处从 x19 指向的地址读数据。返回位置对应 `0x18041b4a4`，调用前对类指针取位 3 至 42。F44b 由动态配置区及缓存表位置推得滑移量 `0x0b434000`，得到相同 PC。两轮 FAR 减去各自滑移量也相同。原生内核 `gT0Sz=gT1Sz=26`，用户和内核均为 38 位。下一轮验证用户地址宽度与 4 KiB 页表层级，保持内核地址几何和信任策略。
+
+### F44d 真机结果
+
+内核源码 `8a468a1`，产物 `K70U-F44d/boot.lab.bin`，固件 `966c370:f44`。复用工具链、`--trust-media`、`--audit-crypto source`、`--ram-var` 及机内策略。原生内核 23,937,744 字节，严格预链接 93,536,256 字节，0 未解析引用、0 存根。AVB 验签覆盖 49,782,784 字节。仅刷 `boot_b` 并正常切 B，确认 A 可用、B 剩余 6 次。239 秒 ADB 恢复，254 秒 Android A 启动完成，SELinux Enforcing。完整回读匹配，pmsg 共 2,954 字节。
+
+- 主机检查原生内核 `gT0Sz=21`、`gT1Sz=26`，用户与内核地址宽度函数依次返回 43、38。未到达首卷读取，缺少 `VMABI` 实机读数。
+- HS-G1 策略读取 105.13 MiB/s，认证 175,670 µs。只读绑定、`ACCEPT`、`SYS_MOUNT_OK: /dev/disk3s1`、`DYLD_FLAGS_8`。挂载点、md0 块设备身份及记录文件查询均成功，`VARPATH 0/0/0`。随后 `RAMVAR stage=4 error=2 dirs=0`，需定位挂载内部的 ENOENT。
+- 和 F44c 相同，首个候选 `INIT index=0 errno=2` 后有影子进程清理、`ENTRY` 和 `SWITCH new_pid=1 old_shadow=1 new_shadow=0`。随后出现 `K70PAN`，仅保留带 PC、LR 和保存状态的格式串。未到 `INIT index=1`，无 CALL、FAULT、REASON、BREAK 或 FAIL。本轮早于 F44b/c 的 libobjc 故障，尚不能判定用户地址调整的效果。Android 复位字段为 reboot 和 bootloader。
