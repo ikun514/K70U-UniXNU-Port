@@ -101,7 +101,9 @@ struct PolicyAllocation {
     if (!__atomic_exchange_n(&observed, 1u, __ATOMIC_RELAXED)) ROTHKO_MARK("MEDPUB");
     auto *uuid = OSDynamicCast(OSString, service->getProperty(""")
 
-    if matching:
+    if matching == "audit":
+        audit_storage(media, engine, builder)
+    elif matching:
         replace(media / "LabLog.h", "K70U-F38:", "K70U-F39:")
         replace(media / "LabLog.cpp", "'F','3','8',':'", "'F','3','9',':'")
         replace(builder, "(F38 signed media probe)", "(F39 synchronous OS match)")
@@ -174,3 +176,40 @@ static bool mediaPublished(''')
     ROTHKO_MARK("MEMYLD");
     IOSleep(1);
     ROTHKO_MARK("MEMWAK");''')
+
+def audit_storage(media, engine, builder):
+    # Extend F38's two prepublication checks without synchronous matching or sleeps.
+    replace(media / "LabLog.h", "K70U-F38:", "K70U-F42:")
+    replace(media / "LabLog.cpp", "'F','3','8',':'", "'F','4','2',':'")
+    replace(builder, "(F38 signed media probe)", "(F42 read-only root audit)")
+    replace(engine, "    bool readRawLocked(uint64_t lba, uint32_t blocks, void *dst)",
+            "    bool readRawLocked(uint64_t lba, uint32_t blocks, void *dst, bool policy = false)")
+    replace(engine, "        const bool allowed = layoutValid", """        const uint64_t base = kApprovedUnixnuFirst + Rothko::policyOffset;
+        const bool allowed = policy
+            ? (layoutValid && blocks == 1 && lba >= base && lba - base < Rothko::policyBlocks)
+            : layoutValid""")
+    replace(engine, "struct PolicyAllocation {", """static bool fetchPolicyPage(uint32_t page, uint8_t *dst);
+struct PolicyAllocation {
+    bool pin(Rothko::VerifiedPair &pair, const uint8_t *bundle) {
+        uint8_t *memory = allocate(Rothko::VerifiedPair::resident);
+        if (!memory) return false;
+        if (pair.pinPages(bundle, memory, Rothko::VerifiedPair::resident, fetchPolicyPage)) return true;
+        release(memory, Rothko::VerifiedPair::resident);
+        return false;
+    }""")
+    with engine.open("a") as f:
+        f.write("""
+static bool fetchPolicyPage(uint32_t page, uint8_t *dst)
+{
+    if (page >= Rothko::policyBlocks || !gEngine.lock || !dst) return false;
+    IOLockLock(gEngine.lock);
+    bool ok = gEngine.readRawLocked(kApprovedUnixnuFirst + Rothko::policyOffset + page, 1, dst, true);
+    IOLockUnlock(gEngine.lock);
+    return ok;
+}
+""")
+    replace(media / "PolicyWindow.h", '    ROTHKO_MARK("VROK!!");', """    const bool ready = memory.pin(pair, data);
+    memory.release(data, allocation);
+    if (!ready) { ROTHKO_MARK("PINERR"); return false; }
+    ROTHKO_MARK("VRFREE");
+    ROTHKO_MARK("VROK!!");""")

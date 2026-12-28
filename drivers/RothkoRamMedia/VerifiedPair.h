@@ -3,12 +3,20 @@
 #include "verified_root.h"
 
 // Read-only 24B156 media. The caller owns the immutable VROOTB01 allocation
-// and the trusted crypto provider until the last I/O completes. Initialize
+// until page pinning succeeds, and the crypto provider until the last I/O. Initialize
 // once, before publishing either provider. No APFS trust decisions here.
 namespace Rothko {
 class VerifiedPair {
     vr_view views[2] = {};
     const vr_crypto *provider = nullptr;
+
+    // Only used after both complete signed envelopes have passed vr_open.
+    // Each provider serializes access to its own private scratch page.
+    using Fetch = bool (*)(uint32_t, uint8_t *);
+    Fetch fetch = nullptr;
+    const uint8_t *pins = nullptr;
+    size_t offsets[2] = {};
+    uint8_t *pages[2] = {};
 
     static uint64_t little(const uint8_t *p) {
         uint64_t value = 0;
@@ -53,6 +61,28 @@ public:
         return true;
     }
 
+    static constexpr size_t pageCount = (bundleSize + VR_BLOCK_BYTES - 1) / VR_BLOCK_BYTES;
+    static constexpr size_t resident = pageCount * 32 + 2 * VR_BLOCK_BYTES;
+    bool pinPages(const uint8_t *bundle, uint8_t *memory, size_t capacity, Fetch reader) {
+        if (!provider || fetch || !bundle || !reader || !memory || capacity < resident ||
+            views[0].hashes != bundle + 64 + VR_HEADER_BYTES + VR_SIGNATURE_BYTES ||
+            views[1].hashes != bundle + bundleSize - views[1].block_count * 32) return false;
+        for (size_t i = 0; i < pageCount; ++i) {
+            const size_t left = bundleSize - i * VR_BLOCK_BYTES;
+            if (!provider->sha256(bundle + i * VR_BLOCK_BYTES,
+                    left < VR_BLOCK_BYTES ? left : VR_BLOCK_BYTES, memory + i * 32)) return false;
+        }
+        for (unsigned i = 0; i < 2; ++i) {
+            offsets[i] = views[i].hashes - bundle;
+            views[i].hashes = nullptr;
+            pages[i] = memory + pageCount * 32 + i * VR_BLOCK_BYTES;
+        }
+        pins = memory;
+        fetch = reader;
+        return true;
+    }
+    bool ready() const { return provider && pins && fetch; }
+
     // The transport reads into private scratch, never into the caller's buffer.
     // The entire UFS transfer must pass before any bytes from it become visible.
     template<class Reader, class Destination>
@@ -64,8 +94,28 @@ public:
         const size_t bytes = count * VR_BLOCK_BYTES;
         if (capacity < bytes || offset > dest->getLength() || bytes > dest->getLength() - offset ||
             !read(which, first, count, scratch)) return false;
+        vr_view window = views[which];
+        uint64_t start = 0;
         for (uint32_t i = 0; i < count; ++i) {
-            if (vr_verify_block(&views[which], first + i, scratch + i * VR_BLOCK_BYTES,
+            const uint64_t block = first + i;
+            if (fetch && (!window.hashes || block - start >= window.block_count)) {
+                const size_t byte = offsets[which] + block * 32;
+                const size_t index = byte / VR_BLOCK_BYTES, pos = byte % VR_BLOCK_BYTES;
+                if (index >= pageCount || pos % 32) return false;
+                uint8_t *page = pages[which], digest[32];
+                const size_t left = bundleSize - index * VR_BLOCK_BYTES;
+                const size_t length = left < VR_BLOCK_BYTES ? left : VR_BLOCK_BYTES;
+                if (!fetch(static_cast<uint32_t>(index), page) ||
+                    !provider->sha256(page, length, digest) ||
+                    !equal(digest, pins + index * 32, 32)) return false;
+                start = block;
+                window.hashes = page + pos;
+                window.block_count = (length - pos) / 32;
+                if (window.block_count > views[which].block_count - start)
+                    window.block_count = views[which].block_count - start;
+                window.image_bytes = window.block_count * VR_BLOCK_BYTES;
+            }
+            if (vr_verify_block(&window, block - start, scratch + i * VR_BLOCK_BYTES,
                                 VR_BLOCK_BYTES, provider) != VR_OK) return false;
         }
         return dest->writeBytes(offset, scratch, bytes) == bytes;

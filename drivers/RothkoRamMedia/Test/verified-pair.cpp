@@ -12,6 +12,16 @@ extern "C" void rothkoAppendLabRecord(const char *value) { lastMarker = value; }
 static FILE *images[2];
 static unsigned calls;
 static bool damage;
+static uint8_t *bundle;
+static bool corruptPage, readFail;
+static bool fetchPage(uint32_t n, uint8_t *out) {
+    if (readFail || n >= Rothko::VerifiedPair::pageCount) return false;
+    size_t offset = size_t(n) * 4096;
+    size_t remaining = Rothko::VerifiedPair::bundleSize - offset;
+    memcpy(out, bundle + offset, remaining < 4096 ? remaining : 4096);
+    if (corruptPage) out[0] ^= 1;
+    return true;
+}
 static uint8_t scratch[32*4096];
 
 static bool readWindow(unsigned which, uint64_t start, uint32_t count, void *out) {
@@ -96,6 +106,28 @@ int main(int argc, char **argv) {
     assert(!Rothko::probeMedia(pair, readWindow, scratch) && strstr(lastMarker,"PRBAD!"));
     auto failedRead = [](unsigned, uint64_t, uint32_t, void *) { return false; };
     assert(!Rothko::probeMedia(pair, failedRead, scratch) && strstr(lastMarker,"PRIO!!"));
+    damage = false;
+    bundle = b;
+    static uint8_t memory[Pair::resident];
+    assert(!pair.ready() && !pair.pinPages(b,memory,sizeof(memory)-1,fetchPage));
+    assert(pair.pinPages(b,memory,sizeof(memory),fetchPage) && pair.ready());
+    assert(!pair.pinPages(b,memory,sizeof(memory),fetchPage));
+    for (unsigned i=0; i<2; ++i) {
+        const uint64_t end = i ? 1543680 : 2583040;
+        assert(io(i,0,32) && io(i,90,32) && io(i,end-1,1));
+        auto saved = dest.writes;
+        corruptPage = true;
+        assert(!io(i,0,1));
+        corruptPage = false;
+        readFail = true;
+        assert(!io(i,90,32));
+        readFail = false;
+        damage = true;
+        assert(!io(i,end-1,1));
+        damage = false;
+        assert(dest.writes == saved);
+    }
+    printf("Pinned policy pages, %zu bytes retained, both boundary reads and rejection tests passed.\n",sizeof(memory));
     for (auto file:images) fclose(file);
     free(b);
     puts("Verified both signed windows. Ordered pair, generation, signature, range and copy-out checks passed.");

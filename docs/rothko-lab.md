@@ -1439,3 +1439,11 @@ blocks=128 us=68443
 `--trace-wake PUBLIC_ANCHOR` 和 `fileset_volume.py --f41` 在 F40 路径上增加三次单独的 IOSleep(1)。PREYLD、PREWAK 位于 HS-G1 切速前，G1YLD!、G1WAKE 位于切速回读后，MEMYLD、MEMWAK 位于策略内存分配成功且尚未读入数据的位置。其后保留原有的 VRYLD! 和 VRWAKE。各等待点之前均无未完成的读请求。
 
 0005-wake-trace.patch 仅在 DEVELOPMENT 且启用 ROTHKO_WAKE_TRACE 时向现有 pmsg 写入 panic 或 panic_with_data 的格式字符串，不展开参数，不改变 panic 处理。其他崩溃路径或尚未映射记录区时可能无记录。主机验证唤醒点生成顺序及合成 panic 格式的解码。
+
+### F42 读盘路径
+
+F37 在 SUBMIT 后没有记录 OSR001，F38 的两次预读成功，F39 的 OSPUB! 和 OSMAT! 说明 OS 设备可以执行匹配。故优先消除 F35 到 F37 间新增的长期内存占用。不能由这些现象断定内存压力是复位原因。
+
+仍从 unixnu 的 16128 MiB 处以 HS-G1 读取原策略包。两卷均通过原版 vr_open 后才从已认证的内存生成每 4 KiB 页的摘要。释放 132059136 字节临时分配后保留 1039904 字节索引和两个设备独立复用的页。后续每次按需读一页，先比对内存索引，再调用 vr_verify_block，整批通过后才交付。原来的数据读接口仍限制在两个 OS 窗口内，策略读仅限驱动内部且每次 1 块。此改动减少常驻量，未降低初始化峰值。
+
+主机用 24B156 的两卷及现有签名包验证了跨页和末块传输。修改策略页、修改数据、策略读失败及索引空间不足时均未交付错误数据。
