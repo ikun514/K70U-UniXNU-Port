@@ -133,6 +133,12 @@ python3 scripts/build-iphone-linux.py ../deps ../build-f44-pilot \
 - [Silicium-Rothko 966c370 的 PushFrame](https://github.com/ChallengeThePeak/Silicium-Rothko/blob/966c370097752f48c89a81fddd03138c43918fe6/Platforms/Xiaomi/rothkoPkg/Drivers/RothkoDisplayDxe/RothkoDisplayDxe.c#L699-L724) 记载多帧后高位可能常驻。[原板级命令路径](https://github.com/woaphone/UniXNU-rothko/blob/d5808a2aec900ff9b99c027e96f375a3bf120bf8/patches/xnu/0008-rothko-push-console-frames-to-the-command-mode-DSI-p.patch#L190-L216)、[MT6989 厂商驱动](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/drm/mediatek/mediatek_v2/mtk_dsi.c#L2580-L2595) 和 [Linux 主线](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/mediatek/mtk_dsi.c#L594-L609) 均采用 START 先 0 后 1。[Linux 的中断处理](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/mediatek/mtk_dsi.c#L645-L665) 有独立的接收确认和清状态流程，本实验不接管中断。时钟与域偏移参照 [MT6989 时钟检查表](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/clk/mediatek/clkchk-mt6989.c#L1682-L1770)。
 - F44r 检查命令模式、控制器已启用、无复位或睡眠、继承的同步组与两个图层。如果忙位持续高，须经过 50 ms 且 START、CON、MODE_CTRL 的前后读数一致才可尝试一次固件同序提交。不写 INTSTA、RACK、TE、OVL 配置、时钟或电源域。新增 pulse 4 表示起始已忙且后来见低，5 表示起始已忙且未见低。两者都不足以证明出现可见画面。用 `python drivers/RothkoRamMedia/Test/test_handoff.py` 检查两套采样地址和解码字段。
 
+### F44s 控制器使能
+
+[固件 RELEASE 配置](https://github.com/ChallengeThePeak/Silicium-Rothko/blob/966c370097752f48c89a81fddd03138c43918fe6/Silicon/Silicium/SiliciumPkg/SiliciumPkg.dsc.inc#L163-L171) 使用空调试库和空串口库。切换 DEBUG 会改用帧缓冲串口。两者都不会自动把最后一次刷新写入 pmsg。保留原 FD 的物理入口采样不包含固件内部时间戳。
+
+F44s 对照 [MTK 的使能函数](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/drm/mediatek/mediatek_v2/mtk_dsi.c#L1156-L1167)。仅在阶段 1、控制器关闭且匹配 F44r 交接特征、两层地址和 RDMA 状态均通过时，尝试 `START=0` 并回读。确认控制寄存器仍为 0 后仅置 DSI_EN。DSIEN 的 step 0 表示前置条件变化，1 表示停止后回读不符，2 表示使能回读不符，3 表示回读通过。阶段 5 为操作后采样。未完成回读不得继续绘制。保持命令队列、PHY、TE、中断、DSC、时钟与电源域不变。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
