@@ -548,6 +548,21 @@ struct Engine {
         }
         if (!found) { ROTHKO_MARK("UNXMIS"); return false; }
         ROTHKO_MARK("GPTOK!");
+#if defined(ROTHKO_FAST_RESET)
+        // One READ(10) after the primary GPT and entry array pass CRC.
+        // Never expose the sector to clients or issue a boot-control command.
+        static const uint8_t miscName[72] = {'m',0,'i',0,'s',0,'c'};
+        if ((le64(ents) || le64(ents + 8)) && le64(ents + 32) == 8 &&
+            le64(ents + 40) == 135 && !memcmp(ents + 56, miscName, sizeof(miscName))) {
+            discovery = {8, 1};
+            if (readRawLocked(8, 1, gpt)) {
+                const uint8_t *control = gpt + 2048;
+                if (crc32(control, 28) == le32(control + 28)) rothkoObserveSlot(control);
+            }
+            discovery = {};
+            bzero(gpt, sizeof(gpt));
+        }
+#endif
 
         static uint8_t man[4096];
         discovery = {kApprovedUnixnuFirst, 1};

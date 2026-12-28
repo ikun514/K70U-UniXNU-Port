@@ -124,6 +124,10 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     }
     *p = 0;
     rothkoPmsgStage(kind, line);
+#if defined(ROTHKO_FAST_RESET)
+    if ((same(kind, "CLEAN") && !b && c == 1) || (same(kind, "RETURN") && a >= 8192))
+        finishSample();
+#endif
     return ticket;
 }
 

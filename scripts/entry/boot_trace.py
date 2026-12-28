@@ -11,6 +11,7 @@ SERVICES = (
     "AppleARMWatchdogTimer", "IOCPU", "IOMedia", "IOTimeSyncClockManager",
 )
 FIELDS = {
+    "SLOT": "remaining priority_a priority_b",
     "SIGNAL": "call syscall error", "FRAME": "call index pc",
     "MEMORY": "call max_bytes available_pages",
     "SERVICES": "call checked present", "CPUS": "requested secondaries timers",
@@ -42,6 +43,11 @@ def decode(log):
     starts = list(START.finditer(log))
     if not starts:
         raise ValueError("no F35 through F44 UFS start marker")
+    if trailer := re.search(rb"F44:R([45]):([0-9a-f]{8})\n\Z", log):
+        import zlib
+        if zlib.crc32(log[:trailer.start()]) != int(trailer[2], 16):
+            raise ValueError("F44 pre-reset trace failed CRC")
+        yield f"RESET remaining={int(trailer[1])} crc=ok"
     latest = starts[-1]
     tag = latest[1]
     log = log[latest.start():]

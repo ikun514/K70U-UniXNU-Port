@@ -15,7 +15,7 @@ HOST = r'''
 using vm_offset_t = uintptr_t;
 using vm_size_t = size_t;
 static uint32_t page[0x80000/4] = {0x43474244};
-static uint32_t regs[3] = {0, 0xf808, 0};
+static uint32_t regs[6] = {0, 0xf808, 0};
 static uint64_t now = 1234000;
 extern "C" vm_offset_t ml_io_map(vm_offset_t pa, vm_size_t size) {
     if (pa == 0x480f0000 && size == sizeof(page)) return (uintptr_t)page;
@@ -104,6 +104,66 @@ int main() {
 '''
 
 
+RESET = r'''
+#include <string.h>
+static uint8_t ctl[32] = {'_', 'b', 0, 0, 'B','C','A','B', 1, 2, 0, 0, 0x9e, 0, 0x5f, 0};
+static void boot(unsigned remaining) {
+    regs[0] = 125; regs[1] = 51200; regs[5] = 0;
+    gHeader = nullptr; gInited = armedTries = priorTries = 0;
+    cacheWdt = nullptr;
+    ctl[14] = (remaining << 4) | 15;
+    rothkoMapLabLog();
+    ROTHKO_MARK("UFSIN!");
+    rothkoObserveSlot(ctl);
+    assert(regs[0] == 125 && regs[1] == 51200 && !regs[2] && !regs[3] && !regs[4]);
+}
+int main() {
+    unsigned fields[] = {1,4,8,9,12,13,15};
+    for (unsigned idx : fields) {
+        ctl[idx] ^= 128;
+        boot(5);
+        assert(!armedTries && !regs[5]);
+        ctl[idx] ^= 128;
+        page[1] = page[2] = 0;
+    }
+    boot(5);
+    assert(armedTries == 5 && !regs[5]);
+    rothkoTrace35("CLEAN", 0, 1, 0);
+    assert(!regs[5]);
+    regs[1] = 0;
+    rothkoPmsgStage("K70PAN", "test");
+    assert(!regs[5]);
+    regs[1] = 51200;
+    rothkoTrace35("CLEAN", 6, 0, 1);
+    assert(regs[5] == 0x1209 && !gHeader);
+    static uint32_t original[sizeof(page)/4];
+    memcpy(original, page, sizeof(page));
+    for (int tries = 5; tries >= 0; --tries) {
+        boot(tries);
+        assert(regs[5] == (tries < 5 ? 0x1209 : 0));
+        rothkoPmsgStage("K70PAN", "retry");
+        assert(!memcmp(original, page, sizeof(page)));
+    }
+    page[8] ^= 1;
+    boot(2);
+    assert(!regs[5] && !gHeader);
+    page[8] ^= 1;
+    --page[1]; --page[2];
+    boot(2);
+    assert(!regs[5] && !gHeader);
+    page[1] = page[2] = 0;
+    boot(4);
+    rothkoTrace35("RETURN", 8192, 375, 0);
+    assert(regs[5] == 0x1209);
+    page[1] = page[2] = 0;
+    boot(5);
+    rothkoPmsgStage("K70PAN", "terminal");
+    assert(regs[5] == 0x1209);
+    fwrite(page+3, 1, page[1], stdout);
+}
+'''
+
+
 def run(compiler):
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
@@ -125,6 +185,17 @@ def run(compiler):
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         data = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
         lines = list(DECODE(data))
+        source.write_text("#define ROTHKO_FAST_RESET 1\n" + HOST + log + RESET)
+        subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
+        pilot = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
+        decoded = list(DECODE(pilot))
+        assert "RESET remaining=5 crc=ok" in decoded and any("K70PAN" in x for x in decoded)
+        try:
+            list(DECODE(pilot.replace(b"terminal", b"corrupt!")))
+        except ValueError as error:
+            assert "CRC" in str(error)
+        else:
+            raise AssertionError("damaged reset log accepted")
         for expected in ("VMABI user_bits=43 kernel_bits=38 tg0=0",
                          "SPAWN pid=9 job=1583682340 error=0",
                          "SPAWN pid=10 job=0 error=2",

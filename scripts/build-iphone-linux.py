@@ -116,7 +116,10 @@ def trace_builder(work, anchor=None, g1=False, probe_io=False, matching=None):
     return MEDIA["stage"](work / "trace-media", anchor, g1, probe_io, matching)
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None):
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False):
+    if fast_reset:
+        require(ram_var and matching == "trust" and crypto == "source",
+                "fast reset requires --trust-media with --ram-var and source crypto")
     if ram_var:
         require(matching == "trust" and crypto == "source", "RAM Data requires source --trust-media")
     trace = trace or anchor is not None
@@ -159,6 +162,9 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
         builder = trace_builder(work, anchor, g1, probe_io, matching) if trace else ROOT / "drivers/RothkoRamMedia/build.py"
         if ram_var:
             MEDIA["ram_var"](builder.parent)
+        if fast_reset:
+            with (builder.parent / "UfsConfig.h").open("a", encoding="ascii") as flags:
+                flags.write("#define ROTHKO_FAST_RESET 1\n")
         os.environ["ROTHKO_MEDIA_BUILDER"] = str(builder)
         enable_appos_media(core, trace, matching in ("wake", "trust"), matching == "audit", matching == "trust")
     if matching in ("audit", "trust"):
@@ -246,6 +252,8 @@ if __name__ == "__main__":
                        help="F44: HS-G1, signed source storage, owner-verified root trust and SystemOS union")
     media.add_argument("--audit-media", type=Path, metavar="PUBLIC_ANCHOR",
                        help="F42: HS-G1, signed source storage and read-only mounted-device audit")
+    parser.add_argument("--fast-reset", action="store_true",
+                        help="F44 lab only, guarded MT6989 reset on panic, PID 1 exit or 8192 calls")
     parser.add_argument("--ram-var", action="store_true", help="build an empty volatile APFS volume with mkapfs and apfsck")
     parser.add_argument("--audit-crypto", choices=("source", "prelinked"), default="source")
     media.add_argument("--trace-wake", type=Path, metavar="PUBLIC_ANCHOR",
@@ -281,4 +289,4 @@ if __name__ == "__main__":
     probe = args.probe_media or args.sync_os or args.sample_os or args.trace_wake or args.audit_media or args.trust_media
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
           args.appos_media, args.trace_boot, args.verified_media or args.g1_media or probe,
-          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var)
+          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset)

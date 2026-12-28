@@ -14,6 +14,10 @@ static constexpr uint32_t kConsoleCap = kPmsgCap - 32 * 1024; // reserve 32 KiB 
 static volatile uint32_t *gHeader;
 static unsigned gBusy;
 static unsigned gInited;
+#if defined(ROTHKO_FAST_RESET)
+static void inspectPrevious();
+static void finishSample();
+#endif
 
 static inline bool acquireSpin(bool force)
 {
@@ -49,6 +53,9 @@ extern "C" void rothkoMapLabLog(void)
 {
     if (__atomic_exchange_n(&gInited, 1u, __ATOMIC_ACQUIRE)) return;
     gHeader = reinterpret_cast<volatile uint32_t *>(ml_io_map(kPmsgPhys, kPmsgBytes));
+#if defined(ROTHKO_FAST_RESET)
+    inspectPrevious();
+#endif
 }
 
 extern "C" void rothkoAppendLabRecord(const char *record)
@@ -100,6 +107,9 @@ extern "C" void rothkoPmsgStage(const char *tag, const char *detail)
     if (detail) { push(": "); push(detail); }
     buf[n++] = '\n';
     writeBytes(buf, n, kPmsgCap, true);
+#if defined(ROTHKO_FAST_RESET)
+    if (!__builtin_strcmp(tag, "K70PAN") || !__builtin_strcmp(tag, "K70DAT")) finishSample();
+#endif
 }
 
 extern "C" void rothkoPmsgProc(const char *tag, int pid, const char *name, int code)
@@ -141,6 +151,115 @@ extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned lon
 // After the last header, permit up to three additional reloads on positive
 // kevent_id results or successful PID 1 spawn returns, all within 45 seconds of the final cache reload.
 static volatile uint32_t *cacheWdt;
+#if defined(ROTHKO_FAST_RESET)
+static unsigned priorTries, armedTries;
+static constexpr unsigned trailerBytes = 16;
+static const char digits[] = "0123456789abcdef";
+
+static bool validLog()
+{
+    return gHeader && gHeader[0] == 0x43474244U && gHeader[1] == gHeader[2] && gHeader[1] <= kPmsgCap;
+}
+
+static bool matches(volatile const uint8_t *data, const char *text, unsigned length)
+{
+    for (unsigned i = 0; i < length; ++i) if (data[i] != text[i]) return false;
+    return true;
+}
+
+static uint32_t logCrc(volatile const uint8_t *data, unsigned length)
+{
+    uint32_t crc = ~0u;
+    for (unsigned i = 0; i < length; ++i) {
+        crc ^= data[i];
+        for (unsigned j = 0; j < 8; ++j) crc = (crc >> 1) ^ (0xedb88320U & (0u - (crc & 1)));
+    }
+    return ~crc;
+}
+
+// Read before the first UFSIN write. Never use a scratch word in ramoops.
+// A previously started trace, including a partial one, is always left alone.
+static void inspectPrevious()
+{
+    if (!validLog()) { gHeader = nullptr; return; }
+    const auto *bytes = reinterpret_cast<volatile const uint8_t *>(gHeader + 3);
+    const unsigned n = gHeader[1];
+    for (unsigned i = 0; i + 16 <= n; ++i) {
+        if (bytes[i] != 'K' || !matches(bytes + i, ROTHKO_UFS_PREFIX "UFSIN!\n", 16)) continue;
+        gHeader = nullptr;
+        const auto *tail = bytes + n - trailerBytes;
+        if (!matches(tail, "F44:R", 5) || tail[5] < '4' || tail[5] > '5' ||
+            tail[6] != ':' || tail[15] != '\n') return;
+        const uint32_t crc = logCrc(bytes, n - trailerBytes);
+        for (unsigned j = 0; j < 8; ++j)
+            if (tail[7+j] != digits[(crc >> (28 - 4*j)) & 15]) return;
+        priorTries = tail[5] - '0';
+        return;
+    }
+}
+
+static bool resetReady()
+{
+    return cacheWdt && cacheWdt[0] == 125 && cacheWdt[1] == 51200;
+}
+
+static void requestReset()
+{
+    // One shot, as in the shipping mtk_wdt_restart. No mode or length writes.
+    __asm__ volatile("dsb sy" ::: "memory");
+    cacheWdt[5] = 0x1209;
+    __asm__ volatile("dsb sy" ::: "memory");
+}
+
+extern "C" void rothkoObserveSlot(const uint8_t *ctl)
+{
+    // CRC checked by the UFS caller. Require active, unconfirmed B and healthy A.
+    static const char header[] = "_b\0\0BCAB\1\2";
+    if (!matches(ctl, header, 10) || !(ctl[12] & 128) || !(ctl[12] & 15) ||
+        ctl[13] || (ctl[14] & 128) || (ctl[14] & 15) <= (ctl[12] & 15) || ctl[15]) return;
+    unsigned tries = (ctl[14] >> 4) & 7;
+    if (tries > 5) return;
+    if (priorTries && tries < priorTries) {
+        cacheWdt = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x1c00b000, 0x100));
+        if (resetReady()) requestReset();
+        return;
+    }
+    if (!validLog()) return;
+    rothkoTrace35("SLOT", tries, ctl[12] & 15, ctl[14] & 15);
+    // Pilot only. Without retained evidence the remaining attempts run normally.
+    if (tries >= 4) {
+        if (!cacheWdt) cacheWdt = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x1c00b000, 0x100));
+        if (resetReady()) armedTries = tries;
+    }
+}
+
+static void finishSample()
+{
+    if (!armedTries || !resetReady() || !validLog() || !acquireSpin(false)) return;
+    const unsigned n = gHeader[1];
+    if (n > kPmsgCap - trailerBytes || !n) {
+        __atomic_store_n(&gBusy, 0u, __ATOMIC_RELEASE);
+        return;
+    }
+    auto *bytes = reinterpret_cast<volatile uint8_t *>(gHeader + 3);
+    const uint32_t crc = logCrc(bytes, n);
+    char tail[] = "F44:R0:00000000\n";
+    static_assert(sizeof(tail) == trailerBytes + 1, "reset log length");
+    tail[5] = '0' + armedTries;
+    for (unsigned j = 0; j < 8; ++j) tail[7+j] = digits[(crc >> (28 - 4*j)) & 15];
+    for (unsigned i = 0; i < trailerBytes; ++i) bytes[n+i] = tail[i];
+    __asm__ volatile("dsb sy" ::: "memory");
+    gHeader[1] = n + trailerBytes;
+    gHeader[2] = n + trailerBytes;
+    __asm__ volatile("dsb sy" ::: "memory");
+    const bool committed = validLog() && gHeader[1] == n + trailerBytes &&
+        matches(bytes + n, tail, trailerBytes) && logCrc(bytes, n) == crc;
+    gHeader = nullptr;
+    armedTries = 0;
+    __atomic_store_n(&gBusy, 0u, __ATOMIC_RELEASE);
+    if (committed && resetReady()) requestReset();
+}
+#endif
 static uint64_t finalHeader;
 static unsigned watchdogBusy;
 static void serviceCacheWatchdog(unsigned part)
@@ -157,7 +276,7 @@ static void serviceCacheWatchdog(unsigned part)
         __asm__ volatile("mrs %0, tcr_el1" : "=r"(tcr));
         rothkoTrace35("VMABI", 64 - (tcr & 63), 64 - ((tcr >> 16) & 63), (tcr >> 14) & 3);
 #endif
-        wdt = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x1c00b000, 0x100));
+        if (!wdt) wdt = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x1c00b000, 0x100));
         rothkoTrace35("WDT", wdt ? wdt[0] : 0, wdt ? wdt[1] : 0, now);
     }
     highest = part;
