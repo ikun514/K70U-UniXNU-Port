@@ -167,7 +167,7 @@ def refresh_inputs(staged, work):
     os.environ["ROTHKO_MEDIA_BUILDER"] = str(work / "trace-media" / "build.py")
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False):
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False):
     if cpu_compositor:
         require(mobile_display, "--cpu-compositor requires --mobile-display")
     if mobile_display:
@@ -175,6 +175,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                 "--mobile-display requires the timed F44 RAM Data boot frame")
     if boot_frame:
         require(graphics_seconds is not None, "--boot-frame requires timed graphics sampling")
+    if focal_hid:
+        require(focal_start, "--focal-hid requires --focal-start")
     if focal_start:
         require(focal_probe, "--focal-start requires --focal-probe")
     if focal_probe:
@@ -249,6 +251,14 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                 flags.write("#define ROTHKO_FOCAL_PROBE 1\n")
                 if focal_start:
                     flags.write("#define ROTHKO_FOCAL_START 1\n")
+        if focal_hid:
+            for name in ("FocalTechStream.h", "FocalTechReport.h"):
+                shutil.copyfile(ROOT / "kits/rothko" / name, builder.parent / name)
+            shutil.copyfile(ROOT / "drivers/RothkoRamMedia/RothkoTouch.cpp", builder.parent / "RothkoTouch.cpp")
+            abi = "hid-device-24B156.json"
+            (builder.parent / abi).write_bytes(git(deps / "diting", "show", f"{revision}:configs/{abi}"))
+            with (builder.parent / "UfsConfig.h").open("a", encoding="ascii") as flags:
+                flags.write("#define ROTHKO_FOCAL_HID 1\n")
         if mobile_display:
             stage_mobile(builder.parent, deps / "diting", revision, cpu_compositor)
         os.environ["ROTHKO_MEDIA_BUILDER"] = str(builder)
@@ -349,6 +359,8 @@ if __name__ == "__main__":
                         help="24B156 mobile framebuffer and ephemeral KeyStore state on the lab phone")
     parser.add_argument("--boot-frame", action="store_true",
                         help="submit one XNU boot picture on the verified N12 36 panel")
+    parser.add_argument("--focal-hid", action="store_true",
+                        help="FT3683 physical single-finger input via the pinned 24B156 IOHIDDevice ABI")
     parser.add_argument("--focal-start", action="store_true",
                         help="N12 36 only, power FT3683 from a verified cold handoff for SPI6 reads")
     parser.add_argument("--focal-probe", action="store_true",
@@ -394,4 +406,4 @@ if __name__ == "__main__":
     probe = args.probe_media or args.sync_os or args.sample_os or args.trace_wake or args.audit_media or args.trust_media
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
           args.appos_media, args.trace_boot, args.verified_media or args.g1_media or probe,
-          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe, args.focal_start)
+          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe, args.focal_start, args.focal_hid)

@@ -136,7 +136,7 @@ struct Ports {
 #if defined(ROTHKO_SCANOUT)
 Ports live;
 volatile uint32_t *primaryPixels, *packedPixels;
-unsigned panelReady, copying, sequence;
+unsigned panelReady, copying, sequence, presented;
 #endif
 } // namespace
 
@@ -240,6 +240,8 @@ extern "C" void rothkoBootFrame(unsigned phase)
 }
 
 #if defined(ROTHKO_SCANOUT)
+unsigned rothkoPresentationCount() { return __atomic_load_n(&presented, __ATOMIC_ACQUIRE); }
+
 bool rothkoPanelReady()
 {
     return __atomic_load_n(&panelReady, __ATOMIC_ACQUIRE) && firmwareHandoff(live);
@@ -283,6 +285,7 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
         state = submit(live, true, true);
     }
     rothkoTrace35("MCOMMIT", ++sequence, ink, state);
+    if (state) __atomic_store_n(&presented, sequence, __ATOMIC_RELEASE);
     __atomic_store_n(&copying, 0u, __ATOMIC_RELEASE);
     return state != 0;
 }

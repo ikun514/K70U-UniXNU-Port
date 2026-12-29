@@ -43,6 +43,8 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0026-display-fault.patch",
     "patches/xnu/ios27/0027-setup-census.patch",
     "patches/xnu/ios27/0028-secondary-mmu-stages.patch",
+    "patches/xnu/ios27/0029-setup-wait.patch",
+    "patches/xnu/ios27/0030-iig-ptrauth-member-cast.patch",
 )
 
 

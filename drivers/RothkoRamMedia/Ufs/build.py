@@ -19,6 +19,27 @@ OSDefineOperatorMethods(IOBlockStorageDevice)
 """
 
 
+def hid_headers(tree, root):
+    # Header layout follows the pinned UniXNU-diting iOS 27 driver builder.
+    hid = tree / "refer/IOHIDFamily"
+    for source, name in (("IOHIDFamily", "hid"), ("IOHIDSystem/IOKit/hidsystem", "hidsystem")):
+        dest = root / "IOKit" / name
+        dest.mkdir()
+        for header in (hid / source).glob("*.h"):
+            (dest / header.name).symlink_to(header)
+    gfx = root / "IOKit/graphics"
+    gfx.mkdir()
+    (gfx / "IOGraphicsTypes.h").write_text(
+        "#pragma once\n#include <IOKit/IOTypes.h>\n"
+        "typedef struct IOGPoint { SInt16 x, y; } IOGPoint;\n"
+        "typedef struct IOGSize { SInt16 width, height; } IOGSize;\n"
+        "typedef struct IOGBounds { SInt16 minx, maxx, miny, maxy; } IOGBounds;\n")
+    dk = root / "HIDDriverKit"
+    dk.mkdir()
+    (dk / "IOHIDDevice.h").write_text("#pragma once\n" + "".join(
+        f"#define IOHIDDevice_{suffix}Methods\n" for suffix in ("", "Kernel", "Virtual")))
+
+
 def build(tree: Path, storage: Path, output: Path):
     obj = tree / "build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT"
     record = json.loads((obj / "IOPlatformExpert.cpo.json").read_text().strip().rstrip(","))
@@ -43,6 +64,7 @@ def build(tree: Path, storage: Path, output: Path):
         display = HERE / "NativeLegacyDisplay.cpp"
         aks = HERE / "NativeKeyStoreEvents.cpp"
         cpu = HERE / "RothkoCPUDisplay.cpp"
+        touch = HERE / "RothkoTouch.cpp"
         if display.is_file():
             abi_tools = runpy.run_path(str(HERE / "build-diting-ios27-drivers.py"))
             abi = abi_tools["emit_legacy_display_header"](
@@ -53,6 +75,14 @@ def build(tree: Path, storage: Path, output: Path):
             sources += (display, aks)
             if cpu.is_file():
                 sources += (cpu,)
+            if touch.is_file():
+                hid_abi = HERE / "hid-device-24B156.json"
+                spec = json.loads(hid_abi.read_text())
+                if (spec["instance_size"] != "0xd0" or len(spec["slots"]) != 207 or
+                        spec["kernelcache_sha256"] != abi["kernelcache_sha256"]):
+                    raise ValueError("Unexpected 24B156 HID family")
+                hid_headers(tree, root)
+                sources += (touch,)
         cpp_record = record
         if (HERE / "UfsAnchor.h").is_file():
             sources += (HERE / "verified_root.c", HERE / "xnu_crypto.c")
@@ -61,15 +91,15 @@ def build(tree: Path, storage: Path, output: Path):
             record = c_record if path.suffix == ".c" else cpp_record
             dest = root / (path.stem + ".o")
             flags = ["-fno-lto", "-Wno-error=missing-designated-field-initializers"]
-            if path in (display, aks, cpu):
+            if path in (display, aks, cpu, touch):
                 flags += ["-Wno-error=deprecated-declarations", "-Wno-error=overloaded-virtual"]
-            if path.name == "BootFrame.cpp" or path == display:
+            if path.name == "BootFrame.cpp" or path in (display, touch):
                 for inc in ("pexpert", "osfmk"):
                     flags += ["-I", str(tree / ".cache/xnu-work" / inc)]
             if path == base:
                 flags.append("-Wno-error=deprecated-declarations")
             cmd = compiler(record, path, dest, ["-I", str(root), "-I", str(HERE)], flags)
-            if path in (base, HERE / "RothkoUfsMedia.cpp", display, aks, cpu):
+            if path in (base, HERE / "RothkoUfsMedia.cpp", display, aks, cpu, touch):
                 symbol = "__GLOBAL__sub_I_" + path.name
                 assembly = dest.with_suffix(".s")
                 cmd[cmd.index("-c")] = "-S"
@@ -101,6 +131,8 @@ def build(tree: Path, storage: Path, output: Path):
             if path == cpu:
                 objects.extend(abi_tools["build_iogpu_accelerator_bindings"](
                     HERE / "diting-iogpu-24B156.json", root, triple[9:]))
+            if path == touch:
+                objects.extend(abi_tools["build_hid_device_bindings"](hid_abi, dest, root, triple[9:]))
             objects.append(dest)
         archive = root / "libRothkoRamMedia.a"
         subprocess.run(["llvm-ar", "rcs", archive, *objects], check=True)

@@ -135,6 +135,12 @@ int main() {
     rothkoTrace35("MCLIENT", 65, 0, 0);
     rothkoTrace35("MSWAP", 65, 0, 0x42475241);
     rothkoTrace35("APPFAULT", 65, 2, 0x1234000);
+    rothkoTrace35("FTHID", 1, 208, 1);
+    rothkoTrace35("FTRX", 2, 0, 33);
+    rothkoTrace35("FTSEND", 2, 0, 81);
+    rothkoTrace35("FTSCAN", 500, 2, 2);
+    rothkoTrace35("SETWAIT", (208ULL << 32) | 252, 35, (47 << 16) | (2 << 8) | 1);
+    rothkoTrace35("SETFRAME", 35, 0, 0x190000124ULL);
     rothkoTrace35("FTVOLT", 0, 12, 13);
     rothkoTrace35("FTSTART", 3, 8738, 17);
     rothkoTrace35("MBOX", 1, (400ULL<<48)|(2600ULL<<32)|(820<<16)|2670, 7200);
@@ -618,6 +624,12 @@ def run(compiler):
         assert "MCLIENT pid=65 type=0 result=0" in lines
         assert "MSWAP pid=65 check=0 format=1111970369" in lines
         assert "APPFAULT pid=65 code=2 far=0x1234000" in lines
+        assert "FTHID step=1 result=208 detail=1" in lines
+        assert "FTRX sample=2 status=0 header=0x21" in lines
+        assert "FTSEND event=2 result=0 presented=81" in lines
+        assert "FTSCAN polls=500 reads=2 reports=2" in lines
+        assert "SETWAIT pid=208 seconds=252 receive=35 trap=47 options=2 frames=1 error=0" in lines
+        assert "SETFRAME receive=35 index=0 pc=0x190000124" in lines
         assert "FTVOLT status=0 vio=12 va=13" in lines
         assert "FTSTART step=3 a=8738 b=17" in lines
         assert "MBOX sequence=1 left=400 top=2600 right=820 bottom=2670 last128=7200" in lines

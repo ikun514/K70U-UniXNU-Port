@@ -75,6 +75,8 @@ FIELDS = {
     "LSSTACK": "pid frames error",
     "LSFRAME": "pid index pc",
     "LSTRAP": "pid pc esr",
+    "SETWAIT": "pid seconds receive trap options frames error",
+    "SETFRAME": "receive index pc",
     "LSWAIT": "pid seconds receive trap options frames error",
     "LSRECV": "receive index pc",
     "MSBWAIT": "pid seconds receive trap options frames error",
@@ -98,6 +100,8 @@ FIELDS = {
     "MSEND": "pid seconds receiver depth limit msgid", "AKSPID": "pid event result",
     "AKSSTATE": "event selector result", "MSWAP": "pid check format",
     "FTPINS": "mux mode levels", "FTBUS": "step select gated",
+    "FTHID": "step result detail", "FTRX": "sample status header",
+    "FTSEND": "event result presented", "FTSCAN": "polls reads reports",
     "FTVOLT": "status vio va", "FTSTART": "step a b",
     "FTPOWER": "io analog directions", "FTID": "status high low",
     "MBOX": "sequence left top right bottom last128",
@@ -318,7 +322,7 @@ def decode(log):
                      "usr", "library", "other", "relative", "system-catalog", "lsd-dir", "csstore")
             if group < len(roots):
                 label += " " + roots[group]
-        if kind in ("MSBWAIT", "LSWAIT"):
+        if kind in ("MSBWAIT", "LSWAIT", "SETWAIT"):
             stamp, seq, meta = words
             words = [stamp >> 32, stamp & 0xffffffff, seq, (meta >> 16) & 65535,
                      (meta >> 8) & 255, meta & 255, meta >> 32]

@@ -146,6 +146,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "RAWIO")) {
         static unsigned rawSamples;
         if (next(rawSamples) > 48) return 0;
+    } else if (same(kind, "SETWAIT") || same(kind, "SETFRAME")) {
+        static unsigned waits, frames;
+        if (same(kind, "SETWAIT") ? next(waits) > 32 : next(frames) > 384) return 0;
     } else if (same(kind, "LSWAIT") || same(kind, "LSRECV")) {
         static unsigned waits, frames;
         if (same(kind, "LSWAIT") ? next(waits) > 64 : next(frames) > 800) return 0;
@@ -192,6 +195,10 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "MSABI")) {
         static unsigned replies;
         if (next(replies) > 8) return 0;
+    } else if (same(kind, "FTHID") || same(kind, "FTRX") || same(kind, "FTSEND") ||
+               same(kind, "FTSCAN")) {
+        static unsigned input;
+        if (next(input) > 96) return 0;
     } else if (same(kind, "FTBUS") || same(kind, "FTPINS") || same(kind, "FTPOWER") ||
                same(kind, "FTVOLT") || same(kind, "FTSTART") ||
                same(kind, "FTID") || same(kind, "MBOX") || same(kind, "MREAD")) {

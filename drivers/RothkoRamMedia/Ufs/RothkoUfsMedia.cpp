@@ -274,6 +274,9 @@ extern "C" void rothkoBootFrame(unsigned phase);
 #endif
 #if defined(ROTHKO_FOCAL_PROBE)
 #include "FocalTechSPI.h"
+#if defined(ROTHKO_FOCAL_HID)
+void rothkoStartTouch(volatile uint32_t *, volatile uint32_t *);
+#endif
 extern "C" vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
 namespace {
 struct FTPage {
@@ -345,6 +348,9 @@ void touchIdentity()
         unsigned status = identify(spi, 0xa3, high);
         if (!status) status = identify(spi, 0x9f, low) << 4;
         rothkoTrace35("FTID", status, high, low);
+#if defined(ROTHKO_FOCAL_HID)
+        if (!status && high == 0x36 && low == 0x83 && !gated) rothkoStartTouch(spi.p, gpio.p);
+#endif
     } else {
         rothkoTrace35("FTBUS", 3, select, 1);
     }

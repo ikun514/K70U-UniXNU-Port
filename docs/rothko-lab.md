@@ -1004,3 +1004,26 @@ FTPOWER 两路均为 0，GPIO3 输出低、GPIO4 输入低，SPI6 选择 7、未
 **XNU 首次确认 N12 36 触控芯片 FT3683。** 交接仍为双电源关、复用 0x2202。FTVOLT 0/12/13，FTSTART 3/8738/17，复用 0x2222 且两路电源读回已开。复位释放后 GPIO3/4 均高，FTID 0/54/131，即 A3=0x36、9F=0x83，两次校验均正确。尚无触控报告或 HID 投递。
 
 Setup PID 208 在第 227 至 267 秒的九次普查中出现，此后 CHILD 记录 status=9、namespace=10（OS_REASON_SPRINGBOARD）、reason32=0x8badf00d，符合应用看门狗终止。尚不能由故障码确定超时调用。SpringBoard PID 30、backboardd PID 65、lsd 和 mobileactivationd 均活到 300 秒。MSWAP、MCOMMIT 各达到 48 条上限。六次读回均无差异，第 49 帧 10,307 个非黑像素，其中底部 128 行占 8,186。后续核对 Setup 主线程和实际输入，保持原看门狗及 jetsam。
+
+### F46j 双核阶段采样未留 pmsg
+
+固件 `e759131`，双核对照镜像（`0028-secondary-mmu-stages.patch`）。仅刷 boot_b 并正常切槽。自动回退 Android A 时为 `AP_WDT`，未采集到 `pmsg-ramoops-0`（仅存此前切槽时的 `console-ramoops-0`）。无法由此确认 CPU1 最后停留在哪个阶段。
+
+离线复查源码发现：`ArmCpu::startCPU` 仅对 `LowResetVectorBase`、`ResetHandlerData` 和 `const_boot_args` 执行 `cleanToMemory`，`osfmk/arm64/cpu.c` 仅刷新 `CpuDataEntries[cpu]` 与 `cpu_data_ptr`。`cpu_ttep`、`bootstrap_pagetables`（34 页）与 `rothkoSecondaryHandoff` 在 `PSCI CPU_ON` 前尚未刷至 PoC。后续双核排查需先补齐上述缓存刷回，再复测 `SMPRESET`。
+
+### F46k 触控 IOHIDDevice 首次活跃与 DriverKit FPAC 定位
+
+固件 `e759131`，单核 300 秒，新增 `--focal-hid`（`RothkoTouch.cpp` `NativeHidInput : public IOHIDDevice`、`FocalTechStream.h`）与 `0029-setup-wait.patch`（`SETWAIT`/`SETFRAME`），并修复 `test_trace.py` 对 `header=0x21` 的断言。云端原生 24,130,576 字节，严格预链接 93,634,560 字节，0 未解析、0 存根；保留全部 214 个基础分支，并因接入 `NativeHidInput` 新增 50 个 `com.apple.iokit.IOHIDFamily` 分支（共 264）。载荷两端摘要一致（`0f94696e...90be`），本地 RSA-2048 AVB 验证 49,893,376 字节（签名后 `ee3811df...1916`）。仅刷 boot_b 并正常切槽，359 秒 ADB 恢复，374 秒 Android A 启动完成。单次首轮 pmsg 255,176 字节，CRC 通过。
+
+- **FT3683 的 `IOHIDDevice` 与 `IOHIDInterface` 首次进入 active。** `FTID status=0 high=54 low=131`，随后 `FTHID step=1 result=208 detail=1`、`step=2 result=0 detail=0`、`step=3 result=1 detail=1`；`providers` 从 69 增至 71，`active` 新增 `IOHIDDevice` 与 `IOHIDInterface`。
+- 在 `call=32512`（`EXEC pid=151`，`available_pages=444449`）处提前复位，记录 `KSTATE pc=0xfffffff00b32a04c lr=0xfffffff00b40aba8 esr=0x72000000`（`EC=0x1C`，FPAC）。经符号化与反汇编确认：`PC = IODispatchQueue::Dispatch(IORPC)+0xe4`，`LR = IOUserServer::kernelDispatch(OSObject*, IORPC)+0x208`；Linux Clang 缺少 `__builtin_load_member_function_pointer`，`SimpleMemberFunctionCast` 回退为 `union` 分支，将 `IODispatchQueue::SetPort_Impl` 按 `0xe2c1` 签名后以 `0xe4fe`（`SetPort_Handler`）执行 `blraa`，必然触发 FPAC。尚未到达 Setup 或触控报文阶段。
+
+### F46l2 修复 SimpleMemberFunctionCast 并越过 FPAC
+
+固件 `e759131`，单核 300 秒，在 F46k 基础上合入 `0030-iig-ptrauth-member-cast.patch`（适配自 `diting` 同名补丁，保留 `0002-typed-notification-handler.patch`）：在内核编译分支将 `.iig.cpp` 的 `SimpleMemberFunctionCast` 改为调用 `OSMetaClassBase::_ptmf2ptf`。首次构建（`F46l`）刷前反汇编拦截到一处增量构建陷阱：`iokit/DriverKit/Makefile` 已生成新 `DriverKit/*.iig.cpp`，但 XNU 实际编译的是 `iokit/DEVELOPMENT/DriverKit/*.iig.cpp` 里的旧副本，导致仍残留 `0xe2c1`/`0xe4fe` 不匹配。确认全部 18 个文件的差异均仅此 4 行后，同步副本并清理旧 `.iig.cpo` 增量重编为 `F46l2`。
+
+云端原生 24,146,968 字节，严格预链接 93,634,560 字节，0 未解析、0 存根、214 基础 + 50 `IOHIDFamily` 共 264 分支及全部标记通过。预链接反汇编确认 `IODispatchQueue::Dispatch` 已调用 `OSMetaClassBase::_ptmf2ptf`（`0xfffffff00b2bd7b8`），以 `0xe4fe` 重签后执行 `blraa x9, #0xe4fe`。载荷两端摘要一致（`b71a4ce4...35d`），本地 RSA-2048 AVB 独立验签通过（49,885,184 字节，签名后 `f7e4eb52...03b3`）。仅刷 boot_b 并正常切槽，338 秒 ADB 恢复，353 秒 Android A 启动完成（`Enforcing`）。单次首轮 pmsg 247,540 字节，CRC 通过。
+
+- HS-G1 读取 32,241 块耗时 1,199,868 µs（104.96 MiB/s），策略认证 176,194 µs，`ACCEPT`、`SYS_MOUNT_OK: /dev/disk1s1`、`DYLD_FLAGS_8`、`RAMVAR stage=8 error=0 dirs=197`、81/81 分卷正读。`PANEL` 与 `MIRROR` 各读回 51,849 个像素（`pulse=5`）。
+- 触控链路复现成功：`FTVOLT 0/12/13`、`FTSTART 3/8738/17` 与 `4/3/1`、`FTID 0/54/131`、`FTHID 1/208/1` → `2/0/0` → `3/1/1`，`providers` 由 69 增至 72，`active` 含 `IOHIDDevice` 与 `IOHIDInterface`。
+- **F46k 的 FPAC（`esr=0x72000000`）已彻底消除。** 本轮推进至 `KEVENT call=30500`（`EXEC pid=149`，`available_pages=448850`）后命中新的 EL1 数据中止：`KSTATE pc=0xfffffff00b31d5d4 lr=0xfffffff00b406df4 esr=0x96000004`（0 级转换故障）。符号化与反汇编定位：`PC = __Block_copy + 0x30`（`ldr x8, [x0, #24]`），`LR = OSAction::SetAbortedHandler(void () block_pointer) + 0x1c`（`bl __Block_copy`）。下轮需检查 `OSAction::SetAbortedHandler` 收到的 `block_pointer`（空指针已由 `+0x4 cbz` 过滤，需核对是否为未映射/PAC/用户态指针或 `iig`/DriverKit 调用 ABI 差异）。尚未进入 `FTRX`/`FTSCAN`、`SETWAIT` 或 `MSWAP`。

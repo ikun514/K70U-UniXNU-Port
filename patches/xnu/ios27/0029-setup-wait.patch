@@ -1,0 +1,47 @@
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -263,5 +263,5 @@
+ 	struct rothko_receive_sample last;
+ };
+-static struct rothko_receiver sb_wait, ls_wait;
++static struct rothko_receiver sb_wait, ls_wait, setup_wait;
+ 
+ void rothko_sb_receive(unsigned, unsigned);
+@@ -274,4 +274,5 @@
+ 	if (tid == __atomic_load_n(&sb_wait.tid, __ATOMIC_ACQUIRE)) r = &sb_wait;
+ 	else if (tid == __atomic_load_n(&ls_wait.tid, __ATOMIC_ACQUIRE)) r = &ls_wait;
++	else if (tid == __atomic_load_n(&setup_wait.tid, __ATOMIC_ACQUIRE)) r = &setup_wait;
+ 	else return;
+ 	if (!tid || !rothkoWindow() || r->calls >= 65536) return;
+@@ -300,10 +301,10 @@
+ 	__atomic_store_n(&r->busy, 0, __ATOMIC_RELEASE);
+ 	if (!last.seq) return;
+-	rothkoTrace35(r == &ls_wait ? "LSWAIT" : "MSBWAIT", ((uint64_t)pid << 32) | phase, last.seq,
++	rothkoTrace35(r == &setup_wait ? "SETWAIT" : r == &ls_wait ? "LSWAIT" : "MSBWAIT", ((uint64_t)pid << 32) | phase, last.seq,
+ 	    ((uint64_t)last.error << 32) | (last.trap << 16) | (last.options << 8) | last.count);
+ 	if (last.seq == r->reported) return;
+ 	r->reported = last.seq;
+ 	for (unsigned i = 0; i < last.count && i < 24; i++)
+-		rothkoTrace35(r == &ls_wait ? "LSRECV" : "MSBFRAME", last.seq, i, last.frames[i]);
++		rothkoTrace35(r == &setup_wait ? "SETFRAME" : r == &ls_wait ? "LSRECV" : "MSBFRAME", last.seq, i, last.frames[i]);
+ }
+ 
+@@ -348,6 +349,6 @@
+ 	uint64_t threads = rothko_thread_sample(proc_task(p), &first);
+ 	rothkoTrace35("LIVE", (scan->phase << 8) | role, pid, threads);
+-	if (role == 1 || role == 19)
+-		rothko_receive_report(role == 1 ? &sb_wait : &ls_wait, pid, scan->phase, first, threads);
++	if (role == 1 || role == 19 || role == 20)
++		rothko_receive_report(role == 20 ? &setup_wait : role == 1 ? &sb_wait : &ls_wait, pid, scan->phase, first, threads);
+ #if CONFIG_MEMORYSTATUS
+ 	if (role == 19) {
+@@ -592,6 +593,6 @@
+ 				rothkoTrace35("LSWPC", key, i, pcs[i]);
+ 		}
+-		if ((role == 1 || role == 19) && n == 1 && rothkoWindow()) {
+-			struct rothko_receiver *r = role == 1 ? &sb_wait : &ls_wait;
++		if ((role == 1 || role == 19 || role == 20) && n == 1 && rothkoWindow()) {
++			struct rothko_receiver *r = role == 20 ? &setup_wait : role == 1 ? &sb_wait : &ls_wait;
+ 			uint64_t vacant = 0;
+ 			(void)__atomic_compare_exchange_n(&r->tid, &vacant, thread_tid(current_thread()),
