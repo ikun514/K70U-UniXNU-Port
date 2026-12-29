@@ -320,6 +320,12 @@ LSLIVE 在 32、62、77、97 和窗口结束时采样，以实际到达的标号
 
 组 18 为系统卷 CoreServices 下指定的 com.apple.launchservices.lsd.csdb，19 为 /var/db/lsd 本身及子项（含 /private 前缀），20 为其余以 .csstore 结尾的路径。其他组沿用 LSPATH。namei 内只更新内存，按进程普查输出，不记录路径原文。
 
+### F45o 比较两个进程的 Mach 接收
+
+LSWAIT 和 LSRECV 对应 lsd。SpringBoard 沿用 MSBWAIT 和 MSBFRAME。每个进程分别锁定首次 BSD 调用线程，仅在该线程自己进入带接收选项的 Mach 调用时保存用户栈。普查时首线程 ID 必须仍然一致，且提示值为 Mach 接收。每个进程独立编号，重复序号只报告等待状态。两个进程之间不能按序号配对。未记录消息正文或端口名。每个角色仅追踪第一个实例，最多 4,096 次接收。
+
+SYSIO 统计 SystemOS 在设备锁内累计消耗的微秒数，含底层读取、验证和交付，未计入排队等待。前 16,384 次每 256 次采样，之后每 16,384 次采样。用两个 PROGRESS 同序号点的时间差作为区间长度。该比例描述系统卷总活动，不能直接归于 lsd。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
