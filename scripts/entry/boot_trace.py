@@ -160,7 +160,7 @@ FIELDS = {
     "FAIL": "pc result far", "BREAK": "pc esr",
 }
 START = re.compile(rb"K70U-(F35|F36|F37|F38|F39|F40|F41|F42|F43|F44):UFSIN!\n")
-EVENT = re.compile(rb"\[S\]([A-Z]+): ((?:0x[0-9a-f]{1,16} ){3}0x[0-9a-f]{1,16})\r?\n")
+EVENT = re.compile(rb"\[S\]([A-Z]+|RAMDIR2): ((?:0x[0-9a-f]{1,16} ){3}0x[0-9a-f]{1,16})\r?\n")
 
 
 def decode(log):
