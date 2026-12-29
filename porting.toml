@@ -304,6 +304,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5c5a3f69e4b510451de7bb8cec8f06d7094cd41e", result = "K70U-F46n/boot.lab.bin. Only boot_b flashed. Android A recovered at 582 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "K70U-F46i/boot.lab.bin identified FT3683 on SPI6 and launched Setup. No HID test yet."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py ZIG cc", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "Synthetic trace passed, 338416 bytes."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "a04eb88e7041606ad87bb318b23c513034c3634a", result = "K70U-F46h/boot.lab.bin. The owner observed iOS UI on the physical panel. No interaction yet."},
@@ -707,6 +708,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5c5a3f69e4b510451de7bb8cec8f06d7094cd41e", result = "K70U-F46n/boot.lab.bin. ACCEPT, /dev/disk1s1 and RAMVAR 8/0/197. All 81 cache parts read."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "ea0193d1d465975408bb4cbdbe0db929357a5e72", result = "131 patches applied. Host handoff and trace tests passed. Secondary execution not yet verified."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "130 patches applied. Host trace, display, SPI6 power and handoff tests passed. Phone verification pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "a04eb88e7041606ad87bb318b23c513034c3634a", result = "K70U-F46h/boot.lab.bin. The owner observed iOS UI on the physical panel. No interaction yet."},
@@ -973,6 +975,7 @@ limits = [
 ]
 next_action = ["Keep 2496 MiB usable and stock jetsam. Expand the read cache and RAM Data directory coverage, then check registration and SpringBoard wait stacks."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5c5a3f69e4b510451de7bb8cec8f06d7094cd41e", result = "K70U-F46n/boot.lab.bin. One commit. backboardd faulted on an unaligned STP Q pair in __platform_memset_pattern16 before any touch."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "K70U-F46i/boot.lab.bin identified FT3683 on SPI6 and launched Setup. No HID test yet."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "ea0193d1d465975408bb4cbdbe0db929357a5e72", result = "131 patches applied. Host handoff and trace tests passed. Secondary execution not yet verified."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "130 patches applied. Host trace, display, SPI6 power and handoff tests passed. Phone verification pending."},
@@ -1098,8 +1101,9 @@ findings = [
   "Android reports SPI6 on GICv3 INTID 303 and FocalTech on mtk-eint 4. Android binds focaltech_ts on spi6.0 with ten slots. DTBO specifies 100 units per pixel and a 15 MHz SPI ceiling. The legacy Goodix initialization is unsuitable for this unit. Input remains disabled."]
 completion = ["Verify UI hit targets and key wake across lock cycles."]
 limits = ["Single finger only. Android replay cannot demonstrate XNU UI response. No wet-screen or multitouch tracking."]
-next_action = ["Correlate FTHEAD, FTGRID and FTSEND with the first visible screen and physical touches."]
+next_action = ["Keep backboardd alive beyond the first commit, then verify visible UI response to physical gestures."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5c5a3f69e4b510451de7bb8cec8f06d7094cd41e", result = "K70U-F46n/boot.lab.bin. Five physical taps or swipes and 42 successful HID reports. No verified UI response."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "0eaac42321107aedb1bfe8a9eb4d7a26ae0f5358", result = "K70U-F46m/boot.lab.bin activated the HID stack. FTSCAN 1000/917/0, 19 sampled variant frames."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "K70U-F46i/boot.lab.bin identified FT3683 on SPI6 and launched Setup. No HID test yet."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "130 patches applied. Host trace, display, SPI6 power and handoff tests passed. Phone verification pending."},
@@ -1328,6 +1332,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5c5a3f69e4b510451de7bb8cec8f06d7094cd41e", result = "K70U-F46n/boot.lab.bin. Native 24147088, strict 93634560, no missing or stubbed references and identical 264 branch bindings to F46m. AVB verified."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "K70U-F46i/boot.lab.bin identified FT3683 on SPI6 and launched Setup. No HID test yet."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "ea0193d1d465975408bb4cbdbe0db929357a5e72", result = "Patch order and apply passed on arm64e."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "130 patches applied. Host trace, display, SPI6 power and handoff tests passed. Phone verification pending."},
@@ -1622,6 +1627,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5c5a3f69e4b510451de7bb8cec8f06d7094cd41e", result = "K70U-F46n/boot.lab.bin. 300 s. First-attempt CRC OK. No KSTATE. One backboardd SIGBUS before first contact."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "K70U-F46i/boot.lab.bin identified FT3683 on SPI6 and launched Setup. No HID test yet."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "ea0193d1d465975408bb4cbdbe0db929357a5e72", result = "131 patches applied. Host handoff and trace tests passed. Secondary execution not yet verified."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "130 patches applied. Host trace, display, SPI6 power and handoff tests passed. Phone verification pending."},

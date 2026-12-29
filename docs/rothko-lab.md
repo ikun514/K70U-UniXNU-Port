@@ -1061,3 +1061,13 @@ Android A 的 N12 36 驱动报告 FT3683、固件 0x92、SPI6 mode 0 和 2176 �
 F46n 保留原类型 2 路径，另按固定长度、CRC、签名、反码与尺寸识别矩阵。取正峰附近 3×3 加权中心，按节点中心映射到原 HID 单指路径，拒绝孤点与大面积信号。仅有效矩阵可产生抬起，保留末次坐标，handleReport 成功后提交状态。FTHEAD 最多记录 20 个样本的前 16 字节，FTGRID 配对输出峰值和索引。
 
 Windows Zig cc 运行 test_focal_stream.cpp、test_trace.py 通过。按约 40 ms 采样的本机缓冲回放，静置 1250 次中 1242 次匹配矩阵，0 次按下。实触 3700 次中 3696 次匹配，产生 40 次按下、100 次移动、40 次抬起，Android 同期有 41 组按下和抬起。环形缓冲可含重复帧，回放时重建 SPI 前缀和 CRC，不能代替 XNU 线上 CRC 或 UI 验证。
+
+### F46n 真机单指报告与首帧后的 SIGBUS
+
+源码 5c5a3f6，K70U-F46n/boot.lab.bin，e759131，24B156 单核 300 秒。云端 GCC 三项 FT 测试和 trace 回放通过，未改 DriverKit，18 对生成文件一致。原生 24,147,088 字节，严格预链接 93,634,560 字节，0 未解析、0 存根。214 基础和 50 IOHIDFamily 分支的符号、属主与目标全部和 F46m 相同。载荷两端 SHA-256 一致，本机 avbtool 验证 RSA-2048 与 49,885,184 字节，签名镜像 SHA-256 为 cf9ba09ad8cb2f9ba9d3bf7bf9463b14a4fe4ddbd58ff916653b2249da746b44。仅刷 boot_b。ADB 569 秒，Android A 582 秒，Enforcing。首轮 pmsg 404,997 字节，单起点、CRC 正确、尾随 0。
+
+**实机首次完成 5 组单指按下和抬起，handleReport 成功 42 次。** FTHID step=4 result=7，20 条 FTRX 均为 status=6（matrix）、header=0x5f。前 10 个 FTGRID 样本峰值为 5..10。第 1314 次读取首触，峰值 1233、索引 173，随后抬起峰值 16。5 组按下峰值范围 804..1335，抬起 9..149。FTSEND 稀疏日志共 15 条，按下、移动和抬起各 5 条，全部 result=0、presented=1。FTSCAN 1500/1423/28 → 2000/1898/42 → 3000/2855/42。机主只见标志或黑屏，未见界面。尚未验证用户态触摸响应。
+
+- 首帧 MSWAP/MCOMMIT 各 1，MREAD nonblack=10805 different=0，pulse=5。第 3 次与第 4 次读包之间 backboardd PID 65 已发生 APPTRAP、APPFAULT 各 1，CHILD 状态 10。早于第一笔触摸。KSTATE=0，WINDOW seconds=300 call=81454 state=1，ACCEPT、SYS_MOUNT_OK /dev/disk1s1、RAMVAR 8/0/197、81/81。
+- 本机 24B156 去 slide 0x12248000，PC 为 libsystem_platform.dylib 的 __platform_memset_pattern16 +0x100（stp q1, q2, [x3]），LR 为 CoreGraphics +0x51bb8。QuartzCore +0x2e2360、+0x2e29d8 和 dispatch_apply 在栈。ESR 0x92000061，FAR 0x11b607548，EXC_ARM_DA_ALIGN。目标仅 8 字节对齐。需查映射内存类型，不能仅从 FAR 推定是哪个 surface。
+- Setup PID 208 在 232..247 秒的 receive=213 再现同一 ManagedConfiguration 写入路径。252..272 秒的 438 对应 F46m 的 441，最近一次接收为快照流程的 semaphore_create，采样状态为 TH_RUN。
