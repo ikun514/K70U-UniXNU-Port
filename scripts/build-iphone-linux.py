@@ -167,7 +167,10 @@ def refresh_inputs(staged, work):
     os.environ["ROTHKO_MEDIA_BUILDER"] = str(work / "trace-media" / "build.py")
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False):
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False, lab_transport_probe=False):
+    if lab_transport_probe:
+        require(fast_reset and g1 and matching == "trust",
+                "--lab-transport-probe requires F44 G1 and guarded reset")
     if cpu_compositor:
         require(mobile_display, "--cpu-compositor requires --mobile-display")
     if mobile_display:
@@ -239,6 +242,9 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
         if fast_reset:
             with (builder.parent / "UfsConfig.h").open("a", encoding="ascii") as flags:
                 flags.write("#define ROTHKO_FAST_RESET 1\n")
+                if lab_transport_probe:
+                    flags.write("#define ROTHKO_TRANSPORT_PROBE 1\n")
+                    shutil.copyfile(ROOT / "drivers/RothkoRamMedia/Ufs/Mtu3Probe.h", builder.parent / "Mtu3Probe.h")
                 if graphics_seconds is not None:
                     flags.write(f"#define ROTHKO_GRAPHICS_SECONDS {graphics_seconds}\n")
                 if boot_frame:
@@ -367,6 +373,8 @@ if __name__ == "__main__":
                         help="N12 36 lab only, check touch rails and read FT3683 identity via SPI6")
     parser.add_argument("--graphics-seconds", type=int,
                         help="sample from PID 1 call 4096 for 5-30 seconds (55 max with --mobile-display, 420 with --cpu-compositor), then reset")
+    parser.add_argument("--lab-transport-probe", action="store_true",
+                        help="F44 only, snapshot MT6989 USB0 and UFS capabilities then request early CRC reset")
     parser.add_argument("--fast-reset", action="store_true",
                         help="F44 lab only, guarded MT6989 reset on panic, PID 1 exit or 8192 calls")
     parser.add_argument("--ram-var", action="store_true", help="build an empty volatile APFS volume with mkapfs and apfsck")
@@ -406,4 +414,4 @@ if __name__ == "__main__":
     probe = args.probe_media or args.sync_os or args.sample_os or args.trace_wake or args.audit_media or args.trust_media
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
           args.appos_media, args.trace_boot, args.verified_media or args.g1_media or probe,
-          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe, args.focal_start, args.focal_hid)
+          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe, args.focal_start, args.focal_hid, args.lab_transport_probe)

@@ -543,6 +543,24 @@ struct Engine {
 
 #if ROTHKO_UFS_G1
 #include "G1Host.h"
+#if defined(ROTHKO_TRANSPORT_PROBE)
+    bool transportCaps() {
+        G1Host link{*this, 0};
+        // Already in FAST mode, no outstanding transfers. Never infer peer
+        // capability from the host. Stop on UIC timeout or invalid response.
+        uint32_t cap = 0;
+        const uint16_t attrs[] = {0x1580, 0x1560, 0x1587};
+        for (uint16_t attr : attrs) {
+            if (!link.idle() || !link.get(attr, cap)) { ROTHKO_MARK("CAPERR"); return false; }
+            rothkoHex32(attr == 0x1580 ? "LRX" : attr == 0x1560 ? "LTX" : "HSG", cap);
+        }
+        if (!link.idle() || !uic(0x03, 0x15870000, 0, 0, nullptr, &cap) || !link.idle()) {
+            ROTHKO_MARK("PEERFL"); return false;
+        }
+        rothkoHex32("PSG", cap);
+        return true;
+    }
+#endif
 #endif
     bool initLayout()
     {
@@ -868,6 +886,13 @@ bool rothkoUfsInit(RothkoUfsLayout *out)
     // After the initial probes, before publishing either child. Allocation
     // failure leaves all reads on the original physical path.
     rawPages.start();
+#endif
+#if defined(ROTHKO_TRANSPORT_PROBE)
+    if (rothkoProbeReady()) {
+        const bool ok = gEngine.transportCaps();
+        rothkoTransportProbe();
+        if (!ok) return false;
+    }
 #endif
     out->os = gEngine.windows[0];
     out->systemOs = gEngine.windows[1];

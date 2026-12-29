@@ -12,6 +12,10 @@ void rothkoMapLabLog(void);
 void rothkoProgress(unsigned);
 void rothkoReadFailure(const char *, unsigned, uint64_t, unsigned, unsigned);
 #if defined(ROTHKO_FAST_RESET)
+#if defined(ROTHKO_TRANSPORT_PROBE)
+int rothkoProbeReady(void);
+void rothkoTransportProbe(void);
+#endif
 void rothkoObserveSlot(const uint8_t *control);
 #endif
 #endif

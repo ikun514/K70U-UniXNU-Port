@@ -270,6 +270,34 @@ extern "C" void rothkoObserveSlot(const uint8_t *ctl)
     }
 }
 
+#if defined(ROTHKO_TRANSPORT_PROBE)
+#include "Mtu3Probe.h"
+extern "C" int rothkoProbeReady(void)
+{
+    return !frozen() && armedTries == 5 && resetReady() && validLog();
+}
+
+extern "C" void rothkoTransportProbe(void)
+{
+    if (!rothkoProbeReady()) return;
+    struct Registers {
+        volatile const uint32_t *page;
+        bool map(uintptr_t address) {
+            page = reinterpret_cast<volatile const uint32_t *>(ml_io_map(address, 4096));
+            return page != nullptr;
+        }
+        unsigned sample(const char *tag, unsigned offset) {
+            const uint32_t value = page[offset / 4];
+            rothkoHex32(tag, value);
+            return value;
+        }
+    } io{};
+    Rothko::probeMtu3(io);
+    ROTHKO_MARK("TRDONE");
+    finishSample();
+}
+#endif
+
 static void finishSample()
 {
     if (frozen() || !armedTries || !resetReady() || !validLog() || !acquireSpin(false)) return;

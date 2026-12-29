@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Add an explicit lab transport probe option. Default build and clock programming unchanged.",
   "F46s adds 0037 to the 24B156 trace build.",
   "F46r selects 0036 for DEVELOPMENT trace kernels without SPTM.",
   "F46q adds 0035 to the selected 24B156 patch series for development failure sampling.",
@@ -177,6 +178,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "MT6989 USB0 MAC 0x11201000 and IPPC 0x11203e00 identified by Android FDT and controller debugfs. Do not assume a powered controller on XNU entry.",
   "The opt-in 12 GiB lab ADT description leaves the 2560 MiB owned window, floor and exclusion slots unchanged.",
   "F46s records the 240 s timed window edges and decodes their microsecond stamps independently of ACTIVE renewals.",
   "F46q keeps the first-attempt 420 s timed reset and 42 progress renewals with independent ACTIVE records.",
@@ -605,6 +607,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Android reports G4 Rate B x2. Sample PA_MAXRXHSGEAR on both ends after unchanged G1 Rate A verification before considering faster reads.",
   "The optional DRAM description does not modify the RAM Data layout, block mappings or UFS DMA policy.",
   "F46s logs MAIR_EL1 alongside VMABI only on the first cache header. No UFS transfer or verification changes.",
   "F46p raw trace shows UTP timeout before SystemOS 0x487d9 and OS 0x154c9 read failures. F46q rechecks the same slot after deadline without resubmission, then applies the original response and verification checks.",
@@ -1266,6 +1269,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "--lab-transport-probe requires F44 fast reset. Request a CRC reset before publishing media after the capability sample.",
   "--lab-dram-12g requires the F46 dual-core high window. Replay on the original F46s ADT changed only chosen/dram-size and rejected five malformed or already corrected inputs.",
   "F46s keeps the 2-core handoff with a 240 s graphics window and the 0036 cache clean.",
   "F46r pairs --dual-core with an 80 s graphics window, fast reset and the F46q storage probes.",
@@ -1568,6 +1572,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "Opt-in F44 transport snapshot after media probes, only on guarded B try 5. Gate USB0 reads on MT6989 power, clocks, IP identity and reset state. No USB writes.",
   "Replay the F46s ADT with check_lab_dram.py. Recheck APPMAP, nonblack MCOMMIT and Setup PID changes on two cores before scaling.",
   "F46s timestamps WINDOW, MCOMMIT, Setup APPSTART and SpringBoard CHILD. Setup starts and SpringBoard exits have independent limits.",
   "F46r retains SMPRESET phase 1..25 and the independent ACTIVE and FTSCAN quotas.",
