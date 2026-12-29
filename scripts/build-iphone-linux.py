@@ -167,7 +167,7 @@ def refresh_inputs(staged, work):
     os.environ["ROTHKO_MEDIA_BUILDER"] = str(work / "trace-media" / "build.py")
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False, lab_transport_probe=False, lab_acm=False, live_acm=False, lab_g3=False, small_reads=False):
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False, lab_transport_probe=False, lab_acm=False, live_acm=False, lab_g3=False, small_reads=False, ram_var_mib=128):
     if small_reads:
         require(cpu_compositor and lab_g3 and live_acm,
                 "--small-reads requires the timed G3 live ACM compositor profile")
@@ -249,7 +249,7 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
     if appos_media or trace:
         builder = trace_builder(work, anchor, g1, probe_io, matching) if trace else ROOT / "drivers/RothkoRamMedia/build.py"
         if ram_var:
-            MEDIA["ram_var"](builder.parent)
+            MEDIA["ram_var"](builder.parent, ram_var_mib)
         if fast_reset:
             with (builder.parent / "UfsConfig.h").open("a", encoding="ascii") as flags:
                 flags.write("#define ROTHKO_FAST_RESET 1\n")
@@ -408,6 +408,8 @@ if __name__ == "__main__":
                         help="F44 only, snapshot MT6989 USB0 and UFS capabilities then request early CRC reset")
     parser.add_argument("--fast-reset", action="store_true",
                         help="F44 lab only, guarded MT6989 reset on panic, PID 1 exit or 8192 calls")
+    parser.add_argument("--ram-var-mib", type=int, choices=(128, 256), default=128,
+                        help="capacity of the volatile --ram-var APFS container (default 128 MiB)")
     parser.add_argument("--ram-var", action="store_true", help="build an empty volatile APFS volume with mkapfs and apfsck")
     parser.add_argument("--audit-crypto", choices=("source", "prelinked"), default="source")
     media.add_argument("--trace-wake", type=Path, metavar="PUBLIC_ANCHOR",
@@ -445,4 +447,4 @@ if __name__ == "__main__":
     probe = args.probe_media or args.sync_os or args.sample_os or args.trace_wake or args.audit_media or args.trust_media
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
           args.appos_media, args.trace_boot, args.verified_media or args.g1_media or probe,
-          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe, args.focal_start, args.focal_hid, args.lab_transport_probe, args.lab_acm, args.live_acm, args.lab_g3, args.small_reads)
+          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe, args.focal_start, args.focal_hid, args.lab_transport_probe, args.lab_acm, args.live_acm, args.lab_g3, args.small_reads, args.ram_var_mib)

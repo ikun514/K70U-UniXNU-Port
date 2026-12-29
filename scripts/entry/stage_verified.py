@@ -11,23 +11,27 @@ DRIVER = ROOT / "drivers/RothkoRamMedia"
 MODES = {"sync": "F39", "sample": "F40", "wake": "F41", "audit": "F42", "trust": "F44"}
 
 
-def ram_var(media):
-    """Make a fresh 128 MiB volatile volume, with only nonzero pages in the build."""
+def ram_var(media, mib=128):
+    """Store only nonzero pages of the fresh volatile volume in the build."""
+    size = mib << 20
+    blocks = size // 4096
     container = "7ad6bd15-57cf-4a67-8800-8386fe888123"
     volume = "11d026ae-d2ce-41fb-bdc3-61ad7a156e55"
     with tempfile.TemporaryDirectory(dir=media) as tmp:
         path = Path(tmp) / "empty.apfs"
         with path.open("xb") as f:
-            f.truncate(128 << 20)
+            f.truncate(size)
         subprocess.run(["mkapfs", "-s", "-L", "Data", "-U", container, "-u", volume, path], check=True)
         subprocess.run(["apfsck", path], check=True)
         disk = path.read_bytes()
-    if (len(disk) != 128 << 20 or struct.unpack_from("<4sIQ", disk, 32) != (b"NXSB", 4096, 32768)
+    if (len(disk) != size or struct.unpack_from("<4sIQ", disk, 32) != (b"NXSB", 4096, blocks)
             or disk[72:88] != uuid.UUID(container).bytes or uuid.UUID(volume).bytes not in disk):
         raise ValueError("unexpected blank RAM volume")
+    with (media / "UfsConfig.h").open("a", encoding="ascii", newline="\n") as config:
+        config.write(f"#define ROTHKO_VAR_BYTES {size}U\n")
     with (media / "RamVar.h").open("x", encoding="ascii", newline="\n") as out:
         out.write("static const struct { unsigned index; unsigned char data[4096]; } ramPages[] = {\n")
-        for i in range(32768):
+        for i in range(blocks):
             page = disk[i*4096:(i+1)*4096]
             if any(page):
                 out.write("{%d,{%s}},\n" % (i, ",".join(map(str, page))))

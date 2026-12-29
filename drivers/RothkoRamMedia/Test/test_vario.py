@@ -50,7 +50,7 @@ struct IOStorageCompletion {
     unsigned target=0,parameter=0;
     void (*action)(unsigned,unsigned,int,UInt64);
 };
-extern "C" unsigned rothkoVarSeed(void *,unsigned){return 128U<<20;}
+extern "C" unsigned rothkoVarSeed(void *,unsigned){return ROTHKO_VAR_BYTES;}
 static int rothkoUfsRead;
 static struct {
     template<typename... Args> bool transfer(Args...){abort();}
@@ -89,15 +89,16 @@ int main(){
     assert(!ram.reportWriteProtection(&protect) && !protect);
     buf.bytes[4095]=17;
     auto io = [&](UInt64 b,UInt64 n){return ram.doAsyncReadWrite(&buf,b,n,nullptr,&done);};
-    assert(io(32768,1)==kIOReturnBadArgument && io(32767,2)==kIOReturnBadArgument);
+    constexpr unsigned end = ROTHKO_VAR_BYTES / 4096;
+    assert(io(end,1)==kIOReturnBadArgument && io(end - 1,2)==kIOReturnBadArgument);
     assert(io(~0ULL,1)==kIOReturnBadArgument && io(0,~0ULL)==kIOReturnBadArgument);
     buf.available=4095;
     assert(io(0,1)==kIOReturnBadArgument);
     buf.available=4096;
-    assert(failures == 5 && !calls && !io(32767,1));
+    assert(failures == 5 && !calls && !io(end - 1,1));
     buf.direction=kIODirectionIn;
     assert(!io(0,1) && buf.bytes[4095]==0);
-    assert(!io(32767,1) && buf.bytes[4095]==17 && calls==3);
+    assert(!io(end - 1,1) && buf.bytes[4095]==17 && calls==3);
     ram.free();
 }
 """
@@ -159,13 +160,14 @@ def run(compiler):
     with tempfile.TemporaryDirectory() as tmp:
         cpp = Path(tmp) / "var.cpp"
         exe = cpp.with_suffix(".exe")
-        cpp.write_text(HOST + body + MAIN)
-        subprocess.run([*compiler, "-std=c++17", cpp, "-o", exe], check=True)
-        subprocess.run([exe], check=True)
+        for mib in (128, 256):
+            cpp.write_text(f"#define ROTHKO_VAR_BYTES {mib << 20}U\n" + HOST + body + MAIN)
+            subprocess.run([*compiler, "-std=c++17", cpp, "-o", exe], check=True)
+            subprocess.run([exe], check=True)
         engine = (Path(__file__).resolve().parents[1] / "Ufs/RothkoUfsEngine.cpp").read_text()
         cache = engine[engine.index("struct RawPageCache {"):engine.index("RawPageCache rawPages;")] + "RawPageCache rawPages;\n"
         fetch = engine[engine.rindex("static bool fetchPolicyPage("):].rsplit("#endif", 1)[0]
-        cpp.write_text(HOST + CACHE + cache + fetch + CACHE_MAIN)
+        cpp.write_text("#define ROTHKO_VAR_BYTES 0U\n" + HOST + CACHE + cache + fetch + CACHE_MAIN)
         subprocess.run([*compiler, "-std=c++17", cpp, "-o", exe], check=True)
         subprocess.run([exe], check=True)
     print("Raw transport cache hit, collision, failed fill, reset and bounds passed")

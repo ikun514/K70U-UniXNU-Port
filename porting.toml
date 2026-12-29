@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Keep 128 MiB as the default and select 256 MiB for the ENOSPC comparison.",
   "Enable a 300 s eight-core G3 live ACM lab with the 12 GiB memory description.",
   "Small reads are opt-in for the G3 timed compositor experiment only.",
   "The compiled 24B156 CPU entry calculates the 128-byte target offset before the two CVAC loops and stores the initial phase after them. Check both operations in order.",
@@ -559,6 +560,7 @@ configuration = [
 ]
 procedure = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
 findings = [
+  "The 256 MiB Data experiment allocates 128 MiB more kernel memory for the independent volatile container.",
   "One boot-lifetime 64 MiB optional untrusted data buffer for the short live G3 build, allocated after media checks.",
   "Aligned 128-byte reset slots isolate secondary PoC invalidations while retaining the same bootstrap page coverage.",
   "Android FDT reports 12 GiB from 0x40000000. F46s left 218120192 bytes of EFISPAN above the ADT DRAM limit. The host-only correction covers the span without changing memory ownership.",
@@ -630,6 +632,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Generate APFS capacity and volatile media size from one value. Compare 256 MiB with 128 MiB after F46z ENOSPC.",
   "Optional 64 MiB four-way SystemOS cache for 1 to 4 blocks below VerifiedPair. No speculative reads or digest exemptions. Fall back to physical reads if allocation fails.",
   "Media registry samples SMPCORE counters for every requested CPU, retaining CPUS timer mask.",
   "--lab-g3 verifies single-lane G1 Rate A and local and peer limits. Require PMC success and readback of all eight attributes before any faster read.",
@@ -1307,11 +1310,12 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "--ram-var-mib selects 128 or 256 MiB. mkapfs and apfsck still run on the fresh image and only nonzero seed pages are embedded.",
   "Permit G3 and live ACM for timed graphics windows through 300 seconds.",
   "Add optional --small-reads to the short live G3 experiment and include 0038 launchd latency after the mapping trace.",
   "The compiled 24B156 CPU entry calculates the 128-byte target offset before the two CVAC loops and stores the initial phase after them. Check both operations in order.",
   "--cpus accepts 2, 4 or 8 in F46. More than two requires measured DRAM and the new kernel probes.",
-  "Limit live USB and G3 experiments to explicit transport builds with 80 seconds or less. The live mode skips the early reset.",
+  "Live USB and G3 support timed transport builds through 300 seconds. The live mode skips the early reset.",
   "In-house F44 only. Require the gated transport probe for ACM. Non-unique 1209:0001 is for private testing only and must never ship.",
   "--lab-transport-probe requires F44 fast reset. Request a CRC reset before publishing media after the capability sample.",
   "--lab-dram-12g requires the F46 dual-core high window. Replay on the original F46s ADT changed only chosen/dram-size and rejected five malformed or already corrected inputs.",

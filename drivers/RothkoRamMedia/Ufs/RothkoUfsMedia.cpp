@@ -22,7 +22,11 @@ static_assert(sizeof(IOBlockStorageDevice) == 144, "24B156 storage class size");
 static constexpr UInt64 kBlockBytes = 4096;
 #if ROTHKO_UFS_TRACE
 extern "C" unsigned rothkoVarSeed(void *, unsigned);
-static constexpr unsigned kVarBytes = 128U << 20;
+#ifdef ROTHKO_VAR_BYTES
+static constexpr unsigned kVarBytes = ROTHKO_VAR_BYTES;
+#else
+static constexpr unsigned kVarBytes = 0;
+#endif
 #endif
 static unsigned gOsReads, gSysReads, gAppReads;
 static unsigned gOsErrLogged, gSysErrLogged;
@@ -43,7 +47,7 @@ private:
     unsigned char *varBytes = nullptr;
 public:
     bool configureVar() {
-        if (ramBytes || blocks || varBytes || rothkoVarSeed(nullptr, 0) != kVarBytes) return false;
+        if (!kVarBytes || ramBytes || blocks || varBytes || rothkoVarSeed(nullptr, 0) != kVarBytes) return false;
         ioLock = IOLockAlloc();
         varBytes = static_cast<unsigned char *>(IOMalloc(kVarBytes));
         if (!ioLock || !varBytes) return false;

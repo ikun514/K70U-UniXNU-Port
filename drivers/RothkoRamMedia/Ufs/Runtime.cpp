@@ -79,13 +79,13 @@ extern "C" unsigned rothkoVarSeed(void *base, unsigned size)
 {
 #if __has_include("RamVar.h")
     if (base) {
-        if (size != (128U << 20)) return 0;
+        if (size != ROTHKO_VAR_BYTES) return 0;
         for (const auto &page : ramPages) {
             if (page.index >= size / 4096) return 0;
             memcpy(static_cast<unsigned char *>(base) + page.index * 4096, page.data, 4096);
         }
     }
-    return 128U << 20;
+    return ROTHKO_VAR_BYTES;
 #else
     (void)base;
     (void)size;
