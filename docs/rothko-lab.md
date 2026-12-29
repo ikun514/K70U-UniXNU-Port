@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46x](#f46x-八核短窗与跨簇中断验收)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46z](#f46z-八核长窗中途复位与目录创建失败)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1268,3 +1268,13 @@ c556158，K70U-F46w/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 II
 - WINDOW 97.389976..177.417712 秒，80.027736 秒，结束 call=100662。ACTIVE 7 次，间隔最大 21.125208 秒。GPT 早期一次 0x60102 重试恢复。未见 APPFAULT、APPTRAP、KSTATE、VMERR、VRERR、BIOERR、UTPEND 或 SIGBUS。无 Setup 样本、无 MCOMMIT 和 MREAD，FTHID 到 step=3。没有实触，也不能用本轮确认长窗显示、Setup 和温控稳定性。
 - USB 实收 203/204 包。81 个 RELOAD、89 个 SYSIO、21 个 CPUS、7 个 ACTIVE、3 个 FTHID 全部收到，还有起始进度和 WINDOW 开始。即使给最后两包最多 2 ms，最后一个 WINDOW 仍只在 pmsg 看到。USN 是提交到设备 FIFO 的计数。串口断开不能证明实验完成，以回 A 后的 CRC 为准。
 - 可用 python scripts/entry/check_smp.py PMSG --cpus 8 重放。检查单起点、CRC、窗口、每核计数及交接。传入错误核数 4 会拒绝。本轮按无调频温控的短窗约束收尾，不追加 240 秒测试。
+
+### F46z 八核长窗中途复位与目录创建失败
+
+14fdff9，K70U-F46z/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 a99f573d92623899cdfd2e49603b154a58b35dce37c21d6d38696b35455ae6c9。仅刷 boot_b。跳过未上机的 F46y。8 核，G3 Rate A x1，实时 ACM，300 秒目标，128 MiB 易失 Data，64 MiB SystemOS 小块缓存。ADB 第 365 秒恢复，Android A 第 381 秒就绪，Enforcing。单起点 300408 字节，remaining=5，CRC 正确，尾随 0。
+
+**首帧之前提前复位。** WINDOW 开始于 97.413567 秒，LAST 236.833250 秒，距开始 139.420 秒。没有 WINDOW 结束。K70PAN 记录 vnode_rele_ext 使用计数为负。32 组 CPUS 均见 7 个副核，最后八核均为 step=7、failure=0。FTHID 到 step=3，未见 Setup、MCOMMIT、MREAD 或 FTSEND。KSTATE、VMERR、APPFAULT、VRERR、BIOERR、UTPEND、SIGBUS 均未见，GPT LBA 1 的早期 0x60102 重试恢复。不能据 CRC 判定完成 300 秒。
+
+本机 24B156 共享缓存符号化显示，SpringBoard PID 30、418、438 均在 BaseBoardUI +0x33f0 触发 brk，首条由 SpringBoardHome +0x120150 调入。该断言分支指向 BSUIMappedImageCache.m 第 225 行的目录创建失败。此前 PID 1 调用 136363 返回 errno 28，其后 SpringBoard PID 402 和 logd 也有 ENOSPC。F46t 也曾记录 ENOSPC。扩大易失 Data 检验这一线索，尚不能断定 vnode 引用失衡与空间耗尽存在因果关系。
+
+策略读取 326.36 MiB/s。串口收到 236 条，81 个分卷头间隔 62.459 秒。SMALLIO 最后 679936 次请求，39135 次命中，约 5.76%。ACTIVE 第 1 到 2 次间隔 21.054474 秒，覆盖续期目标时刻的 PID 1 慢调用为 0，期间 SYSIO 仍在推进。续期由 spawn 和有事件的 kevent 返回驱动，间隔不能直接当作 CPU 卡死时间。
