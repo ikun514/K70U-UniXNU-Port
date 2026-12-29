@@ -928,3 +928,15 @@ PID 1 满 85 秒，末次 #17850 为 368 入口。HS-G1 104.83 MiB/s，ACCEPT、
 SpringBoard 标号 17 至 85 接收为 259，仍经 ControlCenterServices +0xed10 和 CoreServices +0x2b598。15 个 AddContext 入口的两个上下文均归属 backboardd（65）。门控 0x80010，六次 0xf7。未见 MSURFOP 0、MFBOP 4/5、MSWAP 或 MCOMMIT。启动图两层读回各 51,849 个非黑像素，pulse=5。
 
 PID 1 满 85 秒，末次 #19903 为 368 入口。HS-G1 104.85 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk3s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/32。未见 BREAK、FAIL、REASON 或 K70PAN。15:16:52 从 B 启动，单起点，首轮 445,601 字节，CRC 正确、剩余 5 次、尾随 0。362 秒 ADB，378 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
+
+### F46a 真机结果
+
+原生内核 `feb181d`，打包 `49507ea`，独立 RELEASE 固件 `e759131`，镜像 `K70U-F46a/boot.lab.bin`。[跨空洞窗口](linux-build.md#f46a-跨空洞窗口)。F45t 仅主机验证，已恢复 F45s 的 32 MiB 预分配 RAM Data、85 秒采样和原版 jetsam。原生 24,097,504 字节，严格预链接 93,618,176 字节，0 未解析、0 存根，214 个分支目标与 F45s 一致。ADT 16,372 字节，本地 AVB 验证 49,864,704 字节。只刷 boot_b，正常切槽。
+
+**XNU 实测可用 2496 MiB。** 本轮高地址发布前，在 DarwinBoot 分配点测得最大常规段从 0x48a00000 开始，长 0x1e500000（485 MiB），对齐后最大容量 0x1befc000（468,697,088 字节）。按旧 AllocateWindow 的判断，F45q / F45r 请求均没有合格候选，正常取得内存图后会返回 EFI_OUT_OF_RESOURCES。旧镜像没有直接留下返回码。
+
+EFISPAN 起点 0x16d004000、跨度 2560 MiB，EFIHOLE 唯一空洞为 0x1be000000 起的 64 MiB。MEMORY 为 2,617,245,696 字节，首次 579,769 页可用，调用 33,792 时仍有 471,451 页。HS-G1 和所有者认证策略保持不变，ACCEPT、SYS_MOUNT_OK /dev/disk1s1、DYLD_FLAGS_8、81/81 分卷正读和 SYS64K 均成立。RAMVAR 8/0/32。
+
+17 至 85 秒均见同一 lsd PID 110，末次 131,325 次调用，足迹 6,145,472 字节。未见 LSHIWAT 或 LSEXIT。目录组 lsd-dir 仍有两次 ENOENT，csstore 组有五次。SpringBoard PID 30 和 backboardd PID 65 存活到 85 秒。MSBWAIT 最晚仅采到 17 秒的接收 84，尚不能据此确认注册完成或同步等待解除。13 次 AddContext 入口均属于 PID 65，5 次 MRENDER 均为 0xf7，MSWAP 和 MCOMMIT 均为 0。PANEL 和 MIRROR 各读回 51,849 像素。副核 0，定时器 1。
+
+首轮 pmsg 449,356 字节，单次启动，尾标 CRC 正确。350 秒 ADB 恢复，363 秒 Android A 启动完成，Enforcing，B 重试和优先级均为 0。下一轮扩大读缓存和 RAM Data，按首次安装种子补目录，增加晚期接收和注册进展采样。专用编译机转为停机保留磁盘模式。
