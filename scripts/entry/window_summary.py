@@ -1,0 +1,84 @@
+"""Summarize observed graphics, Setup and input milestones in a retained F44 trace."""
+import argparse
+from collections import defaultdict
+from pathlib import Path
+
+from boot_trace import START, decode
+
+
+def summary(data):
+    if len(START.findall(data)) != 1:
+        raise ValueError("expected one boot")
+    tags = "K70PAN K70DAT KSTATE APPFAULT APPTRAP VMERR VRERR BIOERR UFSERR UTPEND".split()
+    wanted = set(tags + "RESET WINDOW ACTIVE MCOMMIT MREAD APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
+    rows = defaultdict(list)
+    for line in decode(data):
+        tag, _, rest = line.partition(" ")
+        if tag not in wanted:
+            continue
+        rows[tag].append(dict(item.split("=", 1) for item in rest.split() if "=" in item))
+
+    reset = rows["RESET"]
+    yield "CRC " + ("ok" if reset else "missing")
+    windows = rows["WINDOW"]
+    if not windows or windows[0]["state"] != "0":
+        yield "WINDOW missing start"
+        return
+    base = windows[0].get("us32")
+
+    def elapsed(row):
+        if base is None or "us32" not in row:
+            return "unknown"
+        seconds = ((int(row["us32"]) - int(base)) & 0xffffffff) / 1e6
+        return f"{seconds:.6f}s"
+
+    target = int(windows[0]["seconds"])
+    end = windows[-1]
+    duration = elapsed(end) if end["state"] == "1" else "missing end"
+    yield f"WINDOW target={target}s observed={duration}"
+    times = [int(r["us"]) for r in rows["ACTIVE"]]
+    if len(times) > 1:
+        gap = max(b - a for a, b in zip(times, times[1:]))
+        yield f"ACTIVE count={len(times)} max_gap={gap/1e6:.6f}s"
+
+    commits = rows["MCOMMIT"]
+    visible = [r for r in commits if int(r["nonblack"]) and int(r["pulse"])]
+    yield f"MCOMMIT samples={len(commits)} nonblack_with_pulse={len(visible)}"
+    if visible:
+        yield (f"Observed nonblack frames {visible[0]['sequence']}..{visible[-1]['sequence']} "
+               f"at {elapsed(visible[0])}..{elapsed(visible[-1])}")
+    reads = rows["MREAD"]
+    yield f"MREAD samples={len(reads)} mismatched_samples={sum(int(r['different']) != 0 for r in reads)}"
+
+    starts = {r["pid"]: r for r in rows["APPSTART"] if r["role"] == "Setup"}
+    live = {r["pid"]: r for r in rows["LIVE"] if r["role"] == "Setup"}
+    if not starts and not live:
+        yield "Setup not observed"
+    for pid in sorted(starts.keys() | live.keys(), key=int):
+        start = starts.get(pid, {})
+        first = elapsed(start)
+        last = live[pid]["seconds"] + "s" if pid in live else "unknown"
+        exits = [r for r in rows["CHILD"] if r["pid"] == pid]
+        watchdog = sum(r["namespace"] == "10" and int(r["reason32"]) == 0x8badf00d for r in exits)
+        yield (f"Setup pid={pid} start={first} last_live={last} "
+               f"observed_exits={len(exits)} watchdog={watchdog}")
+
+    client = any(r["step"] == "4" and r["result"] == "15" for r in rows["FTHID"])
+    sent = rows["FTSEND"]
+    accepted = [r for r in sent if r["result"] == "0"]
+    down, up = (sum(r["event"] == e for r in accepted) for e in ("0", "1"))
+    reports = max([len(accepted)] + [int(r["reports"]) for r in rows["FTSCAN"]])
+    yield (f"HID client_seen={client} reports_at_least={reports} sampled_down={down} "
+           f"sampled_up={up} sampled_errors={len(sent) - len(accepted)}")
+    yield " ".join(f"{tag}={len(rows[tag])}" for tag in tags)
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("pmsg", type=Path)
+    args = cli.parse_args()
+    try:
+        for message in summary(args.pmsg.read_bytes()):
+            print(message)
+    except (ValueError, KeyError) as exc:
+        cli.error(str(exc))

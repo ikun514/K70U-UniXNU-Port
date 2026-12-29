@@ -1624,6 +1624,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "Summarize CRC, elapsed window, sampled nonblack frames, Setup PIDs and HID bounds independently in window_summary.py.",
   "Verify 80, 240 or 300 s SMP windows. Retain 72 per-CPU snapshots and sample every 128th late presentation through frame 16384.",
   "Time PID 1 system calls over 250 ms. Track small transport hits independently of policy page hits. Host lowers DTR after the final WINDOW line.",
   "The compiled 24B156 CPU entry calculates the 128-byte target offset before the two CVAC loops and stores the initial phase after them. Check both operations in order.",

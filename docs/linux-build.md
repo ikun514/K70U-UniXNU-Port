@@ -560,8 +560,22 @@ MAIR 记录首个缓存头时的 MAIR_EL1。0037 在用户对齐错误且 AT 成
 只在隔离测试机上使用。USB 采用 [pid.codes 私测标识 1209:0001](https://pid.codes/1209/0001/)，不保证唯一，不得用于分发、量产或销售。保留 F44 的 trust-media、RAM Data、fast-reset、显示及 HID 参数。在 Windows 仅接一台测试机，重启前运行 `./scripts/entry/acm_monitor.ps1 -Timeout 300`。监听器只打开新出现且匹配的唯一串口并设置 DTR。数据为允许列表内的数值摘要，不接收调试命令。
 
 - `--lab-transport-probe` 在介质检查后测量当前 G1、两端能力和 USB 时钟，随即请求 CRC 复位。加 `--lab-acm` 后测试 USB0 高速 CDC-ACM 约 12 秒。
-- 再加 `--live-acm` 后最多等待 3 秒枚举并继续进入短窗。每行依次为主机相对秒、K70U、事件名、两个十进制计数、内核毫秒。RELOAD 为分卷号和 WDT 模式，SYSIO 为请求数和块数，CPUS 为请求和已启动的副核数，ACTIVE 为续期序号和调用数，WINDOW 的第一个值 0 开始、1 结束。USB 忙时可丢样，仍按 CRC 日志验收。
+- 再加 `--live-acm` 后最多等待 3 秒枚举并继续进入计时窗口。每行依次为主机相对秒、K70U、事件名、两个十进制计数、内核毫秒。RELOAD 为分卷号和 WDT 模式，SYSIO 为请求数和块数，CPUS 为请求和已启动的副核数，ACTIVE 为续期序号和调用数，WINDOW 的第一个值 0 开始、1 结束。USB 忙时可丢样，仍按 CRC 日志验收。
 - `--lab-g3` 在单通道 G1 Rate A 读回和两端能力检查后请求 G3。保持 Rate A、端接、通道和时钟。切换失败直接结束该次试验。只有明确启用时才会请求 G3。实时串口与 G3 支持最长 300 秒的图形窗口。长窗使用 `--graphics-seconds 300`。实时 MREAD 输出帧号与差异像素数，FTSCAN 输出轮询与成功报告数，FTSEND 输出事件与返回码。MCOMMIT 在前 48 帧之后每 128 帧采样一次，至第 16384 帧。
 - 打包使用 `--f44 --window-mib 2560 --ram-var LAYOUT --lab-dram-12g --cpus 8`。亦可指定 4 或 2。原 `--dual-core` 对应 2。四核和八核要求镜像中存在 SMPCORE 与 SMPHAND。短测保持 `--graphics-seconds 80`。目前没有调频温控。
 
 在准备好的构建树内核对 `python3 scripts/check-secondary-objects.py TREE` 的十个复位写入点与 34 页 PoC 清理，再检查 SMPCORE 各核 step、failure、timer、sgi 的首尾样本，核对 SMPHAND phase、affinity 和 PSCI 返回值。CPUS 的 timers 是位图，不能单凭位图判定各核中断是否持续增长。
+
+### 八核长窗与易失 Data 容量对照
+
+沿用 F46t 的触控和 CPU 合成选项，内核构建使用以下参数。打包时仍用 `--lab-dram-12g --cpus 8` 和原来的 `--ram-var LAYOUT`。容量选项只交给内核构建器。
+
+```sh
+--ram-var --ram-var-mib 256 --fast-reset --graphics-seconds 300 \
+  --boot-frame --mobile-display --cpu-compositor --focal-probe --focal-start --focal-hid \
+  --lab-transport-probe --lab-acm --live-acm --lab-g3 --small-reads
+```
+
+F46z 使用默认 128 MiB，F46aa 选择 256 MiB。构建器通过 mkapfs 创建新卷，运行 apfsck，检查 NXSB 逻辑块数，将卷容量写到 UfsConfig.h，只把非零种子页打入内核。设备端整卷预分配，重启后不保留。通过 RAMDIR2 的 capacity_mib 确认实机容量。小块缓存另占 64 MiB，位于 SystemOS 校验层下方。
+
+回 A 后用 `python scripts/entry/window_summary.py PMSG` 汇总显示、Setup、触控和异常，再运行 `python scripts/entry/check_smp.py PMSG --cpus 8` 核对 CRC、开始和结束标记及各核计数。以 WINDOW 起点计首帧，检查 MCOMMIT 的 nonblack 与 pulse、MREAD 的 different，按 PID 对照 Setup 的 APPSTART、LIVE 与 CHILD。FTSEND 返回 0 表示 HID 接收报告，控件级响应仍须与操作者观察对应。
