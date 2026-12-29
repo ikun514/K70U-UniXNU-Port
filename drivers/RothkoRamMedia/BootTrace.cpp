@@ -146,6 +146,13 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "RAWIO")) {
         static unsigned rawSamples;
         if (next(rawSamples) > 48) return 0;
+    } else if (same(kind, "BLKCALL")) {
+        static unsigned blocks;
+        ticket = next(blocks);
+        if (ticket > 24) return 0;
+        c = ticket;
+    } else if (same(kind, "BLKDONE")) {
+        if (!a || a > 24) return 0;
     } else if (same(kind, "SETWAIT") || same(kind, "SETFRAME")) {
         static unsigned waits, frames;
         if (same(kind, "SETWAIT") ? next(waits) > 32 : next(frames) > 384) return 0;
@@ -271,7 +278,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (!same(kind, "RESULT") && !same(kind, "RETURN")) {
         if (next(events) > 64) return 0;
     }
-    // Four hexadecimal fields. Only CALL/FAULT issue tickets. RETURN/RESULT
+    // Four hexadecimal fields. CALL, FAULT and BLKCALL issue tickets. RETURN/RESULT
     // carry the corresponding request ticket in field a, even across sleeps.
     char line[4 * 19];
     char *p = hex(line, ticket);

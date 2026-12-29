@@ -139,6 +139,9 @@ int main() {
     rothkoTrace35("FTRX", 2, 0, 33);
     rothkoTrace35("FTSEND", 2, 0, 81);
     rothkoTrace35("FTSCAN", 500, 2, 2);
+    unsigned copy = rothkoTrace35("BLKCALL", 0xfffffff00b406df4ULL, 3, 0);
+    assert(copy == 1);
+    rothkoTrace35("BLKDONE", copy, 1, 0);
     rothkoTrace35("SETWAIT", (208ULL << 32) | 252, 35, (47 << 16) | (2 << 8) | 1);
     rothkoTrace35("SETFRAME", 35, 0, 0x190000124ULL);
     rothkoTrace35("FTVOLT", 0, 12, 13);
@@ -628,6 +631,8 @@ def run(compiler):
         assert "FTRX sample=2 status=0 header=0x21" in lines
         assert "FTSEND event=2 result=0 presented=81" in lines
         assert "FTSCAN polls=500 reads=2 reports=2" in lines
+        assert "BLKCALL lr=0xfffffff00b406df4 shape=3 sample=1" in lines
+        assert "BLKDONE sample=1 copied=1 reserved=0" in lines
         assert "SETWAIT pid=208 seconds=252 receive=35 trap=47 options=2 frames=1 error=0" in lines
         assert "SETFRAME receive=35 index=0 pc=0x190000124" in lines
         assert "FTVOLT status=0 vio=12 va=13" in lines

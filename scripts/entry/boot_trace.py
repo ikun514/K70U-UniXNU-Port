@@ -75,6 +75,7 @@ FIELDS = {
     "LSSTACK": "pid frames error",
     "LSFRAME": "pid index pc",
     "LSTRAP": "pid pc esr",
+    "BLKCALL": "lr shape sample", "BLKDONE": "sample copied reserved",
     "SETWAIT": "pid seconds receive trap options frames error",
     "SETFRAME": "receive index pc",
     "LSWAIT": "pid seconds receive trap options frames error",

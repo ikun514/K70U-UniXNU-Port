@@ -45,6 +45,8 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0028-secondary-mmu-stages.patch",
     "patches/xnu/ios27/0029-setup-wait.patch",
     "patches/xnu/ios27/0030-iig-ptrauth-member-cast.patch",
+    "patches/xnu/ios27/0031-block-descriptor-pac.patch",
+    "patches/xnu/ios27/0032-action-block-trace.patch",
 )
 
 

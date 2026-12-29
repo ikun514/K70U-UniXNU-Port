@@ -1,0 +1,31 @@
+diff --git a/iokit/Kernel/IOUserServer.cpp b/iokit/Kernel/IOUserServer.cpp
+--- a/iokit/Kernel/IOUserServer.cpp
++++ b/iokit/Kernel/IOUserServer.cpp
+@@ -1396,8 +1396,27 @@
+ }
+ 
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++#endif
++
+ kern_return_t
+ OSAction::SetAbortedHandler(OSActionAbortedHandler handler)
+ {
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	// arm64e Block_layout: inspect only the descriptor field, not its target.
++	uintptr_t caller = (uintptr_t)__builtin_return_address(0);
++	uintptr_t descriptor = 0;
++	if (handler) {
++		__builtin_memcpy(&descriptor, (const uint8_t *)(const void *)handler + 24, sizeof(descriptor));
++	}
++	unsigned shape = !handler ? 0 : !descriptor ? 1 : (descriptor >> 48) == 0xffffU ? 2 : 3;
++	unsigned sample = rothkoTrace35("BLKCALL", VM_KERNEL_UNSLIDE(caller), shape, 0);
++#endif
+ 	ivars->abortedHandler = Block_copy(handler);
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	if (sample) {
++		rothkoTrace35("BLKDONE", sample, ivars->abortedHandler != NULL, 0);
++	}
++#endif
+ 	return kIOReturnSuccess;
+ }

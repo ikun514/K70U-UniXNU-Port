@@ -28,3 +28,5 @@ ios27/0027-setup-census.patch
 ios27/0028-secondary-mmu-stages.patch
 ios27/0029-setup-wait.patch
 ios27/0030-iig-ptrauth-member-cast.patch
+ios27/0031-block-descriptor-pac.patch
+ios27/0032-action-block-trace.patch
