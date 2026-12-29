@@ -1,0 +1,55 @@
+diff --git a/bsd/kern/kern_memorystatus.c b/bsd/kern/kern_memorystatus.c
+--- a/bsd/kern/kern_memorystatus.c
++++ b/bsd/kern/kern_memorystatus.c
+@@ -7269,6 +7269,17 @@
+ 		footprint_in_bytes = get_task_phys_footprint(proc_task(p));
+ 		memlimit_in_bytes  = (((uint64_t)p->p_memstat_memlimit) * 1024ULL * 1024ULL);   /* convert MB to bytes */
+ 		skip = (footprint_in_bytes <= memlimit_in_bytes);
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE) && CONFIG_JETSAM
++		/* Snapshot the exact operands before proc_ref can drop the lock.
++		 * Defer any output until after unlocking the process list. */
++		bool ls_candidate = !skip && !strncmp(p->p_comm, "lsd", sizeof(p->p_comm));
++		uint32_t ls_available = 0, ls_active = 0, ls_inactive = 0;
++		if (ls_candidate) {
++			ls_available = os_atomic_load(&memorystatus_available_pages, relaxed);
++			ls_active = (uint32_t)p->p_memstat_memlimit_active;
++			ls_inactive = (uint32_t)p->p_memstat_memlimit_inactive;
++		}
++#endif
+ 
+ #if CONFIG_FREEZE
+ 		if (!skip) {
+@@ -7310,6 +7321,15 @@
+ 				continue;
+ 			}
+ 
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE) && CONFIG_JETSAM
++			if (ls_candidate) {
++				extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++				rothkoTrace35("LSHIWAT", (unsigned)aPid, footprint_in_bytes, memlimit_in_bytes);
++				rothkoTrace35("LSBAND", ((uint64_t)(unsigned)aPid << 32) | aPid_ep,
++				    ((uint64_t)ls_active << 32) | ls_inactive, ls_available);
++				rothkoTrace35("LSPRESS", (unsigned)aPid, memstat_soft_threshold, memstat_critical_threshold);
++			}
++#endif
+ 			footprint_in_bytes = 0;
+ 			freed_mem = memorystatus_kill_proc(p, kMemorystatusKilledHiwat, jetsam_reason, &killed, &footprint_in_bytes); /* purged and/or killed 'p' */
+ 
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -329,6 +329,14 @@
+ 	rothkoTrace35("LIVE", (scan->phase << 8) | role, pid, threads);
+ 	if (role == 1 || role == 19)
+ 		rothko_receive_report(role == 1 ? &sb_wait : &ls_wait, pid, scan->phase, first, threads);
++#if CONFIG_MEMORYSTATUS
++	if (role == 19) {
++		rothkoTrace35("LSFOOT", ((uint64_t)pid << 32) | scan->phase,
++		    get_task_phys_footprint(proc_task(p)),
++		    ((uint64_t)(uint32_t)__atomic_load_n(&p->p_memstat_memlimit, __ATOMIC_RELAXED) << 32) |
++		    (uint32_t)__atomic_load_n(&p->p_memstat_effectivepriority, __ATOMIC_RELAXED));
++	}
++#endif
+ 	if (role == 19 && (scan->phase == 32 || scan->phase == 62 ||
+ 	    scan->phase == 77 || scan->phase == 97 || scan->phase == rothkoWindow())) {
+ 		extern void rothkoLsEvent(unsigned, unsigned, unsigned, unsigned, unsigned);

@@ -58,6 +58,10 @@ FIELDS = {
     "LSWORK": "pid calls syscall frames error",
     "LSWPC": "pid calls index pc",
     "LSLOOK": "pid group found noleaf failed last_error",
+    "LSFOOT": "pid seconds footprint limit_mb priority",
+    "LSHIWAT": "pid footprint limit_bytes",
+    "LSBAND": "pid priority active_mb inactive_mb available_pages",
+    "LSPRESS": "pid soft_pages critical_pages",
     "LSLIVE": "pid seconds calls",
     "LSKERN": "pid index offset",
     "LSEXIT": "pid namespace code",
@@ -275,6 +279,16 @@ def decode(log):
             pid, delivery, kill = words
             words = [pid, delivery >> 32 if delivery else -1,
                      (delivery >> 1) & 0x7fffffff, kill >> 32 if kill else -1]
+        if kind == "LSFOOT":
+            stamp, size, limits = words
+            words = [stamp >> 32, stamp & 0xffffffff, size, limits >> 32, limits & 0xffffffff]
+        if kind == "LSBAND":
+            stamp, limits, pages = words
+            words = [stamp >> 32, stamp & 0xffffffff, limits >> 32, limits & 0xffffffff, pages]
+        if kind in ("LSFOOT", "LSBAND"):
+            for i in ((3, 4) if kind == "LSFOOT" else (1, 2, 3)):
+                if words[i] >= 1 << 31:
+                    words[i] -= 1 << 32
         if kind == "LSLOOK":
             words = [v for pair in words for v in (pair >> 32, pair & 0xffffffff)]
         if kind in ("LSFAIL", "LSPATH"):

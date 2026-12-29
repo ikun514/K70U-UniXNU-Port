@@ -447,6 +447,10 @@ int main() {
     rothkoLsEvent(119, 3, lsdDir, 0, 0);
     rothkoLsEvent(119, 3, store, 0, 2);
     rothkoLsEvent(119, 7, 110, 0, 0);
+    rothkoTrace35("LSFOOT", (119ULL << 32) | 62, 12345678, (16ULL << 32) | 10);
+    rothkoTrace35("LSHIWAT", 119, 18000000, 16ULL << 20);
+    rothkoTrace35("LSBAND", (119ULL << 32) | 10, (16ULL << 32) | 0xffffffff, 12345);
+    rothkoTrace35("LSPRESS", 119, 13500, 4096);
     rothkoTrace35("LSWORK", (119ULL << 32) | 512, 220, 1ULL << 32);
     rothkoTrace35("LSWPC", (119ULL << 32) | 512, 0, 0x190000024ULL);
     fwrite(page+3, 1, page[1], stdout);
@@ -662,6 +666,10 @@ def run(compiler):
             assert "LSLOOK system-catalog pid=119 group=18 found=1 noleaf=0 failed=0 last_error=0" in ls
             assert "LSLOOK lsd-dir pid=119 group=19 found=0 noleaf=1 failed=0 last_error=0" in ls
             assert "LSLOOK csstore pid=119 group=20 found=0 noleaf=0 failed=1 last_error=2" in ls
+            assert "LSFOOT pid=119 seconds=62 footprint=12345678 limit_mb=16 priority=10" in ls
+            assert "LSHIWAT pid=119 footprint=18000000 limit_bytes=16777216" in ls
+            assert "LSBAND pid=119 priority=10 active_mb=16 inactive_mb=-1 available_pages=12345" in ls
+            assert "LSPRESS pid=119 soft_pages=13500 critical_pages=4096" in ls
             assert "LSLIVE pid=119 seconds=110 calls=0" in ls
             assert "LSWORK pid=119 calls=512 syscall=220 frames=1 error=0" in ls
             assert "LSWPC pid=119 calls=512 index=0 pc=0x190000024" in ls

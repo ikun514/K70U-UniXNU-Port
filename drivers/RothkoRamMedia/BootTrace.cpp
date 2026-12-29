@@ -132,6 +132,10 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "MPOWER") || same(kind, "MWAIT")) {
         static unsigned powers, waits;
         if (next(same(kind, "MPOWER") ? powers : waits) > 8) return 0;
+    } else if (same(kind, "LSFOOT") || same(kind, "LSHIWAT") ||
+               same(kind, "LSBAND") || same(kind, "LSPRESS")) {
+        static unsigned lsmem;
+        if (next(lsmem) > 96) return 0;
     } else if (same(kind, "RAWIO")) {
         static unsigned rawSamples;
         if (next(rawSamples) > 48) return 0;
