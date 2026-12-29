@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "F46i adds the Setup process name to the timed census. All 130 pinned patches apply.",
   "Explicit --focal-probe requires timed CPU compositor on the N12 36 lab phone.",
   "F46g adds 0026-display-fault.patch on top of the single-core F46f profile.",
   "Optional 300 second window for the CPU compositor after F46d.",
@@ -88,6 +89,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "130 patches applied. Host trace, display, SPI6 power and handoff tests passed. Phone verification pending."},
   {kind = "host", reference = "docs/linux-build.md", command = "zig c++ -std=c++17 -Wall -Werror kits/rothko/test_focal_spi.cpp -o TEST && TEST", revision = "4bc19e5bc46433a2eebd6bcd512b133573450648", result = "SPI6 FIFO read packets and synthetic regulator state checks passed. Trace and handoff tests passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "300bd607557e13685d876b0adbe3a8a5f72eb835", result = "129 patches applied to the pinned 24B156 tree. Host trace test decodes APPFAULT."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "d7d1fce14f67c393e76888812660ea457f59f8bb", result = "128 patches applied to the pinned 24B156 tree. Host trace checks through 300 seconds passed."},
@@ -560,6 +562,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Guarded optional FT3683 start in the service snapshot, no change to media transfers.",
   "F46h ACCEPT and 81/81 positive shared cache reads. One lsd to 300 seconds and 221 app hashes.",
   "SPI6 probe is independent of the HS-G1 transfer path. No persistent input state.",
   "One lsd instance to 300 seconds, 708105 calls, 221 distinct app hashes. No LSEXIT or LSHIWAT.",
@@ -693,6 +696,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "130 patches applied. Host trace, display, SPI6 power and handoff tests passed. Phone verification pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "a04eb88e7041606ad87bb318b23c513034c3634a", result = "K70U-F46h/boot.lab.bin. The owner observed iOS UI on the physical panel. No interaction yet."},
   {kind = "host", reference = "docs/linux-build.md", command = "zig c++ -std=c++17 -Wall -Werror kits/rothko/test_focal_spi.cpp -o TEST && TEST", revision = "4bc19e5bc46433a2eebd6bcd512b133573450648", result = "SPI6 FIFO read packets and synthetic regulator state checks passed. Trace and handoff tests passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "300bd607557e13685d876b0adbe3a8a5f72eb835", result = "K70U-F46g/boot.lab.bin. Repeated hardware triggers from backboardd. Possible home indicator observed. Touch and full panel presentation still unverified."},
@@ -848,6 +852,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Verified the unchanged 24B156 packed display ABI and 28 handoff reads with the extended decoder.",
   "F46h panel photo confirms the iOS status bar, lower prompt, home indicator and round button. Both framebuffers agreed on six samples through frame 49, including 4831 to 5044 nonblack pixels in the bottom 128 rows.",
   "F46h bounds nonblack pixels in the readback and counts the bottom 128 rows.",
   "F46g first real DSI0 submissions. At least 48 BGRA swaps and 48 MCOMMIT pulses, 7161 to 13328 nonblack pixels. First three complete readbacks match, no differing pixels. Pulse 5 leaves panel completion unconfirmed.",
@@ -953,6 +958,7 @@ limits = [
 ]
 next_action = ["Keep 2496 MiB usable and stock jetsam. Expand the read cache and RAM Data directory coverage, then check registration and SpringBoard wait stacks."]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "130 patches applied. Host trace, display, SPI6 power and handoff tests passed. Phone verification pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "a04eb88e7041606ad87bb318b23c513034c3634a", result = "K70U-F46h/boot.lab.bin. The owner observed iOS UI on the physical panel. No interaction yet."},
   {kind = "host", reference = "docs/linux-build.md", command = "zig c++ -std=c++17 -Wall -Werror kits/rothko/test_focal_spi.cpp -o TEST && TEST", revision = "4bc19e5bc46433a2eebd6bcd512b133573450648", result = "SPI6 FIFO read packets and synthetic regulator state checks passed. Trace and handoff tests passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "300bd607557e13685d876b0adbe3a8a5f72eb835", result = "K70U-F46g/boot.lab.bin. Repeated hardware triggers from backboardd. Possible home indicator observed. Touch and full panel presentation still unverified."},
@@ -1062,6 +1068,7 @@ inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Optional --focal-probe for N12 36. No input reports until HID and transport verification."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
+  "FT3683 cold start requires --focal-start and --focal-probe. Check GPIO232, reset latch, gate, VANT18 selector 12 and VCN33_3 selector 13. Only enable analog then IO at the existing settings.",
   "F46h N12 36 handoff has both rails disabled, GPIO3 low, SPI6 pins 0x2202, clock 7 ungated. ID skipped as intended. Verify voltage selectors before power-up.",
   "Namespaced SPI6 gate bit 18 after kernel build exposed a collision. No PMIC programming or firmware updates.",
   "Android A FT3683 SPI6 mode 0, 15 MHz, GPIO reset 3 and IRQ 4. Host tests cover ID reads, CRC, timeout and rail state. Hardware result pending.",
@@ -1073,6 +1080,7 @@ completion = ["Verify UI hit targets and key wake across lock cycles."]
 limits = ["Provider census only. No device evidence for working input."]
 next_action = ["Verify the active report type and length on this FocalTech panel before connecting a read-only SPI transport."]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "130 patches applied. Host trace, display, SPI6 power and handoff tests passed. Phone verification pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "a04eb88e7041606ad87bb318b23c513034c3634a", result = "K70U-F46h/boot.lab.bin. The owner observed iOS UI on the physical panel. No interaction yet."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "a04eb88e7041606ad87bb318b23c513034c3634a", result = "F46h synthetic FTID and MBOX decode passed, SPI6 probe requires live handoff checks."},
   {kind = "host", reference = "docs/linux-build.md", command = "zig c++ -std=c++17 -Wall -Werror kits/rothko/test_focal_spi.cpp -o TEST && TEST", revision = "4bc19e5bc46433a2eebd6bcd512b133573450648", result = "SPI6 FIFO read packets and synthetic regulator state checks passed. Trace and handoff tests passed."},
@@ -1164,6 +1172,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46i opt-in guarded start requires the timed CPU compositor build.",
   "F46h prelink 93618176 bytes, 214 branches checked, zero missing and stubbed. Local AVB verified 49872896 bytes.",
   "F46h stages the SPI6 header only on request and retains all existing compositor dependencies.",
   "F46g native 24115376 and prelinked 93618176 bytes, 214 branches, local AVB verified 49872896 bytes.",
@@ -1294,6 +1303,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "130 patches applied. Host trace, display, SPI6 power and handoff tests passed. Phone verification pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "a04eb88e7041606ad87bb318b23c513034c3634a", result = "K70U-F46h/boot.lab.bin. The owner observed iOS UI on the physical panel. No interaction yet."},
   {kind = "host", reference = "docs/linux-build.md", command = "zig c++ -std=c++17 -Wall -Werror kits/rothko/test_focal_spi.cpp -o TEST && TEST", revision = "4bc19e5bc46433a2eebd6bcd512b133573450648", result = "SPI6 FIFO read packets and synthetic regulator state checks passed. Trace and handoff tests passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "300bd607557e13685d876b0adbe3a8a5f72eb835", result = "K70U-F46g/boot.lab.bin. Repeated hardware triggers from backboardd. Possible home indicator observed. Touch and full panel presentation still unverified."},
@@ -1445,6 +1455,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "FTVOLT, FTSTART and Setup role 20 verified with synthetic traces.",
   "F46h 300 second census includes SpringBoard, backboardd, mobileactivationd and lsd. No Setup role in this capture. No APPFAULT or APPTRAP.",
   "FTPINS, FTPOWER, FTBUS, FTID and MBOX trace fields. No contact or pixel content logged.",
   "All 53 sampled heads passed identity and had changed headers. No repeat of the F46f SIGBUS during 300 seconds. SpringBoard and backboardd alive at end.",
@@ -1581,6 +1592,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "130 patches applied. Host trace, display, SPI6 power and handoff tests passed. Phone verification pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "a04eb88e7041606ad87bb318b23c513034c3634a", result = "K70U-F46h/boot.lab.bin. The owner observed iOS UI on the physical panel. No interaction yet."},
   {kind = "host", reference = "docs/linux-build.md", command = "zig c++ -std=c++17 -Wall -Werror kits/rothko/test_focal_spi.cpp -o TEST && TEST", revision = "4bc19e5bc46433a2eebd6bcd512b133573450648", result = "SPI6 FIFO read packets and synthetic regulator state checks passed. Trace and handoff tests passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "300bd607557e13685d876b0adbe3a8a5f72eb835", result = "K70U-F46g/boot.lab.bin. Repeated hardware triggers from backboardd. Possible home indicator observed. Touch and full panel presentation still unverified."},
