@@ -80,6 +80,9 @@ def app_disk(manifest):
     return data
 
 
+WINDOW_MIB = (384, 768)
+
+
 def add_ram_layout(adt, layout, window_mib=None):
     """Keep the locally exported startup metadata in the signed handoff only."""
     from unixnu.devicetree import node
@@ -112,7 +115,7 @@ def add_ram_layout(adt, layout, window_mib=None):
     if window_mib is not None:
         # DarwinBoot must allocate the entire window as conventional memory.
         # Do not select a base, add exclusions or extend an existing span.
-        require(window_mib == 384 and not any(k.startswith("darwinboot-") for k in chosen),
+        require(window_mib in WINDOW_MIB and not any(k.startswith("darwinboot-") for k in chosen),
                 "expected the unmodified F44 contiguous-window handoff")
         extra.append(("darwinboot-memory-size", struct.pack("<Q", window_mib * MIB)))
     chosen.update(extra)
@@ -214,7 +217,7 @@ def main():
     cli.add_argument("--ram-var", type=Path, metavar="LAYOUT", help="local var_input.py --layout for RAM Data")
     cli.add_argument("--display-node", action="store_true",
                      help="describe the Rothko internal display in the F44v timed handoff")
-    cli.add_argument("--window-mib", type=int, choices=(384,),
+    cli.add_argument("--window-mib", type=int, choices=WINDOW_MIB,
                      help="request a larger contiguous DarwinBoot allocation with --f44 --ram-var")
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--f44", action="store_true",
