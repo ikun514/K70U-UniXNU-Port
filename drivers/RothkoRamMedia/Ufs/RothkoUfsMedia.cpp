@@ -303,9 +303,40 @@ void touchIdentity()
     unsigned io = rail(pmif, 0x1c87);
     unsigned analog = io == 2 ? 2 : rail(pmif, 0x1c23);
     rothkoTrace35("FTPOWER", io, analog, (gpio.read(0) >> 3) & 3);
-    // Characterize a cold handoff without changing PMIC, reset or pinmux.
+#if defined(ROTHKO_FOCAL_START)
+    // The F46h handoff holds GPIO3 low as an output and GPIO232 (CS) in GPIO mode.
+    // Keep reset asserted throughout power-up. Do not reprogram the clock tree.
+    if (io || analog || mode || pins != 0x2202 || select != 7 || gated ||
+        ((gpio.read(0) >> 3) & 3) != 1 || (gpio.read(0x100) & 8) || (levels & 1)) {
+        rothkoTrace35("FTSTART", 1, 0, 0);
+        return;
+    }
+    FTPage pads(0x11f90000);
+    if (!pads.p) { rothkoTrace35("FTSTART", 2, 0, 0); return; }
+    unsigned vio, va;
+    unsigned rc = startRails(pmif, vio, va);
+    rothkoTrace35("FTVOLT", rc, vio, va);
+    if (rc) return;
+    pads.write(0x54, (1u << 3) | (15u << 9)); // GPIO4 and SPI6 input enable
+    pads.write(0x88, 1u << 3);
+    pads.write(0x98, 1u << 3);
+    gpio.write(0x4d4, 2); // GPIO232 mode 0 -> 2, other pins untouched
+    pins = ((gpio.read(0x4c0) >> 28) & 15) | ((gpio.read(0x4d0) & 0xfff) << 4);
+    io = rail(pmif, 0x1c87);
+    analog = io == 2 ? 2 : rail(pmif, 0x1c23);
+    rothkoTrace35("FTSTART", 3, pins, (io << 4) | analog);
+    if (pins != 0x2222 || io != 1 || analog != 1) return;
+    IOSleep(15);
+    gpio.write(0x104, 1u << 3);
+    IOSleep(150);
+    levels = (gpio.read(0x200) >> 3) & 3;
+    rothkoTrace35("FTSTART", 4, levels, (gpio.read(0x100) >> 3) & 1);
+    if (!(gpio.read(0x100) & 8)) return;
+#else
+    // Passive F46h observation never changes PMIC, reset or pinmux.
     if (io != 1 || analog != 1 || mode || !(levels & 1) || pins != 0x2222 ||
         (select & 0x80)) return;
+#endif
     FTPage spi(0x11016000);
     if (!spi.p) return;
     if (gated) peri.write(0x28, RothkoFT::gate);

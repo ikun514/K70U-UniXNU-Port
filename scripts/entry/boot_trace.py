@@ -16,7 +16,7 @@ SERVICES = (
 )
 ROLES = ("unknown", "SpringBoard", "backboardd", "WindowServer", "mobileactivationd",
          "securityd", "keybagd", "runningboardd", "watchdogd", "trustd", "notifyd",
-         "logd", "coreauthd", "usermanagerd", "configd", "launchservicesd", "mediaserverd", "xpcproxy", "applekeystored", "lsd")
+         "logd", "coreauthd", "usermanagerd", "configd", "launchservicesd", "mediaserverd", "xpcproxy", "applekeystored", "lsd", "Setup")
 IO_CLASSES = (
         "other", "IOService", "IOFramebuffer", "IOMobileFramebuffer",
         "IOMobileFramebufferService", "IOMobileFramebufferAP", "IOMobileFramebufferLegacy",
@@ -98,6 +98,7 @@ FIELDS = {
     "MSEND": "pid seconds receiver depth limit msgid", "AKSPID": "pid event result",
     "AKSSTATE": "event selector result", "MSWAP": "pid check format",
     "FTPINS": "mux mode levels", "FTBUS": "step select gated",
+    "FTVOLT": "status vio va", "FTSTART": "step a b",
     "FTPOWER": "io analog directions", "FTID": "status high low",
     "MBOX": "sequence left top right bottom last128",
     "MQUEUE": "layers validated full", "MREAD": "sequence nonblack different",

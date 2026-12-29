@@ -28,14 +28,41 @@ template<class IO> bool wait(IO &io, unsigned off, unsigned mask, unsigned expec
 }
 
 // PMIF-P read transaction, MT6373 SID 5. Acknowledge only our valid reply.
+template<class IO> unsigned pmicRead(IO &pmif, unsigned address)
+{
+    if ((address != 0x1c87 && address != 0x1c23 && address != 0x1e99 && address != 0x1e19) ||
+        !wait(pmif, 0x8a8, 14, 0)) return 256;
+    pmif.write(0x880, (3u << 30) | (5u << 24) | address);
+    if (!wait(pmif, 0x8a8, 14, 12)) return 256;
+    unsigned value = pmif.read(0x894) & 255;
+    pmif.write(0x8a4, 1);
+    return wait(pmif, 0x8a8, 14, 0) ? value : 256;
+}
+
 template<class IO> unsigned rail(IO &pmif, unsigned address)
 {
-    if ((address != 0x1c87 && address != 0x1c23) || !wait(pmif, 0x8a8, 14, 0)) return 2;
-    pmif.write(0x880, (3u << 30) | (5u << 24) | address);
-    if (!wait(pmif, 0x8a8, 14, 12)) return 2;
-    unsigned enabled = pmif.read(0x894) & 1;
-    pmif.write(0x8a4, 1);
-    return wait(pmif, 0x8a8, 14, 0) ? enabled : 2;
+    if (address != 0x1c87 && address != 0x1c23) return 2;
+    unsigned value = pmicRead(pmif, address);
+    return value == 256 ? 2 : value & 1;
+}
+
+// Only VCN33_3 then VANT18, fixed by this board's FDT. Never write a selector.
+template<class IO> unsigned startRails(IO &pmif, unsigned &io, unsigned &analog)
+{
+    io = pmicRead(pmif, 0x1e99);
+    analog = io > 255 ? 256 : pmicRead(pmif, 0x1e19);
+    if (io > 255 || analog > 255 || (io & 15) != 12 || (analog & 15) != 13) return 1;
+    if (rail(pmif, 0x1c23) != 0 || rail(pmif, 0x1c87) != 0) return 2;
+    for (unsigned i = 0; i < 2; ++i) {
+        unsigned address = i ? 0x1c87 : 0x1c23;
+        unsigned value = pmicRead(pmif, address);
+        if (value > 255 || (value & 1)) return 3 + i;
+        pmif.write(0x884, value | 1);
+        pmif.write(0x880, (3u << 30) | (1u << 29) | (5u << 24) | address);
+        pmif.delay(1000);
+        if (pmicRead(pmif, address) != (value | 1)) return 5 + i;
+    }
+    return 0;
 }
 
 // Short, single-packet FIFO read. No DMA, interrupts or indefinite polling.

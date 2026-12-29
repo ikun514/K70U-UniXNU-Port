@@ -23,9 +23,56 @@ struct Fake {
     }
     void delay(unsigned n) { delays += n; }
 };
+struct PMIC {
+    unsigned state = 0, data = 0, result = 0, writes = 0;
+    unsigned vio = 12, va = 13, io = 0x40, analog = 0x80;
+    bool ignore = false;
+    void write(unsigned off, unsigned v) {
+        if (off == 0x8a4) { assert(state == 12 && v == 1); state = 0; return; }
+        assert(state == 0);
+        if (off == 0x884) { data = v; return; }
+        assert(off == 0x880);
+        if ((v >> 16) == 0xe500) {
+            assert(writes < 2 && v == (writes ? 0xe5001c87 : 0xe5001c23));
+            unsigned &reg = writes++ ? io : analog;
+            assert(data == (reg | 1));
+            if (!ignore) reg = data;
+            return;
+        }
+        assert((v >> 16) == 0xc500);
+        state = 12;
+        switch (v & 65535) {
+        case 0x1e99: result = vio; break;
+        case 0x1e19: result = va; break;
+        case 0x1c87: result = io; break;
+        case 0x1c23: result = analog; break;
+        default: assert(false);
+        }
+    }
+    unsigned read(unsigned off) {
+        if (off == 0x8a8) return state;
+        assert(off == 0x894 && state == 12);
+        return result;
+    }
+    void delay(unsigned) {}
+};
 int main() {
     using namespace RothkoFT;
     unsigned value = 0;
+    for (unsigned i = 0; i < 7; ++i) {
+        PMIC pm;
+        unsigned a, b;
+        if (i == 1) pm.va = 12;
+        if (i == 2) pm.vio = 13;
+        if (i == 3) pm.io |= 1;
+        if (i == 4) pm.analog |= 1;
+        if (i == 5) pm.state = 2;
+        if (i == 6) pm.ignore = true;
+        unsigned rc = startRails(pm, a, b);
+        assert(rc == (i == 0 ? 0 : i == 6 ? 5 : (i == 3 || i == 4) ? 2 : 1));
+        assert(pm.writes == (i == 0 ? 2 : i == 6 ? 1 : 0));
+        if (!rc) assert(pm.io == 0x41 && pm.analog == 0x81 && a == 12 && b == 13);
+    }
     Fake io;
     assert(rail(io,0x1c87)==1 && io.state==0);
     io.railValue = 0;

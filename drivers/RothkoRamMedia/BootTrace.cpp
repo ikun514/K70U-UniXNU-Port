@@ -193,6 +193,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned replies;
         if (next(replies) > 8) return 0;
     } else if (same(kind, "FTBUS") || same(kind, "FTPINS") || same(kind, "FTPOWER") ||
+               same(kind, "FTVOLT") || same(kind, "FTSTART") ||
                same(kind, "FTID") || same(kind, "MBOX") || same(kind, "MREAD")) {
         static unsigned observations;
         if (next(observations) > 48) return 0;

@@ -135,6 +135,8 @@ int main() {
     rothkoTrace35("MCLIENT", 65, 0, 0);
     rothkoTrace35("MSWAP", 65, 0, 0x42475241);
     rothkoTrace35("APPFAULT", 65, 2, 0x1234000);
+    rothkoTrace35("FTVOLT", 0, 12, 13);
+    rothkoTrace35("FTSTART", 3, 8738, 17);
     rothkoTrace35("MBOX", 1, (400ULL<<48)|(2600ULL<<32)|(820<<16)|2670, 7200);
     rothkoTrace35("FTID", 0, 54, 131);
     rothkoTrace35("MQUEUE", 1, 1, 0);
@@ -170,6 +172,7 @@ int main() {
     rothkoTrace35("EXEC", 9, rothkoJobId("/usr/libexec/logd"), 0);
     rothkoTrace35("SPAWN", 10, rothkoJobId("/private/hidden"), 2);
     rothkoTrace35("LIVE", (7 << 8) | 4, 40, (3ULL << 48) | (2ULL << 32) | (1 << 16) | 2);
+    rothkoTrace35("LIVE", (260 << 8) | 20, 151, 0xffffULL << 48);
     rothkoTrace35("LIVE", (2 << 8) | 2, 35, 0xffffULL << 48);
     rothkoTrace35("APPCALL", 40, 250, (375ULL << 32) | 0xffffffff);
     rothkoIORequest("SpringBoard", "IOFIND", "IOMobileFramebuffer", 0, 0xe00002f0);
@@ -614,6 +617,8 @@ def run(compiler):
         assert "MCLIENT pid=65 type=0 result=0" in lines
         assert "MSWAP pid=65 check=0 format=1111970369" in lines
         assert "APPFAULT pid=65 code=2 far=0x1234000" in lines
+        assert "FTVOLT status=0 vio=12 va=13" in lines
+        assert "FTSTART step=3 a=8738 b=17" in lines
         assert "MBOX sequence=1 left=400 top=2600 right=820 bottom=2670 last128=7200" in lines
         assert "FTID status=0 high=54 low=131" in lines
         assert "MQUEUE layers=1 validated=1 full=0" in lines
@@ -732,6 +737,7 @@ def run(compiler):
                          "SPAWN pid=10 job=0 error=2",
                          "CHILD pid=9 status=11 namespace=2 reason32=11",
                          "LIVE seconds=7 role=mobileactivationd pid=40 threads=3 waiting=2 first_state=1 first_hint=2",
+                         "LIVE seconds=260 role=Setup pid=151 threads=unknown",
                          "LIVE seconds=2 role=backboardd pid=35 threads=unknown",
                          "APPCALL pid=40 calls=250 syscall=375 error=pending",
                          "REGISTRY call=731 providers=36 loaded=24704 classes=IOSurfaceRoot,IOCPU,IOMedia",
