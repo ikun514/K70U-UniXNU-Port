@@ -807,3 +807,11 @@ F45h、F45i、F45i2 连续三轮停在首次换帧前，暂停实测等待复盘
 SpringBoard 首线程第 52 至 80 秒采到的接收序号为 261，复核栈仍经过 ControlCenterServices +0xed10、CoreServices +0x2b598 和 xpc_connection_send_message_with_reply_sync。七个查询周期共 10 个 AddContext 入口，均归属 backboardd，门控 0x80010，六次清理 0xf7。未见 MSURFOP 0、MFBOP 4/5、MKICK、MSWAP、MCOMMIT。两层读回各 51,849 个非黑像素，pulse=5。按日志判断，未请求目视。
 
 PID 1 满 80 秒，最后 #19313，系统调用 368 入口。HS-G1 104.83 MiB/s，ACCEPT，本轮 SYS_MOUNT_OK: /dev/disk3s1，DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。未见 BREAK、FAIL、REASON 或 K70PAN。11:15:54 从 B 启动，单起点，首轮 429,070 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，368 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
+
+### F45k 真机结果
+
+源码 `f595c4c`，镜像 `K70U-F45k/boot.lab.bin`。[投递栈](linux-build.md#f45k-定位-sigkill-投递来源)。原生 24,094,976 字节，严格预链接 93,618,176 字节，0 未解析、0 存根，214 个原生分支与 F45j 一致。AVB 验证 49,856,512 字节。临时云机和启动盘确认删除。仅刷 boot_b，正常切槽。
+
+首轮未见 lsd 的 EXEC、LSEXIT 或 LSKERN。SpringBoard 首线程第 7 至 37 秒都在第 30 次接收，67 秒才采到第 84 次。backboardd 两个实例（65、113）都以 SIGKILL 结束，SpringBoard（29）退出后另两个实例（116、118）也以 SIGKILL 结束。没有 AddContext、MSWAP 或 MCOMMIT。两层读回各 51,849 个非黑像素，pulse=5。此轮不能据此判断 lsd 是否恢复。下一轮直接用机内同一镜像控制构建差异。
+
+PID 1 满 80 秒，最后 #16944，系统调用 368 入口。HS-G1 104.95 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk2s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。未见 BREAK、FAIL、REASON 或 K70PAN。11:38:02 从 B 启动，单起点，首轮 392,391 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，371 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。

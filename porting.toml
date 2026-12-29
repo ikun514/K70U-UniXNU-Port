@@ -125,6 +125,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F45k first run 392391 bytes with valid CRC. ADB 356 s, Android A 371 s, B retries and priority zero.",
   "F45k preserves reset CRC and panel readback checks.",
   "F45j first attempt 429070 bytes with valid CRC. ADB 356 s, Android A 368 s. B retries and priority zero.",
   "F45j retains first-attempt reset and frame readback.",
@@ -220,6 +221,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "K70U-F45k/boot.lab.bin. Earlier exits, no lsd observation. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "Host replay verified first sender retention, zero and oversized stack counts and unsigned 32-bit text offsets."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b9fe6c9dbc7daad7520315b180e1ccecd4965a93", result = "K70U-F45j/boot.lab.bin. Twelve matching SIGKILL exits in lsd. No external sender identified. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "b9fe6c9dbc7daad7520315b180e1ccecd4965a93", result = "Trace replay passed with 64-bit reasons, absent vs PID 0, ring rollover and per-PID isolation. No device claim from replay."},
@@ -434,6 +436,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F45k HS-G1 104.95 MiB/s. ACCEPT, disk2s1, 81/81, SYS64K, RAMVAR 8/0/31.",
   "F45k keeps failure history and fixed startup directories unchanged.",
   "F45j HS-G1 104.83 MiB/s. ACCEPT, disk3s1, 81/81, SYS64K, RAMVAR 8/0/31. Five recorded failed namei calls per lsd under /usr and /Library.",
   "F45j classifies failed lookups after namei retries and distinguishes the writable var prefixes without logging path strings.",
@@ -533,6 +536,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "K70U-F45k/boot.lab.bin. Earlier exits, no lsd observation. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "Host replay verified first sender retention, zero and oversized stack counts and unsigned 32-bit text offsets."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b9fe6c9dbc7daad7520315b180e1ccecd4965a93", result = "K70U-F45j/boot.lab.bin. Twelve matching SIGKILL exits in lsd. No external sender identified. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "b9fe6c9dbc7daad7520315b180e1ccecd4965a93", result = "Trace replay passed with 64-bit reasons, absent vs PID 0, ring rollover and per-PID isolation. No device claim from replay."},
@@ -654,6 +658,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F45k first run lost both backboardd instances before tracked display activity. No AddContext, swap or commit.",
   "F45k keeps F45i2 AddContext and SpringBoard wait evidence for comparison.",
   "F45j SpringBoard receive 261 remains in the synchronous LaunchServices call through 80 s. Ten sampled context entries all belong to backboardd. No swap or commit.",
   "F45j retains the F45i2 context probes and SpringBoard wait census.",
@@ -726,6 +731,7 @@ limits = [
 ]
 next_action = ["Trace the kernel path that issues SIGKILL in lsd and check the LaunchServices reply before tracking new SpringBoard layers."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "K70U-F45k/boot.lab.bin. Earlier exits, no lsd observation. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "Host replay verified first sender retention, zero and oversized stack counts and unsigned 32-bit text offsets."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b9fe6c9dbc7daad7520315b180e1ccecd4965a93", result = "K70U-F45j/boot.lab.bin. Twelve matching SIGKILL exits in lsd. No external sender identified. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "b9fe6c9dbc7daad7520315b180e1ccecd4965a93", result = "Trace replay passed with 64-bit reasons, absent vs PID 0, ring rollover and per-PID isolation. No device claim from replay."},
@@ -898,6 +904,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F45k native 24094976 bytes. Strict 93618176, zero unresolved or stubbed, 214 targets match F45j. AVB verified 49856512 bytes.",
   "F45k resolved all 121 patches.",
   "F45j native 24094696 bytes. Strict 93618176, zero unresolved or stubbed. 214 targets match F45i2. AVB verified 49856512 bytes.",
   "F45j resolved 121 patches including 0018-lsd-exit.",
@@ -994,6 +1001,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "K70U-F45k/boot.lab.bin. Earlier exits, no lsd observation. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "Host replay verified first sender retention, zero and oversized stack counts and unsigned 32-bit text offsets."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b9fe6c9dbc7daad7520315b180e1ccecd4965a93", result = "K70U-F45j/boot.lab.bin. Twelve matching SIGKILL exits in lsd. No external sender identified. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "b9fe6c9dbc7daad7520315b180e1ccecd4965a93", result = "Trace replay passed with 64-bit reasons, absent vs PID 0, ring rollover and per-PID isolation. No device claim from replay."},
@@ -1111,6 +1119,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F45k first 80 s run did not capture any lsd exec or signal. PIDs 65 and 113 were killed, SpringBoard 29 exited and 116 and 118 received SIGKILL. Recheck identical image for timing variation.",
   "F45k takes bounded kernel text offsets at first SIGKILL delivery to lsd. The signal path does not emit log records.",
   "F45j all 12 lsd exits report namespace 2 code 9, self PID as sender and delivery context, no direct kill caller, no CS_KILLED or jetsam flags. Identical kevent_id exit stacks. The kernel signal path is unresolved.",
   "F45j reports committed lsd exit reasons, signal provenance, code signing and memory flags. Isolated bounded failure histories cover syscalls and namei.",
@@ -1210,6 +1219,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "K70U-F45k/boot.lab.bin. Earlier exits, no lsd observation. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "Host replay verified first sender retention, zero and oversized stack counts and unsigned 32-bit text offsets."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b9fe6c9dbc7daad7520315b180e1ccecd4965a93", result = "K70U-F45j/boot.lab.bin. Twelve matching SIGKILL exits in lsd. No external sender identified. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "b9fe6c9dbc7daad7520315b180e1ccecd4965a93", result = "Trace replay passed with 64-bit reasons, absent vs PID 0, ring rollover and per-PID isolation. No device claim from replay."},
