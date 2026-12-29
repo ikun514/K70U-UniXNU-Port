@@ -192,7 +192,11 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "MSABI")) {
         static unsigned replies;
         if (next(replies) > 8) return 0;
-    } else if (same(kind, "MQUEUE") || same(kind, "MREAD")) {
+    } else if (same(kind, "FTBUS") || same(kind, "FTPINS") || same(kind, "FTPOWER") ||
+               same(kind, "FTID") || same(kind, "MBOX") || same(kind, "MREAD")) {
+        static unsigned observations;
+        if (next(observations) > 48) return 0;
+    } else if (same(kind, "MQUEUE")) {
         static unsigned queued;
         if (next(queued) > 56) return 0;
     } else if (same(kind, "MLAYER") || same(kind, "MDIMS")) {

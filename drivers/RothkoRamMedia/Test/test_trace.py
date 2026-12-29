@@ -135,6 +135,8 @@ int main() {
     rothkoTrace35("MCLIENT", 65, 0, 0);
     rothkoTrace35("MSWAP", 65, 0, 0x42475241);
     rothkoTrace35("APPFAULT", 65, 2, 0x1234000);
+    rothkoTrace35("MBOX", 1, (400ULL<<48)|(2600ULL<<32)|(820<<16)|2670, 7200);
+    rothkoTrace35("FTID", 0, 54, 131);
     rothkoTrace35("MQUEUE", 1, 1, 0);
     rothkoTrace35("MREAD", 1, 200, 0);
     rothkoTrace35("MCOMMIT", 1, 200, 5);
@@ -612,6 +614,8 @@ def run(compiler):
         assert "MCLIENT pid=65 type=0 result=0" in lines
         assert "MSWAP pid=65 check=0 format=1111970369" in lines
         assert "APPFAULT pid=65 code=2 far=0x1234000" in lines
+        assert "MBOX sequence=1 left=400 top=2600 right=820 bottom=2670 last128=7200" in lines
+        assert "FTID status=0 high=54 low=131" in lines
         assert "MQUEUE layers=1 validated=1 full=0" in lines
         assert "MREAD sequence=1 nonblack=200 different=0" in lines
         assert "MCOMMIT sequence=1 nonblack=200 pulse=5" in lines

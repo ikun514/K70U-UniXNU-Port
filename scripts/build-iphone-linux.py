@@ -167,7 +167,7 @@ def refresh_inputs(staged, work):
     os.environ["ROTHKO_MEDIA_BUILDER"] = str(work / "trace-media" / "build.py")
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False):
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False):
     if cpu_compositor:
         require(mobile_display, "--cpu-compositor requires --mobile-display")
     if mobile_display:
@@ -175,6 +175,9 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                 "--mobile-display requires the timed F44 RAM Data boot frame")
     if boot_frame:
         require(graphics_seconds is not None, "--boot-frame requires timed graphics sampling")
+    if focal_probe:
+        require(cpu_compositor and graphics_seconds and graphics_seconds >= 55,
+                "--focal-probe requires a timed CPU compositor build")
     if graphics_seconds is not None:
         require(fast_reset and 5 <= graphics_seconds <= (300 if cpu_compositor else 55 if mobile_display else 30),
                 "--graphics-seconds requires --fast-reset and 5..30 seconds (55 with --mobile-display, 300 with --cpu-compositor)")
@@ -238,6 +241,10 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                     flags.write("#define ROTHKO_BOOT_FRAME 1\n")
                     for name in ("BootFrame.cpp", "RothkoPanel.h"):
                         shutil.copyfile(ROOT / "drivers/RothkoRamMedia" / name, builder.parent / name)
+        if focal_probe:
+            shutil.copyfile(ROOT / "kits/rothko/FocalTechSPI.h", builder.parent / "FocalTechSPI.h")
+            with (builder.parent / "UfsConfig.h").open("a", encoding="ascii") as flags:
+                flags.write("#define ROTHKO_FOCAL_PROBE 1\n")
         if mobile_display:
             stage_mobile(builder.parent, deps / "diting", revision, cpu_compositor)
         os.environ["ROTHKO_MEDIA_BUILDER"] = str(builder)
@@ -338,6 +345,8 @@ if __name__ == "__main__":
                         help="24B156 mobile framebuffer and ephemeral KeyStore state on the lab phone")
     parser.add_argument("--boot-frame", action="store_true",
                         help="submit one XNU boot picture on the verified N12 36 panel")
+    parser.add_argument("--focal-probe", action="store_true",
+                        help="N12 36 lab only, check touch rails and read FT3683 identity via SPI6")
     parser.add_argument("--graphics-seconds", type=int,
                         help="sample from PID 1 call 4096 for 5-30 seconds (55 max with --mobile-display, 300 with --cpu-compositor), then reset")
     parser.add_argument("--fast-reset", action="store_true",
@@ -379,4 +388,4 @@ if __name__ == "__main__":
     probe = args.probe_media or args.sync_os or args.sample_os or args.trace_wake or args.audit_media or args.trust_media
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
           args.appos_media, args.trace_boot, args.verified_media or args.g1_media or probe,
-          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental)
+          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe)

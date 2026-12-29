@@ -272,10 +272,62 @@ extern volatile uint32_t armcpu_smp_requested, armcpu_smp_running, armcpu_core_t
 #if defined(ROTHKO_BOOT_FRAME)
 extern "C" void rothkoBootFrame(unsigned phase);
 #endif
+#if defined(ROTHKO_FOCAL_PROBE)
+#include "FocalTechSPI.h"
+extern "C" vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
+namespace {
+struct FTPage {
+    volatile uint32_t *p;
+    explicit FTPage(uintptr_t a) : p(reinterpret_cast<volatile uint32_t *>(ml_io_map(a, 4096))) {}
+    uint32_t read(unsigned off) const { return p[off / 4]; }
+    void write(unsigned off, uint32_t v) {
+        p[off / 4] = v;
+        __asm__ volatile("dsb sy" ::: "memory");
+    }
+    void delay(unsigned us) { IODelay(us); }
+};
+void touchIdentity()
+{
+    using namespace RothkoFT;
+    static unsigned once;
+    if (__atomic_exchange_n(&once, 1u, __ATOMIC_ACQUIRE)) return;
+    FTPage gpio(0x10005000), pmif(0x1c014000), top(0x10000000), peri(0x11036000);
+    if (!gpio.p || !pmif.p || !top.p || !peri.p) { rothkoTrace35("FTBUS", 1, 0, 0); return; }
+    unsigned pins = ((gpio.read(0x4c0) >> 28) & 15) | ((gpio.read(0x4d0) & 0xfff) << 4);
+    unsigned mode = (gpio.read(0x300) >> 12) & 255;
+    unsigned levels = (gpio.read(0x200) >> 3) & 3;
+    unsigned select = top.read(0x80) >> 24;
+    unsigned gated = (peri.read(0x10) & gate) != 0;
+    rothkoTrace35("FTPINS", pins, mode, levels);
+    rothkoTrace35("FTBUS", 2, select, gated);
+    unsigned io = rail(pmif, 0x1c87);
+    unsigned analog = io == 2 ? 2 : rail(pmif, 0x1c23);
+    rothkoTrace35("FTPOWER", io, analog, (gpio.read(0) >> 3) & 3);
+    // Characterize a cold handoff without changing PMIC, reset or pinmux.
+    if (io != 1 || analog != 1 || mode || !(levels & 1) || pins != 0x2222 ||
+        (select & 0x80)) return;
+    FTPage spi(0x11016000);
+    if (!spi.p) return;
+    if (gated) peri.write(0x28, gate);
+    if (wait(peri, 0x10, gate, 0)) {
+        unsigned high = 0, low = 0;
+        unsigned status = identify(spi, 0xa3, high);
+        if (!status) status = identify(spi, 0x9f, low) << 4;
+        rothkoTrace35("FTID", status, high, low);
+    } else {
+        rothkoTrace35("FTBUS", 3, select, 1);
+    }
+    if (gated) peri.write(0x24, gate);
+}
+}
+#endif
 extern "C" void rothkoServiceSnapshot(unsigned call)
 {
 #if defined(ROTHKO_BOOT_FRAME)
     rothkoBootFrame(2);
+#if defined(ROTHKO_FOCAL_PROBE)
+    if (call >= 4096) touchIdentity();
+#endif
 #endif
     static const char *const classes[] = {
         "IOAESAccelerator", "AppleKeyStore", "AppleSEPManager", "AppleEffaceableStorage",

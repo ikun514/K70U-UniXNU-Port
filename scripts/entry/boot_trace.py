@@ -97,6 +97,9 @@ FIELDS = {
     "MREFRESH": "event value detail", "MKICK": "subscribed pending powered",
     "MSEND": "pid seconds receiver depth limit msgid", "AKSPID": "pid event result",
     "AKSSTATE": "event selector result", "MSWAP": "pid check format",
+    "FTPINS": "mux mode levels", "FTBUS": "step select gated",
+    "FTPOWER": "io analog directions", "FTID": "status high low",
+    "MBOX": "sequence left top right bottom last128",
     "MQUEUE": "layers validated full", "MREAD": "sequence nonblack different",
     "MCOMMIT": "sequence nonblack pulse",
     "APPFAULT": "pid code far",
@@ -267,6 +270,9 @@ def decode(log):
         if kind == "MPOWER":
             sample, packed, flags = words
             words = [sample >> 1, sample & 1, *(packed >> n & 255 for n in range(0, 64, 8)), flags]
+        if kind == "MBOX":
+            seq, box, bottom = words
+            words = [seq, *(box >> n & 65535 for n in (48, 32, 16, 0)), bottom]
         if kind == "MRENDER":
             sample, status, packed = words
             words = [sample, status, packed >> 1, packed & 1]

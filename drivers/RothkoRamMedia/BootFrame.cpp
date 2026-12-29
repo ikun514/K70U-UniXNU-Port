@@ -262,16 +262,26 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
         live.barrier();
         ink = mirror(primaryPixels, packedPixels);
         live.barrier();
-        if (sequence < 3) {
+        if (sequence < 3 || (sequence < 256 && !(sequence % 16))) {
             unsigned different = 0, readback = 0;
+            unsigned x0 = width, y0 = height, x1 = 0, y1 = 0, bottom = 0;
             for (unsigned y = 0; y < height; ++y) {
                 for (unsigned x = 0; x < width; ++x) {
                     uint32_t pixel = packedPixels[y * width + x];
-                    if (pixel & 0xffffff) ++readback;
+                    if (pixel & 0xffffff) {
+                        ++readback;
+                        if (x < x0) x0 = x;
+                        if (x > x1) x1 = x;
+                        if (y < y0) y0 = y;
+                        if (y > y1) y1 = y;
+                        if (y >= height - 128) ++bottom;
+                    }
                     if (pixel != primaryPixels[y * (pitch / 4) + x]) ++different;
                 }
             }
             rothkoTrace35("MREAD", sequence + 1, readback, different);
+            if (readback) rothkoTrace35("MBOX", sequence + 1,
+                (uint64_t(x0) << 48) | (uint64_t(y0) << 32) | (x1 << 16) | y1, bottom);
         }
         state = submit(live, true, true);
     }
