@@ -111,6 +111,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F45f first attempt 404344 bytes CRC valid, no trailing data. ADB 356 s, Android A 372 s. B retries and priority zero.",
   "F45f retains UEFI scanout and retry behavior.",
   "F45e first attempt 403952 bytes CRC valid, no trailing data. ADB 356 s, Android A 368 s. B retries and priority zero.",
   "F45e retains the same pmsg and retry paths.",
@@ -193,6 +194,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b357a788df2880542557f603b7f34c6bdcb73538", result = "K70U-F45f/boot.lab.bin. Only Apple logo observed. Mode properties read, 0xf7 persisted. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc", revision = "b357a788df2880542557f603b7f34c6bdcb73538", result = "335404-byte host trace and 24B156 ABI, layer masks, packed rectangles and bounds passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "K70U-F45e/boot.lab.bin. Only Apple logo observed. 0xf7 in five matched samples. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "24B156 arm64e 4K, 120 patches applied. 334493-byte host trace including simulated update frame and negative cases passed."},
@@ -394,6 +396,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F45f HS-G1 104.75 MiB/s. ACCEPT, disk3s1, 81/81, SYS64K and RAMVAR 8/0/31.",
   "F45f host replay retains reset and storage milestones.",
   "F45e HS-G1 104.86 MiB/s. ACCEPT, disk5s1, 81/81, SYS64K and RAMVAR 8/0/31.",
   "F45e trace replay retained storage and reset checks.",
@@ -480,6 +483,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b357a788df2880542557f603b7f34c6bdcb73538", result = "K70U-F45f/boot.lab.bin. Only Apple logo observed. Mode properties read, 0xf7 persisted. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc", revision = "b357a788df2880542557f603b7f34c6bdcb73538", result = "335404-byte host trace and 24B156 ABI, layer masks, packed rectangles and bounds passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "K70U-F45e/boot.lab.bin. Only Apple logo observed. 0xf7 in five matched samples. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "24B156 arm64e 4K, 120 patches applied. 334493-byte host trace including simulated update frame and negative cases passed."},
@@ -588,6 +592,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F45f both mode dictionaries read. RequestPowerChange(1) succeeded. All six sampled render updates still reported 0xf7 before begin_update. No swap.",
   "F45f adds one 60 Hz SDR registry mode only when both mode properties are absent. No clock, DSI0 or power programming changes.",
   "F45e five render_for_time cleanup samples with status 247 (0xf7), entries 1 then 2, updated=1. Native IOSurface limits all INT_MAX. No surface allocation or swap observed.",
   "F45e checks IOSurface width, height and row maxima independently from actual allocations, swaps and DSI triggers.",
@@ -647,6 +652,7 @@ limits = [
 ]
 next_action = ["Determine which display update condition leads to 0xf7 before begin_update. Retain protection and display power policy."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b357a788df2880542557f603b7f34c6bdcb73538", result = "K70U-F45f/boot.lab.bin. Only Apple logo observed. Mode properties read, 0xf7 persisted. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc", revision = "b357a788df2880542557f603b7f34c6bdcb73538", result = "335404-byte host trace and 24B156 ABI, layer masks, packed rectangles and bounds passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "K70U-F45e/boot.lab.bin. Only Apple logo observed. 0xf7 in five matched samples. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "24B156 arm64e 4K, 120 patches applied. 334493-byte host trace including simulated update frame and negative cases passed."},
@@ -806,6 +812,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F45f native 24091008 bytes. Strict 93618176, zero unresolved or stubbed, 214 native branches, AVB verified 49844224 bytes.",
   "F45f retained 120 patches and the generated 379-slot Legacy ABI.",
   "F45e native 24073904 bytes. Strict 93618176, zero unresolved or stubbed, 214 native branches, AVB verified 49840128 bytes.",
   "F45e patch 0017 replays in the original 120-patch series without a new binding.",
@@ -889,6 +896,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b357a788df2880542557f603b7f34c6bdcb73538", result = "K70U-F45f/boot.lab.bin. Only Apple logo observed. Mode properties read, 0xf7 persisted. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc", revision = "b357a788df2880542557f603b7f34c6bdcb73538", result = "335404-byte host trace and 24B156 ABI, layer masks, packed rectangles and bounds passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "K70U-F45e/boot.lab.bin. Only Apple logo observed. 0xf7 in five matched samples. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "24B156 arm64e 4K, 120 patches applied. 334493-byte host trace including simulated update frame and negative cases passed."},
@@ -993,6 +1001,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F45f 79 queries 76, 74, 121, 65 returned 0xe00002c7. No observed request 64. backboardd and SpringBoard present at 77 s.",
   "F45f identifies timing and color property queries and caps MBLOCK at 24 independent records.",
   "F45e distinguishes a pre-begin_update branch from failed allocation. backboardd and SpringBoard still present at 77 s. No APPTRAP, MSWAP or MCOMMIT.",
   "F45e matches four 24B156 return sites and records only bounded numeric state at the update cleanup path. Host replay rejects alternate callers and failed reads.",
@@ -1079,6 +1088,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b357a788df2880542557f603b7f34c6bdcb73538", result = "K70U-F45f/boot.lab.bin. Only Apple logo observed. Mode properties read, 0xf7 persisted. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc", revision = "b357a788df2880542557f603b7f34c6bdcb73538", result = "335404-byte host trace and 24B156 ABI, layer masks, packed rectangles and bounds passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "K70U-F45e/boot.lab.bin. Only Apple logo observed. 0xf7 in five matched samples. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "24B156 arm64e 4K, 120 patches applied. 334493-byte host trace including simulated update frame and negative cases passed."},

@@ -691,3 +691,12 @@ HS-G1 104.85 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk1s1、DYLD_FLAGS_8、81/81�
 - MSLIMIT 的宽、高、每行字节上限均为 2,147,483,647。13 号响应 40 字节，版本通过。排除这三项上限不足。82 号保护查询到 #2048，未观察到 MSURFOP 0、MFBOP 4/5、MKICK、MSWAP 或 MCOMMIT。机主观察到苹果图案，双层读回各 51,849 个非黑像素，pulse=5。
 - 77 秒 backboardd（65）8,711 次 BSD 调用、21 线程，SpringBoard（29）1,920 次、4 线程。无两进程退出或 APPTRAP。另有 19 条信号 9 退出。PID 1 #19271，满 80 秒，未见 REASON、BREAK、FAIL、K70PAN。
 - HS-G1 104.86 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk5s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。08:04:00 从 B 启动，单起点，首轮 403,952 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，368 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
+
+### F45f 真机结果
+
+源码 `b357a78`，镜像 `K70U-F45f/boot.lab.bin`。[固定模式与请求记录](linux-build.md#f45f-固定显示模式)。原生 24,091,008 字节，严格预链接 93,618,176 字节，0 未解析、0 存根，214 个原生分支。AVB 验证 49,844,224 字节。临时实例和启动盘已删除。仅刷 boot_b，正常切槽。
+
+- MOBILE 17 从 0 到 3，backboardd 对 ColorElements、TimingElements 均直接命中。MOBILE 18 返回 0，detail 先 5 后 6。**选择器 12 请求 1 返回成功**。79 的参数依次见 76、74、121、65，均返回 0xe00002c7。未见参数 64。不能据此认定已选择固定模式。
+- 显示、KeyStore 和 IOSurfaceRoot 打开，13 号响应 40 字节，版本 1，三项上限均为 INT_MAX。82 号查询至少 2,048 次。六次 MRENDER 均为 0xf7，updated 为 1，前四次列表计数 1，后两次 2。未见 MSURFOP 0、MFBOP 4/5、MKICK、MSWAP 或 MCOMMIT。机主仍只看到苹果图案，双层读回各 51,849 个非黑像素，pulse=5。
+- 第 77 秒 backboardd（65）8,479 次 BSD 调用、20 线程，SpringBoard（30）1,826 次、6 线程。未见两者退出或 APPTRAP。另有 14 条信号 9 退出。PID 1 #19660，满 80 秒，未见 REASON、BREAK、FAIL、K70PAN。
+- HS-G1 104.75 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk3s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。08:25:59 从 B 启动，单起点，首轮 404,344 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，372 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
