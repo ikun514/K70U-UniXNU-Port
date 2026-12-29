@@ -14,6 +14,15 @@ source = r"""
 #include "RothkoSwap.h"
 using namespace RothkoSwap;
 int main() {
+    Validated q = {};
+    unsigned a[10] = {};
+    assert(!q.record(nullptr,a) && !q.matches(a,a));
+    for (int i=0;i<8;i++) assert(q.record(a+i,a+i+1));
+    assert(!q.record(a+8,a));
+    assert(q.matches(a,a+1) && !q.matches(a,a+2));
+    assert(q.record(a,a+3) && !q.matches(a,a+1) && q.matches(a,a+3));
+    assert(!q.record(a,nullptr) && !q.matches(a,a+3));
+    assert(q.record(a+8,a) && q.matches(a+7,a+8));
     unsigned char data[kRequestSurfaces] = {};
     auto set = [&](unsigned off, uint32_t val) { __builtin_memcpy(data+off, &val, 4); };
     const unsigned rect[] = {kRequestRect0, kRequestRect1};

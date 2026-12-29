@@ -156,6 +156,16 @@ static void publishFixedMode(IOService *display)
 class NativeLegacyDisplay final : public IOMobileFramebufferLegacy {
     OSDeclareDefaultStructors(NativeLegacyDisplay)
     bool primary = false, kicking = false, powered = true;
+    // IOKit zeroes instances. Serialize validation against the gated consumer.
+    RothkoSwap::Validated accepted;
+    unsigned tracking;
+    bool track(const void *request, const void *surface, bool check = false)
+    {
+        if (__atomic_exchange_n(&tracking, 1u, __ATOMIC_ACQUIRE)) return false;
+        bool ok = check ? accepted.matches(request, surface) : accepted.record(request, surface);
+        __atomic_store_n(&tracking, 0u, __ATOMIC_RELEASE);
+        return ok;
+    }
     // 24B156 IOMFB subscription list. Only read under the family work-loop gate.
     static_assert(kLegacyVsyncClients == 6840 && kLegacyVsyncClients + sizeof(void *) <=
                   sizeof(IOMobileFramebufferLegacy), "24B156 refresh clients");
@@ -262,6 +272,7 @@ public:
     void stop(IOService *provider) override
     {
         stopRefresh();
+        accepted = {};
         IOMobileFramebufferLegacy::stop(provider);
     }
     void free() override
@@ -329,6 +340,7 @@ public:
     {
         auto *surface = layer(request);
         bool valid = primary && surface && backing(surface);
+        bool recorded = track(request, valid ? surface : nullptr);
         if (!valid && request) {
             auto *data = reinterpret_cast<const unsigned char *>(request);
             rothkoTrace35("MLAYER", RothkoSwap::word(data, kRequestMasks),
@@ -336,9 +348,9 @@ public:
             rothkoTrace35("MDIMS", RothkoSwap::word(data, kRequestDims),
                           RothkoSwap::word(data, kRequestDims + 4), RothkoSwap::word(data, kRequestMasks + 8));
         }
-        rothkoTrace35("MSWAP", proc_selfpid(), valid ? 0 : (surface ? 2 : 1),
+        rothkoTrace35("MSWAP", proc_selfpid(), valid ? (recorded ? 0 : 3) : (surface ? 2 : 1),
                       surface && surface->metaCast("IOSurface") ? native_legacy_surface_format(surface) : 0);
-        return valid;
+        return valid && recorded;
     }
     void kickSwapQueue() override
     {
@@ -348,16 +360,28 @@ public:
         kicking = true;
         // The family owns the queue. Do not retire until a real copy and DSI trigger.
         while (auto *head = pendingSwapRequest()) {
-            auto *surface = layer(head);
+            auto *bytes = reinterpret_cast<const unsigned char *>(head);
+            OSObject *layers[4] = {};
+            memcpy(layers, bytes + kRequestSurfaces, sizeof(layers));
+            auto *surface = layers[0];
+            unsigned mask = 0;
+            for (unsigned i = 0; i < 4; ++i) if (layers[i]) mask |= 1u << i;
+            bool known = track(head, surface, true);
+            rothkoTrace35("MQUEUE", mask, known, RothkoSwap::fullFrame(bytes, width, height));
+            rothkoTrace35("MLAYER", RothkoSwap::word(bytes, kRequestMasks),
+                          RothkoSwap::word(bytes, kRequestMasks + 4), RothkoSwap::word(bytes, kRequestOptions));
+            if (!known || mask != 1) { stage(13, 4, mask); break; }
             auto *memory = backing(surface);
             if (!memory) { stage(13, 1); break; }
             surface->retain();
             auto *map = memory->map(kIOMapAnywhere | kIOMapReadOnly | kIOMapCopybackCache);
+            if (!map) stage(13, 5);
             bool sent = map && rothkoPresent(reinterpret_cast<const void *>(map->getVirtualAddress()),
                                               map->getLength(), native_legacy_surface_stride(surface));
             if (map) map->release();
             surface->release();
             if (!sent || !activateOnlyPendingSwap(head)) { stage(13, sent ? 3 : 2); break; }
+            track(head, nullptr);
             IOMobileFramebufferLegacy::completeCurrentSwap();
             stage(14);
         }

@@ -192,6 +192,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "MSABI")) {
         static unsigned replies;
         if (next(replies) > 8) return 0;
+    } else if (same(kind, "MQUEUE") || same(kind, "MREAD")) {
+        static unsigned queued;
+        if (next(queued) > 56) return 0;
     } else if (same(kind, "MLAYER") || same(kind, "MDIMS")) {
         static unsigned layers;
         if (next(layers) > 48) return 0;

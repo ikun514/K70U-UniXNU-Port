@@ -97,6 +97,7 @@ FIELDS = {
     "MREFRESH": "event value detail", "MKICK": "subscribed pending powered",
     "MSEND": "pid seconds receiver depth limit msgid", "AKSPID": "pid event result",
     "AKSSTATE": "event selector result", "MSWAP": "pid check format",
+    "MQUEUE": "layers validated full", "MREAD": "sequence nonblack different",
     "MCOMMIT": "sequence nonblack pulse",
     "APPTRAP": "pid pc lr", "APPESR": "pid role esr",
     "APPSTACK": "pid frames error", "APPFRAME": "pid index pc",

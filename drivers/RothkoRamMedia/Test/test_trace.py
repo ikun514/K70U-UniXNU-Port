@@ -134,6 +134,8 @@ int main() {
     rothkoIORequest("backboardd", "IOFIND", "IOSurfaceAccelerator", 0, 0xe00002f0);
     rothkoTrace35("MCLIENT", 65, 0, 0);
     rothkoTrace35("MSWAP", 65, 0, 0x42475241);
+    rothkoTrace35("MQUEUE", 1, 1, 0);
+    rothkoTrace35("MREAD", 1, 200, 0);
     rothkoTrace35("MCOMMIT", 1, 200, 5);
     rothkoTrace35("SLIDE", 0x90000, 0x120000, 83);
     for (unsigned n = 1; n <= 32769; ++n) {
@@ -608,6 +610,8 @@ def run(compiler):
         assert "IOFIND role=backboardd target=IOSurfaceAccelerator reserved=0 result=0xe00002f0" in lines
         assert "MCLIENT pid=65 type=0 result=0" in lines
         assert "MSWAP pid=65 check=0 format=1111970369" in lines
+        assert "MQUEUE layers=1 validated=1 full=0" in lines
+        assert "MREAD sequence=1 nonblack=200 different=0" in lines
         assert "MCOMMIT sequence=1 nonblack=200 pulse=5" in lines
         assert b"private-name" not in data and b"private-path" not in data
         assert [s for s in lines if s.startswith("IOPATH ")] == [

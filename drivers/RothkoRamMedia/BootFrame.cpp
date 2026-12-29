@@ -251,13 +251,28 @@ bool rothkoPanelReady()
 // The source is held by the caller until both stores and the command submit finish.
 bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
 {
-    if (!rothkoPanelReady() || __atomic_exchange_n(&copying, 1u, __ATOMIC_ACQUIRE)) return false;
+    if (!rothkoPanelReady()) { rothkoTrace35("MOBILE", 19, 1, 0); return false; }
+    if (__atomic_exchange_n(&copying, 1u, __ATOMIC_ACQUIRE)) {
+        rothkoTrace35("MOBILE", 19, 2, 0);
+        return false;
+    }
     unsigned state = 0, ink = 0;
     if (firmwareHandoff(live) && native_legacy_copy_pixels(primaryPixels, bytes, pitch,
             source, length, stride, width, height)) {
         live.barrier();
         ink = mirror(primaryPixels, packedPixels);
         live.barrier();
+        if (sequence < 3) {
+            unsigned different = 0, readback = 0;
+            for (unsigned y = 0; y < height; ++y) {
+                for (unsigned x = 0; x < width; ++x) {
+                    uint32_t pixel = packedPixels[y * width + x];
+                    if (pixel & 0xffffff) ++readback;
+                    if (pixel != primaryPixels[y * (pitch / 4) + x]) ++different;
+                }
+            }
+            rothkoTrace35("MREAD", sequence + 1, readback, different);
+        }
         state = submit(live, true, true);
     }
     rothkoTrace35("MCOMMIT", ++sequence, ink, state);
