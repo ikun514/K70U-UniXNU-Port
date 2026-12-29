@@ -298,7 +298,7 @@ git diff --exit-code a79be6e 7f04779 -- drivers/RothkoRamMedia/BootTrace.cpp pat
 
 ### F45k 定位 SIGKILL 投递来源
 
-复用 F45j 参数和 0018 补丁。psignal_internal 确认目标是 lsd 且信号为 SIGKILL 后，使用 XNU backtrace_packed 的 BTP_KERN_OFFSET_32，最多取 20 帧。只保留首次投递，退出时输出 LSKERN。按 PID、index 排序，偏移相对于 vm_kernel_stext。用本轮原生 kernel.macho 的 __TEXT 和 LC_SYMTAB 还原调用者，按返回位置前一条指令检查调用关系。不能拿上轮镜像的符号表套用。该记录和 LSFRAME 分别来自投递与退出时刻，可能是不同线程。
+复用 F45j 参数和 0018 补丁。psignal_internal 确认目标是 lsd 且信号为 SIGKILL 后，使用 XNU backtrace_packed 的 BTP_KERN_OFFSET_32，最多取 20 帧。只保留首次投递，退出时输出 LSKERN。按 PID、index 排序，偏移相对于 vm_kernel_stext。用本轮严格预链接报告 segment_layout 中 __TEXT_EXEC 和 __TEXT 的重定位量之差校正偏移，再结合原生 kernel.macho 的 __TEXT 和 LC_SYMTAB 还原调用者，按返回位置前一条指令检查调用关系。不能拿上轮镜像的符号表套用。该记录和 LSFRAME 分别来自投递与退出时刻，可能是不同线程。
 
 ## 单独检查公开设备树
 

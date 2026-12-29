@@ -815,3 +815,15 @@ PID 1 满 80 秒，最后 #19313，系统调用 368 入口。HS-G1 104.83 MiB/s�
 首轮未见 lsd 的 EXEC、LSEXIT 或 LSKERN。SpringBoard 首线程第 7 至 37 秒都在第 30 次接收，67 秒才采到第 84 次。backboardd 两个实例（65、113）都以 SIGKILL 结束，SpringBoard（29）退出后另两个实例（116、118）也以 SIGKILL 结束。没有 AddContext、MSWAP 或 MCOMMIT。两层读回各 51,849 个非黑像素，pulse=5。此轮不能据此判断 lsd 是否恢复。下一轮直接用机内同一镜像控制构建差异。
 
 PID 1 满 80 秒，最后 #16944，系统调用 368 入口。HS-G1 104.95 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk2s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。未见 BREAK、FAIL、REASON 或 K70PAN。11:38:02 从 B 启动，单起点，首轮 392,391 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，371 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
+
+### F45k2 真机结果
+
+复用 `f595c4c` 的 `K70U-F45k/boot.lab.bin`。完整读取 boot_b 与签名镜像逐字节比对，仅正常切槽，未刷写。复测到达 lsd，说明上一轮更早的退出具有时序差异。
+
+**9 个 lsd 实例的内核投递栈完全一致。** 对本轮预链接报告中的 __TEXT_EXEC 与 __TEXT 重定位量求差得到 0x36f4000，按此校正 LSKERN。按调用顺序为 user_take_ast → ast_taken_user → SENDING_NOTIFICATION__THIS_PROCESS_HAS_TOO_MANY_KQWORKLOOPS → ipc_notify_no_senders_kobject → task_fatal_port_no_senders → task_identity_token_try_sigkill → psignal_internal。该通知仅在硬限制分支创建 fatal port。退出均为 namespace=2、code=9，最后仍是 kevent_id 成功返回。用户退出栈可复核到 _LSServerMain。
+
+24B156 libsystem_kernel 的 posix_spawn +0xcf48 传入 0x100 字节，首个扩展指针在 +0xc8。set_crash_count_np 在 +0xaf10 写 +0xb4、+0xb8，set_kqworklooplimit_ext 在 +0xaed0 写 +0xbc、+0xc0，conclave 内存限制在 +0xc4。当前原生 _posix_spawnattr 将崩溃计数、重启节流放在 +0xac、+0xb0，KQ 两个限制在 +0xb4、+0xb8，导致节流值被读作硬限制。系统卷 com.apple.lsd 的 ThrottleInterval 为 1。下一轮在导入处核对实参并修正资源字段，不改硬限制处理逻辑。
+
+SpringBoard 第 52 至 80 秒采到同一接收序号 260。栈仍经 ControlCenterServices +0xed10、CoreServices +0x2b598 和同步 XPC。七个周期 10 个 AddContext 入口仍均属 backboardd。门控 0x80010，五次清理 0xf7。无 MSWAP 或 MCOMMIT。双层读回各 51,849 个非黑像素，pulse=5。
+
+PID 1 满 80 秒，最后 #18560，系统调用 368 入口。HS-G1 104.90 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk5s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。未见 BREAK、FAIL、REASON 或 K70PAN。11:45:36 从 B 启动，单起点，首轮 426,767 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，371 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
