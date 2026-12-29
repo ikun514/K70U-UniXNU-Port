@@ -9,6 +9,8 @@
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IODeviceTreeSupport.h>
 #include <IOKit/IOMemoryDescriptor.h>
+#include <libkern/c++/OSArray.h>
+#include <libkern/c++/OSBoolean.h>
 #include <libkern/c++/OSNumber.h>
 #include <libkern/c++/OSData.h>
 #include <libkern/c++/OSSymbol.h>
@@ -91,6 +93,65 @@ extern "C" OSObject *native_legacy_default_surface_create(OSObject *root, uint32
     if (!valid) { surface->release(); return nullptr; }
     return surface;
 }
+
+#if defined(ROTHKO_CPU_COMPOSITOR)
+// Single firmware scanout. No mode changes or programming of panel clocks.
+// Registry schema reference: hakios MiniIOMobileFramebuffer::publishModes.
+static bool modeNumber(OSDictionary *dict, const char *key, uint32_t value)
+{
+    auto *number = OSNumber::withNumber(value, 32);
+    if (!number) return false;
+    bool ok = dict->setObject(key, number);
+    number->release();
+    return ok;
+}
+
+static bool modeAxis(OSDictionary *timing, const char *key, uint32_t pixels)
+{
+    auto *axis = OSDictionary::withCapacity(4);
+    if (!axis) return false;
+    constexpr uint32_t rate = 60U << 16;
+    bool ok = modeNumber(axis, "Active", pixels) && modeNumber(axis, "Total", pixels) &&
+              modeNumber(axis, "SyncRate", rate) && modeNumber(axis, "PreciseSyncRate", rate) &&
+              timing->setObject(key, axis);
+    axis->release();
+    return ok;
+}
+
+static unsigned modePresence(IOService *display)
+{
+    return (display->getProperty("TimingElements") ? 1U : 0U) |
+           (display->getProperty("ColorElements") ? 2U : 0U);
+}
+
+static void publishFixedMode(IOService *display)
+{
+    const unsigned before = modePresence(display);
+    if (before) { stage(17, before, before); return; }
+    auto *timing = OSDictionary::withCapacity(7);
+    auto *color = OSDictionary::withCapacity(8);
+    auto *timings = OSArray::withCapacity(1);
+    auto *colors = OSArray::withCapacity(1);
+    const bool complete = timing && color && timings && colors &&
+        modeNumber(color, "ID", 1) && modeNumber(color, "Score", 1) &&
+        modeNumber(color, "Depth", 8) && modeNumber(color, "PixelEncoding", 0) &&
+        modeNumber(color, "Colorimetry", 1) && modeNumber(color, "EOTF", 1) &&
+        modeNumber(color, "DynamicRange", 0) && color->setObject("IsVirtual", kOSBooleanFalse) &&
+        colors->setObject(color) && modeNumber(timing, "ID", 1) && modeNumber(timing, "Score", 1) &&
+        timing->setObject("IsVirtual", kOSBooleanFalse) && timing->setObject("IsOverscanned", kOSBooleanFalse) &&
+        modeAxis(timing, "HorizontalAttributes", width) && modeAxis(timing, "VerticalAttributes", height) &&
+        timing->setObject("ColorModes", colors) && timings->setObject(timing);
+    if (complete && display->setProperty("ColorElements", colors) &&
+        !display->setProperty("TimingElements", timings)) {
+        display->removeProperty("ColorElements");
+    }
+    if (timings) timings->release();
+    if (colors) colors->release();
+    if (timing) timing->release();
+    if (color) color->release();
+    stage(17, before, modePresence(display));
+}
+#endif
 
 class NativeLegacyDisplay final : public IOMobileFramebufferLegacy {
     OSDeclareDefaultStructors(NativeLegacyDisplay)
@@ -216,6 +277,7 @@ public:
         if (dict) dict->release();
         if (one) one->release();
 #if defined(ROTHKO_CPU_COMPOSITOR)
+        if (primary) publishFixedMode(this);
         // Let the original family publish its own 60 Hz timing attributes.
         bool published = primary && native_legacy_set_refresh_properties(this);
         stage(16, published, getProperty("IOMFBDisplayRefresh") != nullptr);
@@ -227,6 +289,13 @@ public:
     {
         int rc = IOMobileFramebufferLegacy::applyStateRequest(request, flag);
         if (!rc && request && !request->skipPowered) powered = request->powered != 0;
+#if defined(ROTHKO_CPU_COMPOSITOR)
+        if (request) {
+            unsigned requested = request->skipRequested ? 2U : (request->requested != 0);
+            unsigned power = request->skipPowered ? 2U : (request->powered != 0);
+            stage(18, (unsigned)rc, requested | (power << 2));
+        }
+#endif
         return rc;
     }
     bool isMainDisplay() override { return primary; }

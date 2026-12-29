@@ -127,11 +127,18 @@ diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
 +	}
  }
  #endif
-@@ -5256,5 +5268,21 @@
+@@ -5256,5 +5268,28 @@
  		ret = client->callExternalMethod( selector, &args );
  	}
  #if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
  	rothko_io_result("IOMETHOD", nullptr, client, selector, ret);
++	if ((selector == 79 || selector == 12) && scalar_inputCnt && rothkoWindow() &&
++	    !strcmp(client->getMetaClass()->getClassName(), "IOMobileFramebufferUserClient")) {
++		char actor[32] = {};
++		proc_selfname(actor, sizeof(actor));
++		if (!strcmp(actor, "backboardd") && scalar_input[0] <= 0xffff)
++			rothkoTrace35("MBLOCK", selector, scalar_input[0], (unsigned)ret);
++	}
 +	// Only the fixed kernel-side reply shape checked by 24B156 IOSurface.
 +	if (selector == 13 && ret == kIOReturnSuccess && !outputMD && rothkoWindow() &&
 +	    !strcmp(client->getMetaClass()->getClassName(), "IOSurfaceRootUserClient")) {

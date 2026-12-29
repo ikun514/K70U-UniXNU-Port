@@ -129,6 +129,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "LIVE")) {
         static unsigned samples;
         if (!same(kind, "WINDOW") && next(samples) > 640) return 0;
+    } else if (same(kind, "MBLOCK")) {
+        static unsigned blocks;
+        if (next(blocks) > 24) return 0;
     } else if (same(kind, "MRENDER") || same(kind, "MSLIMIT")) {
         static unsigned renders, limits;
         if (next(same(kind, "MRENDER") ? renders : limits) > 8) return 0;
@@ -251,6 +254,7 @@ extern "C" void rothkoIORequest(const char *actor, const char *op, const char *n
         "DisplayAttributes", "display-size", "display-id", "display-count", "display-pipes",
         "panel-id", "IOHIDEventServiceProperties", "NativeLegacyDisplay", "AppleKeyStoreUserClient",
         "IOAcceleratorES", "RothkoCPUDisplay", "IOSurfaceAccelerator",
+        "TimingElements", "ColorElements",
     };
     unsigned id = 0;
     if (name) {

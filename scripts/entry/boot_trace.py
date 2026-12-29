@@ -41,6 +41,7 @@ IO_CLASSES = (
         "DisplayAttributes", "display-size", "display-id", "display-count", "display-pipes",
         "panel-id", "IOHIDEventServiceProperties", "NativeLegacyDisplay", "AppleKeyStoreUserClient",
         "IOAcceleratorES", "RothkoCPUDisplay", "IOSurfaceAccelerator",
+        "TimingElements", "ColorElements",
 )
 IO_REQUESTS = {
     "IOPATH": "role target reserved found", "IOCHILD": "role target reserved iterator",
@@ -51,6 +52,7 @@ IO_REQUESTS = {
 }
 FIELDS = {
     **IO_REQUESTS,
+    "MBLOCK": "selector request result",
     "MRENDER": "sample status entries updated", "MSLIMIT": "width height row_bytes",
     "MSABI": "actor bytes version_ok",
     "MFBOP": "selector calls result", "MSURFOP": "selector calls result",
@@ -227,7 +229,7 @@ def decode(log):
             if (kind == "FRAMEPATH" and name == "intsta") or (kind == "DSIEN" and name != "step") or kind in ("DSISTART", "DSICON", "DSICMD", "DSIFSM", "OVLDMA", "OVLDMAB",
                         "DISPCG", "DSICG", "OVLCG", "DISPPWR", "DISPPWRB", "DSISYNC"):
                 radix = "#010x"
-            if (kind in IO_REQUESTS or kind in ("MFBOP", "MSURFOP")) and name == "result":
+            if (kind in IO_REQUESTS or kind in ("MFBOP", "MSURFOP", "MBLOCK")) and name == "result":
                 radix = "#010x"
             if name == "target" and kind in IO_REQUESTS:
                 fields.append("target=" + (IO_CLASSES[value] if value < len(IO_CLASSES) else "unknown"))
