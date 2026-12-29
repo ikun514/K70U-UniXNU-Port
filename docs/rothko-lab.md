@@ -859,3 +859,15 @@ SpringBoard 标号 57 至 92 的八次接收快照均为 259，栈仍经 Control
 **110 秒窗口未完成。** 首轮 434,584 字节，一个起点，SLOT 剩余 5 次，未见结束标记或 CRC。第十次续期在 234.478 秒，PID 1 最后 #19302 为 368 入口，258.957 秒。时间差符合看门狗到期，不能直接确认复位源。HS-G1 104.81 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk5s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。未见 BREAK、FAIL、REASON 或 K70PAN。12:29:53 从 B 启动，736 秒 ADB，752 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
 
 离线核对 246 项首次安装种子，存在 db/lsd 目录（501:501、0755），31 项 RAM 布局未包含它。系统卷存在 /System/Library/CoreServices/com.apple.launchservices.lsd.csdb（999,884 字节）。CoreServices 含 /var/db/lsd/com.apple.lsdidentifiers.plist、/private/var/db/lsd/com.apple.lsdschemes.plist 字符串。现有失败快照不能确认访问顺序或缺目录是否阻塞同步回复。
+
+### F45n 真机结果
+
+源码 `e86f73c`，镜像 `K70U-F45n/boot.lab.bin`。[目录和查找计数](linux-build.md#f45n-核对-launchservices-目录和查找结果)。原生 24,095,512 字节，严格预链接 93,618,176 字节，0 未解析、0 存根，214 个原生分支与 F45m 一致。AVB 验证 49,856,512 字节。签名镜像差分还原一致。临时云机及启动盘已删除。仅刷 boot_b，正常切槽。
+
+**目录已创建，注册流程尚未到达上轮的采样点。** 原布局逐项不变，增加种子中的 db/lsd（501:501、0755）。RAMVAR 8/0/32。lsd PID 114 仅执行一次，throttle=1、KQ soft/hard=0/0，未见退出。标号 62 为 93 次调用，67 为 94 次。标号 72、77、82、85 均为 166 次，两个线程均在等待，首线程提示 2（Mach 接收）。进程的最后一次 BSD 调用为 workq_kernreturn 入口，无法据此判断首线程在等待哪个请求。
+
+标号 77 和 85 的 LSLOOK 均为 System/Library 命中 1，usr 命中 12、失败 3，相对路径命中 9，Library 和 mobile-prefs 各失败 2，均为 ENOENT。未观察到组 18 至 20，无法将本轮等待归因于数据库查找。未达到 LSWORK 第一个 192 次采样点。
+
+SpringBoard 标号 72、77、82、85 的接收序号均为 260。栈仍经 ControlCenterServices +0xed10、CoreServices +0x2b598 和同步 XPC。六个 AddContext 入口均为上下文 404250905、owner 65（backboardd）。门控 0x80010，六次 0xf7。无 MSURFOP 0、MFBOP 4/5、MSWAP 或 MCOMMIT。启动图两层读回各 51,849 个非黑像素，pulse=5。
+
+PID 1 满 85 秒，末次 #17645 为 75 返回 0。HS-G1 104.84 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk3s1、DYLD_FLAGS_8、81/81、SYS64K。未见 BREAK、FAIL、REASON 或 K70PAN。13:47:29 从 B 启动，一个起点，首轮 424,415 字节，CRC 正确、剩余 5 次、尾随 0。359 秒 ADB，375 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
