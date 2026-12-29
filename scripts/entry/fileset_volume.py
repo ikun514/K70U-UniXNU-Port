@@ -80,7 +80,7 @@ def app_disk(manifest):
     return data
 
 
-WINDOW_MIB = (384, 768)
+WINDOW_MIB = (384, 512)
 
 
 def add_ram_layout(adt, layout, window_mib=None):
