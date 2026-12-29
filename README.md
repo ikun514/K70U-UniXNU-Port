@@ -10,9 +10,11 @@
 
 [F45i2](docs/rothko-lab.md#f45i2-真机结果) 确认后出现的双上下文更新中，第二个上下文跳过标志汇总。SpringBoard 在筛选控制中心模块时等待 LaunchServices 同步回复。同期观察到的 8 次 `lsd` 启动均以 `SIGKILL` 结束，[F45j](docs/rothko-lab.md#f45j-真机结果) 的 12 次退出均记录到 `lsd` 自身 PID，未见直接调用 `kill(2)`、代码签名击杀或 jetsam 退出。[F45k2](docs/rothko-lab.md#f45k2-真机结果) 的九份投递栈均指向 KQ workloop 硬限制。
 
+[F45l](docs/rothko-lab.md#f45l-真机结果) 修正 24B156 的 spawn 资源字段偏移，分开解码节流值 1 和 KQ 软硬限制 0/0。`lsd` 只启动一次，存活至末次普查。80 秒时 SpringBoard 仍在等待 LaunchServices，未观察到首次换帧。
+
 [真机日志](docs/rothko-lab.md) · [构建说明](docs/linux-build.md) · [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目](docs/mt6989.md)
 
-## F43b 至 F45k2 真机结果
+## F43b 至 F45l 真机结果
 
 - 实验机从独立 `unixnu` 分区读取 OS 和 SystemOS，复用偏移 16,128 MiB 处的签名策略包。F43b 的 HS-G1 加载策略包实测 **104.89 MiB/s**。
 - `--trust-media` 启用上游 `XNU_OWNER_ROOT_TRUST=1`。Apple 认证返回 `EAUTH(80)`，只读设备绑定与所有者校验通过后记录 `ACCEPT`。SystemOS 只读联合挂载成功，日志依次出现 `SYS_MOUNT_OK: /dev/disk5s1` 和 `DYLD_FLAGS_8`。F44 对应设备为 `/dev/disk1s1`，设备名由运行时解析。

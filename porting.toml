@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "F45l verified the 24B156 spawn layout fix on device. No changes to limit enforcement, trust, power or SwapWait.",
   "F45l translates 24B156 arm64 256-byte spawn attributes at import. It preserves limit enforcement and the legacy layout for other lengths.",
   "F45k uses the same 80 s window, trust-media, CPU display and fast reset.",
   "F45j retains the 80 s CPU display, trust-media and fast-reset baseline.",
@@ -68,6 +69,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "K70U-F45l/boot.lab.bin. lsd relaunch loop cleared, LaunchServices synchronous reply pending at cutoff."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "Compiled actual import branch with distinct throttle, KQ limits and memory cap. Native fallback, copyin failure and trace replay passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "Host replay verified first sender retention, zero and oversized stack counts and unsigned 32-bit text offsets."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "b9fe6c9dbc7daad7520315b180e1ccecd4965a93", result = "Trace replay passed with 64-bit reasons, absent vs PID 0, ring rollover and per-PID isolation. No device claim from replay."},
@@ -127,6 +129,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F45l first attempt 415169 bytes with valid CRC. ADB 356 s, Android A 372 s. B retries and priority zero.",
   "F45l retains the 80 s graphics window and reset handling.",
   "F45k2 same boot_b without flashing. 426767 bytes, CRC valid, ADB 356 s and Android A 371 s. B retries and priority zero.",
   "F45k first run 392391 bytes with valid CRC. ADB 356 s, Android A 371 s, B retries and priority zero.",
@@ -225,6 +228,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "K70U-F45l/boot.lab.bin. lsd relaunch loop cleared, LaunchServices synchronous reply pending at cutoff."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "Compiled actual import branch with distinct throttle, KQ limits and memory cap. Native fallback, copyin failure and trace replay passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "K70U-F45k/boot.lab.bin. Identical-image repeat reached nine lsd exits from the hard KQ workloop limit."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "K70U-F45k/boot.lab.bin. Earlier exits, no lsd observation. Automatic A."},
@@ -442,6 +446,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F45l HS-G1 104.85 MiB/s, ACCEPT, disk5s1, 81/81, SYS64K and RAMVAR 8/0/31.",
   "F45l preserves the 31 startup directories and user data boundary.",
   "F45k2 HS-G1 104.90 MiB/s. ACCEPT, disk5s1, 81/81, SYS64K, RAMVAR 8/0/31.",
   "F45k HS-G1 104.95 MiB/s. ACCEPT, disk2s1, 81/81, SYS64K, RAMVAR 8/0/31.",
@@ -544,6 +549,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "K70U-F45l/boot.lab.bin. lsd relaunch loop cleared, LaunchServices synchronous reply pending at cutoff."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "Compiled actual import branch with distinct throttle, KQ limits and memory cap. Native fallback, copyin failure and trace replay passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "K70U-F45k/boot.lab.bin. Identical-image repeat reached nine lsd exits from the hard KQ workloop limit."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "K70U-F45k/boot.lab.bin. Earlier exits, no lsd observation. Automatic A."},
@@ -668,6 +674,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F45l lsd survived, but SpringBoard receive 262 still mapped to CoreServices +0x2b598 through 80 s. Six AddContext samples belonged to backboardd alone. No swap or commit.",
   "F45l retains the SpringBoard synchronous receive and AddContext probes.",
   "F45k2 SpringBoard receive 260 remains in CoreServices +0x2b598 at 80 s. Ten sampled AddContext entries belong to backboardd. No swap.",
   "F45k first run lost both backboardd instances before tracked display activity. No AddContext, swap or commit.",
@@ -741,8 +748,9 @@ completion = ["Demonstrate sustained updates at native resolution."]
 limits = [
   "Only one XNU frame verified. Sustained iOS compositor output and touch remain unverified.",
 ]
-next_action = ["Translate 24B156 spawn resource fields at the ABI boundary. Verify lsd lifetime, the synchronous reply and context owners without changing limit enforcement."]
+next_action = ["Inspect lsd activity beyond 80 s and check whether SpringBoard returns from its synchronous LaunchServices call and submits a drawable context."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "K70U-F45l/boot.lab.bin. lsd relaunch loop cleared, LaunchServices synchronous reply pending at cutoff."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "Compiled actual import branch with distinct throttle, KQ limits and memory cap. Native fallback, copyin failure and trace replay passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "K70U-F45k/boot.lab.bin. Identical-image repeat reached nine lsd exits from the hard KQ workloop limit."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "K70U-F45k/boot.lab.bin. Earlier exits, no lsd observation. Automatic A."},
@@ -918,6 +926,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F45l native 24095144 bytes, strict 93618176 with no unresolved or stubbed references, 214 targets match F45k. AVB verified 49856512 bytes.",
   "F45l resolved all 122 patches with the spawn layout checks.",
   "F45k native 24094976 bytes. Strict 93618176, zero unresolved or stubbed, 214 targets match F45j. AVB verified 49856512 bytes.",
   "F45k resolved all 121 patches.",
@@ -1016,6 +1025,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "K70U-F45l/boot.lab.bin. lsd relaunch loop cleared, LaunchServices synchronous reply pending at cutoff."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "Compiled actual import branch with distinct throttle, KQ limits and memory cap. Native fallback, copyin failure and trace replay passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "K70U-F45k/boot.lab.bin. Earlier exits, no lsd observation. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "Host replay verified first sender retention, zero and oversized stack counts and unsigned 32-bit text offsets."},
@@ -1135,6 +1145,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F45l lsd PID 110 exec once, 256-byte attributes, throttle 1 and KQ soft/hard 0/0. Alive from 32 through 77 s, 157 calls at 67 s and 533 at 77 s. No lsd exit recorded.",
   "F45l decodes SPAWNLIM and adds lsd to the process census.",
   "F45k2 nine identical kernel stacks confirm a fatal kqworkloop resource notification caused SIGKILL in lsd. The 24B156 throttle field at 0xb8 aliases the native hard limit field.",
   "F45k first 80 s run did not capture any lsd exec or signal. PIDs 65 and 113 were killed, SpringBoard 29 exited and 116 and 118 received SIGKILL. Recheck identical image for timing variation.",
@@ -1237,6 +1248,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "K70U-F45l/boot.lab.bin. lsd relaunch loop cleared, LaunchServices synchronous reply pending at cutoff."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "Compiled actual import branch with distinct throttle, KQ limits and memory cap. Native fallback, copyin failure and trace replay passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "K70U-F45k/boot.lab.bin. Identical-image repeat reached nine lsd exits from the hard KQ workloop limit."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f595c4c1966920a565e6b374d78276308f59bfce", result = "K70U-F45k/boot.lab.bin. Earlier exits, no lsd observation. Automatic A."},

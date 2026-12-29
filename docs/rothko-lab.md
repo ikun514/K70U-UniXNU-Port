@@ -827,3 +827,15 @@ PID 1 满 80 秒，最后 #16944，系统调用 368 入口。HS-G1 104.95 MiB/s�
 SpringBoard 第 52 至 80 秒采到同一接收序号 260。栈仍经 ControlCenterServices +0xed10、CoreServices +0x2b598 和同步 XPC。七个周期 10 个 AddContext 入口仍均属 backboardd。门控 0x80010，五次清理 0xf7。无 MSWAP 或 MCOMMIT。双层读回各 51,849 个非黑像素，pulse=5。
 
 PID 1 满 80 秒，最后 #18560，系统调用 368 入口。HS-G1 104.90 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk5s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。未见 BREAK、FAIL、REASON 或 K70PAN。11:45:36 从 B 启动，单起点，首轮 426,767 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，371 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
+
+### F45l 真机结果
+
+源码 `5ca29f4`，镜像 `K70U-F45l/boot.lab.bin`。[导入资源字段](linux-build.md#f45l-导入-24b156-的-spawn-资源字段)。原生 24,095,144 字节，严格预链接 93,618,176 字节，0 未解析、0 存根，214 个原生分支与 F45k 一致。AVB 验证 49,856,512 字节。临时云机及启动盘确认删除。仅刷 boot_b，正常切槽。
+
+**lsd 循环退出已消失。** 只见 1 次成功执行，PID 110 在代理和实际程序两个阶段均收到 256 字节属性，程序的 crashes=0、throttle=1、soft=0、hard=0。此前的原生布局会把 1 当作 KQ 硬限制。SpringBoard 与 backboardd 的节流值分别为 5、10，软硬限制均为零。未改变资源限制判断、信号处理、认证、SwapWait 或电源行为。
+
+第 32 至 77 秒每次普查均能看到同一 lsd，未见其 CHILD 或 LSEXIT。37 至 67 秒累计 157 次系统调用，72 秒增至 307 次，77 秒为 533 次，最后一次 220 返回成功，最近的失败为 open 的 ENOENT。服务在窗口后段仍有活动。
+
+**尚未确认同步调用返回。** SpringBoard 第 62、67、72、77、80 秒均为接收序号 262，解析仍为 ControlCenterServices +0xed10 → CoreServices +0x2b598 → xpc_connection_send_message_with_reply_sync。六次 AddContext 入口均为上下文 847675299，owner=65（backboardd），没有观察到 SpringBoard 的顶层上下文。门控 0x80010，五次清理 0xf7。未见 MSURFOP 0、MFBOP 4/5、MSWAP 或 MCOMMIT。两层读回各 51,849 个非黑像素，pulse=5。
+
+PID 1 满 80 秒，最后 #16712，系统调用 368 入口。HS-G1 104.85 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk5s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。未见 BREAK、FAIL、REASON 或 K70PAN。12:08:02 从 B 启动，单起点，首轮 415,169 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，372 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
