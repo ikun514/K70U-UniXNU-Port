@@ -315,6 +315,9 @@ static void serviceCacheWatchdog(unsigned part)
 #if defined(__aarch64__)
         uint64_t tcr;
         __asm__ volatile("mrs %0, tcr_el1" : "=r"(tcr));
+        uint64_t mair;
+        __asm__ volatile("mrs %0, mair_el1" : "=r"(mair));
+        rothkoTrace35("MAIR", mair, 0, 0);
         rothkoTrace35("VMABI", 64 - (tcr & 63), 64 - ((tcr >> 16) & 63), (tcr >> 14) & 3);
 #endif
         if (!wdt) wdt = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x1c00b000, 0x100));

@@ -127,6 +127,15 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
             same(kind, "UTPEND") ? end : regs;
         if (next(budget) > 32) return 0;
         ticket = static_cast<unsigned>(rothkoTraceUsec());
+    } else if (same(kind, "APPMAP") || same(kind, "MAIR")) {
+        static unsigned maps, registers;
+        if (same(kind, "MAIR") ? next(registers) > 1 : next(maps) > 16) return 0;
+    } else if ((same(kind, "CHILD") && (c >> 32) == 10) ||
+               (same(kind, "APPSTART") && a == 20)) {
+        // Preserve Setup launches and SpringBoard exits past the shared quota.
+        static unsigned launches, exits;
+        if (next(same(kind, "CHILD") ? exits : launches) > 32) return 0;
+        ticket = static_cast<unsigned>(rothkoTraceUsec());
     } else if (same(kind, "ACTIVE")) {
         // Keep every permitted renewal even after the task log fills up.
         static unsigned renewals;
@@ -149,7 +158,8 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "APPSTART") || same(kind, "APPCALL") || same(kind, "APPERROR") ||
                same(kind, "LIVE")) {
         static unsigned samples;
-        if (!same(kind, "WINDOW") && next(samples) > 2850) {
+        if (same(kind, "WINDOW")) ticket = static_cast<unsigned>(rothkoTraceUsec());
+        else if (next(samples) > 2850) {
 #if defined(ROTHKO_GRAPHICS_SECONDS) && ROTHKO_GRAPHICS_SECONDS > 300
             // Reserve 3 roles per census after the shared budget is exhausted.
             static unsigned lateLive;
@@ -269,6 +279,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         unsigned &budget = same(kind, "MOBILE") ? init : same(kind, "MCLIENT") ? clients :
             same(kind, "AKSSTATE") ? aks : same(kind, "MSWAP") ? swaps : commits;
         if (next(budget) > 48) return 0;
+        if (same(kind, "MCOMMIT")) ticket = static_cast<unsigned>(rothkoTraceUsec());
     } else if (same(kind, "APPFAULT") || same(kind, "APPATTR") || same(kind, "APPTRAP") || same(kind, "APPESR") ||
                same(kind, "APPSTACK") || same(kind, "APPFRAME")) {
         static unsigned traps;

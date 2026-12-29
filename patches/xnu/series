@@ -34,3 +34,4 @@ ios27/0033-dram-rt-normal.patch
 ios27/0034-setup-relaunch.patch
 ios27/0035-read-failures.patch
 ios27/0036-secondary-poc.patch
+ios27/0037-align-mapping.patch

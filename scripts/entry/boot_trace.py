@@ -110,6 +110,7 @@ FIELDS = {
     "FTPOWER": "io analog directions", "FTID": "status high low",
     "MBOX": "sequence left top right bottom last128",
     "MQUEUE": "layers validated full", "MREAD": "sequence nonblack different",
+    "MAIR": "mair reserved0 reserved1", "APPMAP": "pid mair policy",
     "MCOMMIT": "sequence nonblack pulse",
     "APPFAULT": "pid code far", "APPATTR": "pid attr fsc",
     "APPTRAP": "pid pc lr", "APPESR": "pid role esr",
@@ -269,6 +270,14 @@ def decode(log):
                 label += " [unmatched]"
         fields = []
         names = "syscall faults us" if kind == "CALL" and tag == b"F44" else FIELDS[kind]
+        if kind == "MAIR":
+            yield f"MAIR mair={words[0]:#018x}"
+            continue
+        if kind == "APPMAP":
+            pid, mair, policy = words
+            yield (f"APPMAP pid={pid} mair={mair:#018x} dram={policy >> 8 & 1} "
+                   f"managed={policy >> 9 & 1} page_wimg={policy & 255:#x}")
+            continue
         if kind in ("UTPEND", "UTPREG"):
             words.insert(0, ticket)
         if kind in ("UFSERR", "VRERR", "BIOERR", "VMERR"):
@@ -402,6 +411,8 @@ def decode(log):
                                 ("no_match", words[1] & ~words[2])):
                 found = [name for i, name in enumerate(SERVICES) if bits & (1 << i)]
                 fields.append(field + "=" + (",".join(found) or "-"))
+        if ticket and kind in ("WINDOW", "MCOMMIT", "APPSTART", "CHILD"):
+            fields.append(f"us32={ticket}")
         yield label + " " + " ".join(fields)
     while marker:
         yield media_hex(marker)

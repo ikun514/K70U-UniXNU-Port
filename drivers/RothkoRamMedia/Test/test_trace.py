@@ -162,6 +162,9 @@ int main() {
     rothkoTrace35("MQUEUE", 1, 1, 0);
     rothkoTrace35("MREAD", 1, 200, 0);
     rothkoTrace35("MCOMMIT", 1, 200, 5);
+    rothkoTrace35("APPMAP", 65, 0x0c0804ff00bb44ffULL, 0x307);
+    rothkoTrace35("APPSTART", 20, 210, 372);
+    rothkoTrace35("CHILD", 210, 9, (10ULL << 32) | 0x8badf00d);
     rothkoTrace35("SLIDE", 0x90000, 0x120000, 83);
     for (unsigned n = 1; n <= 32769; ++n) {
         unsigned ticket = rothkoTrace35("CALL", 153, 0, 0);
@@ -635,6 +638,9 @@ def run(compiler):
         assert log.count(read_tcr) == log.count(guard) == 1
         log = log.replace(guard, '#if 1\n        uint64_t tcr;')
         log = log.replace(read_tcr, 'tcr = (26ULL << 16) | 21;')
+        read_mair = '__asm__ volatile("mrs %0, mair_el1" : "=r"(mair));'
+        assert log.count(read_mair) == 1
+        log = log.replace(read_mair, 'mair = 0x0c0804ff00bb44ffULL;')
         source = media / "test.cpp"
         patch = (ROOT / "patches/xnu/ios27/0017-display-wait.patch").read_text()
         helper = patch[patch.index("+static void\n+rothko_render_sample"):patch.index("+void rothko_display_wait")]
@@ -698,7 +704,11 @@ def run(compiler):
         assert "FTID status=0 high=54 low=131" in lines
         assert "MQUEUE layers=1 validated=1 full=0" in lines
         assert "MREAD sequence=1 nonblack=200 different=0" in lines
-        assert "MCOMMIT sequence=1 nonblack=200 pulse=5" in lines
+        assert "MCOMMIT sequence=1 nonblack=200 pulse=5 us32=1234" in lines
+        assert "APPMAP pid=65 mair=0x0c0804ff00bb44ff dram=1 managed=1 page_wimg=0x7" in lines
+        assert "MAIR mair=0x0c0804ff00bb44ff" in lines
+        assert "APPSTART role=Setup pid=210 syscall=372 us32=1234" in lines
+        assert f"CHILD pid=210 status=9 namespace=10 reason32={0x8badf00d} us32=1234" in lines
         assert b"private-name" not in data and b"private-path" not in data
         assert [s for s in lines if s.startswith("IOPATH ")] == [
             "IOPATH role=backboardd target=IODeviceTree:/arm-io reserved=0 found=1"]

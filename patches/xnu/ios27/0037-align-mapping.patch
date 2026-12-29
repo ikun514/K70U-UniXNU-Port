@@ -1,0 +1,38 @@
+diff --git a/osfmk/arm/pmap/pmap.c b/osfmk/arm/pmap/pmap.c
+--- a/osfmk/arm/pmap/pmap.c
++++ b/osfmk/arm/pmap/pmap.c
+@@ -10739,6 +10739,19 @@
+ 		result = pp_attr_current & PP_ATTR_WIMG_MASK;
+ 	}
+ 	return result;
+ }
+-
++
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++/* Only called on a successful AT after an alignment fault. Return class
++ * bits and default physical cache policy, never an address or a PTE. */
++unsigned rothkoPagePolicy(uint64_t);
++unsigned
++rothkoPagePolicy(uint64_t par)
++{
++	const pmap_paddr_t pa = par & ARM_PTE_PAGE_MASK;
++	const unsigned policy = pmap_cache_attributes((ppnum_t)atop(pa)) & VM_WIMG_MASK;
++	return policy | (is_dram_addr(pa) ? 0x100u : 0) | (pa_valid(pa) ? 0x200u : 0);
++}
++#endif
++
+ MARK_AS_PMAP_TEXT static void
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -135,4 +135,10 @@
+ 		    : "=&r"(daif), "=&r"(par) : "r"(far) : "memory");
+ 		rothkoTrace35("APPATTR", pid, (par & 1) ? 256 : par >> 56, (par & 1) ? ((par >> 1) & 63) : 0);
++		if (!(par & 1)) {
++			extern unsigned rothkoPagePolicy(uint64_t);
++			uint64_t mair;
++			__asm__ volatile("mrs %0, mair_el1" : "=r"(mair));
++			rothkoTrace35("APPMAP", pid, mair, rothkoPagePolicy(par));
++		}
+ 	}
+ }

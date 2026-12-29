@@ -542,3 +542,9 @@ SpringBoard 或 backboardd 遇到 EL0 数据对齐中止时，APPATTR 只记录 
 - 实机按 SMPRESET、SMPSTEP、SMPIRQ 和 CPUS 分别判断副核执行位置、初始化、定时器与 SGI。CPU_ON 成功只表示固件接受了请求。
 
 初版 F46r（7b4e9a6，未刷机）的 Darwin arm64 汇编把分号后的指令当作注释。用 llvm-objdump -d 检查 tree/build/armcpu/ArmCpu.o，确认 signalCPU 及单发自测各有连续的 dsb ishst、msr ICC_SGI1R_EL1、isb，计时轮询能读 CNTVCT_EL0。检查 cpu.o 中 dc civac 循环后连续出现 dsb sy 和 isb。只检查源码字符串会漏掉这个问题。
+
+### F46s 双核 240 秒测量
+
+保持 F46r 的 `--dual-core` 与 `--fast-reset`，改用 `--graphics-seconds 240`。核对 0037 已应用，运行 `python3 scripts/check-secondary-objects.py TREE` 和 `python3 drivers/RothkoRamMedia/Test/test_trace.py gcc`。以 WINDOW state=0 的 us32 为起点，按无符号 32 位微秒差计算首次成功提交、首次非黑提交、Setup 首次系统调用及 SpringBoard 终止记录。CHILD 按 PID 关联，namespace=10 且 reason32=0x8badf00d 才归为该看门狗。进程存活至窗口结束只能给出观测下界。
+
+MAIR 记录首个缓存头时的 MAIR_EL1。0037 在用户对齐错误且 AT 成功时追加 APPMAP，记录 MAIR_EL1、DRAM 范围、受管页标志和 pmap_cache_attributes 的低 8 位。不保存物理地址、页表项或页内容。APPATTR 是 PAR_EL1 返回的有效属性字节。page_wimg 是异常时物理页策略快照，映射时的显式标志可以覆盖它。
