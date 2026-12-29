@@ -334,6 +334,12 @@ SYSIO 统计 SystemOS 在设备锁内累计消耗的微秒数，含底层读取�
 
 RAWIO 每 16,384 次索引页请求记录累计请求数、命中数和是否已分配。计数包括两个只读卷，不能与仅统计 SystemOS 的 SYSIO 按序号一一配对。主机用模拟传输调用实际缓存和取页函数，覆盖分配前回落、冲突、失败、上下界、重新初始化和页内容独立性。
 
+### F45q 对照常规内存分配量
+
+沿用 F45p 的原生内核、严格文件集、RAM 目录表和 85 秒窗口。本地打包使用 `--f44 --ram-var LAYOUT.json --window-mib 768`。仍可指定 384 重现 F45p。旧的 `--display-node` 实验仍限 384。两次解析 ADT 的所有条目，去掉 /chosen 的 darwinboot-memory-size 后必须完全相同。该字段是字节数的小端 64 位值。
+
+仅向 DarwinBoot 请求当次 UEFI 分配连续常规内存。无固定基址或保留范围变化。以 MEMORY 的 max_bytes 确认 XNU 实际可见大小，按 LSEXIT 的 namespace/code 区分高水位与其他原因。没有改动进程限额、jetsam 逻辑或磁盘布局。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。

@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "F45q allows a 768 MiB contiguous allocation request for the F44 RAM Data handoff. The legacy display-node experiment still requires 384 MiB.",
   "F45p limits transport reuse to the CPU compositor trace with paged verification.",
   "F45o 0017-display-wait.patch adds an independent lsd receiver in the DEVELOPMENT cache trace. The existing four-thousand-and-ninety-six capture bound applies to each role.",
   "F45n requires a newly exported 23-row startup layout with the 24B156 lsd directory.",
@@ -73,6 +74,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 768 --ram-var LAYOUT.json ...", revision = "66d3c8276adcad60b0348fdd76e47acdffa1f7f0", result = "Compared parsed ADTs with the 384 MiB handoff. All other properties identical. Invalid sizes rejected. 28 handoff reads checked."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "Compiled the actual fetch path and tested hits, collision, failed fill, reinitialization, bounds, RAM access and three read-only providers."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "140bd82da522fdc813e99ae70c105c94c9f560b3", result = "Dual receive trace replay passed for separate roles."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "e86f73cdb0fd9c8bcdaa21979c91f003818af796", result = "Trace replay passed including exact RAM completion, namei result classes and path component boundaries. New export compared to the original 22 rows."},
@@ -137,6 +139,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F45q changes the requested allocation size only. DarwinBoot chooses the region from conventional memory.",
   "F45p 437766 bytes with valid CRC, ADB 350 s and Android A ready 365 s. B priority and retries zero.",
   "F45p keeps the existing watchdog, HS-G1 and fast reset configuration.",
   "F45o 426940 bytes, valid CRC. ADB 362 s and Android A 375 s. B retries and priority zero.",
@@ -244,6 +247,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 768 --ram-var LAYOUT.json ...", revision = "66d3c8276adcad60b0348fdd76e47acdffa1f7f0", result = "Compared parsed ADTs with the 384 MiB handoff. All other properties identical. Invalid sizes rejected. 28 handoff reads checked."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "K70U-F45p/boot.lab.bin. Lsd reached CSStore garbage collection and two high-water kills under the 384 MiB allocation."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "Compiled the actual fetch path and tested hits, collision, failed fill, reinitialization, bounds, RAM access and three read-only providers."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "140bd82da522fdc813e99ae70c105c94c9f560b3", result = "K70U-F45o/boot.lab.bin. Observed a transient synchronous container lookup before LaunchServices registration."},
@@ -470,6 +474,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F45q preserves the 32-directory RAM layout and read-only media path.",
   "F45p 298988 raw hits at 327680 requests. SystemOS busy time fell from 22.197 s to 13.208 s over requests 65536 to 131072. HS-G1 104.83 MiB/s and 81/81.",
   "F45p adds 256 volatile raw index slots after the media probes. Every page and data block still goes through VerifiedPair. No verification result is cached.",
   "F45o SystemOS busy time rose 22.197 s over 29.242 s between 65536 and 131072 requests. Five csstore and two db/lsd group ENOENT results by sample 77.",
@@ -581,6 +586,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 768 --ram-var LAYOUT.json ...", revision = "66d3c8276adcad60b0348fdd76e47acdffa1f7f0", result = "Compared parsed ADTs with the 384 MiB handoff. All other properties identical. Invalid sizes rejected. 28 handoff reads checked."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "K70U-F45p/boot.lab.bin. Lsd reached CSStore garbage collection and two high-water kills under the 384 MiB allocation."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "Compiled the actual fetch path and tested hits, collision, failed fill, reinitialization, bounds, RAM access and three read-only providers."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "140bd82da522fdc813e99ae70c105c94c9f560b3", result = "K70U-F45o/boot.lab.bin. Observed a transient synchronous container lookup before LaunchServices registration."},
@@ -982,6 +988,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F45q uses the strict F45p kernel from 4319eb4. Only the chosen size value differs between the two parsed 16168-byte device trees.",
   "F45p native 24095872 bytes. Strict 93618176, zero unresolved or stubbed references. 214 branch targets match F45o. AVB verified 49856512 bytes.",
   "F45p host staging, block transport and trace tests passed.",
   "F45o native 24095560 bytes. Strict 93618176, zero unresolved or stubbed references. 214 branch targets match F45n. AVB verified 49856512 bytes.",
@@ -1089,6 +1096,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 768 --ram-var LAYOUT.json ...", revision = "66d3c8276adcad60b0348fdd76e47acdffa1f7f0", result = "Compared parsed ADTs with the 384 MiB handoff. All other properties identical. Invalid sizes rejected. 28 handoff reads checked."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "K70U-F45p/boot.lab.bin. Lsd reached CSStore garbage collection and two high-water kills under the 384 MiB allocation."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "Compiled the actual fetch path and tested hits, collision, failed fill, reinitialization, bounds, RAM access and three read-only providers."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "140bd82da522fdc813e99ae70c105c94c9f560b3", result = "K70U-F45o/boot.lab.bin. Observed a transient synchronous container lookup before LaunchServices registration."},
@@ -1217,6 +1225,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F45q checks the allocation via MEMORY and tracks high-water exits using the same trace.",
   "F45p lsd PIDs 112 and 117 reached 7053 and 6773 calls and exited with OS_REASON_JETSAM / JETSAM_REASON_MEMORY_HIGHWATER (1/2). CS_KILLED clear. Saw CSStore garbage collection.",
   "F45p RAWIO reports cumulative index page requests and transport hits for the two read-only volumes.",
   "F45o lsd PID 113 receive 37 maps to _LSServerMain via container query and synchronous XPC at 57, 62 and 67 s. Progress resumed by 72 s. One exec and 660 calls at 85 s.",
@@ -1328,6 +1337,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 768 --ram-var LAYOUT.json ...", revision = "66d3c8276adcad60b0348fdd76e47acdffa1f7f0", result = "Compared parsed ADTs with the 384 MiB handoff. All other properties identical. Invalid sizes rejected. 28 handoff reads checked."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "K70U-F45p/boot.lab.bin. Lsd reached CSStore garbage collection and two high-water kills under the 384 MiB allocation."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "Compiled the actual fetch path and tested hits, collision, failed fill, reinitialization, bounds, RAM access and three read-only providers."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "140bd82da522fdc813e99ae70c105c94c9f560b3", result = "K70U-F45o/boot.lab.bin. Observed a transient synchronous container lookup before LaunchServices registration."},
