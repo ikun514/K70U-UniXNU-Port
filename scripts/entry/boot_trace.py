@@ -54,6 +54,8 @@ FIELDS = {
     **IO_REQUESTS,
     "MPOWER": "sample waiting s0 s1 s2 s3 s4 s5 mode2c3 saved75e0 flags140",
     "MWAIT": "selector options result",
+    "MSBWAIT": "pid seconds receive trap options frames error",
+    "MSBFRAME": "receive index pc",
     "MARM": "query stage detail",
     "MCTX": "query hit offset context owner source root",
     "MWORDS": "query hit sp170 spf0",
@@ -239,6 +241,10 @@ def decode(log):
         if kind == "MSTACK":
             key, site, status = words
             words = [key >> 32, key & 0xffffffff, site, status >> 32, status & 0xffffffff]
+        if kind == "MSBWAIT":
+            stamp, seq, meta = words
+            words = [stamp >> 32, stamp & 0xffffffff, seq, (meta >> 16) & 65535,
+                     (meta >> 8) & 255, meta & 255, meta >> 32]
         if kind == "MSEND":
             pid, stamp, packed = words
             words = [pid, stamp, packed >> 48, (packed >> 40) & 255, (packed >> 32) & 255, packed & 0xffffffff]

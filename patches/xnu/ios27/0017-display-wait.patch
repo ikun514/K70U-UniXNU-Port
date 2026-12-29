@@ -1,7 +1,7 @@
 diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 --- a/bsd/dev/arm/systemcalls.c
 +++ b/bsd/dev/arm/systemcalls.c
-@@ -98,4 +98,140 @@
+@@ -98,4 +98,186 @@
 +/* 24B156 backboardd only. Require an exact return chain and slide,
 + * then the corresponding display vtable. Never emit object addresses. */
 +static void
@@ -138,20 +138,79 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 +	}
 +}
 +
++/* Sample the first SpringBoard BSD caller. Only report when the same
++ * thread is still first in the census and waiting for Mach receive.
++ * No port names, message data or cross-thread stack reads. */
++static uint64_t sb_tid;
++static unsigned sb_busy, sb_calls;
++static struct {
++	unsigned seq, trap, options, count, error;
++	uintptr_t frames[24];
++} sb_last;
++
++void rothko_sb_receive(unsigned, unsigned);
++void
++rothko_sb_receive(unsigned trap, unsigned options)
++{
++	if (!(options & 2) || __atomic_load_n(&sb_tid, __ATOMIC_ACQUIRE) != thread_tid(current_thread()) ||
++	    !rothkoWindow() || sb_calls >= 4096) return;
++	/* Single writer. Do not hold the snapshot guard while walking the stack. */
++	__typeof__(sb_last) sample = {};
++	struct backtrace_user_info info = BTUINFO_INIT;
++	sample.seq = ++sb_calls;
++	sample.trap = trap;
++	sample.options = options & 3;
++	sample.count = backtrace_user(sample.frames, 24, NULL, &info);
++	sample.error = (unsigned)info.btui_error;
++	if (__atomic_exchange_n(&sb_busy, 1, __ATOMIC_ACQUIRE)) return;
++	sb_last = sample;
++	__atomic_store_n(&sb_busy, 0, __ATOMIC_RELEASE);
++}
++
++static void
++rothko_sb_report(unsigned pid, unsigned phase, uint64_t first, uint64_t threads)
++{
++	static unsigned reported;
++	if (!first || first != __atomic_load_n(&sb_tid, __ATOMIC_ACQUIRE) ||
++	    (threads & 65535) != 2 || __atomic_exchange_n(&sb_busy, 1, __ATOMIC_ACQUIRE)) return;
++	__typeof__(sb_last) last = sb_last;
++	__atomic_store_n(&sb_busy, 0, __ATOMIC_RELEASE);
++	if (!last.seq) return;
++	rothkoTrace35("MSBWAIT", ((uint64_t)pid << 32) | phase, last.seq,
++	    ((uint64_t)last.error << 32) | (last.trap << 16) | (last.options << 8) | last.count);
++	if (last.seq == reported) return;
++	reported = last.seq;
++	for (unsigned i = 0; i < last.count && i < 24; i++)
++		rothkoTrace35("MSBFRAME", last.seq, i, last.frames[i]);
++}
++
  struct rothko_activity {
  	unsigned role, count;
  	uint64_t last, failure;
  	uint64_t send;
-@@ -354,3 +490,4 @@
+@@ -144,3 +326,4 @@
+ 	uint64_t threads = rothko_thread_sample(proc_task(p), &first);
+ 	rothkoTrace35("LIVE", (scan->phase << 8) | role, pid, threads);
++	if (role == 1) rothko_sb_report(pid, scan->phase, first, threads);
+ 	if (pid < 512 && __atomic_load_n(&activity[pid].role, __ATOMIC_ACQUIRE) == role) {
+@@ -354,3 +537,9 @@
  		if (role != 17 && n == 1) rothkoTrace35("APPSTART", role, pid, code);
++		if (role == 1 && n == 1 && rothkoWindow()) {
++			uint64_t vacant = 0;
++			(void)__atomic_compare_exchange_n(&sb_tid, &vacant, thread_tid(current_thread()),
++			    false, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
++		}
 +		if (role == 2 && (code == 334 || code == 75)) rothko_display_wait(code);
  	}
  #endif
 diff --git a/osfmk/arm64/bsd_arm64.c b/osfmk/arm64/bsd_arm64.c
 --- a/osfmk/arm64/bsd_arm64.c
 +++ b/osfmk/arm64/bsd_arm64.c
-@@ -298,3 +298,7 @@
+@@ -298,3 +298,10 @@
 +#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	extern void rothko_sb_receive(unsigned, unsigned);
++	if (call_number == 47 || call_number == 31 || call_number == 32)
++		rothko_sb_receive((unsigned)call_number, (unsigned)args.arg2);
 +	extern void rothko_display_wait(unsigned);
 +	if (call_number == 36 || call_number == 37) rothko_display_wait(call_number);
 +#endif
@@ -219,7 +278,7 @@ diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
 diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
 --- a/osfmk/arm64/sleh.c
 +++ b/osfmk/arm64/sleh.c
-@@ -177,3 +177,166 @@
+@@ -177,3 +177,184 @@
  static void handle_user_breakpoint(arm_saved_state_t *, uint64_t) __dead2;
 +
 +#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
@@ -300,9 +359,11 @@ diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
 +	vt = (vt & mask) - slide;
 +	if (vt != 0x1e2267d98ULL && vt != 0x1e22641f8ULL && vt != 0x1e2264cd0ULL &&
 +	    vt != 0x1e22657b0ULL && vt != 0x1e22672c0ULL) return;
-+	const unsigned offset[] = {0x5eb40, 0x5f1ac, 0x5f1b0, 0x5f948, 0x74d80};
-+	const uint32_t expected[] = {0xb9436008, 0x97ff6740, 0xf941de93, 0xf940bbe8, 0x394b0c08};
-+	for (unsigned i = 0; i < 5; i++) {
++	const unsigned offset[] = {0x5eb40, 0x5f1ac, 0x5f1b0, 0x5f948, 0x74d80,
++	    0x5f548, 0x5f550, 0x5f8c8, 0x5f8f4, 0x5fabc, 0x5fb80};
++	const uint32_t expected[] = {0xb9436008, 0x97ff6740, 0xf941de93, 0xf940bbe8, 0x394b0c08,
++	    0xb500007a, 0xb4002b68, 0xb400019a, 0x36301468, 0x3957ce88, 0xb945f288};
++	for (unsigned i = 0; i < sizeof(offset) / sizeof(offset[0]); i++) {
 +		uint32_t word;
 +		if (copyin(base + offset[i], &word, sizeof(word)) || word != expected[i]) {
 +			rothkoTrace35("MARM", query, 2, i);
@@ -333,7 +394,8 @@ diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
 +	uintptr_t pc = get_saved_state_pc(state);
 +	uintptr_t off = pc - rctx.base;
 +	if (off != 0x5eb40 && off != 0x5f1ac && off != 0x5f1b0 &&
-+	    off != 0x5f948 && off != 0x74d80) return false;
++	    off != 0x5f948 && off != 0x74d80 && off != 0x5f548 && off != 0x5f550 &&
++	    off != 0x5f8c8 && off != 0x5f8f4 && off != 0x5fabc && off != 0x5fb80) return false;
 +	const arm_debug_state64_t *d = &rctx.debug->uds.ds64;
 +	unsigned slot = off == 0x74d80 ? 2 : (off == 0x5f948 ? 1 : 0);
 +	if (d->bvr[slot] != pc || !(d->bcr[slot] & ARM_DBG_CR_ENABLE_ENABLE)) return false;
@@ -376,9 +438,24 @@ diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
 +	rothkoTrace35("MSEED", key, ((uint64_t)commits << 32) | changed,
 +	    ((unsigned)history << 8) | flags);
 +	/* Move the comparator before resuming this exact instruction. */
-+	unsigned next = off == 0x5eb40 ? 0x5f1ac : (off == 0x5f1ac ? 0x5f1b0 : 0x5eb40);
++	/* Follow both exits around the flag merge. Slot 1 remains armed for
++	 * the normal merge and is restored on the next context entry. */
++	unsigned next = 0x5eb40;
++	switch (off) {
++	case 0x5eb40: next = 0x5f1ac; break;
++	case 0x5f1ac: next = 0x5f1b0; break;
++	case 0x5f1b0: next = 0x5f548; break;
++	case 0x5f548: next = get_saved_state_reg(state, 26) ? 0x5f8c8 : 0x5f550; break;
++	case 0x5f550: next = get_saved_state_reg(state, 8) ? 0x5f8c8 : 0x5fabc; break;
++	case 0x5f8c8:
++		if (get_saved_state_reg(state, 26)) next = 0x5f8f4;
++		break;
++	case 0x5f8f4:
++		if (!(get_saved_state_reg(state, 8) & 0x40)) next = 0x5fb80;
++		break;
++	}
 +	unsigned final = off == 0x5f948 ? 0 : 0x5f948;
-+	if (rctx.hits >= 12) next = final = 0;
++	if (rctx.hits >= 16) next = final = 0;
 +	if (rothko_context_debug(next, final, 0x74d80) != KERN_SUCCESS)
 +		return rothko_context_stop();
 +	return true;
@@ -386,7 +463,7 @@ diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
 +#endif
  
  typedef void (*abort_inspector_t)(uint32_t, fault_status_t *, vm_prot_t *);
-@@ -1041,4 +1204,7 @@
+@@ -1041,4 +1222,7 @@
  	case ESR_EC_BKPT_REG_MATCH_EL0:
  		if (FSC_DEBUG_FAULT == ISS_SSDE_FSC(esr)) {
 +#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)

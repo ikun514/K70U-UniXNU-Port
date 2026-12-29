@@ -132,6 +132,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "MPOWER") || same(kind, "MWAIT")) {
         static unsigned powers, waits;
         if (next(same(kind, "MPOWER") ? powers : waits) > 8) return 0;
+    } else if (same(kind, "MSBWAIT") || same(kind, "MSBFRAME")) {
+        static unsigned reports, frames;
+        if (same(kind, "MSBWAIT") ? next(reports) > 20 : next(frames) > 384) return 0;
     } else if (same(kind, "MARM") || same(kind, "MCTX") || same(kind, "MWORDS") ||
                same(kind, "MSEED") || same(kind, "MGATE") || same(kind, "MLIST")) {
         static unsigned contexts;
@@ -297,7 +300,7 @@ extern "C" void rothkoIORequest(const char *actor, const char *op, const char *n
 extern "C" unsigned rothkoJobId(const char *path)
 {
     unsigned job = 0;
-    if (strip(path, "/usr/") || strip(path, "/System/") ||
+    if (same(path, "/Applications/Setup.app/Setup") || strip(path, "/usr/") || strip(path, "/System/") ||
         strip(path, "/bin/") || strip(path, "/sbin/")) {
         job = 2166136261u;
         while (*path) job = (job ^ static_cast<unsigned char>(*path++)) * 16777619u;
