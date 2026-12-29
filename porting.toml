@@ -497,6 +497,7 @@ inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
 findings = [
+  "Capture the waiting CPU and advisory owner at a fatal ticket timeout only. Backtrace the waiting thread.",
   "The compiled 24B156 CPU entry calculates the 128-byte target offset before the two CVAC loops and stores the initial phase after them. Check both operations in order.",
   "Use eight 128-byte handoff slots indexed by Aff1 and logical CPU. Flush only the target slot. Report requested secondaries and timer/SGI counters per core.",
   "F46r verified both cores. CPU1 phase 25, step 7, no failure. All four interrupt counters increased between every pair of the 21 samples.",
@@ -1319,6 +1320,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Apply 0039 after 0038 in the development cache trace. Keep panic handling and spin timeouts unchanged.",
   "Stage the G3 cache header across incremental builds. Only --small-reads enables its code and allocation.",
   "Allow an intermediate 192 MiB --ram-var-mib and exercise its final logical block.",
   "--ram-var-mib selects 128 or 256 MiB. mkapfs and apfsck still run on the fresh image and only nonzero seed pages are embedded.",
@@ -1636,6 +1638,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "0039 takes one bounded kernel backtrace on ticket lock timeout or negative vnode use count. Report the failing CPU and advisory owner CPU or vnode tag and type. Never stream raw kernel data.",
   "Summarize CRC, elapsed window, sampled nonblack frames, Setup PIDs and HID bounds independently in window_summary.py.",
   "Verify 80, 240 or 300 s SMP windows. Retain 72 per-CPU snapshots and sample every 128th late presentation through frame 16384.",
   "Time PID 1 system calls over 250 ms. Track small transport hits independently of policy page hits. Host lowers DTR after the final WINDOW line.",

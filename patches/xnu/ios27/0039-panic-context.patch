@@ -1,0 +1,51 @@
+diff --git a/osfmk/kern/lock_ticket.c b/osfmk/kern/lock_ticket.c
+--- a/osfmk/kern/lock_ticket.c
++++ b/osfmk/kern/lock_ticket.c
+@@ -372,4 +372,27 @@
+ }
+ 
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#include <kern/backtrace.h>
++#include <mach/vm_param.h>
++
++void rothkoFatalContext(unsigned, unsigned, unsigned);
++void
++rothkoFatalContext(unsigned kind, unsigned a, unsigned b)
++{
++	extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++	static unsigned recorded;
++	if (__atomic_exchange_n(&recorded, 1, __ATOMIC_RELAXED)) {
++		return;
++	}
++	unsigned cpu = cpu_number();
++	rothkoTrace35(kind == 1 ? "KLOCK" : "KVNODE", cpu, a, b);
++	uintptr_t frames[16];
++	unsigned n = backtrace(frames, 16, NULL, NULL);
++	for (unsigned k = 0; k < n; k++) {
++		rothkoTrace35("KFRAME", cpu, k, VM_KERNEL_UNSLIDE(frames[k]));
++	}
++}
++#endif
++
+ __abortlike
+ static hw_spin_timeout_status_t
+@@ -383,4 +406,7 @@
+ 	tmp.tcurnext = os_atomic_load(&lck->tu.tcurnext, relaxed);
+ 
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	rothkoFatalContext(1, (unsigned)lsti->owner_cpu, tmp.cticket);
++#endif
+ 	panic("Ticket spinlock[%p] " HW_SPIN_TIMEOUT_FMT "; "
+ 	    "cticket: 0x%x, nticket: 0x%x, waiting for 0x%x, "
+diff --git a/bsd/vfs/vfs_subr.c b/bsd/vfs/vfs_subr.c
+--- a/bsd/vfs/vfs_subr.c
++++ b/bsd/vfs/vfs_subr.c
+@@ -2685,4 +2685,8 @@
+ 		 * different than what will be printed in this panic message.
+ 		 */
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++		extern void rothkoFatalContext(unsigned, unsigned, unsigned);
++		rothkoFatalContext(2, vp->v_tag, vp->v_type);
++#endif
+ 		panic("vnode_rele_ext: vp %p usecount -ve : %d.  v_tag = %d, v_type = %d, v_flag = %x.",
+ 		    vp, old_usecount - 1, vp->v_tag, vp->v_type, vp->v_flag);

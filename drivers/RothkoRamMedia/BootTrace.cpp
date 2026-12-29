@@ -141,6 +141,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned launches, exits;
         if (next(same(kind, "CHILD") ? exits : launches) > 32) return 0;
         ticket = static_cast<unsigned>(rothkoTraceUsec());
+    } else if (same(kind, "KLOCK") || same(kind, "KVNODE") || same(kind, "KFRAME")) {
+        static unsigned context;
+        if (next(context) > 17) return 0;
     } else if (same(kind, "PIDSLOW") || same(kind, "PIDRET")) {
         static unsigned slow, result;
         if (next(same(kind, "PIDSLOW") ? slow : result) > 64) return 0;

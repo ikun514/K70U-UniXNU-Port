@@ -166,6 +166,8 @@ FIELDS = {
     "SIGDONE": "call error us", "WDT": "mode length us", "RELOAD": "part mode us",
     "EXEC": "pid job error", "SPAWN": "pid job error", "CHILD": "pid status cause",
     "KEVENT": "call count us", "ACTIVE": "reload call us",
+    "KLOCK": "cpu owner_cpu current_ticket", "KVNODE": "cpu tag type",
+    "KFRAME": "cpu index pc",
     "KSTATE": "pc lr esr", "VMSTART": "user_bits kernel_bits tg0",
     "VARVOL": "attempt observed matches", "VARMNT": "error flags reserved",
     "VARPATH": "mountpoint device store", "VMABI": "user_bits kernel_bits tg0",

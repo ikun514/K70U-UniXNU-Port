@@ -53,6 +53,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0036-secondary-poc.patch",
     "patches/xnu/ios27/0037-align-mapping.patch",
     "patches/xnu/ios27/0038-launchd-latency.patch",
+    "patches/xnu/ios27/0039-panic-context.patch",
 )
 
 

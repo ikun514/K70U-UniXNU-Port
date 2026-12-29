@@ -149,6 +149,9 @@ int main() {
     rothkoTrace35("VRERR", 1234, 0x487da, (1ULL<<56) | (9ULL<<32) | 5);
     rothkoTrace35("BIOERR", 1234, 0x487d9, (1ULL<<56) | (4ULL<<32) | 0xe00002bc);
     rothkoTrace35("VMERR", (65ULL<<32) | 1234, 0x23fbc2, (255ULL<<56) | (769ULL<<32) | 10);
+    rothkoTrace35("KLOCK", 3, 5, 12);
+    rothkoTrace35("KVNODE", 3, 8, 2);
+    rothkoTrace35("KFRAME", 3, 1, 0x12340);
     rothkoTrace35("FTSCAN", 500, 2, 2);
     unsigned copy = rothkoTrace35("BLKCALL", 0xfffffff00b406df4ULL, 3, 0);
     assert(copy == 1);
@@ -698,6 +701,9 @@ def run(compiler):
                             ("BIOERR", "block=0x487d9 stage=4 error=0xe00002bc"),
                             ("VMERR", "pid=65 available_pages=1234 vpage=0x23fbc2 prot=1 type=3 error=10")]:
             assert any(v.startswith(key + " us32=") and v.endswith(suffix) for v in lines), key
+        assert "KLOCK cpu=3 owner_cpu=5 current_ticket=12" in lines
+        assert "KVNODE cpu=3 tag=8 type=2" in lines
+        assert "KFRAME cpu=3 index=1 pc=0x12340" in lines
         assert "FTSCAN polls=500 reads=2 reports=2" in lines
         assert "BLKCALL lr=0xfffffff00b406df4 shape=3 sample=1" in lines
         assert "BLKDONE sample=1 copied=1 reserved=0" in lines
