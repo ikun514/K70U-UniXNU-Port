@@ -473,7 +473,7 @@ int main() {
     fwrite(page+3, 1, page[1], stdout);
     finalHeader = now / 1000;
     armedTries = 5;
-    const unsigned cap = ROTHKO_GRAPHICS_SECONDS > 110 ? 20 : ROTHKO_GRAPHICS_SECONDS > 55 ? 10 : 7;
+    const unsigned cap = ROTHKO_GRAPHICS_SECONDS > 210 ? 30 : ROTHKO_GRAPHICS_SECONDS > 110 ? 20 : ROTHKO_GRAPHICS_SECONDS > 55 ? 10 : 7;
     for (unsigned i = 0; i <= cap; ++i) {
         now += 10000000000ULL;
         rothkoEventReturn(i + 1, 0);
@@ -662,7 +662,7 @@ def run(compiler):
         source.write_text("#define ROTHKO_FAST_RESET 1\n#define ROTHKO_GRAPHICS_SECONDS 20\n" + HOST + log + RESET)
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         assert subprocess.check_output([exe]).replace(b"\r\n", b"\n") == pilot
-        for seconds in (55, 80, 110, 210):
+        for seconds in (55, 80, 110, 210, 300):
             cpu = "#define ROTHKO_CPU_COMPOSITOR 1\n" if seconds >= 80 else ""
             source.write_text(cpu + f"#define ROTHKO_FAST_RESET 1\n#define ROTHKO_GRAPHICS_SECONDS {seconds}\n"
                               "#define ROTHKO_MOBILE_DISPLAY 1\n" + HOST + log + LONG_WINDOW)

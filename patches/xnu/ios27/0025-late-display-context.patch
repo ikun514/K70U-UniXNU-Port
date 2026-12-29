@@ -1,0 +1,11 @@
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -202,5 +202,6 @@
+ 		if (site == 1082 && rothkoWindow() && (sequence == 1 || sequence == 2 ||
+ 		    sequence == 64 || sequence == 512 || sequence == 1024 ||
+-		    sequence == 1536 || sequence == 2048 || sequence == 3072 || sequence == 4096)) {
++		    sequence == 1536 || sequence == 2048 || sequence == 3072 || sequence == 4096 ||
++		    (sequence >= 6144 && sequence <= 24576 && !(sequence % 1024)))) {
+ 			extern void rothko_context_arm(const uintptr_t *, unsigned, unsigned, unsigned);
+ 			uintptr_t pcs[8] = {0};

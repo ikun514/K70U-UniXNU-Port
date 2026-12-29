@@ -349,7 +349,8 @@ static void rothkoEventProgress(unsigned call)
     // Keep the original hardware timeout and stop feeding on stalled IPC.
 #if defined(ROTHKO_FAST_RESET) && defined(ROTHKO_MOBILE_DISPLAY) && ROTHKO_GRAPHICS_SECONDS > 30
 #if defined(ROTHKO_CPU_COMPOSITOR) && ROTHKO_GRAPHICS_SECONDS > 55
-    constexpr unsigned budget = ROTHKO_GRAPHICS_SECONDS > 110 ? 20 : 10;
+    constexpr unsigned budget = ROTHKO_GRAPHICS_SECONDS > 210 ? 30 :
+                                ROTHKO_GRAPHICS_SECONDS > 110 ? 20 : 10;
     const unsigned cap = resetReady() && armedTries == 5 ? budget : 3;
 #else
     const unsigned cap = resetReady() && armedTries == 5 ? 7 : 3;

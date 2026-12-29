@@ -19,7 +19,7 @@ static unsigned current(unsigned &counter)
 
 // Reserve pmsg space for late client stacks in extended samples.
 #if defined(ROTHKO_GRAPHICS_SECONDS) && ROTHKO_GRAPHICS_SECONDS > 110
-constexpr unsigned denseCalls = 2048;
+constexpr unsigned denseCalls = ROTHKO_GRAPHICS_SECONDS > 210 ? 1024 : 2048;
 #else
 constexpr unsigned denseCalls = 4096;
 #endif
@@ -135,7 +135,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "APPSTART") || same(kind, "APPCALL") || same(kind, "APPERROR") ||
                same(kind, "LIVE")) {
         static unsigned samples;
-        if (!same(kind, "WINDOW") && next(samples) > 1550) return 0;
+        if (!same(kind, "WINDOW") && next(samples) > 2850) return 0;
     } else if (same(kind, "MPOWER") || same(kind, "MWAIT")) {
         static unsigned powers, waits;
         if (next(same(kind, "MPOWER") ? powers : waits) > 8) return 0;
@@ -148,7 +148,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         if (next(rawSamples) > 48) return 0;
     } else if (same(kind, "LSWAIT") || same(kind, "LSRECV")) {
         static unsigned waits, frames;
-        if (same(kind, "LSWAIT") ? next(waits) > 48 : next(frames) > 576) return 0;
+        if (same(kind, "LSWAIT") ? next(waits) > 64 : next(frames) > 800) return 0;
     } else if (same(kind, "LSAPPS")) {
         static unsigned appSamples;
         if (next(appSamples) > 64) return 0;
@@ -175,11 +175,11 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         if (next(lsEvents) > 608) return 0;
     } else if (same(kind, "MSBWAIT") || same(kind, "MSBFRAME")) {
         static unsigned reports, frames;
-        if (same(kind, "MSBWAIT") ? next(reports) > 48 : next(frames) > 1152) return 0;
+        if (same(kind, "MSBWAIT") ? next(reports) > 64 : next(frames) > 1500) return 0;
     } else if (same(kind, "MARM") || same(kind, "MCTX") || same(kind, "MWORDS") ||
                same(kind, "MSEED") || same(kind, "MGATE") || same(kind, "MLIST")) {
         static unsigned contexts;
-        if (next(contexts) > 360) return 0;
+        if (next(contexts) > 1000) return 0;
     } else if (same(kind, "MUPDATE")) {
         static unsigned updates;
         if (next(updates) > 8) return 0;
