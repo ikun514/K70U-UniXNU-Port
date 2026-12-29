@@ -711,3 +711,28 @@ HS-G1 104.85 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk1s1、DYLD_FLAGS_8、81/81�
 - HS-G1 104.81 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk3s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。08:56:07 从 B 启动，单起点，首轮 389,928 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，371 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
 
 **暂停复盘**。F45e 和 F45f 合计 11 个样本均为 0xf7，F45g 在采样点之前退出。连续三轮未越过首次提交前的阻断。建议复盘后以 F45f 的驱动行为为对照，仅带入读取 SwapWait 与状态的采样，隔离逻辑 PM 和启动波动。若确认返回 0 且后续 state[4] 已为 1，再沿 AddContext 的两个写入点核对场景更新。未改写 SwapWait 返回值、用户态显示状态或认证策略。
+
+### F45h 真机结果
+
+复盘后仅移除 F45g 的逻辑显示 PM，保留只读采样。[对照范围](linux-build.md#f45h-隔离逻辑显示-pm)。源码 `7f04779`，镜像 `K70U-F45h/boot.lab.bin`。原生 24,091,504 字节，严格预链接 93,618,176 字节，0 未解析、0 存根。214 个原生分支的符号、归属和目标均与 F45f 一致。AVB 验证 49,844,224 字节。确认云机和启动盘均已删除。仅刷 boot_b，正常切槽。
+
+**SwapWait 成功，后续 state[4] 为 1**。backboardd（65）的 site 1006 仅一次。选择器 6 的三个输入为 `(0, 0x80000003, 0)`，返回 0。用清理栈的 QuartzCore +0x32154 确定共享缓存滑移量，再按同一滑移核对调用链。由外向内，关键返回地址为 QuartzCore +0x32bdc → +0x93fc8 → +0x37c6c → +0x2df00 → 回调 +0x8faf4 → IOMobileFramebuffer +0x1300。+0x8faf0 调用 SwapWait 跳板，+0x8fafc 保存返回值，+0x2df04 读取该值。
+
+实测经 +0x93fc4 的虚表 +0xf8 调用及回调路径，未命中原先为 +0x2f990 和 +0x2df28 直调路径设置的 waiting=1 条件。未取得调用中的状态快照，无法直接观察 state[4] 从 0 变为 1 的时刻。后续六次 waiting=0 均与各自的 MRENDER 匹配。
+
+| 样本 | state[0..5] | byte_2c3 | byte_75e0 | flags_140 | flags & 0xa | entries | 状态 |
+|---|---|---|---|---|---|---|---|
+| 7–10 | 1, 1, 0, 0, 1, 1 | 0xff | 0x00 | 0x80010 | 0 | 1 | 0xf7 |
+| 11–12 | 1, 1, 0, 0, 1, 1 | 0xff | 0x00 | 0x80010 | 0 | 2 | 0xf7 |
+
+**下一处检查点**。+0x74d80 的显示条件 `0xff & 0x10` 成立。若 +0x761d 的最低位为 0，且分支时与清理时读数相同，则 +0x74dbc 写回的 +0x75e0 仍为 0，+0x74dec 取反后返回 1，跳过 begin_update。+0x761d 未采样，清理快照也不能证明分支瞬间的所有输入。
+
+24B156 的 CARenderUpdateAddContext 和 AddContext3 共用 +0x5eaf0。以下偏移属于这个函数的栈帧，不能套用到 render_for_time 的清理栈。
+
+- +0x5f948 读取栈偏移 0x170 的字。与 0x28000 相交时，+0x5f964 写入更新标志第 1 位。
+- +0x5f978 读取栈偏移 0xf0 的字。其第 22 位为 1，或前述交集非零且更新对象 +0x5f2 的最低位为 0 时，+0x5f9a4 写入第 3 位。
+- 实测 0x80010 只有第 4、19 位置位。+0x5f9b4、+0x5fa34 分别有设置这两位的路径。未直接采到上述写入点，不能据此断定是哪一层或哪个进程没有提交场景。保留原生 SwapWait 和保护选项。
+
+backboardd 打开 AppleKeyStore、NativeLegacyDisplay、IOSurfaceRoot，SpringBoard 打开 AppleKeyStore。77 秒两者分别为 PID 65、20 线程和 PID 29、4 线程。80 秒内未见两者退出。不能从这一次对照确认 F45g 早退的原因。MSURFOP 只见 13，82 号显示查询至少 1,024 次，47 次空闲检查未见订阅。未见 MFBOP 4/5、MKICK、MSWAP 或 MCOMMIT。机主仍只看到苹果图案，双层读回各 51,849 个非黑像素，pulse=5。
+
+PID 1 最后 #20329，系统调用 368 入口。未见 APPTRAP、BREAK、FAIL、REASON 或 K70PAN。HS-G1 104.86 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk5s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。09:21:29 从 B 启动，单起点，首轮 405,468 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，369 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。

@@ -117,6 +117,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F45h first attempt 405468 bytes CRC valid, no trailing data. ADB 356 s, Android A 369 s. B retries and priority zero.",
   "F45h retains the boot frame and retry behavior.",
   "F45g first attempt 389928 bytes CRC valid, no trailing data. ADB 356 s, Android A 371 s. B retries and priority zero.",
   "F45g power snapshots use the existing bounded log, preserving retry markers.",
@@ -204,6 +205,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "7f047791635805af792976b2fc74c63c82d14552", result = "K70U-F45h/boot.lab.bin. SwapWait succeeded. Six samples with both tested update bits clear. Apple logo only. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc", revision = "7f047791635805af792976b2fc74c63c82d14552", result = "335633-byte host trace, matched wait and cleanup states, ABI, masks, rectangles, format and bounds passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "a79be6e3c4f722ac2922dc5f79a63787cba6f0a3", result = "K70U-F45g/boot.lab.bin. Early backboardd exits before matched render samples. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "a79be6e3c4f722ac2922dc5f79a63787cba6f0a3", result = "335633-byte trace, cache, errors, tail and display samples passed."},
@@ -410,6 +412,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F45h HS-G1 104.86 MiB/s. ACCEPT, disk5s1, 81/81, SYS64K and RAMVAR 8/0/31.",
   "F45h retained cache and error markers in 335633-byte host replay.",
   "F45g HS-G1 104.81 MiB/s. ACCEPT, disk3s1, 81/81, SYS64K and RAMVAR 8/0/31.",
   "F45g extended trace replay retains all cache coverage and error markers.",
@@ -501,6 +504,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "7f047791635805af792976b2fc74c63c82d14552", result = "K70U-F45h/boot.lab.bin. SwapWait succeeded. Six samples with both tested update bits clear. Apple logo only. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc", revision = "7f047791635805af792976b2fc74c63c82d14552", result = "335633-byte host trace, matched wait and cleanup states, ABI, masks, rectangles, format and bounds passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "a79be6e3c4f722ac2922dc5f79a63787cba6f0a3", result = "K70U-F45g/boot.lab.bin. Early backboardd exits before matched render samples. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "a79be6e3c4f722ac2922dc5f79a63787cba6f0a3", result = "335633-byte trace, cache, errors, tail and display samples passed."},
@@ -614,6 +618,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F45h matched IOMobileFramebuffer +0x1300 via QuartzCore +0x8faf4 and +0x37c6c. SwapWait(0,0x80000003) returned 0. Six cleanup samples showed state[4]=1, byte_2c3=0xff, byte_75e0=0, flags_140=0x80010, status=0xf7. No swap.",
   "F45h restores b357a78 NativeLegacyDisplay byte for byte. Removed experimental PM lifecycle only.",
   "F45g registered logical PM and requested state 1 successfully. No observed callback or backboardd SwapWait. No measured display-state bytes, allocation or swap.",
   "F45g checks SwapWait(0, options, 0) and six power bytes with original Legacy return values. No synthetic success.",
@@ -676,8 +681,9 @@ completion = ["Demonstrate sustained updates at native resolution."]
 limits = [
   "Only one XNU frame verified. Sustained iOS compositor output and touch remain unverified.",
 ]
-next_action = ["Correlate selector 6, the QuartzCore call chain and subsequent power and update flags on the F45f display baseline."]
+next_action = ["Trace the inputs to the AddContext bit 1 and bit 3 writes at QuartzCore +0x5f964 and +0x5f9a4. Preserve native SwapWait and distinguish cleanup observations from branch-time state."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "7f047791635805af792976b2fc74c63c82d14552", result = "K70U-F45h/boot.lab.bin. SwapWait succeeded. Six samples with both tested update bits clear. Apple logo only. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc", revision = "7f047791635805af792976b2fc74c63c82d14552", result = "335633-byte host trace, matched wait and cleanup states, ABI, masks, rectangles, format and bounds passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "a79be6e3c4f722ac2922dc5f79a63787cba6f0a3", result = "K70U-F45g/boot.lab.bin. Early backboardd exits before matched render samples. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "a79be6e3c4f722ac2922dc5f79a63787cba6f0a3", result = "335633-byte trace with both call chains, state bytes, vtable rejection and 64-bit flags passed."},
@@ -842,6 +848,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F45h native 24091504 bytes. Strict 93618176, zero unresolved or stubbed. All 214 branch targets match F45f. AVB verified 49844224 bytes.",
   "F45h resolved 120 patches. Host 24B156 ABI, layer and bounds checks passed.",
   "F45g native 24092848 bytes. Strict 93618176, zero unresolved or stubbed. 213 direct native branches unchanged. Legacy setPowerState via original vtable target verified. AVB verified 49844224 bytes.",
   "F45g updated source resolved 120 patches, host trace replay passed.",
@@ -930,6 +937,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "7f047791635805af792976b2fc74c63c82d14552", result = "K70U-F45h/boot.lab.bin. SwapWait succeeded. Six samples with both tested update bits clear. Apple logo only. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc", revision = "7f047791635805af792976b2fc74c63c82d14552", result = "335633-byte host trace, matched wait and cleanup states, ABI, masks, rectangles, format and bounds passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "a79be6e3c4f722ac2922dc5f79a63787cba6f0a3", result = "K70U-F45g/boot.lab.bin. Early backboardd exits before matched render samples. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "a79be6e3c4f722ac2922dc5f79a63787cba6f0a3", result = "335633-byte trace with both call chains, state bytes, vtable rejection and 64-bit flags passed."},
@@ -1039,6 +1047,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F45h backboardd 65 and SpringBoard 29 visible at 77 s. Selector 6 used the callback path. No in-call power sample. No observed signal 9 exit for either process.",
   "F45h verified a79be6e probe and decoder identity. Matched wait and cleanup replay passed.",
   "F45g backboardd PIDs 65 and 113 exited on signal 9. PID 61 client open is not evidence of compositor progress. Pause for review after F45e through F45g.",
   "F45g correlates site 1006 and cleanup using a validated 24B156 display frame. Reject mismatched vtables and invalid copyin.",
@@ -1130,6 +1139,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "7f047791635805af792976b2fc74c63c82d14552", result = "K70U-F45h/boot.lab.bin. SwapWait succeeded. Six samples with both tested update bits clear. Apple logo only. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc", revision = "7f047791635805af792976b2fc74c63c82d14552", result = "335633-byte host trace, matched wait and cleanup states, ABI, masks, rectangles, format and bounds passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "a79be6e3c4f722ac2922dc5f79a63787cba6f0a3", result = "K70U-F45g/boot.lab.bin. Early backboardd exits before matched render samples. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "a79be6e3c4f722ac2922dc5f79a63787cba6f0a3", result = "335633-byte trace with both call chains, state bytes, vtable rejection and 64-bit flags passed."},
