@@ -52,6 +52,7 @@ IO_REQUESTS = {
 }
 FIELDS = {
     **IO_REQUESTS,
+    "MUPDATE": "sample bit1 bit3",
     "MBLOCK": "selector request result",
     "MRENDER": "sample status entries updated", "MSLIMIT": "width height row_bytes",
     "MSABI": "actor bytes version_ok",

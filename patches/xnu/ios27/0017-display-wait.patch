@@ -1,7 +1,7 @@
 diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 --- a/bsd/dev/arm/systemcalls.c
 +++ b/bsd/dev/arm/systemcalls.c
-@@ -98,4 +98,87 @@
+@@ -98,4 +98,92 @@
 +/* 24B156 only. Match the sampled render_for_time call chain including
 + * its caller. Only read fixed scalars in this thread's active stack frame.
 + * No pointer from that frame is followed. No Mach bodies or pixels. */
@@ -39,6 +39,11 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 +	    copyin(locals + 0x11c, &updated, sizeof(updated))) return;
 +	if (entries > 65535 || updated > 1) return;
 +	rothkoTrace35("MRENDER", id, status, (entries << 1) | updated);
++	/* +0x2f9b4 passes locals+0x520. +0x74d94 tests bits 1 and 3
++	 * at +0x140. Snapshot at cleanup, never follow object pointers. */
++	uint8_t flags;
++	if (!copyin(locals + 0x660, &flags, sizeof(flags)))
++		rothkoTrace35("MUPDATE", id, (flags >> 1) & 1, (flags >> 3) & 1);
 +}
 +void rothko_display_wait(unsigned);
 +void
@@ -89,7 +94,7 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
  	unsigned role, count;
  	uint64_t last, failure;
  	uint64_t send;
-@@ -354,3 +437,4 @@
+@@ -354,3 +442,4 @@
  		if (role != 17 && n == 1) rothkoTrace35("APPSTART", role, pid, code);
 +		if (role == 2 && (code == 334 || code == 75)) rothko_display_wait(code);
  	}

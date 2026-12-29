@@ -129,6 +129,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "LIVE")) {
         static unsigned samples;
         if (!same(kind, "WINDOW") && next(samples) > 640) return 0;
+    } else if (same(kind, "MUPDATE")) {
+        static unsigned updates;
+        if (next(updates) > 8) return 0;
     } else if (same(kind, "MBLOCK")) {
         static unsigned blocks;
         if (next(blocks) > 24) return 0;
