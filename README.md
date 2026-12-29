@@ -2,7 +2,7 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
-**[F46h](docs/rothko-lab.md#f46h-真机确认-ios-界面) 已在 K70U 真机显示 iOS 界面。** 机主拍到状态栏、底部提示、手势条和右下角圆形按钮。六次双缓冲读回均一致。尚未验证触控交互或激活。
+**[F46h](docs/rothko-lab.md#f46h-真机确认-ios-界面) 已在 K70U 真机显示 iOS 界面。** 机主拍到状态栏、底部提示、手势条和右下角圆形按钮。六次双缓冲读回均一致。[F46i](docs/rothko-lab.md#f46i-触控芯片识别和-setup-退出) 在 XNU 下读到 FT3683 身份。Setup 启动后被看门狗终止。触控交互和激活仍待验证。
 
 **[F44t](docs/rothko-lab.md#f44t-真机结果) 和 [F44u](docs/rothko-lab.md#f44u-真机结果) 已在真机确认 XNU 苹果启动图持续可见。** DSI0 的 BUSY 位在提交前后均为 1。两层各读回 51,849 个非黑像素。
 

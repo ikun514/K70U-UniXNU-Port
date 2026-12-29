@@ -996,3 +996,11 @@ SpringBoard、backboardd、lsd 和 mobileactivationd 均存活到 300 秒，Spri
 **机主在首次重启前拍到顶部时间和电池图标、底部两行提示、白色手势条和右下角圆形按钮。** 现场确认真实系统界面已经显示。照片未入库。MSWAP、MCOMMIT 各达到 48 条记录上限。第 1、2、3、17、33、49 帧双缓冲读回均无差异。六次抽样非黑像素并集的外接矩形为 x=136..1155、y=50..2695，底部 128 行有 4,831 至 5,044 个非黑像素。第 49 帧为 7,165 个非黑像素，其中 5,044 个在底部。pulse=5 仍未观测到 BUSY 下降。SpringBoard、backboardd、mobileactivationd、lsd 均活至 300 秒。未见 APPFAULT、APPTRAP 或 LSEXIT。本轮进程普查没有 Setup 项，尚不能确认 Setup.app 进程、激活完成或交互。
 
 FTPOWER 两路均为 0，GPIO3 输出低、GPIO4 输入低，SPI6 选择 7、未门控，231 至 234 功能号打包值为 0x2202。GPIO232 片选仍是 GPIO。按保护条件跳过芯片读取。本轮无触控输入。下一步核对电压选择和上电顺序，再验证 FT3683 身份及报告。
+
+### F46i 触控芯片识别和 Setup 退出
+
+源码 `af246b4`，固件 `e759131`，镜像 `K70U-F46i/boot.lab.bin`。单核 300 秒，追加 [触控冷启动](linux-build.md#f46i-触控冷启动)。原生 24,116,376 字节，预链接 93,618,176 字节，0 未解析、0 存根，214 分支目标一致。载荷两端摘要一致，本机 AVB 验证 49,881,088 字节。仅刷 boot_b 和正常切槽。579 秒自动回到 Android A，B 重试和优先级归零。单次首轮 pmsg 410,031 字节，CRC 通过。ACCEPT、SYS_MOUNT_OK /dev/disk1s1、DYLD_FLAGS_8、81/81、SYS64K。
+
+**XNU 首次确认 N12 36 触控芯片 FT3683。** 交接仍为双电源关、复用 0x2202。FTVOLT 0/12/13，FTSTART 3/8738/17，复用 0x2222 且两路电源读回已开。复位释放后 GPIO3/4 均高，FTID 0/54/131，即 A3=0x36、9F=0x83，两次校验均正确。尚无触控报告或 HID 投递。
+
+Setup PID 208 在第 227 至 267 秒的九次普查中出现，此后 CHILD 记录 status=9、namespace=10（OS_REASON_SPRINGBOARD）、reason32=0x8badf00d，符合应用看门狗终止。尚不能由故障码确定超时调用。SpringBoard PID 30、backboardd PID 65、lsd 和 mobileactivationd 均活到 300 秒。MSWAP、MCOMMIT 各达到 48 条上限。六次读回均无差异，第 49 帧 10,307 个非黑像素，其中底部 128 行占 8,186。后续核对 Setup 主线程和实际输入，保持原看门狗及 jetsam。
