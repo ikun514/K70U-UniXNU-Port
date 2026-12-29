@@ -1482,7 +1482,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
-  "F46m Setup receive 215 traced to ManagedConfiguration settings, 440 to QuartzCore snapshot synchronization, 444 to RunningBoard assertion acquisition. F46n trace replay passed with FTHEAD and FTGRID.",
+  "F46m Setup receive 215 traced to MCFeatureAutoLockTime=300 with a port wait. 440 was QuartzCore snapshot synchronization. 444 was RunningBoard assertion acquisition with TH_RUN at all six samples. F46n trace replay passed with FTHEAD and FTGRID.",
   "First Setup process census. CHILD status 9 namespace 10 reason 0x8badf00d. Need targeted first-thread wait sampling without changing watchdog policy.",
   "SMPRESET phase 25 and legacy phase 4 decoded correctly with the F46i trace schema.",
   "FTVOLT, FTSTART and Setup role 20 verified with synthetic traces.",
