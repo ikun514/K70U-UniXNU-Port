@@ -749,7 +749,7 @@ PID 1 最后 #20329，系统调用 368 入口。未见 APPTRAP、BREAK、FAIL、
 | 2、64 | 2507164273 | 0 | 0x10000800000 | 0x43 | 0 |
 | 512、1024、1536、2048 | 3985615616 | 0 | 0x10000800000 | 0x43 | 0 |
 
-本次 +0x5f948 的执行断点在首次命中后撤下。后四个周期的第二个上下文在 +0x5f1ac、+0x5f1b0 均为两个栈字段全零、flags_5f2=0x42，缺少它在汇总点的直接读数。不能把缺样当成零。
+本次 +0x5f948 的执行断点在首次命中后撤下，下一次 +0x5eb40 重新启用。F45i2 补测确认存在绕过汇总点的分支。后四个周期的第二个上下文在 +0x5f1ac、+0x5f1b0 均为两个栈字段全零、flags_5f2=0x42，缺少它在汇总点的直接读数。不能把缺样当成零。
 
 **0x80010 的来源**。首次遍历前后 sp+0x170 从 0 变为 0x20，sp+0xf0 保持 8。其余已采的遍历前后两字均为零。+0x38eac 的 +0x405f8、+0x405fc 把 0x28000 中任一位置位的情况归并到 bit 17，+0x40620 写回。实测没有产生该位。+0x5f638 调用 +0x51394 后，汇总点 sp+0xf0 新增的位是 23 和 40。+0x52b08、+0x5cfac 的合并掩码能直接保留 bit 23，并能将 bit 39 左移到 bit 40。+0x5f9b4、+0x5fa34 分别设置 0x10 和 0x80000，未满足 bit 22 或 0x28000 条件。此处只能确认根图层参与的更新及其标志，不能给图层内容命名。
 
@@ -758,3 +758,32 @@ PID 1 最后 #20329，系统调用 368 入口。未见 APPTRAP、BREAK、FAIL、
 SpringBoard（29）第 57 至 77 秒每次均 4/4 线程等待，首线程 block_hint=2（Mach 接收）。进程级最后调用 361、368 分别对应工作线程结束和 workq_kernreturn，无法据此指认首线程等待的服务。lsd、runningboardd 有启动记录。系统卷存在 /Applications/Setup.app/Setup，路径过滤未覆盖 /Applications/。未观察到 SpringBoard 所属的顶层上下文，但无法排除嵌入图层或未采样时段。未见两进程退出、APPTRAP、BREAK、FAIL、REASON 或 K70PAN。
 
 PID 1 满 80 秒，最后 #17928，系统调用 368 入口。HS-G1 104.80 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk5s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。09:57:43 从 B 启动，单起点，首轮 409,192 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，368 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
+
+### F45i2 真机结果
+
+源码 `553cc16`，镜像 `K70U-F45i2/boot.lab.bin`。[分支和接收等待对照](linux-build.md#f45i2-分支和接收等待对照)。原生 24,093,424 字节，严格预链接 93,618,176 字节，0 未解析、0 存根，214 个原生分支与 F45i 一致。AVB 验证 49,848,320 字节。临时云机和启动盘均已确认删除。仅刷 boot_b，正常切槽，沿用 HS-G1、--trust-media、--audit-crypto source、--fast-reset 和机内 16128 MiB 策略包。
+
+**第二个上下文三次都绕过了汇总点。** 本轮共 6 次查询采样、9 次 AddContext 入口。两个 contextId 的 +0xec 均为 backboardd（65），根图层 ID 非零。上下文 ID 只用于本次启动。表内 byte_761d 均为 0。
+
+| 查询 | contextId | 取值位置 | sp+0x170 | sp+0xf0 | flags_5f2 |
+|---|---|---|---|---|---|
+| 1 | 2765990211 | +0x5f948 | 0x20 | 0x10000800008 | 0x43 |
+| 2、64 | 2765990211 | +0x5f948 | 0 | 0x10000800000 | 0x43 |
+| 512、1024、1536 首个 | 2669410052 | +0x5f948 | 0 | 0x10000800000 | 0x43 |
+| 512、1024、1536 第二个 | 2765990211 | +0x5f8f4、+0x5fb80 | 0 | 0 | 0x42 |
+
+首个上下文在 +0x5f548 至 +0x5f8c8 之间新增 sp+0xf0 的 bit 23 和 40。bit 23 路径在 +0x5f9b8 至 +0x5f9c0 清除 update+0x5f0 的 bit 16，解释 flags_5f2 从 0x43 到 0x42。第二个上下文的提交和变更种子为 3/1。三次都命中 +0x5f8c8 → +0x5f8f4 → +0x5fb80，未经过 +0x5f948。由分支条件可知 x26 非空，x26+0x98、+0x9c 两个有符号量至少一个非正，update+0x5f0 的 bit 1、update+0x143 的 bit 4、x22+0x1a 的 bit 6 都为零。未记录两项的具体值。此处没有产生 0x28000 或 bit 22。
+
+**SpringBoard（29）首线程等待 LaunchServices。** 用 24B156 的 82 号调用栈核对共享缓存偏移，根据函数入口、导出符号、类引用及调用桩解析接收栈。各时刻均校验线程与普查首线程一致。
+
+- 第 7 秒接收序号 30 在 SBLogTelemetrySignposts → os_log_create。
+- 第 17 至 47 秒序号 83 在 FBSystemShellInitialize → BKSDisplayServicesStart → _BKSDisplayGetMainScreenInfo。之后已越过该调用。
+- 第 57、62、67、72、77、80 秒均为序号 260，mach_msg2_trap，options 低两位为 2。24 帧记录无回溯错误。ControlCenterServices +0xe460 调用 `_queue_filterModuleMetadataByAssociatedBundleAvailability:`。BSCollectionFilter 回调读取 associatedBundleIdentifier，+0xed0c 调用 `-[LSApplicationRecord initWithBundleIdentifier:allowPlaceholder:error:]`。CoreServices +0x2b57c 取得 synchronousRemoteObjectProxyWithErrorHandler:，+0x2b594 调用 `getServerStoreNonBlockingWithCompletionHandler:`。Foundation 经 xpc_connection_send_message_with_reply_sync 和 dispatch_mach_send_with_result_and_wait_for_reply 等待回复。方法名中有 NonBlocking，客户端实际走同步代理。
+- 将系统卷 com.apple.lsd 的 /usr/libexec/lsd 与 EXEC 路径散列及 CHILD 的 PID 对照。118、119、120、122、124、125、128、129 均执行成功后以 status=9、namespace=2、reason32=9 结束。对应 OS_REASON_SIGNAL 和 SIGKILL。没有记录发送方，也未确认具体 Mach 端点。可确认同一时间段存在服务反复退出，不能据此断定退出原因或全部因果关系。
+- 未见 Setup 精确路径的 SPAWN 或 EXEC，也未见 SpringBoard 所属的顶层上下文。无法排除未采样时段和嵌入图层。
+
+六次 +0x74d80 均为 flags_140=0x80010、flags_5f2=0x52、byte_761d=0。四次清理为 0xf7、state[4]=1、byte_2c3=0xff、byte_75e0=0。未见 MSURFOP 0、MFBOP 4/5、MKICK、MSWAP 或 MCOMMIT。双层读回各 51,849 个非黑像素，pulse=5。机主未观察到本轮屏幕，未作目视判定。
+
+PID 1 满 80 秒，最后 #19386，系统调用 368 入口。HS-G1 104.85 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk5s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。未见 APPTRAP、BREAK、FAIL、REASON 或 K70PAN。10:24:47 从 B 启动，单起点，首轮 413,616 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，371 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
+
+F45h、F45i、F45i2 连续三轮停在首次换帧前，暂停实测等待复盘。建议下一步先定位 lsd 的 SIGKILL 来源，核对 LaunchServices 回复是否恢复以及 SpringBoard 是否随后提交可绘制图层。
