@@ -404,6 +404,26 @@ LONG_WINDOW = r"""
 int main() {
     regs[0] = 125; regs[1] = 51200; cacheWdt = regs;
     assert(rothkoWindow() == ROTHKO_GRAPHICS_SECONDS);
+    rothkoMapLabLog();
+    ROTHKO_MARK("UFSIN!");
+    auto key = rothkoLsPath("/private/var/mobile/Library/Caches/private-name");
+    assert(key == rothkoLsPath("/var/mobile/Library/Caches/private-name"));
+    assert((key >> 16) == 1 && rothkoLsPath("/various") == (16u << 16));
+    for (unsigned i = 1; i <= 10; ++i) {
+        rothkoLsEvent(118, 1, 169, i, 0);
+        rothkoLsEvent(118, 2, 169, i, 13);
+        rothkoLsEvent(118, 3, key, 0, 2);
+    }
+    rothkoLsEvent(119, 4, 0, 7, 0);
+    rothkoLsEvent(118, 4, 1, 4, 0);
+    rothkoLsEvent(118, 4, 8, 1, 0);
+    rothkoLsEvent(118, 5, 1, 0, 0);
+    rothkoTrace35("LSEXIT", 118, 2, 0x100000009ULL);
+    rothkoTrace35("LSFLAGS", 118, 0x1004001, 1);
+    rothkoTrace35("LSFLAGS", 119, 1, 0xffffffffU);
+    rothkoLsEvent(118, 6, 0, 0, 0);
+    rothkoLsEvent(119, 6, 0, 0, 0);
+    fwrite(page+3, 1, page[1], stdout);
     finalHeader = now / 1000;
     armedTries = 5;
     const unsigned cap = ROTHKO_GRAPHICS_SECONDS > 55 ? 10 : 7;
@@ -536,7 +556,18 @@ def run(compiler):
             source.write_text(cpu + f"#define ROTHKO_FAST_RESET 1\n#define ROTHKO_GRAPHICS_SECONDS {seconds}\n"
                               "#define ROTHKO_MOBILE_DISPLAY 1\n" + HOST + log + LONG_WINDOW)
             subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
-            subprocess.run([exe], check=True)
+            lsdata = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
+            assert b"private-name" not in lsdata
+            ls = list(DECODE(lsdata))
+            assert "LSEXIT pid=118 namespace=2 code=4294967305" in ls
+            assert "LSFLAGS pid=118 csflags=0x1004001 valid=1 validated=1 killed=1 sender=1" in ls
+            assert "LSFLAGS pid=119 csflags=0x1 valid=1 validated=0 killed=0 sender=-1" in ls
+            assert "LSSEND pid=118 delivery=1 flavor=4 kill_caller=1" in ls
+            assert "LSSEND pid=119 delivery=0 flavor=7 kill_caller=-1" in ls
+            assert "LSLAST pid=118 calls=10 syscall=169 error=13" in ls
+            assert [l for l in ls if l.startswith("LSFAIL ")] == [
+                f"LSFAIL pid=118 seq={i} syscall=169 operation={i} error=13" for i in range(3, 11)]
+            assert sum(l.startswith("LSPATH mobile-caches pid=118 ") for l in ls) == 8
         service, = [line for line in lines if line.startswith("SERVICES ")]
         assert "active=IOCPU,IOMedia unknown=IOAESAccelerator,AGXAccelerator" in service
         assert "no_match=AppleKeyStore,AppleSEPManager" in service

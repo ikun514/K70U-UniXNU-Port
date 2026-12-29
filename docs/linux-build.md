@@ -284,6 +284,18 @@ git diff --exit-code a79be6e 7f04779 -- drivers/RothkoRamMedia/BootTrace.cpp pat
 - MSBWAIT 仅在 SpringBoard 最先进入 BSD 系统调用的线程与普查首线程相同、且首线程处于 Mach 接收等待时输出。receive 为该线程带接收选项的调用序号，最多 4096 次，options 仅保留收发低两位。MSBFRAME 按序号去重，最多 24 帧。记录最近一次接收入口，不读取端口名或消息正文。重复的序号不能证明服务身份。
 - 仅新增 /Applications/Setup.app/Setup 的精确路径散列。缺少事件不能排除采样窗口外启动。
 
+### F45j 追踪 lsd 退出
+
+在 F45i2 相同参数下，仅对进程名恰为 lsd 的实例采样。0018 补丁在 XNU 确认退出原因、释放进程锁之后读 os_reason。信号和文件查询路径只更新内存记录，未改变权限、返回值和信号处理。历史按 PID 分开，最多 16 个 PID。用户栈只在退出者是当前进程时采集，最多 12 帧。
+
+| 记录 | 解读 |
+|---|---|
+| LSEXIT、LSFLAGS、LSMEM | 完整 namespace、64 位 code、原始 CS 标志、CS_VALID、CS_ENTITLEMENTS_VALIDATED、CS_KILLED、内存状态与 jetsam_flags。namespace 1 是 jetsam，2 是信号，3 是代码签名。单个 CS 位不能证明全部权限齐全。 |
+| LSSEND | delivery 是第一次 SIGKILL 投递尝试时的当前进程，kill_caller 仅记录通过权限检查且直接指定 PID 的 kill 调用。LSFLAGS.sender 来自信号退出原因中的 KCDATA_TYPE_PID。-1 表示缺样，0 表示内核。 |
+| LSLAST、LSFAIL | 进入次数、最近入口或返回，及最后 8 次失败返回。operation 只取 csops、csops_audittoken、__mac_syscall 的第二参数或 memorystatus_control 的第一参数低 16 位。 |
+| LSPATH | namei 在内核完成路径复制后分类，在重试结束后记录最后 8 次失败。/private/var 归一为 /var。仅对白名单下的路径给出 FNV-1a 低 16 位，供匹配已知种子。其他路径的 key 为零。散列有碰撞，不能凭此断言具体文件。 |
+| LSSTACK、LSFRAME、LSTRAP | 退出时用户栈及原有异常入口的 PC 和 ESR。未读取消息正文、签名或 entitlement 内容。 |
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
