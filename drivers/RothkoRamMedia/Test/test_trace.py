@@ -37,7 +37,8 @@ RENDER = r"""
 struct backtrace_user_info { unsigned btui_error; uintptr_t btui_next_frame_addr; };
 #define BTUINFO_INIT {}
 static uintptr_t framePCs[6], nextFrame = 0x15430;
-static unsigned char stackData[0x5440];
+static unsigned char stackData[0x5440], mockDisplay[0x75e1];
+static uint8_t mockPower[6] = {1, 0, 0, 0, 1, 1};
 static unsigned backtrace_user(uintptr_t *p, unsigned n, void *, backtrace_user_info *info) {
     assert(n == 4);
     memcpy(p, framePCs, n * sizeof(*p));
@@ -45,6 +46,11 @@ static unsigned backtrace_user(uintptr_t *p, unsigned n, void *, backtrace_user_
     return n;
 }
 static int copyin(uintptr_t addr, void *out, size_t n) {
+    if (addr >= 0x20000 && addr < 0x275e1 && n <= 0x275e1 - addr) {
+        memcpy(out, mockDisplay + (addr - 0x20000), n);
+        return 0;
+    }
+    if (addr == 0x30000 && n == 6) { memcpy(out, mockPower, n); return 0; }
     if (addr < 0x10000 || addr > 0x15440 || n > 0x15440 - addr) return 1;
     memcpy(out, stackData + (addr - 0x10000), n);
     return 0;
@@ -131,6 +137,12 @@ int main() {
     framePCs[3] = quartz + 0x32154;
     framePCs[4] = quartz + 0xa348;
     framePCs[5] = quartz + 0x9420;
+    uintptr_t object = 0x20000, vt = 0xae000001e2277d98ULL, state = 0x30000;
+    memcpy(stackData + 0x70, &object, 8);
+    memcpy(mockDisplay, &vt, 8);
+    memcpy(mockDisplay + 0x3a0, &state, 8);
+    mockDisplay[0x2c3] = 0x10;
+    mockDisplay[0x75e0] = 1;
     stackData[0x130] = 247;
     stackData[0x1a8] = 7;
     stackData[0x11c] = 1;
@@ -138,6 +150,7 @@ int main() {
     rothko_render_sample(framePCs, 6, 1); // mismatched caller
     memcpy(stackData + 0x5438, &framePCs[4], 8);
     rothko_render_sample(framePCs, 6, 2);
+    mockDisplay[0] ^= 1; // reject a different vtable
     stackData[0x660] = 8;
     rothko_render_sample(framePCs, 6, 5);
     nextFrame += 16;
@@ -145,6 +158,14 @@ int main() {
     nextFrame -= 16;
     framePCs[5]++;
     rothko_render_sample(framePCs, 6, 4); // different stack
+    mockDisplay[0] ^= 1;
+    mockPower[4] = 0;
+    framePCs[1] = quartz + 0x2df28;
+    framePCs[2] = quartz + 0x37c6c;
+    framePCs[3] = quartz + 0x2f990;
+    framePCs[5]--;
+    rothko_render_sample(framePCs, 6, 6);
+    rothkoTrace35("MWAIT", 6, 0x80000003, 0);
     rothkoTrace35("MSLIMIT", 8192, 8192, 32768);
     rothkoIORequest("SpringBoard", "MSABI", nullptr, 40, 1);
     rothkoIORequest("backboardd", "MSABI", nullptr, 40, 1);
@@ -373,7 +394,12 @@ def run(compiler):
             "MRENDER sample=2 status=247 entries=7 updated=1",
             "MRENDER sample=5 status=247 entries=7 updated=1"]
         assert [s for s in lines if s.startswith("MUPDATE ")] == [
-            "MUPDATE sample=2 bit1=1 bit3=0", "MUPDATE sample=5 bit1=0 bit3=1"]
+            "MUPDATE sample=2 bit1=1 bit3=0", "MUPDATE sample=5 bit1=0 bit3=1",
+            "MUPDATE sample=6 bit1=0 bit3=1"]
+        assert [s for s in lines if s.startswith("MPOWER ")] == [
+            "MPOWER sample=2 waiting=0 s0=1 s1=0 s2=0 s3=0 s4=1 s5=1 mode2c3=0x10 saved75e0=0x1 flags140=0xf7",
+            "MPOWER sample=6 waiting=1 s0=1 s1=0 s2=0 s3=0 s4=0 s5=1 mode2c3=0x10 saved75e0=0x1 flags140=0x8"]
+        assert "MWAIT selector=6 options=0x80000003 result=0x0" in lines
         assert [line for line in lines if line.startswith("MSABI ")] == [
             "MSABI actor=2 bytes=40 version_ok=1", "MSABI actor=2 bytes=32 version_ok=0"]
         assert "MSURFOP selector=7 calls=32 result=0x00000000" in lines

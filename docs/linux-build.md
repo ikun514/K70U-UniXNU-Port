@@ -237,6 +237,16 @@ F45f 的 RequestPowerChange(1) 成功只证明用户客户端请求已返回。�
 
 沿用 F45e 四个返回地址和当前帧检查，仅在清理时读取一个额外字节，MUPDATE 只输出同一采样号和第 1、3 位，最低位编号 0。最多八条。不追踪对象指针，不改写用户态。该样本晚于分支，不能直接还原当时的全部显示状态，两个位也不能直接当作已提交的场景数量。
 
+#### F45g 追加 SwapWait 关联采样
+
+上机前改用 `a79be6e`。24B156 未滑动地址 0x1881503d0 跳到 0x22cda3298，即 IOMobileFramebuffer +0x1298 的 IOMobileFramebufferSwapWait。经 +0xc60 的分派槽、+0x6bcc 和后端表 +0x20。不要与 SwapWaitWithTimeout 的 +0xc68 混淆。+0x12b4 将两个参数按 32 位零扩展，第三个标量置零，+0x12fc 调用 IOConnectCallScalarMethod，选择器 6，三个输入，无标量输出。
+
+在 UserClient 返回后，仅对 backboardd 的 IOMobileFramebufferUserClient 选择器 6 记录调用栈（site 1006）。仅当有三个输入且首尾为零时记录 MWAIT 的中间参数低 32 位和原始返回值。调用栈中的 IOMobileFramebuffer +0x1300、QuartzCore +0x2df28、+0x37c6c、+0x2f990 可用于确认调用者。
+
+MPOWER 受相同的帧边界与返回地址校验约束。waiting=1 在上述 QuartzCore 调用栈内，驱动已经返回，用户态尚未执行 +0x37cd4 的写入。waiting=0 与 MRENDER 同号，对应清理阶段。+0x2e0a8 加载的显示对象由 +0x2e144 保存在帧偏移 0x70，仅接受同一滑移下与实测保护查询槽匹配的五张显示虚表。只读当前进程的 state[0..5]、+0x2c3、+0x75e0 和完整 64 位更新标志，最多八条，不记录对象地址。读数跨多个字段，不保证原子性。
+
+CARenderUpdateGetFlags 在 +0x2bbaf8 从更新对象 +0x140 读取标志并转换位序。CARenderUpdateAddContext 和 AddContext3 均进入 +0x5eaf0，其 +0x5f964 和 +0x5f9a4 可分别写入内部第 1、3 位。栈上原始位序与导出接口的返回值不能直接混用。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
