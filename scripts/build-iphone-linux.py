@@ -258,9 +258,10 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                     shutil.copyfile(ROOT / "drivers/RothkoRamMedia/Ufs/Mtu3Probe.h", builder.parent / "Mtu3Probe.h")
                 if small_reads:
                     flags.write("#define ROTHKO_SMALL_READS 1\n")
+                # Keep the staged file set stable when disabling the G3 cache.
+                if lab_g3:
                     shutil.copyfile(ROOT / "drivers/RothkoRamMedia/Ufs/SmallReadCache.h",
                                     builder.parent / "SmallReadCache.h")
-                if lab_g3:
                     flags.write("#define ROTHKO_LAB_G3 1\n")
                 if live_acm:
                     flags.write("#define ROTHKO_LIVE_ACM 1\n")
