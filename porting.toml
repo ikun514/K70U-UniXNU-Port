@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "F45o 0017-display-wait.patch adds an independent lsd receiver in the DEVELOPMENT cache trace. The existing four-thousand-and-ninety-six capture bound applies to each role.",
   "F45n requires a newly exported 23-row startup layout with the 24B156 lsd directory.",
   "F45m allows an explicit 110 s CPU compositor window.",
   "F45l verified the 24B156 spawn layout fix on device. No changes to limit enforcement, trust, power or SwapWait.",
@@ -71,6 +72,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "140bd82da522fdc813e99ae70c105c94c9f560b3", result = "Dual receive trace replay passed for separate roles."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "e86f73cdb0fd9c8bcdaa21979c91f003818af796", result = "Trace replay passed including exact RAM completion, namei result classes and path component boundaries. New export compared to the original 22 rows."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "62fdb693876b81d8c44acb1a0234c3c4c35f2544", result = "Trace replay passed at 55, 80 and 110 seconds, including the ten reload cap and new lsd records."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "K70U-F45l/boot.lab.bin. lsd relaunch loop cleared, LaunchServices synchronous reply pending at cutoff."},
