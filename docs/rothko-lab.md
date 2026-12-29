@@ -787,3 +787,23 @@ PID 1 满 80 秒，最后 #17928，系统调用 368 入口。HS-G1 104.80 MiB/s�
 PID 1 满 80 秒，最后 #19386，系统调用 368 入口。HS-G1 104.85 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk5s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。未见 APPTRAP、BREAK、FAIL、REASON 或 K70PAN。10:24:47 从 B 启动，单起点，首轮 413,616 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，371 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
 
 F45h、F45i、F45i2 连续三轮停在首次换帧前，暂停实测等待复盘。建议下一步先定位 lsd 的 SIGKILL 来源，核对 LaunchServices 回复是否恢复以及 SpringBoard 是否随后提交可绘制图层。
+
+### F45j 真机结果
+
+源码 `b9fe6c9`，镜像 `K70U-F45j/boot.lab.bin`。[退出采样](linux-build.md#f45j-追踪-lsd-退出)。原生 24,094,696 字节，严格预链接 93,618,176 字节，0 未解析、0 存根，214 个原生分支与 F45i2 一致。AVB 验证 49,856,512 字节。临时云机与启动盘均已删除。仅刷 boot_b，正常切槽。
+
+**12 次 lsd 执行均以 SIGKILL 结束。** 退出原因均为 namespace=2、64 位 code=9。退出原因内的发送方 PID 与首次投递现场 PID 均为各自的 lsd，flavor=0，未记录指定 PID 的 kill 系统调用。CS 标志均为 0x22002301，CS_VALID=1、CS_ENTITLEMENTS_VALIDATED=0、CS_KILLED=0。内存状态 0xa084、jetsam_flags=0。没有证据表明是 jetsam 或代码签名击杀。相同 PID 不能证明用户代码主动自杀。
+
+12 份退出栈完全一致。_LSServerMain → CoreServices +0x1ccc5c → +0x183c90 → libdispatch +0xa008、+0x18488、+0x245f0、+0x25228 → kevent_id。各实例记录 144 至 147 次系统调用，最后均为 375 返回 0。退出栈无法证明信号从哪个内核调用点发出，下一步在投递时记录内核相对返回位置。
+
+| 每个 PID 末 8 次失败 | 次数 | 结果 |
+|---|---|---|
+| csops 169，操作 16（DER entitlement 数据） | 3 | ERANGE 34 |
+| persona 494 | 2 | ESRCH 3 |
+| open 5、openat 463 | 1、2 | ENOENT 2 |
+
+每个实例的 namei 失败均为 /usr 组 key=40492 三次、/Library 组 key=65269 两次，均为 ENOENT。没有看到 /private/var 组失败。未覆盖所有文件操作，未将 ERANGE 视作权限拒绝。未改动 RAM 目录、认证或信号行为。
+
+SpringBoard 首线程第 52 至 80 秒采到的接收序号为 261，复核栈仍经过 ControlCenterServices +0xed10、CoreServices +0x2b598 和 xpc_connection_send_message_with_reply_sync。七个查询周期共 10 个 AddContext 入口，均归属 backboardd，门控 0x80010，六次清理 0xf7。未见 MSURFOP 0、MFBOP 4/5、MKICK、MSWAP、MCOMMIT。两层读回各 51,849 个非黑像素，pulse=5。按日志判断，未请求目视。
+
+PID 1 满 80 秒，最后 #19313，系统调用 368 入口。HS-G1 104.83 MiB/s，ACCEPT，本轮 SYS_MOUNT_OK: /dev/disk3s1，DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。未见 BREAK、FAIL、REASON 或 K70PAN。11:15:54 从 B 启动，单起点，首轮 429,070 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，368 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
