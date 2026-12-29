@@ -177,6 +177,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The opt-in 12 GiB lab ADT description leaves the 2560 MiB owned window, floor and exclusion slots unchanged.",
   "F46s records the 240 s timed window edges and decodes their microsecond stamps independently of ACTIVE renewals.",
   "F46q keeps the first-attempt 420 s timed reset and 42 progress renewals with independent ACTIVE records.",
   "F46p keeps hardware watchdog configuration intact. After the final cache header, allow 42 progress renewals for the first armed 420 s run only.",
@@ -534,6 +535,7 @@ configuration = [
 ]
 procedure = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
 findings = [
+  "Android FDT reports 12 GiB from 0x40000000. F46s left 218120192 bytes of EFISPAN above the ADT DRAM limit. The host-only correction covers the span without changing memory ownership.",
   "APPMAP records the effective MAIR register and physical page policy on alignment traps. Explicit mapping flags can override page policy.",
   "0036 uses CTR_EL0.DminLine, the address of cpu_ttep storage, BOOTSTRAP_TABLE_SIZE and a dedicated 128-byte handoff. The page-table base stored in cpu_ttep is a physical address.",
   "F46q records virtual page, protection, fault type, current PID and available pages for KERN_MEMORY_ERROR.",
@@ -600,6 +602,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The optional DRAM description does not modify the RAM Data layout, block mappings or UFS DMA policy.",
   "F46s logs MAIR_EL1 alongside VMABI only on the first cache header. No UFS transfer or verification changes.",
   "F46p raw trace shows UTP timeout before SystemOS 0x487d9 and OS 0x154c9 read failures. F46q rechecks the same slot after deadline without resubmission, then applies the original response and verification checks.",
   "After F46p, the pmsg writer reserves separate counts for 42 ACTIVE and 21 FTSCAN records. No change to storage I/O.",
@@ -1257,6 +1260,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "--lab-dram-12g requires the F46 dual-core high window. Replay on the original F46s ADT changed only chosen/dram-size and rejected five malformed or already corrected inputs.",
   "F46s keeps the 2-core handoff with a 240 s graphics window and the 0036 cache clean.",
   "F46r pairs --dual-core with an 80 s graphics window, fast reset and the F46q storage probes.",
   "F46q selects 0035 with the F46p single-core display and touch package, retaining 9838ebd trace budgets.",
@@ -1557,6 +1561,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "Replay the F46s ADT with check_lab_dram.py. Recheck APPMAP, nonblack MCOMMIT and Setup PID changes on two cores before scaling.",
   "F46s timestamps WINDOW, MCOMMIT, Setup APPSTART and SpringBoard CHILD. Setup starts and SpringBoard exits have independent limits.",
   "F46r retains SMPRESET phase 1..25 and the independent ACTIVE and FTSCAN quotas.",
   "F46q distinguishes raw read, policy acquisition, hash, media and VM failure stages. UTPEND reports the post-deadline sample. Only failures collect PID and available pages.",

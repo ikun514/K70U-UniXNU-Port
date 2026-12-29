@@ -139,6 +139,26 @@ def add_ram_layout(adt, layout, window_mib=None):
     return result
 
 
+def lab_dram_12g(adt):
+    """Describe the measured board DRAM, without enlarging DarwinBoot's owned window."""
+    read = runpy.run_path(str(ROOT / "scripts/check-iphone-adt.py"))["read_adt"]
+    nodes = read(adt)
+    chosen = nodes["/device-tree/chosen"]
+    require(chosen.get("dram-base") == struct.pack("<Q", 0x40000000)
+            and chosen.get("dram-size") == struct.pack("<Q", 0x1c0000000)
+            and chosen.get("darwinboot-memory-size") == struct.pack("<Q", SPAN_MIB * MIB)
+            and chosen.get("darwinboot-memory-floor") == struct.pack("<Q", 0x16c000000)
+            and chosen.get("darwinboot-memory-excluded") == bytes(3 * 16),
+            "expected the original 2560 MiB high-window handoff")
+    key = struct.pack("<32sI", b"dram-size", 8)
+    old = key + chosen["dram-size"]
+    require(adt.count(old) == 1, "ambiguous DRAM property")
+    chosen["dram-size"] = struct.pack("<Q", 12 << 30)
+    result = adt.replace(old, key + chosen["dram-size"], 1)
+    require(len(result) == len(adt) and read(result) == nodes, "unexpected ADT mutation")
+    return result
+
+
 def inputs(deps, dtb, manifest, *, xnu_handle=False, match_os=False, ramdisk=False):
     sys.path.insert(0, str(deps / "core/scripts"))
     from unixnu.devicetree import generate, read_fdt
@@ -235,6 +255,8 @@ def main():
                      help="describe the Rothko internal display in the F44v timed handoff")
     cli.add_argument("--dual-core", action="store_true",
                      help="limit the F46 high-window pilot to CPU 0 and CPU 1 with PSCI and SGI")
+    cli.add_argument("--lab-dram-12g", action="store_true",
+                     help="use the measured 12 GiB DRAM extent for the F46 dual-core lab window")
     cli.add_argument("--window-mib", type=int, choices=WINDOW_MIB,
                      help="384/512 contiguous or 2560 with the 12 GiB board span firmware")
     mode = cli.add_mutually_exclusive_group()
@@ -314,6 +336,8 @@ def main():
     tag = next((t for t in TAGS[1:] if getattr(args, t.lower())), "F01")
     version = "966c370" if tag in SPARSE_TAGS else "3e0d77d"
     span = args.window_mib == SPAN_MIB
+    if args.lab_dram_12g:
+        require(args.dual_core, "12 GiB lab description requires the dual-core profile")
     if args.dual_core:
         require(span and tag == "F44" and args.ram_var, "dual core requires the F46 handoff")
     if span:
@@ -338,6 +362,8 @@ def main():
                 and uuid.UUID("11d026ae-d2ce-41fb-bdc3-61ad7a156e55").bytes in kernel,
                 "expected RAM Data kernel")
         adt = add_ram_layout(adt, args.ram_var, args.window_mib)
+        if args.lab_dram_12g:
+            adt = lab_dram_12g(adt)
         require((len(adt) > 0x4000) == (b"RAMDIR2\0" in kernel),
                 "mismatched RAM Data directory format")
     if args.display_node:

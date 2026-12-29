@@ -548,3 +548,9 @@ SpringBoard 或 backboardd 遇到 EL0 数据对齐中止时，APPATTR 只记录 
 保持 F46r 的 `--dual-core` 与 `--fast-reset`，改用 `--graphics-seconds 240`。核对 0037 已应用，运行 `python3 scripts/check-secondary-objects.py TREE` 和 `python3 drivers/RothkoRamMedia/Test/test_trace.py gcc`。以 WINDOW state=0 的 us32 为起点，按无符号 32 位微秒差计算首次成功提交、首次非黑提交、Setup 首次系统调用及 SpringBoard 终止记录。CHILD 按 PID 关联，namespace=10 且 reason32=0x8badf00d 才归为该看门狗。进程存活至窗口结束只能给出观测下界。
 
 MAIR 记录首个缓存头时的 MAIR_EL1。0037 在用户对齐错误且 AT 成功时追加 APPMAP，记录 MAIR_EL1、DRAM 范围、受管页标志和 pmap_cache_attributes 的低 8 位。不保存物理地址、页表项或页内容。APPATTR 是 PAR_EL1 返回的有效属性字节。page_wimg 是异常时物理页策略快照，映射时的显式标志可以覆盖它。
+
+### F46s 后的 DRAM 描述对照
+
+仅供已核对实机内存的 12 GiB K70U。使用 F46s 构建参数，给 fileset_volume.py 的 `--dual-core --f44 --window-mib 2560 --ram-var LAYOUT` 增加 `--lab-dram-12g`。默认保留原始描述。该选项只把 ADT /chosen 的 dram-size 改为 0x300000000，dram-base 仍为 0x40000000。此处描述物理 DRAM 的范围。DarwinBoot 仍从最终 EFI 图选择 2560 MiB 跨度并写入排除区，不把额外容量交给 XNU 分配。
+
+用原版 F46s 卷中的 Payloads/kernel.macho.adt 运行 `python3 scripts/entry/check_lab_dram.py PATH`。实测离线重放前后均为 29216 字节，逐节点比较只有 dram-size 改变。错误基址、下限、窗口大小、排除区和重复改写均拒绝。尚未上机。此改动会影响原上界到新上界之间全部地址的 is_dram_addr 分类。复测应核对 EFISPAN、EFIHOLE、可用容量、存储和双核中断，再判读首次非黑帧、Setup 退出原因及 APPMAP。
