@@ -297,7 +297,7 @@ void touchIdentity()
     unsigned mode = (gpio.read(0x300) >> 12) & 255;
     unsigned levels = (gpio.read(0x200) >> 3) & 3;
     unsigned select = top.read(0x80) >> 24;
-    unsigned gated = (peri.read(0x10) & gate) != 0;
+    unsigned gated = (peri.read(0x10) & RothkoFT::gate) != 0;
     rothkoTrace35("FTPINS", pins, mode, levels);
     rothkoTrace35("FTBUS", 2, select, gated);
     unsigned io = rail(pmif, 0x1c87);
@@ -308,8 +308,8 @@ void touchIdentity()
         (select & 0x80)) return;
     FTPage spi(0x11016000);
     if (!spi.p) return;
-    if (gated) peri.write(0x28, gate);
-    if (wait(peri, 0x10, gate, 0)) {
+    if (gated) peri.write(0x28, RothkoFT::gate);
+    if (wait(peri, 0x10, RothkoFT::gate, 0)) {
         unsigned high = 0, low = 0;
         unsigned status = identify(spi, 0xa3, high);
         if (!status) status = identify(spi, 0x9f, low) << 4;
@@ -317,7 +317,7 @@ void touchIdentity()
     } else {
         rothkoTrace35("FTBUS", 3, select, 1);
     }
-    if (gated) peri.write(0x24, gate);
+    if (gated) peri.write(0x24, RothkoFT::gate);
 }
 }
 #endif
