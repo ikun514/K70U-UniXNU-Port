@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Opt-in Linux incremental owner-trust wrapper retains the dedicated output tree and checks source pins.",
   "F46a fixed 2560 MiB window, 3 exclusion slots. Upstream window-memory-excluded-ranges applied after 123 iPhone patches. No outside adoption.",
   "F45t uses the same 384 MiB and 85 s settings as F45s.",
   "F45s pins 0020-lsd-footprint after the spawn layout fix in both checked patch lists.",
@@ -80,6 +81,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python3 scripts/build-iphone-linux.py DEPS WORK --incremental --trust-media PUBLIC_ANCHOR --audit-crypto source --ram-var --fast-reset --graphics-seconds 85 --boot-frame --mobile-display --cpu-compositor -j 32", revision = "3c25cdbd18dbaf96d58547794bd5457346dbebd0", result = "Native rebuild skipped bootstrap, preserved startup.o timestamp and linked 24097504 bytes. No claim of byte identity."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "e569690be8e23df7d1ba9feab0a1f592b497eb58", result = "125 patches applied. RAM Data block tests and synthetic 64-bit EFI map trace passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "985b51fe0ba6b843007eedbbb99b8c9e6232551d", result = "Actual seed and storage paths tested for holes, multi-page writes, partial allocation failure, cleanup, last block, overflow, short buffer and read-only providers."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "Synthetic trace replay passed for limits including signed -1, priority, available pages, high-water selection and pressure thresholds."},
@@ -1032,6 +1034,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46a final AppOS check accepts window-auto=0 only in the span profile. Incremental repeat used cached kernel headers and objects.",
   "F46a ADT 16372 bytes within 16 KiB, prior 384/512 MiB controls 16168 bytes each. No change to AppOS alignment.",
   "F45t host media staging, trace replay and block I/O tests passed.",
   "F45s native 24096120 bytes. Strict 93618176, zero unresolved or stubbed references. 214 branch targets match F45p. AVB verified 49856512 bytes.",
@@ -1147,6 +1150,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python3 scripts/build-iphone-linux.py DEPS WORK --incremental --trust-media PUBLIC_ANCHOR --audit-crypto source --ram-var --fast-reset --graphics-seconds 85 --boot-frame --mobile-display --cpu-compositor -j 32", revision = "3c25cdbd18dbaf96d58547794bd5457346dbebd0", result = "Native rebuild skipped bootstrap, preserved startup.o timestamp and linked 24097504 bytes. No claim of byte identity."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "e569690be8e23df7d1ba9feab0a1f592b497eb58", result = "125 patches applied. RAM Data block tests and synthetic 64-bit EFI map trace passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "985b51fe0ba6b843007eedbbb99b8c9e6232551d", result = "Actual seed and storage paths tested for holes, multi-page writes, partial allocation failure, cleanup, last block, overflow, short buffer and read-only providers."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "K70U-F45s/boot.lab.bin. Confirmed lsd above its 16 MiB active soft limit while the system was below its soft page threshold."},

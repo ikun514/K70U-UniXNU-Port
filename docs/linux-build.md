@@ -368,6 +368,22 @@ VARPAGES 报告采样时已安装的页数和逻辑块数。字节成本还包�
 
 EFIRUN 是扩展前最大段起点、长度、各候选中最大的对齐后容量。EFISPAN 是选择的基址和跨度。EFIHOLE 是排除范围。核对 MEMORY 的 max_bytes 与扣除空洞后的字节数相等，并以此判断是否达到 2 GiB。再对照 LSFOOT、LSHIWAT、LSEXIT、SpringBoard 接收栈、MCTX 归属及 MSWAP / MCOMMIT。
 
+### 持久化增量编译
+
+首次构建仍使用新工作目录。后续在同一台专用 Linux 主机上复用相同的 deps、工具链、公开锚点和工作目录。单次只运行一个构建，源码同步限于已提交的文件。保留 core、soc、diting、独立的 Silicium-Rothko 工作树和两套构建目录。签名密钥只在本机使用。示例沿用 F46a 配置。
+
+```sh
+export UNIXNU_TOOLCHAIN=/opt/unixnu-linux
+export PATH="$HOME/apfs-lab/mkapfs:$HOME/apfs-lab/apfsck:$PATH"
+flock -n "$HOME/k70u.lock" python3 scripts/build-iphone-linux.py "$HOME/deps" "$HOME/out44" \
+  --incremental --trust-media "$HOME/anchor.bin" --audit-crypto source --ram-var \
+  --fast-reset --graphics-seconds 85 --boot-frame --mobile-display --cpu-compositor -j 32
+```
+
+增量模式先在临时目录重建输入并校验目标、固定版本和旧文件，再用 rsync 校验内容，仅刷新变动文件。保留 out 中的编译记录、头文件、目标文件和依赖。UniXNU 根据补丁签名更新源码，内容相同的文件沿用旧时间戳。独立固件沿用相同 RELEASE 参数和已有 Build 目录。完成后停止专用实例并保留持久盘。
+
+F46a 原生内核增量复编跳过 bootstrap，startup.o 时间戳不变，两次均为 24,097,504 字节。两份 Mach-O 有 106 字节不同，包括 LC_UUID 和新建空白 APFS 的元数据。没有宣称位级可复现。真机使用第一次严格预链接和本地签名的产物。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
