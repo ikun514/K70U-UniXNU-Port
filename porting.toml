@@ -169,6 +169,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46i decodes Setup and guarded power-up observations alongside the existing reset trailer. No firmware change.",
   "F46h returned to Android A after 583 seconds. B priority and retries zero, single 407491 byte log with valid reset CRC.",
   "F46h measures the inherited SPI6 clock gate, pins and supply state. Bootloader handoff and boot policy unchanged.",
   "One 410809 byte first attempt, good CRC. Automatic recovery to Android A at 597 seconds, both B counters zero.",
@@ -299,6 +300,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py ZIG cc", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "Synthetic trace passed, 338416 bytes."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "a04eb88e7041606ad87bb318b23c513034c3634a", result = "K70U-F46h/boot.lab.bin. The owner observed iOS UI on the physical panel. No interaction yet."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "a04eb88e7041606ad87bb318b23c513034c3634a", result = "F46h synthetic FTID and MBOX decode passed, SPI6 probe requires live handoff checks."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "300bd607557e13685d876b0adbe3a8a5f72eb835", result = "K70U-F46g/boot.lab.bin. Repeated hardware triggers from backboardd. Possible home indicator observed. Touch and full panel presentation still unverified."},
