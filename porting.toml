@@ -516,6 +516,7 @@ next_action = [
   "Keep eight-core trials short. Investigate the initial timer delay on CPU4 through CPU7 and the ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c85e9382258dd19f7b0c95f4c094873666ae19bd", result = "K70U-F46aa/boot.lab.bin replay. Eight-core replay without reflashing. Ticket spinlock timeout before first frame. Owner unknown."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c85e9382258dd19f7b0c95f4c094873666ae19bd", result = "K70U-F46aa/boot.lab.bin. Eight cores active until the last snapshot at 22 s. CPU6 timers and CPU0 SGIs continued while PID 1 call count stayed flat."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "14fdff9c1d57d59d88797e56d40bcd83990af3d5", result = "K70U-F46z/boot.lab.bin. 32 snapshots before panic. Seven secondaries and all eight step 7 in last snapshot. No long-window pass."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "280d779b7531ecabf11ca07488757f4f7b2afeb4", result = "K70U-F46x/boot.lab.bin. 8-core 80.027736 s. All 168 core records at step 7, no failures. 7 phase-25 handoffs with PSCI success. All timers and SGIs grow."},
@@ -1791,6 +1792,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c85e9382258dd19f7b0c95f4c094873666ae19bd", result = "K70U-F46aa/boot.lab.bin replay. No CRC. Captured ticket spinlock timeout, last PID 1 call 361 at 108.215329 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c85e9382258dd19f7b0c95f4c094873666ae19bd", result = "K70U-F46aa/boot.lab.bin. No CRC or WINDOW end. Single ACTIVE and no new PID 1 call beyond 15978 while storage and CPU counters progressed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "14fdff9c1d57d59d88797e56d40bcd83990af3d5", result = "K70U-F46z/boot.lab.bin. CRC intact with vnode_rele_ext negative use count panic. No end marker. First ACTIVE gap 21.054474 s, no matching long PID 1 syscall."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "280d779b7531ecabf11ca07488757f4f7b2afeb4", result = "K70U-F46x/boot.lab.bin. 203 of 204 ACM packets. All 81 RELOAD, 89 SYSIO and 21 CPUS received. Final WINDOW only recovered from valid CRC trace."},
