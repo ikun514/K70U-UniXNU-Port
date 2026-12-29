@@ -23,9 +23,6 @@ static constexpr UInt64 kBlockBytes = 4096;
 #if ROTHKO_UFS_TRACE
 extern "C" unsigned rothkoVarSeed(void *, unsigned);
 static constexpr unsigned kVarBytes = 32U << 20;
-static constexpr unsigned kVarBlocks = kVarBytes / kBlockBytes;
-static constexpr unsigned kTableBytes = kVarBlocks * sizeof(unsigned char *);
-static unsigned gVarPages;
 #endif
 static unsigned gOsReads, gSysReads, gAppReads;
 static unsigned gOsErrLogged, gSysErrLogged;
@@ -43,50 +40,22 @@ class RothkoRamMedia final : public IOBlockStorageDevice {
 public:
 #if ROTHKO_UFS_TRACE
 private:
-    unsigned char **varPages = nullptr;
-    // Reserve every missing page before copying any part of this write.
-    // Allocate outside the device lock. Installed pages live until free().
-    bool prepareWrite(unsigned first, unsigned count) {
-        IOLockLock(ioLock);
-        for (unsigned i = first; i < first + count; ++i) {
-            if (varPages[i]) continue;
-            IOLockUnlock(ioLock);
-            auto *fresh = static_cast<unsigned char *>(IOMalloc(kBlockBytes));
-            if (!fresh) return false;
-            bzero(fresh, kBlockBytes);
-            IOLockLock(ioLock);
-            if (varPages[i]) {
-                IOLockUnlock(ioLock);
-                IOFree(fresh, kBlockBytes);
-                IOLockLock(ioLock);
-                continue;
-            }
-            varPages[i] = fresh;
-            __atomic_add_fetch(&gVarPages, 1u, __ATOMIC_RELAXED);
-        }
-        IOLockUnlock(ioLock);
-        return true;
-    }
+    unsigned char *varBytes = nullptr;
 public:
     bool configureVar() {
-        if (ramBytes || blocks || ioLock || varPages || rothkoVarSeed(nullptr, 0) != kVarBytes) return false;
+        if (ramBytes || blocks || varBytes || rothkoVarSeed(nullptr, 0) != kVarBytes) return false;
         ioLock = IOLockAlloc();
-        if (!ioLock) return false;
-        varPages = static_cast<unsigned char **>(IOMalloc(kTableBytes));
-        if (!varPages) return false;
-        bzero(varPages, kTableBytes);
-        const unsigned seeded = rothkoVarSeed(varPages, kTableBytes);
-        unsigned used = 0;
-        for (unsigned i = 0; i < kVarBlocks; ++i) used += varPages[i] != nullptr;
-        __atomic_add_fetch(&gVarPages, used, __ATOMIC_RELAXED);
-        if (seeded != kVarBytes) return false;
+        varBytes = static_cast<unsigned char *>(IOMalloc(kVarBytes));
+        if (!ioLock || !varBytes) return false;
+        bzero(varBytes, kVarBytes);
+        if (rothkoVarSeed(varBytes, kVarBytes) != kVarBytes) return false;
         ufsIndex = -2;
         blocks = kVarBytes / kBlockBytes;
         product = "Volatile Data";
         return setProperty(kIOBlockStorageDeviceTypeKey, kIOBlockStorageDeviceTypeGeneric);
     }
     bool isVar() const {
-        return ufsIndex == -2 && varPages && ioLock && !ramBytes && !bounce &&
+        return ufsIndex == -2 && varBytes && ioLock && !ramBytes && !bounce &&
                blocks == kVarBytes / kBlockBytes;
     }
 #else
@@ -105,15 +74,7 @@ public:
     }
     void free() override {
 #if ROTHKO_UFS_TRACE
-        if (varPages) {
-            for (unsigned i = 0; i < kVarBlocks; ++i) {
-                if (!varPages[i]) continue;
-                IOFree(varPages[i], kBlockBytes);
-                __atomic_sub_fetch(&gVarPages, 1u, __ATOMIC_RELAXED);
-            }
-            IOFree(varPages, kTableBytes);
-            varPages = nullptr;
-        }
+        if (varBytes) { IOFree(varBytes, kVarBytes); varBytes = nullptr; }
 #endif
         if (bounce) { IOFree(bounce, 128 * 1024); bounce = nullptr; }
         if (ioLock) { IOLockFree(ioLock); ioLock = nullptr; }
@@ -176,21 +137,11 @@ IOReturn RothkoRamMedia::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 blo
     if (isVar()) {
         const auto direction = buffer->getDirection();
         if (direction != kIODirectionIn && direction != kIODirectionOut) return kIOReturnBadArgument;
-        if (direction == kIODirectionOut &&
-            !prepareWrite(static_cast<unsigned>(block), static_cast<unsigned>(count)))
-            return kIOReturnNoMemory;
-        static const unsigned char zero[kBlockBytes] = {};
+        unsigned char *at = varBytes + block * kBlockBytes;
         const UInt64 size = count * kBlockBytes;
-        UInt64 copied = 0;
         IOLockLock(ioLock);
-        for (UInt64 i = 0; i < count; ++i) {
-            unsigned char *at = varPages[block + i];
-            const UInt64 n = direction == kIODirectionOut
-                ? buffer->readBytes(copied, at, kBlockBytes)
-                : buffer->writeBytes(copied, at ? at : zero, kBlockBytes);
-            copied += n;
-            if (n != kBlockBytes) break;
-        }
+        const UInt64 copied = direction == kIODirectionOut
+            ? buffer->readBytes(0, at, size) : buffer->writeBytes(0, at, size);
         IOLockUnlock(ioLock);
         const auto status = copied == size ? kIOReturnSuccess : kIOReturnIOError;
         if (direction == kIODirectionOut && copied == size) {
@@ -317,7 +268,6 @@ extern "C" void rothkoBootFrame(unsigned phase);
 #endif
 extern "C" void rothkoServiceSnapshot(unsigned call)
 {
-    rothkoTrace35("VARPAGES", call, __atomic_load_n(&gVarPages, __ATOMIC_RELAXED), kVarBlocks);
 #if defined(ROTHKO_BOOT_FRAME)
     rothkoBootFrame(2);
 #endif
