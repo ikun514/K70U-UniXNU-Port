@@ -6,11 +6,11 @@
 
 [F44y](docs/rothko-lab.md#f44y-真机结果) 确认 `backboardd` 成功打开 KeyStore 和原生显示客户端。[F45a](docs/rothko-lab.md#f45a-真机结果) 定位到 QuartzCore 轮询 `IOAcceleratorES`。[F45b](docs/rothko-lab.md#f45b-真机结果) 已通过此处，打开 `IOSurfaceRoot`。[F45d](docs/rothko-lab.md#f45d-真机结果) 确认 IOSurface 初始化响应符合 24B156 要求，QuartzCore 运行循环持续活动。
 
-[F45h](docs/rothko-lab.md#f45h-真机结果) 确认 `SwapWait(0, 0x80000003)` 返回成功，随后六次采样均为 `state[4]=1`。QuartzCore 仍在 `begin_update` 前记录状态 `0xf7`，更新标志 `0x80010` 缺少掩码 `0x0a` 检查的两位。尚未观察到合成器换帧。
+[F45h](docs/rothko-lab.md#f45h-真机结果) 确认 `SwapWait(0, 0x80000003)` 返回成功，随后六次采样均为 `state[4]=1`。QuartzCore 仍在 `begin_update` 前记录状态 `0xf7`，更新标志 `0x80010` 缺少掩码 `0x0a` 检查的两位。[F45i](docs/rothko-lab.md#f45i-真机结果) 在七次更新中仅见两个归属 `backboardd` 的上下文，未观察到合成器换帧。
 
 [真机日志](docs/rothko-lab.md) · [构建说明](docs/linux-build.md) · [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目](docs/mt6989.md)
 
-## F43b 至 F45h 真机结果
+## F43b 至 F45i 真机结果
 
 - 实验机从独立 `unixnu` 分区读取 OS 和 SystemOS，复用偏移 16,128 MiB 处的签名策略包。F43b 的 HS-G1 加载策略包实测 **104.89 MiB/s**。
 - `--trust-media` 启用上游 `XNU_OWNER_ROOT_TRUST=1`。Apple 认证返回 `EAUTH(80)`，只读设备绑定与所有者校验通过后记录 `ACCEPT`。SystemOS 只读联合挂载成功，日志依次出现 `SYS_MOUNT_OK: /dev/disk5s1` 和 `DYLD_FLAGS_8`。F44 对应设备为 `/dev/disk1s1`，设备名由运行时解析。

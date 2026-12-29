@@ -736,3 +736,25 @@ HS-G1 104.85 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk1s1、DYLD_FLAGS_8、81/81�
 backboardd 打开 AppleKeyStore、NativeLegacyDisplay、IOSurfaceRoot，SpringBoard 打开 AppleKeyStore。77 秒两者分别为 PID 65、20 线程和 PID 29、4 线程。80 秒内未见两者退出。不能从这一次对照确认 F45g 早退的原因。MSURFOP 只见 13，82 号显示查询至少 1,024 次，47 次空闲检查未见订阅。未见 MFBOP 4/5、MKICK、MSWAP 或 MCOMMIT。机主仍只看到苹果图案，双层读回各 51,849 个非黑像素，pulse=5。
 
 PID 1 最后 #20329，系统调用 368 入口。未见 APPTRAP、BREAK、FAIL、REASON 或 K70PAN。HS-G1 104.86 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk5s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。09:21:29 从 B 启动，单起点，首轮 405,468 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，369 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
+
+### F45i 真机结果
+
+源码 `6017fc5`，镜像 `K70U-F45i/boot.lab.bin`。[上下文采样和寄存器来源](linux-build.md#f45i-跟踪合成上下文)。原生 24,092,448 字节，严格预链接 93,618,176 字节，0 未解析、0 存根，214 个原生分支与 F45h 一致。AVB 验证 49,844,224 字节。临时云机及启动盘均已确认删除。仅刷 boot_b，正常切槽。
+
+**七个周期、11 次 AddContext 入口均为 backboardd（65）**。两个 contextId 都直接从上下文读出 PID，根图层 ID 均非零。1、2、64 号查询只见 2507164273，提交和变更种子为 1/1。512、1024、1536、2048 号先见 3985615616（1/1），再见 2507164273（3/1）。清理栈的 contexts、prepared、layer0 三项从 1/1/1 变为 2/2/2，不能把根图层存在等同于存在可显示的像素。
+
+| 查询 | +0x5f948 的 contextId | sp+0x170 | sp+0xf0 | flags_5f2 | byte_761d |
+|---|---|---|---|---|---|
+| 1 | 2507164273 | 0x20 | 0x10000800008 | 0x43 | 0 |
+| 2、64 | 2507164273 | 0 | 0x10000800000 | 0x43 | 0 |
+| 512、1024、1536、2048 | 3985615616 | 0 | 0x10000800000 | 0x43 | 0 |
+
+本次 +0x5f948 的执行断点在首次命中后撤下。后四个周期的第二个上下文在 +0x5f1ac、+0x5f1b0 均为两个栈字段全零、flags_5f2=0x42，缺少它在汇总点的直接读数。不能把缺样当成零。
+
+**0x80010 的来源**。首次遍历前后 sp+0x170 从 0 变为 0x20，sp+0xf0 保持 8。其余已采的遍历前后两字均为零。+0x38eac 的 +0x405f8、+0x405fc 把 0x28000 中任一位置位的情况归并到 bit 17，+0x40620 写回。实测没有产生该位。+0x5f638 调用 +0x51394 后，汇总点 sp+0xf0 新增的位是 23 和 40。+0x52b08、+0x5cfac 的合并掩码能直接保留 bit 23，并能将 bit 39 左移到 bit 40。+0x5f9b4、+0x5fa34 分别设置 0x10 和 0x80000，未满足 bit 22 或 0x28000 条件。此处只能确认根图层参与的更新及其标志，不能给图层内容命名。
+
+七次 +0x74d80 **入口**均为 flags_140=0x80010、flags_5f2=0x52、byte_761d=0。六次清理仍是 0xf7，byte_75e0=0。未见 MSURFOP 0、MFBOP 4/5、MKICK、MSWAP 或 MCOMMIT。机主只看到苹果图案，双层读回各 51,849 个非黑像素，pulse=5。
+
+SpringBoard（29）第 57 至 77 秒每次均 4/4 线程等待，首线程 block_hint=2（Mach 接收）。进程级最后调用 361、368 分别对应工作线程结束和 workq_kernreturn，无法据此指认首线程等待的服务。lsd、runningboardd 有启动记录。系统卷存在 /Applications/Setup.app/Setup，路径过滤未覆盖 /Applications/。未观察到 SpringBoard 所属的顶层上下文，但无法排除嵌入图层或未采样时段。未见两进程退出、APPTRAP、BREAK、FAIL、REASON 或 K70PAN。
+
+PID 1 满 80 秒，最后 #17928，系统调用 368 入口。HS-G1 104.80 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk5s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。09:57:43 从 B 启动，单起点，首轮 409,192 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，368 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
