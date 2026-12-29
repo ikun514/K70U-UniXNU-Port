@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "F45s pins 0020-lsd-footprint after the spawn layout fix in both checked patch lists.",
   "F45r requested 512 MiB using the same F45p kernel. No allocation confirmation. Use the verified 384 MiB request for further tests.",
   "F45r restricts current F44 RAM Data window choices to 384 or 512 MiB. The earlier 768 MiB experiment is historical.",
   "F45q requested 768 MiB using the unmodified F45p kernel. Actual allocated size unknown.",
@@ -77,6 +78,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "Synthetic trace replay passed for limits including signed -1, priority, available pages, high-water selection and pressure thresholds."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "2914566ebe0bb4c7b205904b1c0112c469acd106", result = "K70U-F45r/boot.lab.bin. No F44 start in returned pmsg. Neither larger request produced a usable XNU trace."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 512 --ram-var LAYOUT.json ...", revision = "2914566ebe0bb4c7b205904b1c0112c469acd106", result = "384 and 512 MiB handoffs compared with all other fields identical. Rejected 768 MiB and invalid sizes."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "66d3c8276adcad60b0348fdd76e47acdffa1f7f0", result = "K70U-F45q/boot.lab.bin. No F44 start in returned pmsg. Allocation failure cannot be confirmed."},
@@ -145,6 +147,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F45s returns to the verified F45p allocation and 85 s timer.",
   "F45r three matching payload loads. Android A returned in 572 seconds, B retries and priority zero.",
   "F45r changes only the conventional memory allocation request from F45p.",
   "F45q three matching payload loads in RTC records. Android A returned in 572 seconds, B retries and priority zero.",
@@ -256,6 +259,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "Synthetic trace replay passed for limits including signed -1, priority, available pages, high-water selection and pressure thresholds."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "2914566ebe0bb4c7b205904b1c0112c469acd106", result = "K70U-F45r/boot.lab.bin. No F44 start in returned pmsg. Neither larger request produced a usable XNU trace."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 512 --ram-var LAYOUT.json ...", revision = "2914566ebe0bb4c7b205904b1c0112c469acd106", result = "384 and 512 MiB handoffs compared with all other fields identical. Rejected 768 MiB and invalid sizes."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "66d3c8276adcad60b0348fdd76e47acdffa1f7f0", result = "K70U-F45q/boot.lab.bin. No F44 start in returned pmsg. Allocation failure cannot be confirmed."},
@@ -486,6 +490,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F45s retains the RAM volume and F45p transport settings.",
   "F45r keeps the same volatile Data and media boundaries.",
   "F45q preserves the 32-directory RAM layout and read-only media path.",
   "F45p 298988 raw hits at 327680 requests. SystemOS busy time fell from 22.197 s to 13.208 s over requests 65536 to 131072. HS-G1 104.83 MiB/s and 81/81.",
@@ -599,6 +604,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "Synthetic trace replay passed for limits including signed -1, priority, available pages, high-water selection and pressure thresholds."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 512 --ram-var LAYOUT.json ...", revision = "2914566ebe0bb4c7b205904b1c0112c469acd106", result = "384 and 512 MiB handoffs compared with all other fields identical. Rejected 768 MiB and invalid sizes."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 768 --ram-var LAYOUT.json ...", revision = "66d3c8276adcad60b0348fdd76e47acdffa1f7f0", result = "Compared parsed ADTs with the 384 MiB handoff. All other properties identical. Invalid sizes rejected. 28 handoff reads checked."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "K70U-F45p/boot.lab.bin. Lsd reached CSStore garbage collection and two high-water kills under the 384 MiB allocation."},
@@ -734,6 +740,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F45s retains the two receiver and context owner probes.",
   "F45p SpringBoard still at receive 260 in CoreServices +0x2b598 through sample 85. Two distinct AddContext IDs, both from backboardd PID 65. No swap or commit.",
   "F45p retains the 85 s CPU compositor trial, SpringBoard and lsd receiver sampling.",
   "F45o SpringBoard still waiting in CoreServices +0x2b598 at 85 s. Seven AddContext samples all owned by backboardd. No swap or commit.",
@@ -818,6 +825,7 @@ limits = [
 ]
 next_action = ["Return to 384 MiB and measure lsd physical footprint, effective limits and available pages at high-water selection."]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "Synthetic trace replay passed for limits including signed -1, priority, available pages, high-water selection and pressure thresholds."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "K70U-F45p/boot.lab.bin. Lsd reached CSStore garbage collection and two high-water kills under the 384 MiB allocation."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "Compiled the actual fetch path and tested hits, collision, failed fill, reinitialization, bounds, RAM access and three read-only providers."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "140bd82da522fdc813e99ae70c105c94c9f560b3", result = "K70U-F45o/boot.lab.bin. Observed a transient synchronous container lookup before LaunchServices registration."},
@@ -1002,6 +1010,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F45s resolved 123 patches with the pinned 24B156 profile.",
   "F45r reused the strict F45p kernel with zero unresolved or stubbed references. AVB verified 49856512 bytes.",
   "F45r reuses the F45p strict kernel. Only the requested allocation size changed between the parsed 16168-byte handoffs.",
   "F45q reused the strict 93618176-byte F45p kernel with zero unresolved and stubbed references. AVB verified 49856512 bytes.",
@@ -1113,6 +1122,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "Synthetic trace replay passed for limits including signed -1, priority, available pages, high-water selection and pressure thresholds."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "2914566ebe0bb4c7b205904b1c0112c469acd106", result = "K70U-F45r/boot.lab.bin. No F44 start in returned pmsg. Neither larger request produced a usable XNU trace."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 512 --ram-var LAYOUT.json ...", revision = "2914566ebe0bb4c7b205904b1c0112c469acd106", result = "384 and 512 MiB handoffs compared with all other fields identical. Rejected 768 MiB and invalid sizes."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "66d3c8276adcad60b0348fdd76e47acdffa1f7f0", result = "K70U-F45q/boot.lab.bin. No F44 start in returned pmsg. Allocation failure cannot be confirmed."},
@@ -1245,6 +1255,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F45s records the original lsd physical footprint and current threshold operands plus available pages before high-water handling. Logs emitted after list unlock.",
   "F45r pmsg contained 96 bytes without UFSIN. No inference about lsd or display behavior is possible.",
   "F45r retains the 85 s F45p probes and checks actual memory size via MEMORY.",
   "F45q pmsg contained 96 bytes without a UFSIN marker. No XNU memory, jetsam or swap measurements available.",
@@ -1360,6 +1371,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "Synthetic trace replay passed for limits including signed -1, priority, available pages, high-water selection and pressure thresholds."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "2914566ebe0bb4c7b205904b1c0112c469acd106", result = "K70U-F45r/boot.lab.bin. No F44 start in returned pmsg. Neither larger request produced a usable XNU trace."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/entry/fileset_volume.py --f44 --window-mib 512 --ram-var LAYOUT.json ...", revision = "2914566ebe0bb4c7b205904b1c0112c469acd106", result = "384 and 512 MiB handoffs compared with all other fields identical. Rejected 768 MiB and invalid sizes."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "66d3c8276adcad60b0348fdd76e47acdffa1f7f0", result = "K70U-F45q/boot.lab.bin. No F44 start in returned pmsg. Allocation failure cannot be confirmed."},
