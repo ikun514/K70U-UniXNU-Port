@@ -384,6 +384,14 @@ flock -n "$HOME/k70u.lock" python3 scripts/build-iphone-linux.py "$HOME/deps" "$
 
 F46a 原生内核增量复编跳过 bootstrap，startup.o 时间戳不变，两次均为 24,097,504 字节。两份 Mach-O 有 106 字节不同，包括 LC_UUID 和新建空白 APFS 的元数据。没有宣称位级可复现。真机使用第一次严格预链接和本地签名的产物。
 
+### F46b 目录与只读缓存
+
+保持 F46a 的固件、2560 MiB 跨度和原版 jetsam。构建选项改为 `--graphics-seconds 105`。原始页缓存扩为 4096 个 4 KiB 槽（16 MiB），命中后仍校验签名策略和数据。独立易失 APFS 为 32,768 块（128 MiB），保持整卷预分配。OS、SystemOS 和 AppOS 的写保护不变。
+
+在本机运行 `python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect --layout layout.json --all-dirs`。246 个种子条目中，189 个目录去掉挂载点后取 188 个，另补原有九项。目录按深度排序。56 个普通文件和一个链接不在目录导出中，原来的 recordStore.data 仍从只读系统复制。VAR2 按小端写入 197 条记录，每条为四个 16 位字段（uid、gid、权限、路径字节数）及相对路径。ADT 为 29,216 字节，按 DarwinBoot PlaceImage 规则占两个 16 KiB 单元。核对 RAMDIR2 和 RAMVAR 的实测结果。
+
+在同一持久盘运行严格预链接和 fileset_volume.py，使用匹配的公开固件输入、恢复组件、设备树、公开锚点和目录元数据。仅取回最终 offline.bin 进行本地 AVB 签名和验证。增量构建保留原生工作目录，预链接使用本轮独立的新输出目录。系统调用栈采样扩展到 lsd 第 524,288 次调用。MSBWAIT 和 LSWAIT 报告最近一次接收，即使采样时线程已切换状态。结合 LIVE、序号变化和符号栈判断是否仍然阻塞。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
