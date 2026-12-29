@@ -168,7 +168,7 @@ IOPATH 表明路径查询是否返回对象，IOCHILD 只说明子项迭代器�
 - 加载 IOSurface 并等待 IOSurfaceRoot。检查 IOMobileGraphicsFamily 的 IOMobileFramebufferLegacy 元类与实例大小。子类 NativeLegacyDisplay 必须同时匹配 IOMobileFramebuffer。IOService 提供者 NativeGOPFramebuffer 在 arm-io 下以 gop-display 发布 device_type=display-subsystem、dot-pitch=446、dot-pitch-float 约 445.614。IOMFBNumLayers 中 MaxNumLayers 为 1。默认 IOSurface 为 1220×2712、BGRA、每行 4992 字节。这些是本次实验的输入，尚未逐一证明为必要条件。
 - 保留原生 `IOReturn newUserClient(task_t, void *, UInt32, IOUserClient **)`。覆写槽 313 的 `bool validateSwap(const OriginalLegacySwapRequest *)` 与槽 307 的 `void kickSwapQueue()`。仅处理单层无变换全屏且几何、像素格式和内存范围校验通过的请求。只读映射 IOSurface，逐行复制并镜像到两个缓冲，复核面板状态后提交，再从原生队列取出并调用槽 312 的 `completeCurrentSwap()`。不提供 GPU 加速或独立垂直同步时钟。
 - MOBILE 1 是 AppleKeyStore 启动，3 至 7 检查 IOSurface、元类、实例、父节点和 probe，8 至 12 记录尺寸、默认表面、发布、供电和启动结果。另查 SERVICES 匹配、MCLIENT 打开、MSWAP 请求、MCOMMIT 序号与非黑像素数及硬件触发结果。MOBILE 14 代表调用了完成方法。开机图不计入换帧，触发也不能证明屏幕内容。各类别限 48 条。
-- 复用 AppleKeyStoreState 的 AppleKeyStore 和原有用户客户端。实验室临时 Data 完成目录和用户记录初始化后才允许打开。F45m 及以前要求 `RAMVAR 8/0/31`，F45n 起要求 `RAMVAR 8/0/32`。AKSSTATE 1 拒绝，2 打开，3 记录选择器和返回值。只提供 0、7、14、17、35 的握手及空白临时系统状态，锁状态取 0。KeyOperationsAvailable 为 false。不提供密钥、口令和持久化操作。未改 AUTH 或所有者信任。
+- 复用 AppleKeyStoreState 的 AppleKeyStore 和原有用户客户端。实验室临时 Data 完成目录和用户记录初始化后才允许打开。F45m 及以前要求 `RAMVAR 8/0/31`，F45n 至 F46a 要求 `RAMVAR 8/0/32`。F46b 换用 VAR2 后旧检查导致拒绝打开，F46d 对应改为 `RAMVAR 8/0/197`。AKSSTATE 1 拒绝，2 打开，3 记录选择器和返回值。只提供 0、7、14、17、35 的握手及空白临时系统状态，锁状态取 0。KeyOperationsAvailable 为 false。不提供密钥、口令和持久化操作。未改 AUTH 或所有者信任。
 
 主机用 `python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc`、`test_trace.py zig cc`、`python3 drivers/NativeKeyStoreEvents/test_closed_boundary.py`。已准备的内核树中另跑 `UNIXNU_XNU_ARCH=arm64e UNIXNU_IOS_VERSION=27.2 CCC_OVERRIDE_OPTIONS=+-Wno-error=missing-designated-field-initializers python3 scripts/build-arm-driver.py AppleKeyStoreState`。Clang 24 的 XNU 分配器宏缺字段告警与集成构建同级处理。
 
@@ -437,3 +437,11 @@ python scripts/download-cloud-rom.py $ip $login $remoteFile $outputFile --key $k
 在 F46b 上使用 110 秒采样和可选的 `--dual-core`。该选项仅在已验证高窗口和 SMP 采样点同时存在时可用。启动参数 `cpus=2 sheng-smp=1 armcpu-self-ipi=1` 将拓扑限制为两核，使用原有 PSCI SMC 和 SGI 逻辑。ADT CPU1 的 reg 为 0x100。核对本轮架构的 start.o，复位入口在比较之前以 0xffffff 掩码提取 MPIDR，与 ml_get_cpu_number 的查找匹配。未修改 CPU 电源、频率或中断路由策略。
 
 SMPSTEP 为 CPU1 启动阶段、故障点和无符号 PSCI 返回码。阶段 7 表示已进入运行态，仍需通过 SMPIRQ 检查 CPU1 定时器和 SGI 递增，SMPBOOT 核对调用接口和 CPU0 计数。CPUS 的定时器掩码应为 3。仅有请求标志不能证明副核工作。
+
+### F46d 目录就绪与应用扫描
+
+VAR2 完成 197 个目录和临时用户记录初始化才允许现有 AppleKeyStoreState 客户端打开。主机测试拒绝旧计数 32、少一项、阶段未完成或错误非零。未更改服务实现、密钥或认证策略。
+
+在 lsd 每 32,768 次系统调用和 LSLIVE 时输出 LSAPPS。统计本次启动期间 namei 收到的 /Applications 下顶层 .app 路径数、不同包名的散列计数、直接 Info.plist 查询数和超出探测上限的次数。固定 1,024 槽、每个散列最多探测 16 次，不输出名称或散列。计数包含失败查询，也跨 lsd 实例累计。散列冲突和探测上限可能导致低估。应与 LSLOOK、LSWORK 和 SpringBoard 接收序号一起判读，不能据此单独认定注册完成。
+
+CPU 合成采样上限扩展到 210 秒。超过 110 秒的窗口保留前 2,048 对密集调用、所有后续里程碑及末次调用，另留空间给延长的接收栈记录。仅首次有 5 次剩余重试且已具备快速复位条件，并持续观察到 launchd 进展时，才允许最多 20 次间隔至少 10 秒的喂狗。保留原硬件超时、复位和回退逻辑。
