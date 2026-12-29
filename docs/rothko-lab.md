@@ -700,3 +700,14 @@ HS-G1 104.85 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk1s1、DYLD_FLAGS_8、81/81�
 - 显示、KeyStore 和 IOSurfaceRoot 打开，13 号响应 40 字节，版本 1，三项上限均为 INT_MAX。82 号查询至少 2,048 次。六次 MRENDER 均为 0xf7，updated 为 1，前四次列表计数 1，后两次 2。未见 MSURFOP 0、MFBOP 4/5、MKICK、MSWAP 或 MCOMMIT。机主仍只看到苹果图案，双层读回各 51,849 个非黑像素，pulse=5。
 - 第 77 秒 backboardd（65）8,479 次 BSD 调用、20 线程，SpringBoard（30）1,826 次、6 线程。未见两者退出或 APPTRAP。另有 14 条信号 9 退出。PID 1 #19660，满 80 秒，未见 REASON、BREAK、FAIL、K70PAN。
 - HS-G1 104.75 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk3s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。08:25:59 从 B 启动，单起点，首轮 404,344 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，372 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
+
+### F45g 真机结果及三轮复盘
+
+仅上机一次，源码 `a79be6e`，镜像 `K70U-F45g/boot.lab.bin`。[SwapWait 调用链与状态字段](linux-build.md#f45g-追加-swapwait-关联采样)。原生 24,092,848 字节，严格预链接 93,618,176 字节，0 未解析、0 存根。对比 F45f，213 个直接原生分支目标不变。新增回调经原生虚表 +0x4e8 调用 Legacy::setPowerState，核对最终镜像中该槽指向原有 IOMobileGraphicsFamily 目标。AVB 验证 49,844,224 字节。已确认临时实例及启动盘均已删除。仅刷 boot_b，正常切槽。
+
+- **本轮比 F45f 更早退出**。MOBILE 19、20 均返回 0，detail 为 1，未见 21 回调。NativeLegacyDisplay 启动成功，47 次空闲检查没有订阅。backboardd（65）成功打开 AppleKeyStore，随后收到信号 9，重启后的 113 也收到信号 9。SpringBoard（29）退出，116、117 收到信号 9，第 80 秒见 119。MCLIENT 成功的是 PID 61，不能归给 backboardd。
+- 第 27、42 秒有向 logd（28）发送时队列 6/6 的快照，F45f 也曾见满队列。无法据此判定信号来源或认定 PM 引入了回退。未见 APPTRAP、REASON、BREAK、FAIL、K70PAN。窗口 80 秒，PID 1 最后 #16814，系统调用 368 入口。
+- **没有取得 SwapWait 实参对应的返回值或显示状态**。无 MFBOP、MWAIT、MPOWER、MRENDER 或 MSURFOP，未见 MKICK、MSWAP 或 MCOMMIT。缺样不能解释为 state[4] 或 flags_140 等于 0。F45f 的选择器 6 唯一一次调用返回 0，未记录实参或栈，尚不能断言就是 SwapWait(0, 0x80000003)。双层启动图读回各 51,849 个非黑像素，pulse=5。未获独立目视确认。
+- HS-G1 104.81 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk3s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。08:56:07 从 B 启动，单起点，首轮 389,928 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，371 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
+
+**暂停复盘**。F45e 和 F45f 合计 11 个样本均为 0xf7，F45g 在采样点之前退出。连续三轮未越过首次提交前的阻断。建议复盘后以 F45f 的驱动行为为对照，仅带入读取 SwapWait 与状态的采样，隔离逻辑 PM 和启动波动。若确认返回 0 且后续 state[4] 已为 1，再沿 AddContext 的两个写入点核对场景更新。未改写 SwapWait 返回值、用户态显示状态或认证策略。
