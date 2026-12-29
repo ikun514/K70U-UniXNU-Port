@@ -296,6 +296,10 @@ git diff --exit-code a79be6e 7f04779 -- drivers/RothkoRamMedia/BootTrace.cpp pat
 | LSPATH | namei 在内核完成路径复制后分类，在重试结束后记录最后 8 次失败。/private/var 归一为 /var。仅对白名单下的路径给出 FNV-1a 低 16 位，供匹配已知种子。其他路径的 key 为零。散列有碰撞，不能凭此断言具体文件。 |
 | LSSTACK、LSFRAME、LSTRAP | 退出时用户栈及原有异常入口的 PC 和 ESR。未读取消息正文、签名或 entitlement 内容。 |
 
+### F45k 定位 SIGKILL 投递来源
+
+复用 F45j 参数和 0018 补丁。psignal_internal 确认目标是 lsd 且信号为 SIGKILL 后，使用 XNU backtrace_packed 的 BTP_KERN_OFFSET_32，最多取 20 帧。只保留首次投递，退出时输出 LSKERN。按 PID、index 排序，偏移相对于 vm_kernel_stext。用本轮原生 kernel.macho 的 __TEXT 和 LC_SYMTAB 还原调用者，按返回位置前一条指令检查调用关系。不能拿上轮镜像的符号表套用。该记录和 LSFRAME 分别来自投递与退出时刻，可能是不同线程。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
