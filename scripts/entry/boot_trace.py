@@ -54,6 +54,7 @@ FIELDS = {
     **IO_REQUESTS,
     "MPOWER": "sample waiting s0 s1 s2 s3 s4 s5 mode2c3 saved75e0 flags140",
     "MWAIT": "selector options result",
+    "LSKERN": "pid index offset",
     "LSEXIT": "pid namespace code",
     "LSFLAGS": "pid csflags valid validated killed sender",
     "LSMEM": "pid state jetsam_flags",
@@ -286,7 +287,7 @@ def decode(log):
             words = [words[0], words[1], words[2] >> 32, words[2] & 0xffffffff]
         for name, value in zip(names.split(), words):
             radix = "#x" if name in ("mount_device", "selected_device", "rootdev", "entry", "stack", "header", "esr", "far", "pc", "slide", "maximum", "lr", "sp") else "d"
-            if name in ("csflags", "jetsam_flags") or (kind == "LSMEM" and name == "state"):
+            if (kind == "LSKERN" and name == "offset") or name in ("csflags", "jetsam_flags") or (kind == "LSMEM" and name == "state"):
                 radix = "#x"
             if kind == "LSFLAGS" and name == "sender" and value == 0xffffffff:
                 value = -1

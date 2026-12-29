@@ -414,9 +414,11 @@ int main() {
         rothkoLsEvent(118, 2, 169, i, 13);
         rothkoLsEvent(118, 3, key, 0, 2);
     }
-    rothkoLsEvent(119, 4, 0, 7, 0);
-    rothkoLsEvent(118, 4, 1, 4, 0);
-    rothkoLsEvent(118, 4, 8, 1, 0);
+    unsigned offsets[20] = {0x1234, 0x89abcdef};
+    rothkoLsSignal(119, 0, 7, offsets, 0);
+    rothkoLsSignal(118, 1, 4, offsets, 21);
+    offsets[0] = 0;
+    rothkoLsSignal(118, 8, 1, offsets, 2);
     rothkoLsEvent(118, 5, 1, 0, 0);
     rothkoTrace35("LSEXIT", 118, 2, 0x100000009ULL);
     rothkoTrace35("LSFLAGS", 118, 0x1004001, 1);
@@ -562,6 +564,9 @@ def run(compiler):
             assert "LSEXIT pid=118 namespace=2 code=4294967305" in ls
             assert "LSFLAGS pid=118 csflags=0x1004001 valid=1 validated=1 killed=1 sender=1" in ls
             assert "LSFLAGS pid=119 csflags=0x1 valid=1 validated=0 killed=0 sender=-1" in ls
+            assert "LSKERN pid=118 index=0 offset=0x1234" in ls
+            assert "LSKERN pid=118 index=1 offset=0x89abcdef" in ls
+            assert sum(l.startswith("LSKERN ") for l in ls) == 20
             assert "LSSEND pid=118 delivery=1 flavor=4 kill_caller=1" in ls
             assert "LSSEND pid=119 delivery=0 flavor=7 kill_caller=-1" in ls
             assert "LSLAST pid=118 calls=10 syscall=169 error=13" in ls

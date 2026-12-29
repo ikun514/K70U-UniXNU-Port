@@ -132,6 +132,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "MPOWER") || same(kind, "MWAIT")) {
         static unsigned powers, waits;
         if (next(same(kind, "MPOWER") ? powers : waits) > 8) return 0;
+    } else if (same(kind, "LSKERN")) {
+        static unsigned kernelFrames;
+        if (next(kernelFrames) > 320) return 0;
     } else if (same(kind, "LSEXIT") || same(kind, "LSFLAGS") || same(kind, "LSMEM") ||
                same(kind, "LSLAST") || same(kind, "LSSEND") || same(kind, "LSFAIL") ||
                same(kind, "LSPATH") || same(kind, "LSFRAME") || same(kind, "LSSTACK") ||
@@ -326,6 +329,7 @@ struct LsdTail {
 struct LsdHistory {
     unsigned pid, calls;
     Word last, delivery, kill;
+    unsigned frameCount, kernel[20];
     LsdTail failures, paths;
 };
 static LsdHistory lsHistory[16];
@@ -359,6 +363,20 @@ extern "C" unsigned rothkoLsPath(const char *path)
     return (*path == '/' ? 16u : 17u) << 16;
 }
 
+extern "C" void rothkoLsSignal(unsigned pid, unsigned sender, unsigned flavor,
+                                const unsigned *offsets, unsigned count)
+{
+    auto *h = lsEntry(pid);
+    if (!h) return;
+    Word vacant = 0;
+    Word info = (Word(sender) << 32) | (Word(flavor) << 1) | 1;
+    if (!__atomic_compare_exchange_n(&h->delivery, &vacant, info, false,
+                                      __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return;
+    if (count > 20) count = 20;
+    for (unsigned i = 0; i < count; ++i) h->kernel[i] = offsets[i];
+    __atomic_store_n(&h->frameCount, count, __ATOMIC_RELEASE);
+}
+
 extern "C" void rothkoLsEvent(unsigned pid, unsigned event, unsigned a, unsigned b, unsigned error)
 {
     auto *h = lsEntry(pid);
@@ -373,9 +391,9 @@ extern "C" void rothkoLsEvent(unsigned pid, unsigned event, unsigned a, unsigned
         if (error) h->failures.put(a, b, error);
         break;
     case 3: h->paths.put(a >> 16, a, error); break;
-    case 4: case 5: {
+    case 5: {
         Word vacant = 0;
-        __atomic_compare_exchange_n(event == 4 ? &h->delivery : &h->kill, &vacant,
+        __atomic_compare_exchange_n(&h->kill, &vacant,
             (Word(a) << 32) | (Word(b) << 1) | 1, false, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
         break;
     }
@@ -383,6 +401,8 @@ extern "C" void rothkoLsEvent(unsigned pid, unsigned event, unsigned a, unsigned
         rothkoTrace35("LSLAST", pid, current(h->calls), __atomic_load_n(&h->last, __ATOMIC_ACQUIRE));
         rothkoTrace35("LSSEND", pid, __atomic_load_n(&h->delivery, __ATOMIC_ACQUIRE),
                       __atomic_load_n(&h->kill, __ATOMIC_ACQUIRE));
+        for (unsigned i = 0, n = __atomic_load_n(&h->frameCount, __ATOMIC_ACQUIRE); i < n; ++i)
+            rothkoTrace35("LSKERN", pid, i, h->kernel[i]);
         h->failures.dump("LSFAIL", pid);
         h->paths.dump("LSPATH", pid);
         break;

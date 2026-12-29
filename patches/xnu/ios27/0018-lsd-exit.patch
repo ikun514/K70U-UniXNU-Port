@@ -79,7 +79,15 @@ diff --git a/bsd/vfs/vfs_lookup.c b/bsd/vfs/vfs_lookup.c
 diff --git a/bsd/kern/kern_sig.c b/bsd/kern/kern_sig.c
 --- a/bsd/kern/kern_sig.c
 +++ b/bsd/kern/kern_sig.c
-@@ -1407,6 +1407,12 @@
+@@ -105,4 +105,7 @@
+ #include <kern/thread.h>
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#include <kern/backtrace.h>
++#endif
+ #include <kern/sched_prim.h>
+ #include <kern/thread_call.h>
+ #include <kern/policy_internal.h>
+@@ -1407,6 +1410,12 @@
  			proc_rele(p);
  			return EPERM;
  		}
@@ -92,14 +100,20 @@ diff --git a/bsd/kern/kern_sig.c b/bsd/kern/kern_sig.c
  		if (uap->signum) {
  			psignal(p, uap->signum);
  		}
-@@ -2122,6 +2128,12 @@
+@@ -2122,6 +2131,18 @@
  		return;
  	}
  
 +#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
 +	if (signum == SIGKILL && sig_proc && !strncmp(sig_proc->p_comm, "lsd", sizeof(sig_proc->p_comm))) {
-+		extern void rothkoLsEvent(unsigned, unsigned, unsigned, unsigned, unsigned);
-+		rothkoLsEvent(proc_getpid(sig_proc), 4, proc_getpid(current_proc()), flavor, 0);
++		/* Kernel stack only. Copy bounded offsets to static storage. The
++		 * exit hook emits them later, outside signal delivery locks. */
++		extern void rothkoLsSignal(unsigned, unsigned, unsigned, const uint32_t *, unsigned);
++		uint32_t offsets[20];
++		size_t bytes = backtrace_packed(BTP_KERN_OFFSET_32, (uint8_t *)offsets,
++		    sizeof(offsets), NULL, NULL);
++		rothkoLsSignal(proc_getpid(sig_proc), proc_getpid(current_proc()), flavor,
++		    offsets, (unsigned)(bytes / sizeof(offsets[0])));
 +	}
 +#endif
  	if ((flavor & (PSIG_VFORK | PSIG_THREAD)) == 0) {
