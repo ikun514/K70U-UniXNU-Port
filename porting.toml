@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "F45g adds bounded sampling to the existing development trace only.",
   "F45g uses the same 80 s CPU compositor configuration.",
   "F45f retains the 80 s CPU compositor configuration and native power policy.",
   "F45e keeps F45d CPU display and timing settings, including HS-G1, fast reset and the 80 s first-attempt window.",
@@ -61,6 +62,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "a79be6e3c4f722ac2922dc5f79a63787cba6f0a3", result = "335633-byte trace, cache, errors, tail and display samples passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc", revision = "d5ef74b84b1672110eceb7d209162eb6bc50b868", result = "335489-byte trace, two independent update flags, 24B156 ABI, masks, packed rectangles and bounds passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc", revision = "b357a788df2880542557f603b7f34c6bdcb73538", result = "335404-byte host trace and 24B156 ABI, layer masks, packed rectangles and bounds passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "24B156 arm64e 4K, 120 patches applied. 334493-byte host trace including simulated update frame and negative cases passed."},
@@ -113,6 +115,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F45g power snapshots use the existing bounded log, preserving retry markers.",
   "F45g no change to physical panel power or boot selection.",
   "F45f first attempt 404344 bytes CRC valid, no trailing data. ADB 356 s, Android A 372 s. B retries and priority zero.",
   "F45f retains UEFI scanout and retry behavior.",
@@ -197,6 +200,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "a79be6e3c4f722ac2922dc5f79a63787cba6f0a3", result = "335633-byte trace, cache, errors, tail and display samples passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc", revision = "d5ef74b84b1672110eceb7d209162eb6bc50b868", result = "335489-byte trace, two independent update flags, 24B156 ABI, masks, packed rectangles and bounds passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b357a788df2880542557f603b7f34c6bdcb73538", result = "K70U-F45f/boot.lab.bin. Only Apple logo observed. Mode properties read, 0xf7 persisted. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc", revision = "b357a788df2880542557f603b7f34c6bdcb73538", result = "335404-byte host trace and 24B156 ABI, layer masks, packed rectangles and bounds passed."},
@@ -400,6 +404,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F45g extended trace replay retains all cache coverage and error markers.",
   "F45g host trace retains cache and reset milestones.",
   "F45f HS-G1 104.75 MiB/s. ACCEPT, disk3s1, 81/81, SYS64K and RAMVAR 8/0/31.",
   "F45f host replay retains reset and storage milestones.",
@@ -488,6 +493,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "a79be6e3c4f722ac2922dc5f79a63787cba6f0a3", result = "335633-byte trace, cache, errors, tail and display samples passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc", revision = "d5ef74b84b1672110eceb7d209162eb6bc50b868", result = "335489-byte trace, two independent update flags, 24B156 ABI, masks, packed rectangles and bounds passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "b357a788df2880542557f603b7f34c6bdcb73538", result = "K70U-F45f/boot.lab.bin. Only Apple logo observed. Mode properties read, 0xf7 persisted. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc and python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc", revision = "b357a788df2880542557f603b7f34c6bdcb73538", result = "335404-byte host trace and 24B156 ABI, layer masks, packed rectangles and bounds passed."},
