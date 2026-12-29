@@ -167,6 +167,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46h measures the inherited SPI6 clock gate, pins and supply state. Bootloader handoff and boot policy unchanged.",
   "One 410809 byte first attempt, good CRC. Automatic recovery to Android A at 597 seconds, both B counters zero.",
   "F46f one 389205 byte first attempt with valid CRC. Android A at 578 seconds. B priority and tries zero.",
   "578 seconds to Android A. B priority and retries zero. One 411559 byte capture, valid CRC.",
@@ -295,6 +296,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "a04eb88e7041606ad87bb318b23c513034c3634a", result = "F46h synthetic FTID and MBOX decode passed, SPI6 probe requires live handoff checks."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "300bd607557e13685d876b0adbe3a8a5f72eb835", result = "K70U-F46g/boot.lab.bin. Repeated hardware triggers from backboardd. Possible home indicator observed. Touch and full panel presentation still unverified."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "e9c09ead9376fa5d6b8f408170f166a8348f00f1", result = "K70U-F46f/boot.lab.bin. backboardd SIGBUS after first selector 4, before validation."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d7d1fce14f67c393e76888812660ea457f59f8bb", result = "K70U-F46e2/boot.lab.bin. First three accepted BGRA requests and SpringBoard main loop. No display commit yet."},
@@ -1054,6 +1056,7 @@ inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Optional --focal-probe for N12 36. No input reports until HID and transport verification."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
+  "Namespaced SPI6 gate bit 18 after kernel build exposed a collision. No PMIC programming or firmware updates.",
   "Android A FT3683 SPI6 mode 0, 15 MHz, GPIO reset 3 and IRQ 4. Host tests cover ID reads, CRC, timeout and rail state. Hardware result pending.",
   "No matching HID touch service at the F44q endpoint. Offline type 2 decoder remains outside this boot image.",
   "The device focaltech_touch_rothko module includes a type 2 path with eight-byte contacts and four fractional bits per axis. Host parser validates a complete SPI response and ten unique slots. Active wire variant unconfirmed. No transport enabled.",
@@ -1063,6 +1066,7 @@ completion = ["Verify UI hit targets and key wake across lock cycles."]
 limits = ["Provider census only. No device evidence for working input."]
 next_action = ["Verify the active report type and length on this FocalTech panel before connecting a read-only SPI transport."]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "a04eb88e7041606ad87bb318b23c513034c3634a", result = "F46h synthetic FTID and MBOX decode passed, SPI6 probe requires live handoff checks."},
   {kind = "host", reference = "docs/linux-build.md", command = "zig c++ -std=c++17 -Wall -Werror kits/rothko/test_focal_spi.cpp -o TEST && TEST", revision = "4bc19e5bc46433a2eebd6bcd512b133573450648", result = "SPI6 FIFO read packets and synthetic regulator state checks passed. Trace and handoff tests passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f2b4d79f1ca0d2da6bd397822b58c562c2978b34", result = "K70U-F44q/boot.lab.bin. DSIEND 1/1 at 650020 and 650019 ticks. No frame sent. User observed brief flash then black."},
   {kind = "host", reference = "kits/rothko/test_focaltech.cpp", command = "zig cc -std=c++17 -fno-exceptions -fno-rtti -Wall -Werror kits/rothko/test_focaltech.cpp -o TEST && TEST", revision = "0b707ad5d4261a3a2a129775392e9161a00c884c", result = "Synthetic bounds, CRC, status, report type, distinct IDs, 10 contacts and coordinate limits passed."},
