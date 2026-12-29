@@ -62,6 +62,7 @@ FIELDS = {
     "LSHIWAT": "pid footprint limit_bytes",
     "LSBAND": "pid priority active_mb inactive_mb available_pages",
     "LSPRESS": "pid soft_pages critical_pages",
+    "LSAPPS": "pid calls distinct skipped paths info",
     "LSLIVE": "pid seconds calls",
     "LSKERN": "pid index offset",
     "LSEXIT": "pid namespace code",
@@ -294,7 +295,7 @@ def decode(log):
             for i in ((3, 4) if kind == "LSFOOT" else (1, 2, 3)):
                 if words[i] >= 1 << 31:
                     words[i] -= 1 << 32
-        if kind == "LSLOOK":
+        if kind in ("LSLOOK", "LSAPPS"):
             words = [v for pair in words for v in (pair >> 32, pair & 0xffffffff)]
         if kind in ("LSFAIL", "LSPATH"):
             pid, seq, packed = words

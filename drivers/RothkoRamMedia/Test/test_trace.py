@@ -107,10 +107,14 @@ int main() {
     rothkoTrace35("VARPATH", 0, 2, 13);
     rothkoTrace35("RAMVAR", 4, 2, 0);
     assert(!native_aks_state_enabled());
-    rothkoTrace35("RAMVAR", 8, 1, 32);
+    rothkoTrace35("RAMVAR", 8, 1, 197);
+    rothkoTrace35("RAMVAR", 8, 0, 196);
+    rothkoTrace35("RAMVAR", 7, 0, 197);
     rothkoTrace35("RAMVAR", 8, 0, 31);
     assert(!native_aks_state_enabled());
     rothkoTrace35("RAMVAR", 8, 0, 32);
+    assert(!native_aks_state_enabled());
+    rothkoTrace35("RAMVAR", 8, 0, 197);
     assert(native_aks_state_enabled());
     for (unsigned i=0; i<80; ++i) rothkoTrace35("AKSSTATE", 3, 7, 0);
     for (unsigned i=0; i<50; ++i) rothkoTrace35("MKICK", 1, 0, 1);
@@ -446,6 +450,11 @@ int main() {
     rothkoLsEvent(119, 3, catalog, 1, 0);
     rothkoLsEvent(119, 3, lsdDir, 0, 0);
     rothkoLsEvent(119, 3, store, 0, 2);
+    rothkoLsPath("/Applications/A.app/Info.plist");
+    rothkoLsPath("/Applications/A.app/PlugIns/X.app/Info.plist");
+    rothkoLsPath("/Applications/B.app");
+    rothkoLsPath("/Applications/B.appx/Info.plist");
+    rothkoLsPath("/ApplicationsX/D.app");
     rothkoLsEvent(119, 7, 110, 0, 0);
     rothkoTrace35("EFIRUN", 0x48a00000, 485ULL << 20, 462ULL << 20);
     rothkoTrace35("EFISPAN", 0x16d004000ULL, 2560ULL << 20, 1);
@@ -463,7 +472,7 @@ int main() {
     fwrite(page+3, 1, page[1], stdout);
     finalHeader = now / 1000;
     armedTries = 5;
-    const unsigned cap = ROTHKO_GRAPHICS_SECONDS > 55 ? 10 : 7;
+    const unsigned cap = ROTHKO_GRAPHICS_SECONDS > 110 ? 20 : ROTHKO_GRAPHICS_SECONDS > 55 ? 10 : 7;
     for (unsigned i = 0; i <= cap; ++i) {
         now += 10000000000ULL;
         rothkoEventReturn(i + 1, 0);
@@ -652,7 +661,7 @@ def run(compiler):
         source.write_text("#define ROTHKO_FAST_RESET 1\n#define ROTHKO_GRAPHICS_SECONDS 20\n" + HOST + log + RESET)
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         assert subprocess.check_output([exe]).replace(b"\r\n", b"\n") == pilot
-        for seconds in (55, 80, 110):
+        for seconds in (55, 80, 110, 210):
             cpu = "#define ROTHKO_CPU_COMPOSITOR 1\n" if seconds >= 80 else ""
             source.write_text(cpu + f"#define ROTHKO_FAST_RESET 1\n#define ROTHKO_GRAPHICS_SECONDS {seconds}\n"
                               "#define ROTHKO_MOBILE_DISPLAY 1\n" + HOST + log + LONG_WINDOW)
@@ -684,6 +693,7 @@ def run(compiler):
             assert "LSHIWAT pid=119 footprint=18000000 limit_bytes=16777216" in ls
             assert "LSBAND pid=119 priority=10 active_mb=16 inactive_mb=-1 available_pages=12345" in ls
             assert "LSPRESS pid=119 soft_pages=13500 critical_pages=4096" in ls
+            assert "LSAPPS pid=119 calls=0 distinct=2 skipped=0 paths=3 info=1" in ls
             assert "LSLIVE pid=119 seconds=110 calls=0" in ls
             assert "LSWORK pid=119 calls=512 syscall=220 frames=1 error=0" in ls
             assert "LSWPC pid=119 calls=512 index=0 pc=0x190000024" in ls

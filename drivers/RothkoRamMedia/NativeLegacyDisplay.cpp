@@ -37,7 +37,7 @@ uint64_t native_legacy_surface_width(OSObject *), native_legacy_surface_height(O
 uint64_t native_legacy_surface_stride(OSObject *);
 uint32_t native_legacy_surface_format(OSObject *), native_legacy_surface_planes(OSObject *);
 
-// State-only AppleKeyStoreState. The client gate opens only after RAMVAR 8/0/32.
+// State-only AppleKeyStoreState. The client gate opens only after VAR2 RAMVAR 8/0/197.
 uint32_t native_aks_lock_state() { return 0; }
 void native_keyevents_open_refused() { rothkoTrace35("AKSPID", proc_selfpid(), 1, kIOReturnNotReady); }
 void native_aks_opened() { rothkoTrace35("AKSPID", proc_selfpid(), 2, 0); }

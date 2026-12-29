@@ -17,6 +17,13 @@ static unsigned current(unsigned &counter)
     return __atomic_load_n(&counter, __ATOMIC_RELAXED);
 }
 
+// Reserve pmsg space for late client stacks in extended samples.
+#if defined(ROTHKO_GRAPHICS_SECONDS) && ROTHKO_GRAPHICS_SECONDS > 110
+constexpr unsigned denseCalls = 2048;
+#else
+constexpr unsigned denseCalls = 4096;
+#endif
+
 static bool milestone(Word n)
 {
     return n && (!(n & (n - 1)) || (n <= 32768 && !(n % 1024)));
@@ -78,7 +85,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 {
     unsigned ticket = 0;
 #if defined(ROTHKO_MOBILE_DISPLAY)
-    if (same(kind, "RAMVAR") && a == 8 && !b && c == 32)
+    if (same(kind, "RAMVAR") && a == 8 && !b && c == 197)
         __atomic_store_n(&volatileDataReady, 1u, __ATOMIC_RELEASE);
 #endif
     if (same(kind, "FAULT")) {
@@ -91,13 +98,13 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "CALL")) {
         ticket = next(calls);
 #if ROTHKO_UFS_TRACE
-        if (ticket > 4096) {
+        if (ticket > denseCalls) {
             rothkoLastCall(ticket, static_cast<unsigned>(a), ~0u);
             if (!milestone(ticket)) return ticket;
         }
         b = current(faults);
         c = rothkoTraceUsec();
-    } else if (same(kind, "RETURN") && a > 4096) {
+    } else if (same(kind, "RETURN") && a > denseCalls) {
         rothkoLastCall(static_cast<unsigned>(a), static_cast<unsigned>(b), static_cast<unsigned>(c));
         if (!milestone(a)) return 0;
     } else if (same(kind, "FCNTL") || same(kind, "SIGREAD") ||
@@ -128,7 +135,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "APPSTART") || same(kind, "APPCALL") || same(kind, "APPERROR") ||
                same(kind, "LIVE")) {
         static unsigned samples;
-        if (!same(kind, "WINDOW") && next(samples) > 920) return 0;
+        if (!same(kind, "WINDOW") && next(samples) > 1550) return 0;
     } else if (same(kind, "MPOWER") || same(kind, "MWAIT")) {
         static unsigned powers, waits;
         if (next(same(kind, "MPOWER") ? powers : waits) > 8) return 0;
@@ -141,13 +148,16 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         if (next(rawSamples) > 48) return 0;
     } else if (same(kind, "LSWAIT") || same(kind, "LSRECV")) {
         static unsigned waits, frames;
-        if (same(kind, "LSWAIT") ? next(waits) > 24 : next(frames) > 288) return 0;
+        if (same(kind, "LSWAIT") ? next(waits) > 48 : next(frames) > 576) return 0;
+    } else if (same(kind, "LSAPPS")) {
+        static unsigned appSamples;
+        if (next(appSamples) > 64) return 0;
     } else if (same(kind, "LSLOOK")) {
         static unsigned look;
         if (next(look) > 128) return 0;
     } else if (same(kind, "LSWORK") || same(kind, "LSWPC") || same(kind, "LSLIVE")) {
         static unsigned work;
-        if (next(work) > 340) return 0;
+        if (next(work) > 400) return 0;
     } else if (same(kind, "SMPSTEP") || same(kind, "SMPIRQ") || same(kind, "SMPBOOT")) {
         static unsigned smpEvents;
         if (next(smpEvents) > 96) return 0;
@@ -165,7 +175,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         if (next(lsEvents) > 608) return 0;
     } else if (same(kind, "MSBWAIT") || same(kind, "MSBFRAME")) {
         static unsigned reports, frames;
-        if (same(kind, "MSBWAIT") ? next(reports) > 24 : next(frames) > 480) return 0;
+        if (same(kind, "MSBWAIT") ? next(reports) > 48 : next(frames) > 1152) return 0;
     } else if (same(kind, "MARM") || same(kind, "MCTX") || same(kind, "MWORDS") ||
                same(kind, "MSEED") || same(kind, "MGATE") || same(kind, "MLIST")) {
         static unsigned contexts;
@@ -367,6 +377,43 @@ struct LsdHistory {
     }
 };
 static LsdHistory lsHistory[16];
+
+// Boot-wide lsd namei attempts. Only count top-level /Applications/*.app
+// components. Do not retain names or log identifiers. A lookup is not a
+// registration. Bounded probes, no allocation and no pmsg from namei.
+static Word bundles[1024];
+static unsigned distinctApps, appPaths, infoPaths, skipped;
+static void observeApp(const char *path)
+{
+    const char *start = strip(path, "/Applications/");
+    if (!start) return;
+    const char *end = start;
+    Word key = 14695981039346656037ULL;
+    while (*end && *end != '/') {
+        key = (key ^ static_cast<unsigned char>(*end++)) * 1099511628211ULL;
+    }
+    if (end - start <= 4 || !strip(end - 4, ".app")) return;
+    next(appPaths);
+    if (same(end, "/Info.plist")) next(infoPaths);
+    if (!key) key = 1;
+    for (unsigned n = 0; n < 16; ++n) {
+        Word &slot = bundles[(key + n) & 1023];
+        Word empty = 0;
+        if (__atomic_compare_exchange_n(&slot, &empty, key, false,
+                                        __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+            next(distinctApps);
+            return;
+        }
+        if (empty == key) return;
+    }
+    next(skipped);
+}
+static void reportApps(unsigned pid, unsigned calls)
+{
+    rothkoTrace35("LSAPPS", (Word(pid) << 32) | calls,
+                  (Word(current(distinctApps)) << 32) | current(skipped),
+                  (Word(current(appPaths)) << 32) | current(infoPaths));
+}
 static LsdHistory *lsEntry(unsigned pid) {
     if (pid <= 1 || !rothkoWindow()) return nullptr;
     for (auto &h : lsHistory) {
@@ -381,6 +428,7 @@ static LsdHistory *lsEntry(unsigned pid) {
 
 extern "C" unsigned rothkoLsPath(const char *path)
 {
+    observeApp(path);
     if (under(path, "/private/var")) path += 8;
     if (same(path, "/System/Library/CoreServices/com.apple.launchservices.lsd.csdb"))
         return 18u << 16;
@@ -422,10 +470,12 @@ extern "C" void rothkoLsEvent(unsigned pid, unsigned event, unsigned a, unsigned
     auto *h = lsEntry(pid);
     if (!h) return;
     switch (event) {
-    case 1:
-        next(h->calls);
+    case 1: {
+        unsigned n = next(h->calls);
+        if (!(n % 32768)) reportApps(pid, n);
         __atomic_store_n(&h->last, (Word(a) << 32) | 0xffffffffu, __ATOMIC_RELEASE);
         break;
+    }
     case 2:
         __atomic_store_n(&h->last, (Word(a) << 32) | error, __ATOMIC_RELEASE);
         if (error) h->failures.put(a, b, error);
@@ -451,6 +501,7 @@ extern "C" void rothkoLsEvent(unsigned pid, unsigned event, unsigned a, unsigned
     }
     case 7:
         rothkoTrace35("LSLIVE", pid, a, current(h->calls));
+        reportApps(pid, current(h->calls));
         h->reportLookups();
         h->failures.dump("LSFAIL", pid);
         h->paths.dump("LSPATH", pid);
