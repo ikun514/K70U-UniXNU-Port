@@ -219,7 +219,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         unsigned &budget = same(kind, "MOBILE") ? init : same(kind, "MCLIENT") ? clients :
             same(kind, "AKSSTATE") ? aks : same(kind, "MSWAP") ? swaps : commits;
         if (next(budget) > 48) return 0;
-    } else if (same(kind, "APPTRAP") || same(kind, "APPESR") ||
+    } else if (same(kind, "APPFAULT") || same(kind, "APPTRAP") || same(kind, "APPESR") ||
                same(kind, "APPSTACK") || same(kind, "APPFRAME")) {
         static unsigned traps;
         if (next(traps) > 64) return 0;

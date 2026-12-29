@@ -23,3 +23,4 @@ ios27/0022-efi-map-trace.patch
 ios27/0023-ram-data-directories.patch
 ios27/0024-secondary-reset-trace.patch
 ios27/0025-late-display-context.patch
+ios27/0026-display-fault.patch

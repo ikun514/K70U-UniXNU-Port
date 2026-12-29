@@ -40,6 +40,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0023-ram-data-directories.patch",
     "patches/xnu/ios27/0024-secondary-reset-trace.patch",
     "patches/xnu/ios27/0025-late-display-context.patch",
+    "patches/xnu/ios27/0026-display-fault.patch",
 )
 
 
