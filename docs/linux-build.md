@@ -506,3 +506,7 @@ FTBUS 记录时钟选择和门控，FTPINS 为 SPI 功能号、复位和中断�
 
 - 注意增量构建陷阱：XNU `iokit/DriverKit/Makefile` 会重新生成 `ios-obj/.../iokit/DriverKit/*.iig.cpp`，但编译规则实际读取 `ios-obj/.../iokit/DEVELOPMENT/DriverKit/*.iig.cpp`。合入 `0030` 后若复用旧 `out` 目录，必须同步全部 18 个 `.iig.cpp` 副本并删除旧 `*.iig.cpo`，编译后务必反汇编 `IODispatchQueue::Dispatch` 确认已调用 `_ptmf2ptf` 且不再含 `0xe2c1`/`0xe4fe` 不匹配。
 - 严格预链接需同时核对 214 个基础分支未变、新增分支仅归属 `com.apple.iokit.IOHIDFamily`，以及 0 未解析、0 存根。
+
+### F46m Block 描述符鉴权
+
+`0031-block-descriptor-pac.patch`（适配自固定版本 `UniXNU-diting`）补齐 Linux Clang 缺少 `ptrauth_signed_block_descriptors` 时 `__Block_copy` 对带签名描述符指针的 `autda`/重签与 `isa` 签名；`0032-action-block-trace.patch` 增加 `BLKCALL`/`BLKDONE` 采样。合入后共 135 个补丁，编译后核对 `__Block_copy` 的 `autda`/`xpacd` 指令与 `IODispatchQueue::Dispatch` 的 `_ptmf2ptf` → `0xe4fe` 调用。
