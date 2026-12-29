@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46ac](#f46ac-四核同簇复现早期停顿)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46ad](#f46ad-八核-192-mib-与故障现场采样)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1306,3 +1306,11 @@ fbbfaa2，K70U-F46ac/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 串口恢复，分卷 81 在 86.637 秒。RAMDIR2 确认 192 MiB 和 197 个目录。3 个副核均已交接，最终计时器位图 0x0f，四核均 step=7、failure=0。WINDOW 从 97.332332 秒开始。唯一 ACTIVE 为 96.646064 秒。第 15727 次调用 361 留下 LAST，时标 108.094009 秒，与 F46aa 两轮的 108.182007、108.215329 接近。最后一次串口 SYSIO 为 147456。约第 48.5 秒断开，缺少结束标记和 CRC。
 
 未见 K70PAN、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR 或 UTPEND。无 Setup、MCOMMIT、MREAD 或 FTSEND。四核下也出现同样的早期停顿，无法单凭四核恢复枚举认定八核跨簇是根因。
+
+### F46ad 八核 192 MiB 与故障现场采样
+
+6e2c4cd，K70U-F46ad/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 dbcde5d0f6c0df8a44c5cf9a7ebc2b841c27f1905df4c1179f07b38d0a44eec5。仅刷 boot_b。在 F46ab 配置上增加 0039，仅在 ticket 锁超时及 vnode_rele_ext 负引用计数的 panic 分支记录等待 CPU 和至多 16 个已还原内核地址的调用帧。8 核、G3、192 MiB 易失 Data、不启用小块缓存、300 秒目标。ADB 第 559 秒恢复，第 572 秒 Android A 就绪，Enforcing。单起点 151145 字节，remaining=5，无 CRC。
+
+ACM 恢复。81 个分卷头到 86.421 秒。唯一 ACTIVE 为 96.493920 秒，WINDOW 起点为 97.201808 秒。RAMDIR2 确认 192 MiB。LAST 107.754450 秒为第 15782 次调用 361。第 22 秒仍有 81 个进程、7 个副核。最后 SYSIO 147456 次，1576877 块，忙时 42.342101 秒，串口约在窗口第 48.52 秒断开。
+
+没有 KLOCK、KVNODE、KFRAME 或 K70PAN 样本，不能得出锁持有者和阻塞调用栈。也未见 KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR 或 UTPEND。没有首帧、Setup 和实触证据。四核 F46ac 与八核 F46ad 在相同容量下的停顿相近。

@@ -330,6 +330,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "6e2c4cd18c08878be2934b239678cf1988bd130a", result = "K70U-F46ad/boot.lab.bin. ADB 559 s, Android A ready at 572 s, Enforcing."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "fbbfaa2b7f8767e733f62ea70b5577accd45d276", result = "K70U-F46ac/boot.lab.bin. Android A ready in 573 s after the four-core comparison."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "fbbfaa2b7f8767e733f62ea70b5577accd45d276", result = "K70U-F46ab/boot.lab.bin. Android A ready after 621 s. Entire boot_b readback matched. Only console-ramoops-0 retained."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c85e9382258dd19f7b0c95f4c094873666ae19bd", result = "K70U-F46aa/boot.lab.bin. Android A ready at 575 s. Missing trailer, no panic recorded."},
@@ -519,6 +520,7 @@ next_action = [
   "Keep eight-core trials short. Investigate the initial timer delay on CPU4 through CPU7 and the ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "6e2c4cd18c08878be2934b239678cf1988bd130a", result = "K70U-F46ad/boot.lab.bin. 7 of 7 secondaries. No bounded KLOCK or KFRAME captured during the stall."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "fbbfaa2b7f8767e733f62ea70b5577accd45d276", result = "K70U-F46ac/boot.lab.bin. All four CPUs at step 7 and mask 15. Same early PID 1 stall as F46aa without CPUs 4 through 7."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c85e9382258dd19f7b0c95f4c094873666ae19bd", result = "K70U-F46aa/boot.lab.bin replay. Eight-core replay without reflashing. Ticket spinlock timeout before first frame. Owner unknown."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c85e9382258dd19f7b0c95f4c094873666ae19bd", result = "K70U-F46aa/boot.lab.bin. Eight cores active until the last snapshot at 22 s. CPU6 timers and CPU0 SGIs continued while PID 1 call count stayed flat."},
@@ -790,6 +792,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "6e2c4cd18c08878be2934b239678cf1988bd130a", result = "K70U-F46ad/boot.lab.bin. RAMDIR2 192 MiB. Last SYSIO 147456 requests, 1576877 blocks and 42.342101 s cumulative busy time."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "fbbfaa2b7f8767e733f62ea70b5577accd45d276", result = "K70U-F46ac/boot.lab.bin. 192 MiB volatile Data confirmed. Last live SYSIO 147456. No VRERR or BIOERR."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c85e9382258dd19f7b0c95f4c094873666ae19bd", result = "K70U-F46aa/boot.lab.bin. RAMDIR2 confirmed 256 MiB volatile Data and 197 directories. Last SYSIO 163840 requests."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "14fdff9c1d57d59d88797e56d40bcd83990af3d5", result = "K70U-F46z/boot.lab.bin. 128 MiB volatile Data. ENOSPC before repeated SpringBoard traps. G3 326.36 MiB/s, 39135 hits in 679936 small reads."},
@@ -1800,6 +1803,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "6e2c4cd18c08878be2934b239678cf1988bd130a", result = "K70U-F46ad/boot.lab.bin. One ACTIVE, PID 1 last call 361 at 107.754450 s. Missing CRC and no recorded panic."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "fbbfaa2b7f8767e733f62ea70b5577accd45d276", result = "K70U-F46ac/boot.lab.bin. Single ACTIVE, last PID 1 call 361 at 108.094009 seconds. Neither panic nor CRC captured."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "fbbfaa2b7f8767e733f62ea70b5577accd45d276", result = "K70U-F46ab/boot.lab.bin. No ACM enumeration or pmsg. No runtime verdict for the 192 MiB profile."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c85e9382258dd19f7b0c95f4c094873666ae19bd", result = "K70U-F46aa/boot.lab.bin replay. No CRC. Captured ticket spinlock timeout, last PID 1 call 361 at 108.215329 s."},
