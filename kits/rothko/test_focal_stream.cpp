@@ -23,7 +23,67 @@ struct Bus {
     }
     void delay(unsigned n) { delayed+=n; }
 };
+static void gridTest()
+{
+    using namespace RothkoTouch;
+    Packet p = {};
+    auto r = p.bytes + 7;
+    r[0] = 0xa5;
+    r[1] = 0x5f;
+    for (unsigned i = 12; i < 20; ++i) r[i] = 255;
+    r[48] = 37;
+    r[49] = 17;
+    Frame f = {};
+    auto check = [&]() {
+        unsigned crc = crc16(r, payloadBytes);
+        r[payloadBytes] = crc;
+        r[payloadBytes+1] = crc >> 8;
+        return decode(p.bytes, sizeof(p.bytes), f);
+    };
+    auto put = [&](unsigned i, int v) {
+        r[64+2*i] = uint16_t(v) >> 8;
+        r[65+2*i] = uint8_t(v);
+    };
+    Matrix m;
+    Finger finger;
+    assert(check() == Result::matrix && !finger.updateGrid(p, m));
+    r[48] = 17;
+    assert(check() == Result::invalid);
+    r[48] = 37;
+    r[12] = 1;
+    assert(check() == Result::invalid);
+    r[12] = 255;
+    put(0, -1000);
+    put(285, 1109);
+    assert(check() == Result::matrix && !finger.updateGrid(p, m));
+    put(286, 1108);
+    assert(decode(p.bytes, sizeof(p.bytes), f) == Result::checksum);
+    assert(check() == Result::matrix && finger.updateGrid(p, m));
+    assert(m.index == 285 && m.peak == 1109 && finger.active == 0);
+    assert(m.x == 15*1220*8/17 && m.y == 31664);
+    put(285, 220);
+    put(286, 150);
+    assert(check() == Result::matrix && finger.updateGrid(p, m));
+    unsigned lastY = finger.report[5];
+    put(285, 219);
+    assert(check() == Result::matrix && finger.updateGrid(p, m));
+    assert(finger.active == -1 && finger.report[1] == 2 && finger.report[5] == lastY);
+    assert(!finger.updateGrid(p, m));
+    put(285, 299);
+    assert(check() == Result::matrix && !finger.updateGrid(p, m));
+    put(285, 300);
+    assert(check() == Result::matrix && finger.updateGrid(p, m));
+    for (unsigned i = 0; i < 35; ++i) put(i, 500);
+    assert(check() == Result::matrix && finger.updateGrid(p, m) && finger.active < 0);
+    for (unsigned i = 0; i < 629; ++i) put(i, 0);
+    put(628, 32767);
+    put(627, 32767);
+    assert(check() == Result::matrix && finger.updateGrid(p, m));
+    assert(m.index == 627 && m.x == 33*1220*8/17 && m.y == 72*2712*8/37);
+}
+
 int main() {
+    gridTest();
     Bus b;
     b.p.bytes[8]=0x21;
     b.p.bytes[11]=4;

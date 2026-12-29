@@ -68,7 +68,13 @@ class NativeHidInput : public IOHIDDevice {
     RothkoFT::Packet packet = {};
     RothkoFT::Finger finger = {};
     unsigned polls = 0, reads = 0, reports = 0, errors = 0;
-    unsigned bindings = 0;
+    unsigned bindings = 0, samples = 0;
+    static uint64_t octets(const uint8_t *p)
+    {
+        uint64_t value = 0;
+        for (unsigned i = 0; i < 8; ++i) value = (value << 8) | p[i];
+        return value;
+    }
     void poll()
     {
         if (!(polls % 500)) {
@@ -84,8 +90,10 @@ class NativeHidInput : public IOHIDDevice {
         bool complete = RothkoFT::readReport(spi, packet);
         auto status = complete ? RothkoTouch::decode(packet.bytes, sizeof(packet.bytes), frame) :
             RothkoTouch::Result::length;
-        if (reads <= 12 || !(reads & (reads - 1))) {
-            bool checked = status == RothkoTouch::Result::ok || status == RothkoTouch::Result::variant ||
+        bool grid = status == RothkoTouch::Result::matrix;
+        bool sample = reads <= 12 || !(reads & (reads - 1));
+        if (sample) {
+            bool checked = grid || status == RothkoTouch::Result::ok || status == RothkoTouch::Result::variant ||
                 status == RothkoTouch::Result::invalid;
             rothkoTrace35("FTRX", reads, complete ? unsigned(status) : 255, checked ? packet.bytes[8] : 256);
         }
@@ -94,9 +102,18 @@ class NativeHidInput : public IOHIDDevice {
             return;
         }
         errors = 0;
-        if (status != RothkoTouch::Result::ok || !(bindings & 6)) return;
         auto next = finger;
-        if (!next.update(frame)) return;
+        RothkoTouch::Matrix m;
+        bool send = grid ? next.updateGrid(packet, m) :
+            status == RothkoTouch::Result::ok && next.update(frame);
+        bool edge = send && (next.active < 0 || finger.active < 0);
+        if (samples < 20 && (edge || (sample && (reads <= 3 || reads >= 16))) &&
+            (grid || status == RothkoTouch::Result::variant || status == RothkoTouch::Result::invalid)) {
+            ++samples;
+            rothkoTrace35("FTHEAD", reads, octets(packet.bytes + 7), octets(packet.bytes + 15));
+            if (grid) rothkoTrace35("FTGRID", reads, m.peak, m.index);
+        }
+        if (!send || !(bindings & 6)) return;
         auto *buf = IOBufferMemoryDescriptor::withBytes(next.report, sizeof(next.report), kIODirectionNone);
         IOReturn rc = buf ? handleReport(buf, kIOHIDReportTypeInput, 0) : kIOReturnNoMemory;
         if (buf) buf->release();

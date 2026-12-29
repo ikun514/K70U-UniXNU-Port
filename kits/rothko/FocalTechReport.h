@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// K70U N12 36. Decode only the FocalTech event type 2 variant.
+// K70U N12 36. Type 2 contacts and the FT3683 host-processed difference grid.
 // Input is an entire SPI read response. No controller or power operations.
 #pragma once
 #include <stdint.h>
@@ -14,7 +14,52 @@ struct Frame {
     Contact points[10];
     unsigned count;
 };
-enum class Result { ok, length, status, checksum, variant, invalid };
+enum class Result { ok, length, status, checksum, variant, invalid, matrix };
+
+// N12 36 Android A uses A5 5F even at rest. The two dimensions are
+// stored Y first, and consecutive signed big-endian nodes run along Y.
+struct Matrix {
+    static constexpr unsigned nx = 17, ny = 37;
+    unsigned peak = 0, index = 0;
+    uint16_t x = 0, y = 0;
+
+    static int node(const uint8_t *r, unsigned i)
+    {
+        unsigned v = (unsigned(r[64 + 2*i]) << 8) | r[65 + 2*i];
+        return v >= 32768 ? int(v) - 65536 : int(v);
+    }
+
+    // Only called after transport, header and geometry checks. Keep one
+    // compact positive cluster, rejecting isolated spikes and broad palms.
+    bool locate(const uint8_t *r, bool held)
+    {
+        peak = index = 0;
+        unsigned strong = 0;
+        for (unsigned i = 0; i < nx * ny; ++i) {
+            int v = node(r, i);
+            if (v > 100) ++strong;
+            if (v > int(peak)) { peak = unsigned(v); index = i; }
+        }
+        if (peak < (held ? 220u : 300u) || strong < 2 || strong >= 35) return false;
+        unsigned cx = index / ny, cy = index % ny;
+        unsigned sum = 0, sx = 0, sy = 0, neighbors = 0;
+        for (unsigned i = cx ? cx - 1 : 0; i < nx && i <= cx + 1; ++i)
+            for (unsigned j = cy ? cy - 1 : 0; j < ny && j <= cy + 1; ++j) {
+                int v = node(r, i * ny + j);
+                if (v <= 80) continue;
+                if (v > 100) ++neighbors;
+                sum += v;
+                sx += (2*i + 1) * v;
+                sy += (2*j + 1) * v;
+            }
+        if (neighbors < 2) return false;
+        // Interpolate between node centers in 1/16 pixel units. Widen
+        // before scaling so even a saturated neighborhood cannot wrap.
+        x = uint16_t(uint64_t(sx) * (1220 * 8) / (nx * sum));
+        y = uint16_t(uint64_t(sy) * (2712 * 8) / (ny * sum));
+        return true;
+    }
+};
 
 inline Result decode(const uint8_t *rx, size_t size, Frame &out)
 {
@@ -30,6 +75,13 @@ inline Result decode(const uint8_t *rx, size_t size, Frame &out)
             crc = (crc >> 1) ^ ((crc & 1) ? 0x8408 : 0);
     }
     if (crc != (report[bytes] | report[bytes + 1] << 8)) return Result::checksum;
+    if (report[0] == 0xa5 && report[1] == 0x5f) {
+        if (bytes != 2176) return Result::length;
+        if (report[48] != Matrix::ny || report[49] != Matrix::nx) return Result::invalid;
+        for (unsigned i = 4; i < 12; ++i)
+            if ((report[i] ^ report[i + 8]) != 255) return Result::invalid;
+        return Result::matrix;
+    }
     if ((report[1] >> 4) != 2) return Result::variant;
 
     Frame frame = {};

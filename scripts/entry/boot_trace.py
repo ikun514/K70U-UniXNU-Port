@@ -102,6 +102,7 @@ FIELDS = {
     "AKSSTATE": "event selector result", "MSWAP": "pid check format",
     "FTPINS": "mux mode levels", "FTBUS": "step select gated",
     "FTHID": "step result detail", "FTRX": "sample status header",
+    "FTHEAD": "sample first second", "FTGRID": "sample peak index",
     "FTSEND": "event result presented", "FTSCAN": "polls reads reports",
     "FTVOLT": "status vio va", "FTSTART": "step a b",
     "FTPOWER": "io analog directions", "FTID": "status high low",
@@ -354,6 +355,8 @@ def decode(log):
             if kind in ("MCTX", "MWORDS", "MSEED", "MGATE", "MLIST") and name in (
                     "offset", "sp170", "spf0", "flags140", "byte761d", "flags5f2"):
                 radix = "#x"
+            if kind == "FTHEAD" and name != "sample":
+                radix = "#018x"
             if name == "target" and kind in IO_REQUESTS:
                 fields.append("target=" + (IO_CLASSES[value] if value < len(IO_CLASSES) else "unknown"))
             elif name == "role" and value < len(ROLES):

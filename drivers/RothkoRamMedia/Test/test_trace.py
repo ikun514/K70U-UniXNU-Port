@@ -137,6 +137,8 @@ int main() {
     rothkoTrace35("APPFAULT", 65, 2, 0x1234000);
     rothkoTrace35("FTHID", 1, 208, 1);
     rothkoTrace35("FTRX", 2, 0, 33);
+    rothkoTrace35("FTHEAD", 3, 0xa55f00350000a54cULL, 0x0000021bffff5ab3ULL);
+    rothkoTrace35("FTGRID", 3, 1109, 285);
     rothkoTrace35("FTSEND", 2, 0, 81);
     rothkoTrace35("FTSCAN", 500, 2, 2);
     unsigned copy = rothkoTrace35("BLKCALL", 0xfffffff00b406df4ULL, 3, 0);
@@ -629,6 +631,8 @@ def run(compiler):
         assert "APPFAULT pid=65 code=2 far=0x1234000" in lines
         assert "FTHID step=1 result=208 detail=1" in lines
         assert "FTRX sample=2 status=0 header=0x21" in lines
+        assert "FTHEAD sample=3 first=0xa55f00350000a54c second=0x0000021bffff5ab3" in lines
+        assert "FTGRID sample=3 peak=1109 index=285" in lines
         assert "FTSEND event=2 result=0 presented=81" in lines
         assert "FTSCAN polls=500 reads=2 reports=2" in lines
         assert "BLKCALL lr=0xfffffff00b406df4 shape=3 sample=1" in lines

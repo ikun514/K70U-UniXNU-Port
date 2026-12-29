@@ -50,6 +50,21 @@ template<class IO> bool readReport(IO &spi, Packet &packet)
 struct Finger {
     int active = -1;
     uint8_t report[8] = {};
+    // A grid has no slot or explicit UP. Only a validated grid may
+    // release the previous position. The caller commits on HID success.
+    bool updateGrid(const Packet &p, RothkoTouch::Matrix &m)
+    {
+        if (!m.locate(p.bytes + 7, active >= 0)) {
+            if (active < 0) return false;
+            active = -1;
+            report[1] = 2;
+            return true;
+        }
+        RothkoTouch::Frame f = {};
+        f.count = 1;
+        f.points[0] = {m.x, m.y, 0, uint8_t(active < 0 ? 0 : 2)};
+        return update(f);
+    }
     bool update(const RothkoTouch::Frame &f)
     {
         if (!f.count || f.count > 10) return false;

@@ -1051,3 +1051,13 @@ Setup PID 208 在第 227 至 267 秒的九次普查中出现，此后 CHILD 记�
 | 267..292 | 444 | UIKitCore 的 _prepareForSuspend → collectBackingStores → AssertionServices 的 acquire → RunningBoardServices +0x11238 的 acquireWithError: → +0xd620 的 acquireAssertion:error: → +0x16848 的 sendToConnection:error: → 同步 XPC 等待。 |
 
 0029 继承 0017 的采样语义，receive 是所选线程的接收序号，定时输出最近一次入口。最后可定位的是挂起准备阶段向 RunningBoard 申请断言。没有记录返回时间、端口对端或服务端栈，不能仅凭序号断言服务死锁。297/300 秒的 unknown 也不能证明 PID 210 的退出原因。下一步对照 RunningBoard 的活动、请求返回与 PID 210 的退出记录。
+
+### F46n 前置测量与单指解码
+
+Android A 的 N12 36 驱动报告 FT3683、固件 0x92、SPI6 mode 0 和 2176 字节。复核本机 focaltech_touch_rothko 模块，fts_irq_handler 的常规路径按 report[1] 高半字节分派 0、2、8，类型 2 的触点仍从偏移 4 开始，每点 8 字节。enable_touch_raw=1 时通过 get_raw_data_base_common 取得缓冲，在 24 字节主机元数据后读寄存器 1，再通知触控服务。XNU 的 readReport 命令字 0x8008a001 在总线上为 01 a0 08 80，去掉 7 字节前缀和 2 字节 CRC，report[1] 对应 packet.bytes[8]。主机元数据不在 SPI 上。
+
+在 Android 锁屏只读采样 /dev/xiaomi-touch 的原始环形缓冲，并与 focaltech_ts 的 ABS_MT_POSITION_X/Y 对照。rothko_fts_thp_config.ini 给出 17×37、use_diff_frame=1、无轴交换或翻转、按下 300 和抬起 220。实测静置和触碰都有 A5 5F，故 5F 不能判断静置，也不能将低四位当作 15 个手指。字节 4..11 和 12..19 逐字节互补，48..49 为 37、17。自偏移 64 起的 629 个有符号大端 16 位差分值按 x×37+y 排列。纵滑时峰值从网格 (7,26) 移至 (7,12)，对应 Android 纵坐标同步减小。
+
+F46n 保留原类型 2 路径，另按固定长度、CRC、签名、反码与尺寸识别矩阵。取正峰附近 3×3 加权中心，按节点中心映射到原 HID 单指路径，拒绝孤点与大面积信号。仅有效矩阵可产生抬起，保留末次坐标，handleReport 成功后提交状态。FTHEAD 最多记录 20 个样本的前 16 字节，FTGRID 配对输出峰值和索引。
+
+Windows Zig cc 运行 test_focal_stream.cpp、test_trace.py 通过。按约 40 ms 采样的本机缓冲回放，静置 1250 次中 1242 次匹配矩阵，0 次按下。实触 3700 次中 3696 次匹配，产生 40 次按下、100 次移动、40 次抬起，Android 同期有 41 组按下和抬起。环形缓冲可含重复帧，回放时重建 SPI 前缀和 CRC，不能代替 XNU 线上 CRC 或 UI 验证。
