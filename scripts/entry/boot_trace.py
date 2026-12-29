@@ -131,6 +131,8 @@ FIELDS = {
     "REGISTRY": "call providers loaded",
     "SLOT": "remaining priority_a priority_b",
     "SIGNAL": "call syscall error", "FRAME": "call index pc",
+    "EFIRUN": "base bytes aligned_bytes", "EFISPAN": "base bytes measured",
+    "EFIHOLE": "index base bytes",
     "MEMORY": "call max_bytes available_pages",
     "SERVICES": "call checked present", "CPUS": "requested secondaries timers",
     "BIND": "owner readonly mount_device", "POLICY": "selected_device trust apple_autherr",

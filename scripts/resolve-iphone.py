@@ -35,6 +35,8 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0018-lsd-exit.patch",
     "patches/xnu/ios27/0019-spawn-limits.patch",
     "patches/xnu/ios27/0020-lsd-footprint.patch",
+    "patches/xnu/ios27/0021-window-memory-excluded-ranges.patch",
+    "patches/xnu/ios27/0022-efi-map-trace.patch",
 )
 
 

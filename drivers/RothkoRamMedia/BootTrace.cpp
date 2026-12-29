@@ -221,7 +221,8 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "SPRING") || same(kind, "BACKBOARD")) {
         static unsigned samples;
         if (next(samples) > 64) return 0;
-    } else if (same(kind, "SIGNAL") || same(kind, "FRAME") || same(kind, "MEMORY")) {
+    } else if (same(kind, "SIGNAL") || same(kind, "FRAME") || same(kind, "MEMORY") ||
+               same(kind, "EFIRUN") || same(kind, "EFISPAN") || same(kind, "EFIHOLE")) {
         static unsigned samples;
         if (next(samples) > 160) return 0;
     } else if (same(kind, "LOOKUP")) {

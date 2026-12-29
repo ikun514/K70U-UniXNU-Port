@@ -1,0 +1,28 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9315,6 +9315,24 @@
+ 	if (target) vnode_put(target);
+ 	if (block) vnode_put(block);
+ 	extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++	const void *map;
++	unsigned int bytes;
++	if (SecureDTGetProperty(chosen, "rothko-map", &map, &bytes) == kSuccess && bytes == 40) {
++		uint64_t report[5];
++		memcpy(report, map, sizeof(report));
++		rothkoTrace35("EFIRUN", report[0], report[1], report[2]);
++		rothkoTrace35("EFISPAN", report[3], report[4], report[0] != 0);
++		if (SecureDTGetProperty(chosen, "darwinboot-memory-excluded", &map, &bytes) == kSuccess &&
++		    bytes == 48) {
++			uint64_t pairs[6];
++			memcpy(pairs, map, sizeof(pairs));
++			for (unsigned int j = 0; j < 3; j++) {
++				if (pairs[2*j+1]) {
++					rothkoTrace35("EFIHOLE", j, pairs[2*j], pairs[2*j+1]);
++				}
++			}
++		}
++	}
+ 	rothkoTrace35("VARPATH", (unsigned)direrr, (unsigned)deverr, (unsigned)source_error);
+ 	if (direrr || deverr) {
+ 		if (src) vnode_put(src);
