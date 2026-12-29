@@ -171,6 +171,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46n keeps e759131 and the existing F44 handoff. New FTHEAD and FTGRID records use the existing pmsg writer.",
   "F46i returned automatically to Android A in 579 seconds. B counters zero. One 410031 byte first boot log with valid CRC.",
   "F46i decodes Setup and guarded power-up observations alongside the existing reset trailer. No firmware change.",
   "F46h returned to Android A after 583 seconds. B priority and retries zero, single 407491 byte log with valid reset CRC.",
@@ -570,6 +571,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46n changes the optional HID poller built alongside RothkoRamMedia. No storage command, mount or on-disk format changes.",
   "Existing media snapshot reads the same aligned secondary phase and affinity words.",
   "Guarded optional FT3683 start in the service snapshot, no change to media transfers.",
   "F46h ACCEPT and 81/81 positive shared cache reads. One lsd to 300 seconds and 221 app hashes.",
@@ -862,6 +864,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46n maps the FT3683 grid to a portrait 1220 x 2712 panel. Android physical sweeps confirmed increasing X and Y with no swap or inversion.",
   "Setup PID 208 appeared at seconds 227 through 267 then exited under SpringBoard with 0x8badf00d. At least 48 commits with six matching readbacks through frame 49.",
   "Handoff data for CPU1 moved to arm_init.c. The display array and all 28 mapped handoff reads are unchanged.",
   "Verified the unchanged 24B156 packed display ABI and 28 handoff reads with the extended decoder.",
@@ -1191,6 +1194,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46n uses the F46m --focal-hid package recipe and extends the host decoder for 16-byte headers and grid peak samples.",
   "F46i 24116376 native and 93618176 prelinked bytes, 214 branches, local AVB verified 49881088 bytes.",
   "The patch resolver now requires the secondary MMU trace after the Setup census. All 131 steps apply in order.",
   "F46i opt-in guarded start requires the timed CPU compositor build.",
@@ -1478,6 +1482,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F46m Setup receive 215 traced to ManagedConfiguration settings, 440 to QuartzCore snapshot synchronization, 444 to RunningBoard assertion acquisition. F46n trace replay passed with FTHEAD and FTGRID.",
   "First Setup process census. CHILD status 9 namespace 10 reason 0x8badf00d. Need targeted first-thread wait sampling without changing watchdog policy.",
   "SMPRESET phase 25 and legacy phase 4 decoded correctly with the F46i trace schema.",
   "FTVOLT, FTSTART and Setup role 20 verified with synthetic traces.",
