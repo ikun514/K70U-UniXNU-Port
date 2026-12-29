@@ -98,6 +98,56 @@ int main(){
 """
 
 
+CACHE = r"""
+#define ROTHKO_CPU_COMPOSITOR 1
+static constexpr uint32_t kBlockBytes = 4096;
+static constexpr uint64_t kApprovedUnixnuFirst = 100;
+namespace Rothko { constexpr unsigned policyOffset = 64, policyBlocks = 32241; }
+static int rawCalls, mutex;
+static bool fail;
+static struct {
+    int *lock = &mutex;
+    bool ready = true, layoutValid = true, dmaBad = false;
+    uint64_t capBlocks = 40000;
+    bool readRawLocked(uint64_t lba, unsigned n, uint8_t *dst, bool policy) {
+        assert(mutex && n == 1 && policy && lba >= 164 && lba < 164 + Rothko::policyBlocks);
+        ++rawCalls;
+        if (fail || !ready || !layoutValid || dmaBad || lba >= capBlocks) return false;
+        memset(dst, (lba - 164) / 256 + 1, kBlockBytes);
+        return true;
+    }
+} gEngine;
+#define rothkoTrace35(...) ((void)0)
+"""
+CACHE_MAIN = r"""
+int main() {
+    uint8_t buf[4096];
+    assert(!fetchPolicyPage(0, nullptr) && !fetchPolicyPage(32241, buf) && !rawCalls);
+    assert(fetchPolicyPage(0, buf) && fetchPolicyPage(0, buf) && rawCalls == 2);
+    rawPages.start();
+    assert(fetchPolicyPage(0, buf) && buf[4095] == 1);
+    memset(buf, 0, sizeof(buf));
+    assert(fetchPolicyPage(0, buf) && buf[4095] == 1 && rawCalls == 3);
+    fail = true;
+    assert(!fetchPolicyPage(256, buf) && !fetchPolicyPage(256, buf));
+    assert(fetchPolicyPage(0, buf) && rawCalls == 5);
+    fail = false;
+    assert(fetchPolicyPage(256, buf) && buf[4095] == 2);
+    assert(fetchPolicyPage(0, buf) && buf[4095] == 1 && rawCalls == 7);
+    gEngine.ready = false;
+    assert(!fetchPolicyPage(0, buf));
+    gEngine.ready = true;
+    gEngine.layoutValid = false;
+    assert(!fetchPolicyPage(0, buf));
+    gEngine.layoutValid = true;
+    assert(fetchPolicyPage(32240, buf));
+    rawPages.start();
+    assert(fetchPolicyPage(32240, buf) && rawPages.hits == 0 && !mutex);
+    free(rawPages.bytes);
+}
+"""
+
+
 def run(compiler):
     source = (Path(__file__).resolve().parents[1] / "Ufs/RothkoUfsMedia.cpp").read_text()
     body = source[source.index("static constexpr UInt64 kBlockBytes"):source.index("#if ROTHKO_UFS_PAGED")]
@@ -107,6 +157,13 @@ def run(compiler):
         cpp.write_text(HOST + body + MAIN)
         subprocess.run([*compiler, "-std=c++17", cpp, "-o", exe], check=True)
         subprocess.run([exe], check=True)
+        engine = (Path(__file__).resolve().parents[1] / "Ufs/RothkoUfsEngine.cpp").read_text()
+        cache = engine[engine.index("struct RawPageCache {"):engine.index("RawPageCache rawPages;")] + "RawPageCache rawPages;\n"
+        fetch = engine[engine.rindex("static bool fetchPolicyPage("):].rsplit("#endif", 1)[0]
+        cpp.write_text(HOST + CACHE + cache + fetch + CACHE_MAIN)
+        subprocess.run([*compiler, "-std=c++17", cpp, "-o", exe], check=True)
+        subprocess.run([exe], check=True)
+    print("Raw transport cache hit, collision, failed fill, reset and bounds passed")
     print("RAM last block, overflow, short buffer and all three read-only providers passed")
 
 

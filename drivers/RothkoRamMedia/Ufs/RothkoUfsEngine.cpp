@@ -11,6 +11,9 @@
 #include <kern/task.h>
 #include "RothkoUfsEngine.h"
 #include "LabLog.h"
+#if ROTHKO_UFS_TRACE && defined(ROTHKO_CPU_COMPOSITOR)
+extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
+#endif
 #if ROTHKO_UFS_G1
 #include "LinkG1.h"
 #if ROTHKO_UFS_PROBE
@@ -775,6 +778,38 @@ struct Engine {
 
 Engine gEngine;
 
+#if ROTHKO_UFS_PAGED && ROTHKO_UFS_TRACE && defined(ROTHKO_CPU_COMPOSITOR)
+// Transport-only, valid for this boot of the read-only device. A hit merely
+// supplies untrusted scratch bytes. VerifiedPair still checks every digest
+// against its resident pin and checks the requested data before copy-out.
+struct RawPageCache {
+    static constexpr unsigned slots = 256;
+    uint8_t *bytes;
+    uint32_t tag[slots]; // page + 1, zero is empty
+    unsigned reads, hits;
+    void start() {
+        if (!bytes) bytes = static_cast<uint8_t *>(IOMalloc(slots * kBlockBytes));
+        bzero(tag, sizeof(tag));
+        reads = hits = 0;
+    }
+    bool lookup(uint32_t page, uint8_t *dst) {
+        ++reads;
+        const unsigned i = page % slots;
+        if (!bytes || tag[i] != page + 1) return false;
+        memcpy(dst, bytes + i * kBlockBytes, kBlockBytes);
+        ++hits;
+        return true;
+    }
+    void fill(uint32_t page, const uint8_t *src) {
+        if (!bytes) return;
+        const unsigned i = page % slots;
+        memcpy(bytes + i * kBlockBytes, src, kBlockBytes);
+        tag[i] = page + 1;
+    }
+};
+RawPageCache rawPages;
+#endif
+
 } // namespace
 
 bool rothkoUfsInit(RothkoUfsLayout *out)
@@ -785,6 +820,11 @@ bool rothkoUfsInit(RothkoUfsLayout *out)
 #if ROTHKO_UFS_PROBE
     static uint8_t privatePage[VR_BLOCK_BYTES];
     if (!Rothko::probeMedia(rothkoMediaPolicy, rothkoUfsRead, privatePage)) return false;
+#endif
+#if ROTHKO_UFS_PAGED && ROTHKO_UFS_TRACE && defined(ROTHKO_CPU_COMPOSITOR)
+    // After the initial probes, before publishing either child. Allocation
+    // failure leaves all reads on the original physical path.
+    rawPages.start();
 #endif
     out->os = gEngine.windows[0];
     out->systemOs = gEngine.windows[1];
@@ -818,8 +858,25 @@ static bool fetchPolicyPage(uint32_t page, uint8_t *dst)
 {
     if (page >= Rothko::policyBlocks || !gEngine.lock || !dst) return false;
     IOLockLock(gEngine.lock);
-    bool ok = gEngine.readRawLocked(kApprovedUnixnuFirst + Rothko::policyOffset + page, 1, dst, true);
+    const uint64_t lba = kApprovedUnixnuFirst + Rothko::policyOffset + page;
+#if ROTHKO_UFS_TRACE && defined(ROTHKO_CPU_COMPOSITOR)
+    bool ok = gEngine.ready && gEngine.layoutValid && !gEngine.dmaBad &&
+              (!gEngine.capBlocks || lba < gEngine.capBlocks) && rawPages.lookup(page, dst);
+    if (!ok) {
+        ok = gEngine.readRawLocked(lba, 1, dst, true);
+        if (ok) rawPages.fill(page, dst);
+    }
+    const unsigned reads = rawPages.reads, hits = rawPages.hits;
+    const bool allocated = rawPages.bytes != nullptr;
+#else
+    bool ok = gEngine.readRawLocked(lba, 1, dst, true);
+#endif
     IOLockUnlock(gEngine.lock);
+#if ROTHKO_UFS_TRACE && defined(ROTHKO_CPU_COMPOSITOR)
+    if (reads && !(reads % 16384)) {
+        rothkoTrace35("RAWIO", reads, hits, allocated);
+    }
+#endif
     return ok;
 }
 #endif
