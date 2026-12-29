@@ -956,3 +956,11 @@ lsd PID 110 在 105 秒时为 221,955 次调用，未见 LSHIWAT 或 LSEXIT。�
 ACCEPT、SYS_MOUNT_OK /dev/disk5s1、DYLD_FLAGS_8、81/81 分卷正读，MEMORY 2,617,245,696 字节。27 次 CPUS 采样均为 requested=1、secondaries=0、timers=1。CPU1 始终为步骤 3，MPIDR、定时器和 SGI 读数均为 0。ArmCpu::startThread 在调用 processor_start 前写入 3，但本版 ml_processor_register 内已执行 processor_boot。注册返回后驱动的 2、3 会覆盖更早的 4 至 7。conduit=1 证明进入过 startCPU 的 SMC 路径，不能据此证明副核执行到了复位向量。旧记录的 psci_u32 初值与成功值均为 0。[F46e 复核](linux-build.md#f46e-副核首次启动)。CPU0 定时器从 14,996 增至 42,970。下轮先恢复单核。
 
 RAMVAR 8/0/197，AKSPID 仍拒绝打开，已定位旧目录数检查。[F46d 修复及探针](linux-build.md#f46d-目录就绪与应用扫描)。lsd 到 110 秒共 92,613 次调用，无 LSEXIT 或 LSHIWAT。SpringBoard 主线程从第 22 秒至 110 秒的末次接收均为 268，栈包含 ControlCenterServices +0xeb1c、__os_log_impl、libdispatch 和 mach_msg，和 F46b 的 CoreServices 等待不同。仅此无法认定已完成注册或确定日志服务死锁。镜像读回 51,849 像素，MSWAP、MCOMMIT 均为 0。
+
+### F46d 真机结果
+
+源码 `9457e2d`，固件 `e759131`，镜像 `K70U-F46d/boot.lab.bin`。使用 2496 MiB、单核、原版 jetsam、16 MiB 缓存、128 MiB 临时 Data 和 [VAR2 就绪检查](linux-build.md#f46d-目录就绪与应用扫描)。云端原生 24,114,856 字节，严格预链接 93,618,176 字节，0 未解析、0 存根、214 分支一致。仅下载待签名镜像，摘要匹配，本地 AVB 验证 49,868,800 字节。仅刷 boot_b 后正常切槽。490 秒自动回到 Android A，B 优先级和重试均归零。pmsg 单次启动 381,128 字节，CRC 正确。ACCEPT、SYS_MOUNT_OK /dev/disk5s1、DYLD_FLAGS_8、81/81 分卷正读、SYS64K。
+
+RAMVAR 8/0/197 后 backboardd 的 AKSPID 为 2/0，AKSSTATE 选择器 0、17、35 均返回 0。lsd 同一实例持续到第 210 秒共 697,836 次系统调用，无高水位或退出记录。LSAPPS 从第 62 秒的 34 个包增加到 97 秒的 155 个，第 262,144 次调用时达到 221 个，之后保持。总计 99,195 次应用路径尝试、2,346 次直接 Info.plist 查询，跳过 0 次。csstore 从 97 秒的 0/0/5 变为 210 秒的 7/4/8（找到、成功但无叶节点、失败）。这些数据支持应用扫描推进，不能单独证明每个应用注册成功。
+
+**SpringBoard 已越过 LaunchServices 同步等待。** 第 32 至 192 秒仍为接收 263，栈含 CoreServices +0x2b750。第 197、202、207、210 秒依次为 818、930、1554、1563。末次栈包含 UIKitCore、CoverSheet、PosterBoardServices、BoardServices 和 libxpc。只有一次末尾栈，尚不能认定新死锁。前期 103 条 MCTX 均为 backboardd，最后一次采样查询 4096 在第 87 至 92 秒之间，未覆盖上述变化。MSWAP 和 MCOMMIT 均为 0，启动图镜像读回 51,849 像素。
