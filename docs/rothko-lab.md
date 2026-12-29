@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46o 复测](#f46o-复测与首帧条件)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46p](#f46p-单核实触与晚期缺页错误)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1098,3 +1098,28 @@ Setup PID 243 于 267..272 秒之间启动，首次普查比上轮晚 45 秒。2
 #### Setup 重启采样主机验证
 
 e1f1916 的 0034 尚未装入上述两次 F46o 镜像。只对 Setup 重登第一位 BSD 调用者，以线程 ID 检查发布和读取，保留跨 PID 唯一的接收序号及 65536 次总上限。137 个补丁回放通过。取已应用补丁的接收器和登记代码，用 Zig cc 模拟重启、旧栈拒收、旧线程回溯期间新进程先发布、重复输出去重、SpringBoard 首次登记和计数上限，均通过。实机仍待捕获重启后的 SETWAIT。
+
+### F46p 单核实触与晚期缺页错误
+
+**首次在同一次启动中观察到真实单指上报、HID 用户客户端和持续换帧。** 机主反馈画面很卡，可能有响应，尚未确认菜单弹出、页面切换或内容跟手。420 秒是配置上限。本次没有 WINDOW 结束标记和 RESET CRC，以下计数均来自未封口的首轮记录。
+
+源码 50261b3，含 e1f1916 的 0034，K70U-F46p/boot.lab.bin，e759131，24B156 单核。原生 24,147,344 字节，严格预链接 93,634,560 字节，0 未解析、0 存根。214 基础 + 50 IOHIDFamily 共 264 分支，符号、属主和目标与 F46m 相同。未改 DriverKit，18 对生成文件一致。离线载荷 49,868,800 字节，SHA-256 两端一致。avbtool 验证 SHA256_RSA2048 及 49,885,184 字节，签名镜像 SHA-256 为 64d4302be5c1fa49a57ca13606086ae20837445bda0fa3fb92ccf36810c81865。仅刷 boot_b。ADB 1001 秒，Android A 1013 秒，Enforcing。单起点 pmsg 404,924 字节。ACCEPT、SYS_MOUNT_OK /dev/disk5s1、RAMVAR 8/0/197、81/81。
+
+#### 触摸与画面
+
+- 262..267 秒之间首次提交。FTHID step=4 result=15，包含 IOHIDEventServiceUserClient 子节点。19 个 FTRX 样本均为 status=6、header=0x5f。前 7 个 FTGRID 样本峰值 5..12。第 171 次读取峰值 1295，索引 295，即 (7,36)，第 213 次峰值 1312，索引 590，即 (15,35)，落在右下方。
+- 267..272 秒之间首次按下，presented=4。68 条 FTSEND 含 31 次按下、6 次移动、31 次抬起，全部 result=0。FTSCAN 500/439/23 → 1000/879/89 → 1500/1275/162 → 2000/1695/186。成功报告至少 186 次。FTSCAN、FTHID、FTRX、FTSEND 合计已达 96 条，后续缺少日志不能当作停止轮询。
+- MSWAP 和 MCOMMIT 各达到 48 条上限。第 12 帧起非黑像素覆盖全屏。第 1、2、3、17、33、49、65、81 帧双缓冲读回差异均为 0。337 秒后仍有按下至抬起期间 presented 从 66 增至 67。单凭提交计数变化不能区分动画和触摸响应。
+
+#### Setup 重启与用户态异常
+
+- PID 208 在 227..247 秒的 receive=207 与 F46m 的 215 同一自动锁屏设置写入链，247 秒转为 TH_RUN，随后 status=9、namespace=10、reason=0x8badf00d。PID 243 在 262 秒开始出现独立 SETWAIT 和 SETFRAME。0034 跨重启采样生效。
+- 本机 24B156 去 slide 0x12d34000。PID 243 的 629、631、635 已在 UIApplicationMain → GSEventRunModal → CoreFoundation 事件循环。277、282 秒的 643、647 位于 UIKit 场景设置切换和 _deactivateForReason:notify:。287 秒的 687 回到事件循环。312..357 秒最后接收为 699，317 秒起 LIVE 为 TH_RUN。
+- KSTATE 0，APPTRAP 和 APPFAULT 各 5。按固定 XNU 的 sleh.c 与 kern_return.h，五次 code=10 是 vm_fault 返回的 KERN_MEMORY_ERROR。与 F46n 对齐异常不同。297 秒后 backboardd PID 65 一次数据读取异常（ESR 0x92000007）。__platform_memmove +0x1a4 的 ldr x6, [x1], #8 读地址落在 BackBoardHIDTouchEventProcessor 映像内。栈含该框架 +0x4800 的 appendDescriptionToFormatter:、Foundation 的 stringByAppendingString: 与 BaseBoard 的 descriptionForRootObject:。这个路径只证明触摸处理框架参与运行，无法证明特定控件收到事件。
+- 307 秒后 SpringBoard PID 29 四次指令缺页异常（ESR 0x82000007）。已捕获的栈含 SwiftUICore、Gestures 的 updateWithNodes:reason:updateHandler: 和 UIKitCore。lsd PID 111 另见 LSEXIT namespace=2 code=10，此处为信号编号。367、377 秒出现 backboardd PID 339、383，后续 SpringBoard PID 385。尚无证据把缺页失败归因于某一项存储或内存问题。
+
+#### 420 秒窗口核查
+
+构建目录确认 FAST_RESET=1 和 GRAPHICS_SECONDS=420。反汇编确认 rothkoWindow 返回 420，rothkoEventProgress 检查 armedTries=5 并选择 42 或 3。实机 WDT mode=125、length=51200、SLOT remaining=5。第 4096 次调用在 136.765 秒，最后第 101091 次调用在 517.381 秒，间隔约 380.6 秒。最后可见 LIVE 为第 377 秒。ACTIVE 记录到第 27 次，恰为共享任务日志第 768 条。续期操作先于限额判断，无法由此得出实际续期次数。没有确认首轮复位源。
+
+后续保持单核窗口上限 420 秒。优先隔离续期和触控计数日志，定位共享缓存缺页返回错误的路径。确认具体控件对实触有响应后，转 F46j 的 CPU_ON 前 PoC 刷回实验，范围为 cpu_ttep、bootstrap_pagetables 和 rothkoSecondaryHandoff。
