@@ -18,7 +18,9 @@ static unsigned current(unsigned &counter)
 }
 
 // Reserve pmsg space for late client stacks in extended samples.
-#if defined(ROTHKO_GRAPHICS_SECONDS) && ROTHKO_GRAPHICS_SECONDS > 110
+#if defined(ROTHKO_LIVE_ACM) && ROTHKO_GRAPHICS_SECONDS > 110
+constexpr unsigned denseCalls = 512;
+#elif defined(ROTHKO_GRAPHICS_SECONDS) && ROTHKO_GRAPHICS_SECONDS > 110
 constexpr unsigned denseCalls = ROTHKO_GRAPHICS_SECONDS > 300 ? 512 :
                                 ROTHKO_GRAPHICS_SECONDS > 210 ? 1024 : 2048;
 #elif defined(ROTHKO_LIVE_ACM) && ROTHKO_GRAPHICS_SECONDS == 80
@@ -213,12 +215,12 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         if (next(work) > 400) return 0;
     } else if (same(kind, "CPUS")) {
         static unsigned summaries;
-        if (next(summaries) > 64) return 0;
+        if (next(summaries) > 72) return 0;
     } else if (same(kind, "SMPCORE") || same(kind, "SMPHAND")) {
         static unsigned snapshots[8], transitions[8];
         const unsigned cpu = (a >> 16) & 255;
         if (cpu >= 8) return 0;
-        if (same(kind, "SMPCORE") ? next(snapshots[cpu]) > 64 : next(transitions[cpu]) > 8) return 0;
+        if (same(kind, "SMPCORE") ? next(snapshots[cpu]) > 72 : next(transitions[cpu]) > 8) return 0;
     } else if (same(kind, "SMPSTEP") || same(kind, "SMPIRQ") || same(kind, "SMPBOOT") || same(kind, "SMPRESET")) {
         static unsigned smpEvents;
         if (next(smpEvents) > 192) return 0;
@@ -295,7 +297,8 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned init, clients, aks, swaps, commits;
         unsigned &budget = same(kind, "MOBILE") ? init : same(kind, "MCLIENT") ? clients :
             same(kind, "AKSSTATE") ? aks : same(kind, "MSWAP") ? swaps : commits;
-        if (next(budget) > 48) return 0;
+        const unsigned n = next(budget);
+        if (n > 48 && (!same(kind, "MCOMMIT") || n % 128 || n > 16384)) return 0;
         if (same(kind, "MCOMMIT")) ticket = static_cast<unsigned>(rothkoTraceUsec());
     } else if (same(kind, "APPFAULT") || same(kind, "APPATTR") || same(kind, "APPTRAP") || same(kind, "APPESR") ||
                same(kind, "APPSTACK") || same(kind, "APPFRAME")) {
@@ -351,8 +354,11 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 #if defined(ROTHKO_LIVE_ACM)
     // No raw pmsg, pointer fields, names or data supplied by applications.
     if (same(kind, "RELOAD") || same(kind, "ACTIVE") || same(kind, "CPUS") ||
-        same(kind, "MCOMMIT") || same(kind, "FTHID") || same(kind, "SYSIO"))
+        same(kind, "MCOMMIT") || same(kind, "FTHID") || same(kind, "FTSEND") ||
+        same(kind, "SYSIO"))
         liveEvent(kind, unsigned(a), unsigned(b));
+    if (same(kind, "MREAD") || same(kind, "FTSCAN"))
+        liveEvent(kind, unsigned(a), unsigned(c));
     if (same(kind, "WINDOW")) {
         if (c == 1) stopLive();
         else liveEvent("WINDOW", unsigned(c), 0);

@@ -172,11 +172,11 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
         require(cpu_compositor and lab_g3 and live_acm,
                 "--small-reads requires the timed G3 live ACM compositor profile")
     if live_acm:
-        require(lab_acm and graphics_seconds and graphics_seconds <= 80,
-                "--live-acm requires --lab-acm and a short timed window")
+        require(lab_acm and graphics_seconds and graphics_seconds <= 300,
+                "--live-acm requires --lab-acm and a timed window up to 300 seconds")
     if lab_g3:
-        require(lab_transport_probe and graphics_seconds and graphics_seconds <= 80,
-                "--lab-g3 requires --lab-transport-probe and a short timed window")
+        require(lab_transport_probe and graphics_seconds and graphics_seconds <= 300,
+                "--lab-g3 requires --lab-transport-probe and a timed window up to 300 seconds")
     if lab_acm:
         require(lab_transport_probe, "--lab-acm requires --lab-transport-probe")
     if lab_transport_probe:

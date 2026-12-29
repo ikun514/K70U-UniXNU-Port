@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Enable a 300 s eight-core G3 live ACM lab with the 12 GiB memory description.",
   "Small reads are opt-in for the G3 timed compositor experiment only.",
   "The compiled 24B156 CPU entry calculates the 128-byte target offset before the two CVAC loops and stores the initial phase after them. Check both operations in order.",
   "Keep --dual-core synonymous with --cpus 2. Default remains single CPU.",
@@ -943,6 +944,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Stream the MREAD sequence and mismatch count and retain sparse late MCOMMIT observations.",
   "F46s uses the MCOMMIT ticket as a microsecond stamp and separates successful submissions from nonblack ones.",
   "F46p transport failure preceded the five display client page faults. Their individual backing blocks were not sampled.",
   "F46p. At least 81 frames. Eight matching readbacks, one backboardd and four SpringBoard KERN_MEMORY_ERROR faults.",
@@ -1178,6 +1180,7 @@ inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Optional --focal-probe --focal-start --focal-hid on N12 36. Only submit after IOHID binding and a valid SPI frame."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
+  "Stream event and return code plus cumulative FTSCAN successes without coordinates.",
   "The F46s display probe retains the first-commit touch gate and independent FTSCAN quota.",
   "The host test keeps all 21 FTSCAN summaries after filling the shared FTSEND budget.",
   "F46p. HID mask 15. 31 down/up pairs and at least 186 successful reports. Owner saw severe lag and possible response.",
@@ -1299,6 +1302,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Permit G3 and live ACM for timed graphics windows through 300 seconds.",
   "Add optional --small-reads to the short live G3 experiment and include 0038 launchd latency after the mapping trace.",
   "The compiled 24B156 CPU entry calculates the 128-byte target offset before the two CVAC loops and stores the initial phase after them. Check both operations in order.",
   "--cpus accepts 2, 4 or 8 in F46. More than two requires measured DRAM and the new kernel probes.",
@@ -1611,6 +1615,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "Verify 80, 240 or 300 s SMP windows. Retain 72 per-CPU snapshots and sample every 128th late presentation through frame 16384.",
   "Time PID 1 system calls over 250 ms. Track small transport hits independently of policy page hits. Host lowers DTR after the final WINDOW line.",
   "The compiled 24B156 CPU entry calculates the 128-byte target offset before the two CVAC loops and stores the initial phase after them. Check both operations in order.",
   "Separate budgets for 64 CPU summaries, 64 samples per requested CPU and 8 handoff transitions per secondary. Preserve older two-core decoder.",

@@ -561,7 +561,7 @@ MAIR 记录首个缓存头时的 MAIR_EL1。0037 在用户对齐错误且 AT 成
 
 - `--lab-transport-probe` 在介质检查后测量当前 G1、两端能力和 USB 时钟，随即请求 CRC 复位。加 `--lab-acm` 后测试 USB0 高速 CDC-ACM 约 12 秒。
 - 再加 `--live-acm` 后最多等待 3 秒枚举并继续进入短窗。每行依次为主机相对秒、K70U、事件名、两个十进制计数、内核毫秒。RELOAD 为分卷号和 WDT 模式，SYSIO 为请求数和块数，CPUS 为请求和已启动的副核数，ACTIVE 为续期序号和调用数，WINDOW 的第一个值 0 开始、1 结束。USB 忙时可丢样，仍按 CRC 日志验收。
-- `--lab-g3` 在单通道 G1 Rate A 读回和两端能力检查后请求 G3。保持 Rate A、端接、通道和时钟。切换失败直接结束该次试验。只有明确启用时才会请求 G3。实时串口与 G3 均限制在不超过 80 秒的图形窗口。
+- `--lab-g3` 在单通道 G1 Rate A 读回和两端能力检查后请求 G3。保持 Rate A、端接、通道和时钟。切换失败直接结束该次试验。只有明确启用时才会请求 G3。实时串口与 G3 支持最长 300 秒的图形窗口。长窗使用 `--graphics-seconds 300`。实时 MREAD 输出帧号与差异像素数，FTSCAN 输出轮询与成功报告数，FTSEND 输出事件与返回码。MCOMMIT 在前 48 帧之后每 128 帧采样一次，至第 16384 帧。
 - 打包使用 `--f44 --window-mib 2560 --ram-var LAYOUT --lab-dram-12g --cpus 8`。亦可指定 4 或 2。原 `--dual-core` 对应 2。四核和八核要求镜像中存在 SMPCORE 与 SMPHAND。短测保持 `--graphics-seconds 80`。目前没有调频温控。
 
 在准备好的构建树内核对 `python3 scripts/check-secondary-objects.py TREE` 的十个复位写入点与 34 页 PoC 清理，再检查 SMPCORE 各核 step、failure、timer、sgi 的首尾样本，核对 SMPHAND phase、affinity 和 PSCI 返回值。CPUS 的 timers 是位图，不能单凭位图判定各核中断是否持续增长。

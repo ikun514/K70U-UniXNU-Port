@@ -1,4 +1,4 @@
-"""Verify a short MT6989 SMP trace using the retained CRC and per-CPU counters."""
+"""Verify a timed MT6989 SMP trace using the retained CRC and per-CPU counters."""
 import argparse
 from pathlib import Path
 
@@ -21,9 +21,11 @@ def verify(data, count):
 
     window = events("WINDOW")
     require([e["state"] for e in window] == ["0", "1"], "missing timed window")
-    require(all(e["seconds"] == "80" for e in window), "expected an 80 s short trial")
+    seconds = int(window[0]["seconds"])
+    require(seconds in (80, 240, 300) and int(window[1]["seconds"]) == seconds,
+            "expected a matching 80, 240 or 300 s trial")
     span = (int(window[1]["us32"]) - int(window[0]["us32"])) & 0xffffffff
-    require(span >= 80000000, "short window")
+    require(span >= seconds * 1000000, "short window")
     summaries = events("CPUS")
     require(len(summaries) >= 2, "insufficient snapshots")
     full = (1 << count) - 1
