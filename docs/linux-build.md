@@ -431,3 +431,9 @@ python scripts/download-cloud-rom.py $ip $login $remoteFile $outputFile --key $k
 该入口仅在没有同目标主机路由时新增 ActiveStore 路由，核对系统实际选中的出站接口，退出时在 finally 中移除本次创建的路由。已有主机路由会保留。强制终止 PowerShell 进程可能使清理代码来不及执行。
 
 各路按连续字节区间直接写入同一个临时文件的最终位置。下载结束后比对每段长度以及源文件大小、inode 和修改时间，成功后改名，拒绝覆盖已有文件。传输中断或短读会清除本次未完成的文件。实测用普通权限经 WLAN 八路下载 457,117 字节的构建报告。管理员路由入口只做了语法检查，尚未实测大型 ROM 的持续速度。
+
+### F46c 双核对照
+
+在 F46b 上使用 110 秒采样和可选的 `--dual-core`。该选项仅在已验证高窗口和 SMP 采样点同时存在时可用。启动参数 `cpus=2 sheng-smp=1 armcpu-self-ipi=1` 将拓扑限制为两核，使用原有 PSCI SMC 和 SGI 逻辑。ADT CPU1 的 reg 为 0x100。核对本轮架构的 start.o，复位入口在比较之前以 0xffffff 掩码提取 MPIDR，与 ml_get_cpu_number 的查找匹配。未修改 CPU 电源、频率或中断路由策略。
+
+SMPSTEP 为 CPU1 启动阶段、故障点和无符号 PSCI 返回码。阶段 7 表示已进入运行态，仍需通过 SMPIRQ 检查 CPU1 定时器和 SGI 递增，SMPBOOT 核对调用接口和 CPU0 计数。CPUS 的定时器掩码应为 3。仅有请求标志不能证明副核工作。

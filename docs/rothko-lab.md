@@ -940,3 +940,11 @@ EFISPAN 起点 0x16d004000、跨度 2560 MiB，EFIHOLE 唯一空洞为 0x1be0000
 17 至 85 秒均见同一 lsd PID 110，末次 131,325 次调用，足迹 6,145,472 字节。未见 LSHIWAT 或 LSEXIT。目录组 lsd-dir 仍有两次 ENOENT，csstore 组有五次。SpringBoard PID 30 和 backboardd PID 65 存活到 85 秒。MSBWAIT 最晚仅采到 17 秒的接收 84，尚不能据此确认注册完成或同步等待解除。13 次 AddContext 入口均属于 PID 65，5 次 MRENDER 均为 0xf7，MSWAP 和 MCOMMIT 均为 0。PANEL 和 MIRROR 各读回 51,849 像素。副核 0，定时器 1。
 
 首轮 pmsg 449,356 字节，单次启动，尾标 CRC 正确。350 秒 ADB 恢复，363 秒 Android A 启动完成，Enforcing，B 重试和优先级均为 0。下一轮扩大读缓存和 RAM Data，按首次安装种子补目录，增加晚期接收和注册进展采样。专用编译机转为停机保留磁盘模式。
+
+### F46b 真机结果
+
+源码 `5427d21`，固件 `e759131`，镜像 `K70U-F46b/boot.lab.bin`。[目录与缓存配置](linux-build.md#f46b-目录与只读缓存)。云端增量编译原生 24,113,920 字节、严格预链接 93,618,176 字节，0 未解析、0 存根、214 个分支目标一致。ADT 29,216 字节。仅下载待签名镜像，摘要一致，本地 AVB 验证 49,864,704 字节。仅刷 boot_b，正常切槽。自动回到 Android A，B 重试和优先级均为 0。首轮 pmsg 473,735 字节，单次启动，尾标 CRC 正确。
+
+ACCEPT、SYS_MOUNT_OK /dev/disk4s1、DYLD_FLAGS_8 和 81/81 分卷正读。MEMORY 2,617,245,696 字节，在第 39,424 次调用时有 439,127 页可用。修正解码器对数字后缀的过滤后，原始记录回放确认 RAMDIR2 为 197 项、14,580 字节、128 MiB，RAMVAR 8/0/197。第 229,376 个缓存请求累计命中 213,866 次，同一计数 F46a 为 209,328 次。两轮工作量不同，不能从命中数直接推算速度。
+
+lsd PID 110 在 105 秒时为 221,955 次调用，未见 LSHIWAT 或 LSEXIT。主线程接收 229 的栈包含 __LSServerMain 和 xpc_connection_resume，第 196,608 次工作调用仍在 CFBundleCopyResourceURLForLocalization 查找目录。lsd-dir 组两次 ENOENT，csstore 组五次，分组包括目录下的文件，不能据此认定目录本身缺失。SpringBoard PID 29 在 22 秒接收 270，32 至 105 秒停在接收 271，栈包含 CoreServices +0x2b750 和同步 XPC。未证实注册完成。15 次 AddContext 入口全部归属 backboardd PID 65，三次 MRENDER 均为 0xf7，MSWAP 和 MCOMMIT 都为 0。镜像层读回 51,849 个像素。
