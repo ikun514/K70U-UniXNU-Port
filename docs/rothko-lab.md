@@ -682,3 +682,12 @@ Android A 当前绑定的模块为 `focaltech_touch_rothko`，驱动信息确认
 HS-G1 104.85 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk1s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。03:30:52 从 B 启动，单起点，首轮 403,443 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，368 秒 Android A 完成。Enforcing，A 成功、B 优先级和次数归零。
 
 **暂停复盘**。F45b、F45c 同镜像对照、F45d 三份到达 IOSurfaceRoot 的样本都止于首次分配和提交之前。F45c 另一次启动更早退出。复盘重点为 24B156 如何选择渲染后端、是否有首个可绘制场景事务到达。当前无法从两次 AGX 缺失推断必须具备 GPU，也没有证据表明仅发布 IOAcceleratorES 即可启用软件合成。暂不改认证、保护选项或 DSI0。
+
+### F45e 真机结果
+
+恢复后以 `f0fe149` 构建 `K70U-F45e/boot.lab.bin`。[采样方法](linux-build.md#f45e-首次分配前的更新状态)。原生 24,073,904 字节，严格预链接 93,618,176 字节，0 未解析、0 存根，214 个原生分支。AVB 验证 49,840,128 字节。临时实例和启动盘均已确认不存在。仅刷 boot_b，正常切槽。
+
+- **五份 MRENDER 状态均为 247（0xf7）**。样本 6、7 的列表计数为 1，9、10、11 为 2，updated 均为 1。24B156 的 QuartzCore +0x30078 写入 0xf7 后跳往 +0x3211c，跳过正常 +0x2fa08 的 begin_update 调用。不能直接将列表数解释为可绘制图层数。
+- MSLIMIT 的宽、高、每行字节上限均为 2,147,483,647。13 号响应 40 字节，版本通过。排除这三项上限不足。82 号保护查询到 #2048，未观察到 MSURFOP 0、MFBOP 4/5、MKICK、MSWAP 或 MCOMMIT。机主观察到苹果图案，双层读回各 51,849 个非黑像素，pulse=5。
+- 77 秒 backboardd（65）8,711 次 BSD 调用、21 线程，SpringBoard（29）1,920 次、4 线程。无两进程退出或 APPTRAP。另有 19 条信号 9 退出。PID 1 #19271，满 80 秒，未见 REASON、BREAK、FAIL、K70PAN。
+- HS-G1 104.86 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk5s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。08:04:00 从 B 启动，单起点，首轮 403,952 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，368 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。

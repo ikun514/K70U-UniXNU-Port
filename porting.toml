@@ -109,6 +109,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F45e first attempt 403952 bytes CRC valid, no trailing data. ADB 356 s, Android A 368 s. B retries and priority zero.",
   "F45e retains the same pmsg and retry paths.",
   "F45d first attempt 403443 bytes valid CRC, no trailing data. ADB 356 s, Android A 368 s. B retries and priority zero.",
   "F45d keeps the first-attempt 80 s CPU window and preceding retry rules.",
@@ -189,6 +190,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "K70U-F45e/boot.lab.bin. Only Apple logo observed. 0xf7 in five matched samples. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "24B156 arm64e 4K, 120 patches applied. 334493-byte host trace including simulated update frame and negative cases passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "8ee332600acd12053c6400203cf2c67a82968146", result = "K70U-F45d/boot.lab.bin. Native IOSurface initialization reply confirmed, no first frame. Automatic A. Paused for review."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "8ee332600acd12053c6400203cf2c67a82968146", result = "8ee3326, iOS 27.2.1 24B156 arm64e, 4096 byte pages, 120 patches applied."},
@@ -388,6 +390,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F45e HS-G1 104.86 MiB/s. ACCEPT, disk5s1, 81/81, SYS64K and RAMVAR 8/0/31.",
   "F45e trace replay retained storage and reset checks.",
   "F45d HS-G1 104.85 MiB/s. ACCEPT, disk1s1, 81/81, SYS64K and RAMVAR 8/0/31.",
   "The expanded trace fixture passed cache and reset checks.",
@@ -472,6 +475,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "K70U-F45e/boot.lab.bin. Only Apple logo observed. 0xf7 in five matched samples. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "24B156 arm64e 4K, 120 patches applied. 334493-byte host trace including simulated update frame and negative cases passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "8ee332600acd12053c6400203cf2c67a82968146", result = "K70U-F45d/boot.lab.bin. Native IOSurface initialization reply confirmed, no first frame. Automatic A. Paused for review."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "8ee332600acd12053c6400203cf2c67a82968146", result = "334427 bytes. MSABI actor filter, short and matching reply trace decoding, late method counters and reset windows passed."},
@@ -578,6 +582,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F45e five render_for_time cleanup samples with status 247 (0xf7), entries 1 then 2, updated=1. Native IOSurface limits all INT_MAX. No surface allocation or swap observed.",
   "F45e checks IOSurface width, height and row maxima independently from actual allocations, swaps and DSI triggers.",
   "F45d direct refresh property hit and valid IOSurface method 13 reply. Backtrace resolves to IOSurfaceClientGetPropertyMaximum. No observed create via selector 0, swap via 4/5, queue kick or panel commit.",
   "F45d checks the native 40-byte inline reply shape and version predicate of IOSurface method 13. No client input or pixels captured.",
@@ -633,8 +638,9 @@ completion = ["Demonstrate sustained updates at native resolution."]
 limits = [
   "Only one XNU frame verified. Sustained iOS compositor output and touch remain unverified.",
 ]
-next_action = ["Await manual review. Trace QuartzCore renderer selection and the first scene transaction before surface allocation. Keep protection options intact."]
+next_action = ["Determine which display update condition leads to 0xf7 before begin_update. Retain protection and display power policy."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "K70U-F45e/boot.lab.bin. Only Apple logo observed. 0xf7 in five matched samples. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "24B156 arm64e 4K, 120 patches applied. 334493-byte host trace including simulated update frame and negative cases passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "8ee332600acd12053c6400203cf2c67a82968146", result = "K70U-F45d/boot.lab.bin. Native IOSurface initialization reply confirmed, no first frame. Automatic A. Paused for review."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "8ee332600acd12053c6400203cf2c67a82968146", result = "334427 bytes. MSABI actor filter, short and matching reply trace decoding, late method counters and reset windows passed."},
@@ -792,6 +798,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F45e native 24073904 bytes. Strict 93618176, zero unresolved or stubbed, 214 native branches, AVB verified 49840128 bytes.",
   "F45e patch 0017 replays in the original 120-patch series without a new binding.",
   "F45d native 24073632 bytes. Strict 93618176, zero unresolved or stubbed, 214 native branches, AVB verified 49840128 bytes.",
   "F45d updated patch 0017 in the existing 120-patch chain. No changes to the driver binding list or fileset layout.",
@@ -873,6 +880,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "K70U-F45e/boot.lab.bin. Only Apple logo observed. 0xf7 in five matched samples. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "24B156 arm64e 4K, 120 patches applied. 334493-byte host trace including simulated update frame and negative cases passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "8ee332600acd12053c6400203cf2c67a82968146", result = "K70U-F45d/boot.lab.bin. Native IOSurface initialization reply confirmed, no first frame. Automatic A. Paused for review."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "8ee332600acd12053c6400203cf2c67a82968146", result = "8ee3326, iOS 27.2.1 24B156 arm64e, 4096 byte pages, 120 patches applied."},
@@ -975,6 +983,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F45e distinguishes a pre-begin_update branch from failed allocation. backboardd and SpringBoard still present at 77 s. No APPTRAP, MSWAP or MCOMMIT.",
   "F45e matches four 24B156 return sites and records only bounded numeric state at the update cleanup path. Host replay rejects alternate callers and failed reads.",
   "F45d 4 of 6 madvise samples in QuartzCore run loop, 2 different AGX lookup sites, at least 2048 GetProtectionOptions calls. No APPTRAP or exit observed for backboardd or SpringBoard.",
   "F45d separates stack budgets for AGX lookups, IOSurface calls, framebuffer operations and madvise after queries.",
@@ -1059,6 +1068,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "K70U-F45e/boot.lab.bin. Only Apple logo observed. 0xf7 in five matched samples. Automatic A."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS and python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "f0fe149028d82cebed4dee965255bb521723bd87", result = "24B156 arm64e 4K, 120 patches applied. 334493-byte host trace including simulated update frame and negative cases passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "8ee332600acd12053c6400203cf2c67a82968146", result = "K70U-F45d/boot.lab.bin. Native IOSurface initialization reply confirmed, no first frame. Automatic A. Paused for review."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "8ee332600acd12053c6400203cf2c67a82968146", result = "334427 bytes. MSABI actor filter, short and matching reply trace decoding, late method counters and reset windows passed."},
