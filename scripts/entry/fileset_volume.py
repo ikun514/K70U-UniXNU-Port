@@ -91,7 +91,10 @@ def add_ram_layout(adt, layout, window_mib=None):
     read = runpy.run_path(str(ROOT / "scripts/check-iphone-adt.py"))["read_adt"]
     raw = layout.read_bytes()
     # Pin the exact list of paths, permissions and owners produced from 24B156.
-    if hashlib.sha256(raw).hexdigest() != "c7bb8f3cd38ffbf9d75f52eb3c2435b6d35381cc6b952401fa6f51078ea7d59c":
+    digest = hashlib.sha256(raw).hexdigest()
+    full = digest == "0812ccff8bf5a2ae26a2cb76666a3673299a17b3ef854269ff4dbb097afac5a1"
+    require(not full or window_mib == SPAN_MIB, "full layout requires the verified high window")
+    if not full and digest != "c7bb8f3cd38ffbf9d75f52eb3c2435b6d35381cc6b952401fa6f51078ea7d59c":
         raise ValueError("unexpected 24B156 startup metadata")
     rows = json.loads(raw)
     for name in ("keybags", "containers", "containers/Bundle", "containers/Data",
@@ -99,11 +102,15 @@ def add_ram_layout(adt, layout, window_mib=None):
                  "containers/Temp"):
         rows.append((name, 0, 0, 0o755))
     rows.append(("mobile/tmp", 501, 501, 0o700))
-    data = bytearray(b"VAR1" + struct.pack("<I", len(rows)))
+    data = bytearray((b"VAR2" if full else b"VAR1") + struct.pack("<I", len(rows)))
     for name, uid, gid, mode in rows:
         path = name.encode("ascii")
-        require(0 < len(path) < 48, "RAM directory length")
-        data.extend(struct.pack("<HHH48s", uid, gid, mode, path))
+        if full:
+            require(0 < len(path) < 192, "full RAM directory length")
+            data.extend(struct.pack("<HHHH", uid, gid, mode, len(path)) + path)
+        else:
+            require(0 < len(path) < 48, "RAM directory length")
+            data.extend(struct.pack("<HHH48s", uid, gid, mode, path))
     nodes = read(adt)
     chosen = nodes["/device-tree/chosen"]
     props = [(k, v) for k, v in chosen.items() if k != "name"]
@@ -128,7 +135,7 @@ def add_ram_layout(adt, layout, window_mib=None):
     new = node("chosen", [*props, *extra])
     result = new[:4] + adt[start-4:start] + new[8:]
     result = adt[:start-8] + result + adt[start+len(original)-8:]
-    require(len(result) <= 0x4000 and read(result) == nodes, "unexpected ADT change")
+    require(len(result) <= (0x8000 if full else 0x4000) and read(result) == nodes, "unexpected ADT change")
     return result
 
 
@@ -327,6 +334,8 @@ def main():
                 and uuid.UUID("11d026ae-d2ce-41fb-bdc3-61ad7a156e55").bytes in kernel,
                 "expected RAM Data kernel")
         adt = add_ram_layout(adt, args.ram_var, args.window_mib)
+        require((len(adt) > 0x4000) == (b"RAMDIR2\0" in kernel),
+                "mismatched RAM Data directory format")
     if args.display_node:
         require(tag == "F44" and args.ram_var and args.window_mib == 384 and
                 all(marker in kernel for marker in (b"FRAMEPATH\0", b"APPTRAP\0", b"IOPATH\0",
@@ -420,8 +429,8 @@ def main():
                 start, length = struct.unpack_from("<QQ", kernel, offset + 24)
                 end = max(end, start + length)
             offset += size
-        ramdisk = ((end - 0xfffffff007004000 + 0x3fff) & ~0x3fff) + 0x8000
-        require(0 < len(adt) <= 0x4000, "unexpected ADT size")
+        ramdisk = ((end - 0xfffffff007004000 + 0x3fff) & ~0x3fff) + 0x4000 + ((len(adt) + 0x3fff) & ~0x3fff)
+        require(0 < len(adt) <= (0x8000 if span else 0x4000), "unexpected ADT size")
         if tag in ("F26", "F35", "F36", "F37", "F38", "F39", "F40", "F41", "F42", "F43", "F44"):
             require(len(kernel) <= ramdisk and ramdisk + 16 * MIB + 0x4000 <= 256 * MIB,
                     f"{tag} kernel and AppOS exceed placement window")

@@ -783,7 +783,7 @@ Engine gEngine;
 // supplies untrusted scratch bytes. VerifiedPair still checks every digest
 // against its resident pin and checks the requested data before copy-out.
 struct RawPageCache {
-    static constexpr unsigned slots = 256;
+    static constexpr unsigned slots = 4096; // 16 MiB of untrusted transport data
     uint8_t *bytes;
     uint32_t tag[slots]; // page + 1, zero is empty
     unsigned reads, hits;

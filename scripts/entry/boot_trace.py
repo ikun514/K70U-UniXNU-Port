@@ -131,6 +131,7 @@ FIELDS = {
     "REGISTRY": "call providers loaded",
     "SLOT": "remaining priority_a priority_b",
     "SIGNAL": "call syscall error", "FRAME": "call index pc",
+    "RAMDIR2": "dirs layout_bytes capacity_mib",
     "EFIRUN": "base bytes aligned_bytes", "EFISPAN": "base bytes measured",
     "EFIHOLE": "index base bytes",
     "MEMORY": "call max_bytes available_pages",

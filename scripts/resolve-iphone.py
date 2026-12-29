@@ -37,6 +37,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0020-lsd-footprint.patch",
     "patches/xnu/ios27/0021-window-memory-excluded-ranges.patch",
     "patches/xnu/ios27/0022-efi-map-trace.patch",
+    "patches/xnu/ios27/0023-ram-data-directories.patch",
 )
 
 

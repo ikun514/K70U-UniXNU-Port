@@ -1,0 +1,110 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9216,13 +9216,13 @@
+ 
+ struct rothko_var_dir {
+ 	uint16_t uid, gid, mode;
+-	char name[48];
++	char name[192];
+ };
+ 
+ static int
+ rothko_var_directory(proc_t p, user_addr_t scratch, mount_t mp, const struct rothko_var_dir *row)
+ {
+-	char path[64] = "/private/var/";
++	char path[208] = "/private/var/";
+ 	size_t len = strnlen(row->name, sizeof(row->name));
+ 	if (!len || len >= sizeof(row->name) || row->name[0] == '/' ||
+ 	    row->name[len - 1] == '/' || (row->mode & ~01777)) return EINVAL;
+@@ -9231,6 +9231,7 @@
+ 		if (c == '.' && (!i || row->name[i - 1] == '/')) return EINVAL;
+ 		if (c == '/' && (!i || row->name[i - 1] == '/')) return EINVAL;
+ 		if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
++		    (c >= '0' && c <= '9') || c == '-' || c == '_' || c == ' ' ||
+ 		    c == '.' || c == '/')) return EINVAL;
+ 	}
+ 	strlcat(path, row->name, sizeof(path));
+@@ -9294,7 +9295,7 @@
+ 	*stage = 1;
+ 	if (SecureDTLookupEntry(NULL, "/chosen", &chosen) != kSuccess ||
+ 	    SecureDTGetProperty(chosen, "rothko-var", &layout, &length) != kSuccess ||
+-	    length != 8 + 32 * sizeof(struct rothko_var_dir) || memcmp(layout, "VAR1\040\0\0\0", 8)) return EINVAL;
++	    length < 8 || length > 16384 || memcmp(layout, "VAR2\305\0\0\0", 8)) return EINVAL;
+ 	*stage = 2;
+ 	char path[64] = {0};
+ 	dev_t device = NODEV;
+@@ -9333,6 +9334,7 @@
+ 			}
+ 		}
+ 	}
++	rothkoTrace35("RAMDIR2", 197, length, rothkoVarSeed(NULL, 0) >> 20);
+ 	rothkoTrace35("VARPATH", (unsigned)direrr, (unsigned)deverr, (unsigned)source_error);
+ 	if (direrr || deverr) {
+ 		if (src) vnode_put(src);
+@@ -9373,12 +9375,26 @@
+ 		goto done;
+ 	}
+ 	*stage = 6;
+-	const struct rothko_var_dir *rows = (const void *)((const char *)layout + 8);
+-	for (unsigned i = 0; i < 32; i++) {
+-		err = rothko_var_directory(p, scratch + 0x100, mp, &rows[i]);
++	const uint8_t *cursor = (const uint8_t *)layout + 8;
++	unsigned remaining = length - 8;
++	for (unsigned i = 0; i < 197; i++) {
++		struct rothko_var_dir row = {};
++		uint16_t n;
++		if (remaining < 8) { err = EINVAL; goto done; }
++		memcpy(&row.uid, cursor, 2);
++		memcpy(&row.gid, cursor + 2, 2);
++		memcpy(&row.mode, cursor + 4, 2);
++		memcpy(&n, cursor + 6, 2);
++		if (!n || n >= sizeof(row.name) || n > remaining - 8 ||
++		    memchr(cursor + 8, 0, n) != NULL) { err = EINVAL; goto done; }
++		memcpy(row.name, cursor + 8, n);
++		err = rothko_var_directory(p, scratch + 0x100, mp, &row);
+ 		if (err) goto done;
+ 		++*completed;
+-	}
++		cursor += 8 + n;
++		remaining -= 8 + n;
++	}
++	if (remaining) { err = EINVAL; goto done; }
+ 	*stage = 7;
+ 	err = source_error ? source_error : rothko_var_store(p, mp, store, src);
+ 	if (!err) *stage = 8;
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -257,7 +257,7 @@
+ 	if (tid == __atomic_load_n(&sb_wait.tid, __ATOMIC_ACQUIRE)) r = &sb_wait;
+ 	else if (tid == __atomic_load_n(&ls_wait.tid, __ATOMIC_ACQUIRE)) r = &ls_wait;
+ 	else return;
+-	if (!tid || !rothkoWindow() || r->calls >= 4096) return;
++	if (!tid || !rothkoWindow() || r->calls >= 65536) return;
+ 	/* Single writer per service. Walk without holding the snapshot guard. */
+ 	struct rothko_receive_sample sample = {};
+ 	struct backtrace_user_info info = BTUINFO_INIT;
+@@ -275,7 +275,10 @@
+ rothko_receive_report(struct rothko_receiver *r, unsigned pid, unsigned phase, uint64_t first, uint64_t threads)
+ {
+ 	if (!first || first != __atomic_load_n(&r->tid, __ATOMIC_ACQUIRE) ||
+-	    (threads & 65535) != 2 || __atomic_exchange_n(&r->busy, 1, __ATOMIC_ACQUIRE)) return;
++	    __atomic_exchange_n(&r->busy, 1, __ATOMIC_ACQUIRE)) return;
++	/* A later receive is progress even outside a wait. LIVE reports thread
++	 * state independently. Only a repeated sequence can suggest a stall. */
++	(void)threads;
+ 	struct rothko_receive_sample last = r->last;
+ 	__atomic_store_n(&r->busy, 0, __ATOMIC_RELEASE);
+ 	if (!last.seq) return;
+@@ -560,7 +563,9 @@
+ 			rothkoTrace35(role == 1 ? "SPRING" : "BACKBOARD", pid, n, code);
+ 		if (role != 17 && n == 1) rothkoTrace35("APPSTART", role, pid, code);
+ 		if (role == 19 && rothkoWindow() && (n == 192 || n == 320 || n == 512 ||
+-		    n == 768 || n == 1024 || n == 1536 || n == 2048 || n == 4096 || n == 8192)) {
++		    n == 768 || n == 1024 || n == 1536 || n == 2048 || n == 4096 || n == 8192 ||
++		    n == 16384 || n == 32768 || n == 65536 || n == 98304 || n == 131072 ||
++		    n == 196608 || n == 262144 || n == 393216 || n == 524288)) {
+ 			uintptr_t pcs[16] = {0};
+ 			struct backtrace_user_info info = BTUINFO_INIT;
+ 			unsigned depth = backtrace_user(pcs, 16, NULL, &info);

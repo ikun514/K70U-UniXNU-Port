@@ -25,6 +25,26 @@ ROOT = Path(__file__).resolve().parents[2]
 VOLUME = uuid.UUID("2913A3C9-CACD-44DB-A47E-90F19C3610A5")
 
 
+def full_layout(members):
+    """Export only directory metadata, parent first. Omit the mount root."""
+    if len(members) != 246 or not members["private/var"].isdir():
+        raise ValueError("unexpected first-install seed")
+    rows = {}
+    for name, entry in members.items():
+        if not entry.isdir() or name == "private/var":
+            continue
+        path = name.removeprefix("private/var/")
+        if (name == path or not 0 < len(path) < 192 or
+                not re.fullmatch(r"[a-zA-Z0-9_./ -]+", path) or
+                any(not s or s.startswith(".") for s in path.split("/")) or
+                not 0 <= entry.uid < 65536 or not 0 <= entry.gid < 65536 or entry.mode & ~0o1777):
+            raise ValueError("unsafe directory metadata")
+        rows[path] = [path, entry.uid, entry.gid, entry.mode]
+    if len(rows) != 188 or any("/" in s and s.rsplit("/", 1)[0] not in rows for s in rows):
+        raise ValueError("incomplete directory tree")
+    return [rows[k] for k in sorted(rows, key=lambda p: (p.count("/"), p))]
+
+
 def startup_layout(members):
     """Export only fixed paths and numeric attributes. No archive bytes leave the host."""
     names = (
@@ -97,7 +117,7 @@ def inspect_spawns(volume, jobs, trace):
         print(line, "candidate", path, "OS type", found[1] if found else "missing")
 
 
-def inspect_seed(volume, archive, layout=None, spawns=None):
+def inspect_seed(volume, archive, layout=None, spawns=None, all_dirs=False):
     """Compare an existing seed to the startup directories and launch jobs without extracting."""
     with tarfile.open(archive, "r:gz") as source:
         members = {}
@@ -111,7 +131,7 @@ def inspect_seed(volume, archive, layout=None, spawns=None):
     if layout:
         if layout.resolve().is_relative_to(ROOT):
             raise ValueError("write startup metadata outside the checkout")
-        rows = startup_layout(members)
+        rows = full_layout(members) if all_dirs else startup_layout(members)
         with layout.open("x", encoding="ascii") as stream:
             json.dump(rows, stream)
         print("Startup directories:", len(rows))
@@ -155,7 +175,9 @@ def inspect_seed(volume, archive, layout=None, spawns=None):
     print("Static inputs only. No writable mount, service publication or process start inferred.")
 
 
-def make(diting, os_image, output, inspect=False, layout=None, spawns=None):
+def make(diting, os_image, output, inspect=False, layout=None, spawns=None, all_dirs=False):
+    if all_dirs and not layout:
+        raise ValueError("--all-dirs requires --layout")
     if (layout or spawns) and not inspect:
         raise ValueError("--layout and --spawns require --inspect")
     if output.resolve().is_relative_to(ROOT) or (not inspect and output.exists()):
@@ -177,7 +199,7 @@ def make(diting, os_image, output, inspect=False, layout=None, spawns=None):
                 "iPhone OS", "27.2.1", "24B156") or version.get("ReleaseType") == "Restore":
             raise ValueError("unexpected OS")
         if inspect:
-            return inspect_seed(v, output, layout, spawns)
+            return inspect_seed(v, output, layout, spawns, all_dirs)
         start, kind = v.lookup("/private/var")
         counts = collections.Counter()
         seen = set()
@@ -238,5 +260,6 @@ if __name__ == "__main__":
     parser.add_argument("--inspect", action="store_true",
                         help="read an existing seed at OUTPUT and inspect the OS job catalog")
     parser.add_argument("--layout", type=Path, help="export startup directory metadata with --inspect")
+    parser.add_argument("--all-dirs", action="store_true", help="include every seed directory below the mount point")
     parser.add_argument("--spawns", type=Path, help="match pmsg job IDs to local jobs and startup helpers")
     make(**vars(parser.parse_args()))

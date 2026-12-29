@@ -22,7 +22,7 @@ static_assert(sizeof(IOBlockStorageDevice) == 144, "24B156 storage class size");
 static constexpr UInt64 kBlockBytes = 4096;
 #if ROTHKO_UFS_TRACE
 extern "C" unsigned rothkoVarSeed(void *, unsigned);
-static constexpr unsigned kVarBytes = 32U << 20;
+static constexpr unsigned kVarBytes = 128U << 20;
 #endif
 static unsigned gOsReads, gSysReads, gAppReads;
 static unsigned gOsErrLogged, gSysErrLogged;

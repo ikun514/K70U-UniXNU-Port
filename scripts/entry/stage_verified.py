@@ -12,22 +12,22 @@ MODES = {"sync": "F39", "sample": "F40", "wake": "F41", "audit": "F42", "trust":
 
 
 def ram_var(media):
-    """Make a fresh 32 MiB volatile volume, with only nonzero pages in the build."""
+    """Make a fresh 128 MiB volatile volume, with only nonzero pages in the build."""
     container = "7ad6bd15-57cf-4a67-8800-8386fe888123"
     volume = "11d026ae-d2ce-41fb-bdc3-61ad7a156e55"
     with tempfile.TemporaryDirectory(dir=media) as tmp:
         path = Path(tmp) / "empty.apfs"
         with path.open("xb") as f:
-            f.truncate(32 << 20)
+            f.truncate(128 << 20)
         subprocess.run(["mkapfs", "-s", "-L", "Data", "-U", container, "-u", volume, path], check=True)
         subprocess.run(["apfsck", path], check=True)
         disk = path.read_bytes()
-    if (len(disk) != 32 << 20 or struct.unpack_from("<4sIQ", disk, 32) != (b"NXSB", 4096, 8192)
+    if (len(disk) != 128 << 20 or struct.unpack_from("<4sIQ", disk, 32) != (b"NXSB", 4096, 32768)
             or disk[72:88] != uuid.UUID(container).bytes or uuid.UUID(volume).bytes not in disk):
         raise ValueError("unexpected blank RAM volume")
     with (media / "RamVar.h").open("x", encoding="ascii", newline="\n") as out:
         out.write("static const struct { unsigned index; unsigned char data[4096]; } ramPages[] = {\n")
-        for i in range(8192):
+        for i in range(32768):
             page = disk[i*4096:(i+1)*4096]
             if any(page):
                 out.write("{%d,{%s}},\n" % (i, ",".join(map(str, page))))

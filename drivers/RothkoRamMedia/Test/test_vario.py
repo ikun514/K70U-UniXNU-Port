@@ -50,7 +50,7 @@ struct IOStorageCompletion {
     unsigned target=0,parameter=0;
     void (*action)(unsigned,unsigned,int,UInt64);
 };
-extern "C" unsigned rothkoVarSeed(void *,unsigned){return 32U<<20;}
+extern "C" unsigned rothkoVarSeed(void *,unsigned){return 128U<<20;}
 static int rothkoUfsRead;
 static struct {
     template<typename... Args> bool transfer(Args...){abort();}
@@ -84,15 +84,15 @@ int main(){
     assert(!ram.reportWriteProtection(&protect) && !protect);
     buf.bytes[4095]=17;
     auto io = [&](UInt64 b,UInt64 n){return ram.doAsyncReadWrite(&buf,b,n,nullptr,&done);};
-    assert(io(8192,1)==kIOReturnBadArgument && io(8191,2)==kIOReturnBadArgument);
+    assert(io(32768,1)==kIOReturnBadArgument && io(32767,2)==kIOReturnBadArgument);
     assert(io(~0ULL,1)==kIOReturnBadArgument && io(0,~0ULL)==kIOReturnBadArgument);
     buf.available=4095;
     assert(io(0,1)==kIOReturnBadArgument);
     buf.available=4096;
-    assert(!calls && !io(8191,1));
+    assert(!calls && !io(32767,1));
     buf.direction=kIODirectionIn;
     assert(!io(0,1) && buf.bytes[4095]==0);
-    assert(!io(8191,1) && buf.bytes[4095]==17 && calls==3);
+    assert(!io(32767,1) && buf.bytes[4095]==17 && calls==3);
     ram.free();
 }
 """
@@ -113,7 +113,7 @@ static struct {
         assert(mutex && n == 1 && policy && lba >= 164 && lba < 164 + Rothko::policyBlocks);
         ++rawCalls;
         if (fail || !ready || !layoutValid || dmaBad || lba >= capBlocks) return false;
-        memset(dst, (lba - 164) / 256 + 1, kBlockBytes);
+        memset(dst, (lba - 164) / 4096 + 1, kBlockBytes);
         return true;
     }
 } gEngine;
@@ -129,10 +129,10 @@ int main() {
     memset(buf, 0, sizeof(buf));
     assert(fetchPolicyPage(0, buf) && buf[4095] == 1 && rawCalls == 3);
     fail = true;
-    assert(!fetchPolicyPage(256, buf) && !fetchPolicyPage(256, buf));
+    assert(!fetchPolicyPage(4096, buf) && !fetchPolicyPage(4096, buf));
     assert(fetchPolicyPage(0, buf) && rawCalls == 5);
     fail = false;
-    assert(fetchPolicyPage(256, buf) && buf[4095] == 2);
+    assert(fetchPolicyPage(4096, buf) && buf[4095] == 2);
     assert(fetchPolicyPage(0, buf) && buf[4095] == 1 && rawCalls == 7);
     gEngine.ready = false;
     assert(!fetchPolicyPage(0, buf));

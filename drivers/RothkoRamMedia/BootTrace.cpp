@@ -147,7 +147,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         if (next(look) > 128) return 0;
     } else if (same(kind, "LSWORK") || same(kind, "LSWPC") || same(kind, "LSLIVE")) {
         static unsigned work;
-        if (next(work) > 170) return 0;
+        if (next(work) > 340) return 0;
     } else if (same(kind, "SPAWNLIM")) {
         static unsigned limits;
         if (next(limits) > 192) return 0;
@@ -222,7 +222,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned samples;
         if (next(samples) > 64) return 0;
     } else if (same(kind, "SIGNAL") || same(kind, "FRAME") || same(kind, "MEMORY") ||
-               same(kind, "EFIRUN") || same(kind, "EFISPAN") || same(kind, "EFIHOLE")) {
+               same(kind, "EFIRUN") || same(kind, "EFISPAN") || same(kind, "EFIHOLE") || same(kind, "RAMDIR2")) {
         static unsigned samples;
         if (next(samples) > 160) return 0;
     } else if (same(kind, "LOOKUP")) {
