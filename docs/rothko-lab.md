@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46z](#f46z-八核长窗中途复位与目录创建失败)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46aa](#f46aa-八核与-256-mib-易失-data-首测)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1278,3 +1278,11 @@ c556158，K70U-F46w/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 II
 本机 24B156 共享缓存符号化显示，SpringBoard PID 30、418、438 均在 BaseBoardUI +0x33f0 触发 brk，首条由 SpringBoardHome +0x120150 调入。该断言分支指向 BSUIMappedImageCache.m 第 225 行的目录创建失败。此前 PID 1 调用 136363 返回 errno 28，其后 SpringBoard PID 402 和 logd 也有 ENOSPC。F46t 也曾记录 ENOSPC。扩大易失 Data 检验这一线索，尚不能断定 vnode 引用失衡与空间耗尽存在因果关系。
 
 策略读取 326.36 MiB/s。串口收到 236 条，81 个分卷头间隔 62.459 秒。SMALLIO 最后 679936 次请求，39135 次命中，约 5.76%。ACTIVE 第 1 到 2 次间隔 21.054474 秒，覆盖续期目标时刻的 PID 1 慢调用为 0，期间 SYSIO 仍在推进。续期由 spawn 和有事件的 kevent 返回驱动，间隔不能直接当作 CPU 卡死时间。
+
+### F46aa 八核与 256 MiB 易失 Data 首测
+
+c85e938，K70U-F46aa/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 0df8aeb3af00ed60cd2cd6befdbfca1fe5419abefcf3b97d4f4492262d8e5c30。仅刷 boot_b。保留 F46z 的 G3 Rate A x1、8 核、实时 ACM、64 MiB 小块缓存与 300 秒目标。RAMDIR2 确认 256 MiB、197 个目录。ADB 在 560 秒回连，575 秒 Android A 就绪，Enforcing。单起点 152065 字节，remaining=5，没有 CRC 或窗口结束。
+
+81 个分卷头全部收到。WINDOW 起点 97.495376 秒。ACTIVE 仅一次，96.796649 秒。PID 1 的 LAST 为 108.182007 秒第 15978 次调用 361，即 bsdthread_terminate。后续 12、17、22 秒的 CPUS 仍见相同调用计数，CPU6 定时器从 991 增到 1991，CPU0 SGI 从 13486 增到 17414。最后 SYSIO 163840 次，串口内核时标 121.766 秒，约 24.26 秒后断开。距唯一续期约 49.23 秒，疑似看门狗复位，缺少直接复位原因。最后一次线程退出调用无法证明主线程阻塞位置。
+
+未记录 K70PAN、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR 或 UTPEND。早期 GPT LBA 1 重试恢复。没有 Setup、首帧或触控样本，未运行到 F46z 的故障时段，暂不能判断扩容效果。
