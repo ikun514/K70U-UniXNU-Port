@@ -25,3 +25,4 @@ ios27/0024-secondary-reset-trace.patch
 ios27/0025-late-display-context.patch
 ios27/0026-display-fault.patch
 ios27/0027-setup-census.patch
+ios27/0028-secondary-mmu-stages.patch

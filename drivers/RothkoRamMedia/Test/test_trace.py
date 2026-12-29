@@ -469,6 +469,7 @@ int main() {
     rothkoTrace35("EFIHOLE", 0, 0x1be000000ULL, 64ULL << 20);
     rothkoTrace35("RAMDIR2", 197, 14580, 128);
     rothkoTrace35("SMPRESET", 2, 4, 256);
+    rothkoTrace35("SMPRESET", 2, 25, 256);
     rothkoTrace35("SMPSTEP", 7, 0, 0);
     rothkoTrace35("SMPIRQ", 256, 42, 5);
     rothkoTrace35("SMPBOOT", 1, 72, 8);
@@ -703,6 +704,7 @@ def run(compiler):
             assert "EFIHOLE index=0 base=7482638336 bytes=67108864" in ls
             assert "RAMDIR2 dirs=197 layout_bytes=14580 capacity_mib=128" in ls
             assert "SMPRESET call=2 phase=4 affinity=256" in ls
+            assert "SMPRESET call=2 phase=25 affinity=256" in ls
             assert "SMPSTEP step=7 failure=0 psci_u32=0" in ls
             assert "SMPIRQ mpidr=256 timer=42 sgi=5" in ls
             assert "SMPBOOT conduit=1 timer=72 sgi=8" in ls

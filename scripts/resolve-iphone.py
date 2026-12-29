@@ -42,6 +42,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0025-late-display-context.patch",
     "patches/xnu/ios27/0026-display-fault.patch",
     "patches/xnu/ios27/0027-setup-census.patch",
+    "patches/xnu/ios27/0028-secondary-mmu-stages.patch",
 )
 
 
