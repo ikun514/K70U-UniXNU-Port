@@ -1038,3 +1038,16 @@ Setup PID 208 在第 227 至 267 秒的九次普查中出现，此后 CHILD 记�
 - **触控栈 `IOHIDEventService` 首次进入 active。** `FTVOLT 0/12/13`、`FTSTART 3/8738/17` 与 `4/3/1`、`FTID 0/54/131`、`FTHID 1/208/1 → 2/0/0 → 3/1/1 → 4/7/0`（`7 = IOHIDInterface | IOHIDEventDriver | IOHIDEventService` 全部挂接）。`SERVICES` 的 `active` 增至 8 项，含 `IOHIDEventService`、`IOHIDDevice` 与 `IOHIDInterface`。
 - **FT3683 实机连续读包通过完整 CRC-16。** `FTSCAN polls=1000 reads=917 reports=0`。19 条 `FTRX` 采样（含第 1..12、16、32、64、128、256、512、1024 次）全部为 `status=4`（`Result::variant`）、`header=0x5f`（`packet.bytes[8]`），说明 2,185 字节 SPI6 传输、`rx[3] & 0xa0 == 0` 以及 2,176 字节 CRC-16（`0xffff`/`0x8408`）全部通过，仅高半字节为 `5` 而非解码器当前要求的 `2`（故未生成 HID 报告）。下轮需打印 `status=4` 帧的前段字节并区分静置与触碰报文格式。
 - **显示与 Setup**：`MSWAP=43`、`MCOMMIT=42`、`MREAD=5`（全部 `different=0`），`MBOX` 外接矩形 `x=136..1155`、`y=50..2695`（`last128=4908..8847`）。`Setup` PID 210 从第 232 秒存活至 292 秒（`SETWAIT` 第 232..252 秒为 `receive=215`，第 257 秒转至 `receive=440`，15 线程；297/300 秒 `threads=unknown`）。`CHILD pid=124` 为 `0x8badf00d`（`namespace=10`）。HS-G1 104.87 MiB/s、认证 175,783 µs、`ACCEPT`、`SYS_MOUNT_OK: /dev/disk5s1`、`DYLD_FLAGS_8`、`RAMVAR 8/0/197`、81/81 分卷正读。
+
+#### F46m 的 Setup 主线程等待栈复核
+
+在本机 24B156 的 arm64e 共享缓存中，将每条 SETFRAME 的 PC 减去本轮 SLIDE（0x11ee8000）。按 Mach-O 的 __TEXT 范围归属镜像，以 .81.dyldlinkedit 的函数起点和导出表定位，再由 __objc_methlist 的相对 IMP 和共享选择子池还原方法。下列偏移相对各镜像。四组均为 24 帧、error=0。215 的第 15..20 帧在共享缓存外，未据此推断应用方法名。
+
+| 秒 | receive | 主线程调用方向与判断 |
+| --- | --- | --- |
+| 232..252 | 215 | UIKitCore 创建场景 → ManagedConfiguration +0x7a194 的 setValue:forSetting: → +0x7aec4、+0x79320、+0x79448、+0x79780 的 setParametersForSettingsByType:…waitUntilCompleted:errorCompletionBlock: → Foundation 转发 → xpc_connection_send_message_with_reply_sync → dispatch_mach_send_with_result_and_wait_for_reply → mach_msg。设置写入在等同步回复，随后有进展。 |
+| 257 | 440 | FrontBoardServices 快照请求 → UIKitCore 的 _createSnapshotContextForScene:withName:performLayoutWithSettings: → _performWithUICACommitStateSnapshotting: → QuartzCore +0x12ddc4 的 synchronize → +0x12e500 → mach_msg。收包选项 0x102、超时参数 1000 ms，返回路径检查消息 ID 0x73796e63（sync）。 |
+| 262 | 441 | FrontBoardServices 的 performSnapshotWithContext: → libdispatch → _os_semaphore_create → semaphore_create。已离开 440。 |
+| 267..292 | 444 | UIKitCore 的 _prepareForSuspend → collectBackingStores → AssertionServices 的 acquire → RunningBoardServices +0x11238 的 acquireWithError: → +0xd620 的 acquireAssertion:error: → +0x16848 的 sendToConnection:error: → 同步 XPC 等待。 |
+
+0029 继承 0017 的采样语义，receive 是所选线程的接收序号，定时输出最近一次入口。最后可定位的是挂起准备阶段向 RunningBoard 申请断言。没有记录返回时间、端口对端或服务端栈，不能仅凭序号断言服务死锁。297/300 秒的 unknown 也不能证明 PID 210 的退出原因。下一步对照 RunningBoard 的活动、请求返回与 PID 210 的退出记录。
