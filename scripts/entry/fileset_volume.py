@@ -431,7 +431,7 @@ def main():
         files["unixnu.toml"] = config.replace(b'args = ', b'initrd = "Payloads/AppOS.img"\nargs = ')
         selected = tomllib.loads(files["unixnu.toml"].decode())["entry"][0]
         require(selected["initrd"] == "Payloads/AppOS.img" and
-                selected["args"] == "-v use_contiguous_hint=0", "non-root AppOS handoff")
+                selected["args"] == "-v use_contiguous_hint=0" + (" window-auto=0" if span else ""), "non-root AppOS handoff")
     with tempfile.TemporaryDirectory() as temp:
         disk = volume(Path(temp) / "fileset.fat", files, sparse=tag in SPARSE_TAGS)
         body = pack(args.images, args.shim.read_bytes(), args.fd.read_bytes(), disk, tag=tag, span=span)
