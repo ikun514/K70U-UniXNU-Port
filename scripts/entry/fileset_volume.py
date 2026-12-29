@@ -86,7 +86,7 @@ def add_ram_layout(adt, layout, window_mib=None):
     read = runpy.run_path(str(ROOT / "scripts/check-iphone-adt.py"))["read_adt"]
     raw = layout.read_bytes()
     # Pin the exact list of paths, permissions and owners produced from 24B156.
-    if hashlib.sha256(raw).hexdigest() != "792e8decea1aeaa92842168996c0dff365083efedd64803b96fc1718f8b2b190":
+    if hashlib.sha256(raw).hexdigest() != "c7bb8f3cd38ffbf9d75f52eb3c2435b6d35381cc6b952401fa6f51078ea7d59c":
         raise ValueError("unexpected 24B156 startup metadata")
     rows = json.loads(raw)
     for name in ("keybags", "containers", "containers/Bundle", "containers/Data",

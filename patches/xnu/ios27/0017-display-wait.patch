@@ -188,16 +188,17 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
  	unsigned role, count;
  	uint64_t last, failure;
  	uint64_t send;
-@@ -144,3 +326,8 @@
+@@ -144,3 +326,9 @@
  	uint64_t threads = rothko_thread_sample(proc_task(p), &first);
  	rothkoTrace35("LIVE", (scan->phase << 8) | role, pid, threads);
 +	if (role == 1) rothko_sb_report(pid, scan->phase, first, threads);
-+	if (role == 19 && (scan->phase == 77 || scan->phase == 97 || scan->phase == 110)) {
++	if (role == 19 && (scan->phase == 32 || scan->phase == 62 ||
++	    scan->phase == 77 || scan->phase == 97 || scan->phase == rothkoWindow())) {
 +		extern void rothkoLsEvent(unsigned, unsigned, unsigned, unsigned, unsigned);
 +		rothkoLsEvent(pid, 7, scan->phase, 0, 0);
 +	}
  	if (pid < 512 && __atomic_load_n(&activity[pid].role, __ATOMIC_ACQUIRE) == role) {
-@@ -354,3 +541,19 @@
+@@ -354,3 +542,19 @@
  		if (role != 17 && n == 1) rothkoTrace35("APPSTART", role, pid, code);
 +		if (role == 19 && rothkoWindow() && (n == 192 || n == 320 || n == 512 ||
 +		    n == 768 || n == 1024 || n == 1536 || n == 2048 || n == 4096 || n == 8192)) {

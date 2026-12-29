@@ -78,7 +78,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 {
     unsigned ticket = 0;
 #if defined(ROTHKO_MOBILE_DISPLAY)
-    if (same(kind, "RAMVAR") && a == 8 && !b && c == 31)
+    if (same(kind, "RAMVAR") && a == 8 && !b && c == 32)
         __atomic_store_n(&volatileDataReady, 1u, __ATOMIC_RELEASE);
 #endif
     if (same(kind, "FAULT")) {
@@ -132,6 +132,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "MPOWER") || same(kind, "MWAIT")) {
         static unsigned powers, waits;
         if (next(same(kind, "MPOWER") ? powers : waits) > 8) return 0;
+    } else if (same(kind, "LSLOOK")) {
+        static unsigned look;
+        if (next(look) > 128) return 0;
     } else if (same(kind, "LSWORK") || same(kind, "LSWPC") || same(kind, "LSLIVE")) {
         static unsigned work;
         if (next(work) > 170) return 0;
@@ -337,6 +340,17 @@ struct LsdHistory {
     Word last, delivery, kill;
     unsigned frameCount, kernel[20];
     LsdTail failures, paths;
+    // A successful namei may still have no leaf (for example O_CREAT).
+    struct Lookup { unsigned found, absent, failed, lastError; } lookups[21];
+    void reportLookups() {
+        for (unsigned i = 1; i < 21; ++i) {
+            auto &l = lookups[i];
+            Word successes = (Word(current(l.found)) << 32) | current(l.absent);
+            Word errors = (Word(current(l.failed)) << 32) | current(l.lastError);
+            if (successes || errors)
+                rothkoTrace35("LSLOOK", (Word(current(pid)) << 32) | i, successes, errors);
+        }
+    }
 };
 static LsdHistory lsHistory[16];
 static LsdHistory *lsEntry(unsigned pid) {
@@ -354,6 +368,12 @@ static LsdHistory *lsEntry(unsigned pid) {
 extern "C" unsigned rothkoLsPath(const char *path)
 {
     if (under(path, "/private/var")) path += 8;
+    if (same(path, "/System/Library/CoreServices/com.apple.launchservices.lsd.csdb"))
+        return 18u << 16;
+    if (under(path, "/var/db/lsd")) return 19u << 16;
+    const char *end = path;
+    while (*end) ++end;
+    if (end - path >= 8 && same(end - 8, ".csstore")) return 20u << 16;
     static const char *const roots[] = {
         "/var/mobile/Library/Caches", "/var/mobile/Library/Preferences",
         "/var/mobile/Library", "/var/mobile/Containers", "/var/mobile",
@@ -396,7 +416,19 @@ extern "C" void rothkoLsEvent(unsigned pid, unsigned event, unsigned a, unsigned
         __atomic_store_n(&h->last, (Word(a) << 32) | error, __ATOMIC_RELEASE);
         if (error) h->failures.put(a, b, error);
         break;
-    case 3: h->paths.put(a >> 16, a, error); break;
+    case 3: {
+        unsigned group = a >> 16;
+        if (!group || group >= 21) break;
+        auto &l = h->lookups[group];
+        if (error) {
+            h->paths.put(group, a, error);
+            __atomic_store_n(&l.lastError, error, __ATOMIC_RELAXED);
+            next(l.failed);
+        } else {
+            next(b ? l.found : l.absent);
+        }
+        break;
+    }
     case 5: {
         Word vacant = 0;
         __atomic_compare_exchange_n(&h->kill, &vacant,
@@ -405,6 +437,7 @@ extern "C" void rothkoLsEvent(unsigned pid, unsigned event, unsigned a, unsigned
     }
     case 7:
         rothkoTrace35("LSLIVE", pid, a, current(h->calls));
+        h->reportLookups();
         h->failures.dump("LSFAIL", pid);
         h->paths.dump("LSPATH", pid);
         break;

@@ -106,10 +106,10 @@ int main() {
     rothkoTrace35("VARPATH", 0, 2, 13);
     rothkoTrace35("RAMVAR", 4, 2, 0);
     assert(!native_aks_state_enabled());
-    rothkoTrace35("RAMVAR", 8, 1, 31);
-    rothkoTrace35("RAMVAR", 8, 0, 30);
-    assert(!native_aks_state_enabled());
+    rothkoTrace35("RAMVAR", 8, 1, 32);
     rothkoTrace35("RAMVAR", 8, 0, 31);
+    assert(!native_aks_state_enabled());
+    rothkoTrace35("RAMVAR", 8, 0, 32);
     assert(native_aks_state_enabled());
     for (unsigned i=0; i<80; ++i) rothkoTrace35("AKSSTATE", 3, 7, 0);
     for (unsigned i=0; i<50; ++i) rothkoTrace35("MKICK", 1, 0, 1);
@@ -427,6 +427,15 @@ int main() {
     rothkoTrace35("LSFLAGS", 119, 1, 0xffffffffU);
     rothkoLsEvent(118, 6, 0, 0, 0);
     rothkoLsEvent(119, 6, 0, 0, 0);
+    auto catalog = rothkoLsPath("/System/Library/CoreServices/com.apple.launchservices.lsd.csdb");
+    auto lsdDir = rothkoLsPath("/private/var/db/lsd");
+    auto store = rothkoLsPath("/var/mobile/Library/Caches/test.csstore");
+    assert(catalog == 18u << 16 && lsdDir == 19u << 16 && store == 20u << 16);
+    assert(rothkoLsPath("/var/db/lsd/file") == lsdDir && rothkoLsPath("/var/db/lsdx") != lsdDir);
+    assert(rothkoLsPath("x") != store && rothkoLsPath("x.csstore.tmp") != store);
+    rothkoLsEvent(119, 3, catalog, 1, 0);
+    rothkoLsEvent(119, 3, lsdDir, 0, 0);
+    rothkoLsEvent(119, 3, store, 0, 2);
     rothkoLsEvent(119, 7, 110, 0, 0);
     rothkoTrace35("LSWORK", (119ULL << 32) | 512, 220, 1ULL << 32);
     rothkoTrace35("LSWPC", (119ULL << 32) | 512, 0, 0x190000024ULL);
@@ -636,6 +645,9 @@ def run(compiler):
             assert sum(l.startswith("LSKERN ") for l in ls) == 20
             assert "LSSEND pid=118 delivery=1 flavor=4 kill_caller=1" in ls
             assert "LSSEND pid=119 delivery=0 flavor=7 kill_caller=-1" in ls
+            assert "LSLOOK system-catalog pid=119 group=18 found=1 noleaf=0 failed=0 last_error=0" in ls
+            assert "LSLOOK lsd-dir pid=119 group=19 found=0 noleaf=1 failed=0 last_error=0" in ls
+            assert "LSLOOK csstore pid=119 group=20 found=0 noleaf=0 failed=1 last_error=2" in ls
             assert "LSLIVE pid=119 seconds=110 calls=0" in ls
             assert "LSWORK pid=119 calls=512 syscall=220 frames=1 error=0" in ls
             assert "LSWPC pid=119 calls=512 index=0 pc=0x190000024" in ls

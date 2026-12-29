@@ -57,6 +57,7 @@ FIELDS = {
     "SPAWNLIM": "pid bytes crashes throttle soft hard",
     "LSWORK": "pid calls syscall frames error",
     "LSWPC": "pid calls index pc",
+    "LSLOOK": "pid group found noleaf failed last_error",
     "LSLIVE": "pid seconds calls",
     "LSKERN": "pid index offset",
     "LSEXIT": "pid namespace code",
@@ -271,17 +272,19 @@ def decode(log):
             pid, delivery, kill = words
             words = [pid, delivery >> 32 if delivery else -1,
                      (delivery >> 1) & 0x7fffffff, kill >> 32 if kill else -1]
+        if kind == "LSLOOK":
+            words = [v for pair in words for v in (pair >> 32, pair & 0xffffffff)]
         if kind in ("LSFAIL", "LSPATH"):
             pid, seq, packed = words
             words = [pid, seq, packed >> 32, (packed >> 16) & 65535, packed & 65535]
-            if kind == "LSPATH":
-                group = words[2]
-                roots = ("unknown", "mobile-caches", "mobile-prefs", "mobile-library",
-                         "mobile-containers", "mobile", "var-db", "var-folders", "var-containers",
-                         "var-tmp", "var-run", "var", "system-library", "applications",
-                         "usr", "library", "other", "relative")
-                if group < len(roots):
-                    label += " " + roots[group]
+        if kind in ("LSPATH", "LSLOOK"):
+            group = words[2 if kind == "LSPATH" else 1]
+            roots = ("unknown", "mobile-caches", "mobile-prefs", "mobile-library",
+                     "mobile-containers", "mobile", "var-db", "var-folders", "var-containers",
+                     "var-tmp", "var-run", "var", "system-library", "applications",
+                     "usr", "library", "other", "relative", "system-catalog", "lsd-dir", "csstore")
+            if group < len(roots):
+                label += " " + roots[group]
         if kind == "MSBWAIT":
             stamp, seq, meta = words
             words = [stamp >> 32, stamp & 0xffffffff, seq, (meta >> 16) & 65535,

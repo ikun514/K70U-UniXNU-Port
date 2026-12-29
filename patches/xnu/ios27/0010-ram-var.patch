@@ -88,7 +88,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 +	*stage = 1;
 +	if (SecureDTLookupEntry(NULL, "/chosen", &chosen) != kSuccess ||
 +	    SecureDTGetProperty(chosen, "rothko-var", &layout, &length) != kSuccess ||
-+	    length != 8 + 31 * sizeof(struct rothko_var_dir) || memcmp(layout, "VAR1\037\0\0\0", 8)) return EINVAL;
++	    length != 8 + 32 * sizeof(struct rothko_var_dir) || memcmp(layout, "VAR1\040\0\0\0", 8)) return EINVAL;
 +	*stage = 2;
 +	char path[64] = {0};
 +	dev_t device = NODEV;
@@ -150,7 +150,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 +	}
 +	*stage = 6;
 +	const struct rothko_var_dir *rows = (const void *)((const char *)layout + 8);
-+	for (unsigned i = 0; i < 31; i++) {
++	for (unsigned i = 0; i < 32; i++) {
 +		err = rothko_var_directory(p, scratch + 0x100, mp, &rows[i]);
 +		if (err) goto done;
 +		++*completed;

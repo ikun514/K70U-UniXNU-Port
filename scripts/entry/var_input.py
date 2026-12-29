@@ -33,6 +33,7 @@ def startup_layout(members):
         "db/DarwinDirectory/local/users", "db/timezone", "log", "log/com.apple.xpc.launchd",
         "run", "tmp", "Keychains", "mobile", "mobile/Library", "mobile/Library/Preferences",
         "root", "root/Library", "root/Library/Preferences", "preferences", "empty", "folders",
+        "db/lsd",
     )
     result = []
     for name in names:
@@ -117,7 +118,7 @@ def inspect_seed(volume, archive, layout=None, spawns=None):
     print("Seed entries:", len(members))
     # These are the directories created by the pinned core's make-data-seed.py,
     # plus the launchd paths that occur in the supplied OS.
-    for relative in ("db/com.apple.xpc.launchd", "db/com.apple.xpc.launchd/config",
+    for relative in ("db/lsd", "db/com.apple.xpc.launchd", "db/com.apple.xpc.launchd/config",
                      "log/com.apple.xpc.launchd", "keybags", "mobile/tmp", "tmp", "run",
                      "containers/Bundle", "containers/Data/System",
                      "containers/Shared/SystemGroup", "containers/Temp"):

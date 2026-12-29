@@ -37,17 +37,18 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 diff --git a/bsd/vfs/vfs_lookup.c b/bsd/vfs/vfs_lookup.c
 --- a/bsd/vfs/vfs_lookup.c
 +++ b/bsd/vfs/vfs_lookup.c
-@@ -313,6 +313,9 @@
+@@ -313,6 +313,10 @@
  	struct componentname *cnp = &ndp->ni_cnd;
  	vfs_context_t ctx = cnp->cn_context;
  	proc_t p = vfs_context_proc(ctx);
 +#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
 +	unsigned ls_path = 0;
++	extern void rothkoLsEvent(unsigned, unsigned, unsigned, unsigned, unsigned);
 +#endif
  #if CONFIG_AUDIT
  /* XXX ut should be from context */
  	uthread_t ut = current_uthread();
-@@ -437,6 +440,14 @@
+@@ -437,6 +441,14 @@
  		goto error_out;
  	}
  	assert(bytes_copied <= cnp->cn_pnlen);
@@ -62,14 +63,24 @@ diff --git a/bsd/vfs/vfs_lookup.c b/bsd/vfs/vfs_lookup.c
  	ndp->ni_pathlen = (u_int)bytes_copied;
  	bytes_copied = 0;
  
-@@ -926,7 +937,12 @@
+@@ -758,7 +770,10 @@
+ 				volfs_vp = NULLVP;
+ 			}
+ 
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++			if (ls_path) rothkoLsEvent(proc_getpid(p), 3, ls_path, ndp->ni_vp != NULLVP, 0);
++#endif
+ 			return 0;
+ 		}
+ 
+ continue_symlink:
+@@ -926,7 +941,11 @@
  		goto vnode_recycled;
  	}
  
 -
 +#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
 +	if (ls_path && error) {
-+		extern void rothkoLsEvent(unsigned, unsigned, unsigned, unsigned, unsigned);
 +		rothkoLsEvent(proc_getpid(p), 3, ls_path, 0, (unsigned)error);
 +	}
 +#endif
