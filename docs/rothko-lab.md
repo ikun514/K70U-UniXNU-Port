@@ -980,3 +980,11 @@ RAMVAR 8/0/197 后 backboardd 的 AKSPID 为 2/0，AKSSTATE 选择器 0、17、3
 源码 `e9c09ea`，固件 `e759131`，镜像 `K70U-F46f/boot.lab.bin`。单核、300 秒，[换帧队列修复](linux-build.md#f46f-换帧队列)。云端原生 24,115,200 字节，严格预链接 93,618,176 字节，0 未解析、0 存根，214 分支目标一致。待签名镜像摘要一致，本机 AVB 验证 49,872,896 字节。仅刷 boot_b 并正常切槽。578 秒自动回到 Android A，B 重试与优先级归零。首轮 pmsg 389,205 字节，单次启动，尾标 CRC 正确。ACCEPT、SYS_MOUNT_OK /dev/disk1s1、DYLD_FLAGS_8、81/81 分卷正读，SYS64K。
 
 lsd 运行到 300 秒，696,214 次调用，221 个不同应用包散列。未记录 LSEXIT 或 LSHIWAT。SpringBoard 已进入事件循环，采到 21 条属于 PID 29 的 MCTX。第 272 秒后 backboardd 的 IOSurface 创建与显示选择器 4 返回成功，随后 CHILD 记录 PID 65、状态 10、命名空间 2、原因 10，即 SIGBUS。第 277 至 300 秒 SpringBoard 保持接收序号 5,085，栈含同步 XPC、BoardServices 与 BackBoardServices。未出现 MSWAP、MQUEUE、MREAD 或 MCOMMIT，尚无法评估队列修复。启动图镜像读回 51,849 像素。现场反馈仅见苹果图案，反馈时间早于上述事件。
+
+### F46g 首次连续提交真实帧
+
+源码 `300bd60`，固件 `e759131`，镜像 `K70U-F46g/boot.lab.bin`。单核 300 秒，保留 [F46f 队列修复](linux-build.md#f46f-换帧队列)，增加 [异常记录](linux-build.md#f46g-显示进程异常)。云端原生 24,115,376 字节，严格预链接 93,618,176 字节，0 未解析、0 存根，214 分支目标一致。仅下载待签名镜像，摘要一致，本机 AVB 验证 49,872,896 字节。仅刷 boot_b 并正常切槽。597 秒自动回到 Android A，B 重试和优先级归零。首轮 pmsg 410,809 字节，单次启动，尾标 CRC 正确。ACCEPT、SYS_MOUNT_OK /dev/disk3s1、DYLD_FLAGS_8、81/81 分卷正读、SYS64K。
+
+**首次连续收到真实合成帧并触发 DSI0。** 在第 252 至 257 秒之间首次提交。backboardd 的 MSWAP 和 MCOMMIT 均达到 48 条记录上限。53 次 MQUEUE 全部为单层、身份匹配、完整头复检失败。首次入队后 updated 和 disabled 同为 0x80000007，随后可见两者同为 1。这解释了 F46e2 重做验证时拒绝队首的现象。首帧已观察到 MOBILE 14，家族完成当前请求。48 条帧记录含 7,161 至 13,328 个非黑像素，前三次 MREAD 分别为 10,524、7,291、7,165，两块帧缓冲逐像素不一致数均为 0。每次 pulse 均为 5，表示已触发，观察期内未看到 BUSY 下降。现场疑似看到手势线。尚未独立确认具体图形、完整界面或触控响应。
+
+SpringBoard、backboardd、lsd 和 mobileactivationd 均存活到 300 秒，SpringBoard 接收序号 11,382。lsd 共 708,105 次系统调用，221 个不同应用包散列，无 LSHIWAT 或 LSEXIT。F46f 的 SIGBUS 本轮未复现，故障原因仍待确认。未修改 SwapWait、认证或 jetsam。
