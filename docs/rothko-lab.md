@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46r](#f46r-双核启动与中断实测)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46s](#f46s-双核-240-秒与高窗口越界)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1167,3 +1167,36 @@ F46q 在 UTP 截止时再读同一门铃。仅在该位已清零时重新失效�
 8 次 ACTIVE，第二到第三次间隔 22.316 秒，期间两核计数与 SYSIO 仍增长。其余间隔约 10 秒。窗口结束 call=44272 state=1，LAST 在 215.264451 秒。唯一 UFSERR 仍为布局发现前 GPT LBA 1 的 0x60102，重试恢复。SYSIO 最后 245760 次、1702218 块。UTPEND、UTPREG、VRERR、BIOERR、VMERR、KSTATE、APPTRAP 和 APPFAULT 均为 0。lsd PID 119、SpringBoard PID 30、backboardd PID 65 在第 80 秒仍存活。
 
 本轮在首帧之前结束，未见 MCOMMIT、FTSCAN、SETWAIT。尚未测得双核下的首帧时间、Setup 看门狗退出率或控件响应，亦未验证其余六核。后续保持双核，对照首帧、Setup 启动与退出时间，保留读盘及对齐异常采样。
+
+### F46q 对齐异常与 F46s 映射采样
+
+F46q 两次 ESR=0x92000021 均为用户态读对齐错误。24B156 共享缓存去 slide 后，vImage +0x230770 处的 `ldp q4, q5, [x3], #0x20` 每次读两个 16 字节向量。往前追踪，函数入口从第二个缓冲描述符读出数据指针和行跨度，分别置于 x15 和 x11，每行将 x15 复制给 x3。写回另经 x2。两次 FAR 低四位都为 8。故障发生在混合层输入读取阶段，不能据此指认 DSI 目标帧缓冲。调用路径含 QuartzCore +0x2e08dc、+0x2e29d8 及 dispatch_apply。
+
+[PAR_EL1](https://support.arm.com/documentation/ddi0601/2020-12/AArch64-Registers/PAR-EL1--Physical-Address-Register) 翻译成功时，APPATTR 取高 8 位有效属性。核对 F46q 预链接内核启动代码，写入 [MAIR_EL1](https://documentation-service.arm.com/static/5fad544dca04df4095c1c90c#page=145) 的值为 `0x0c0804ff00bb44ff`。按低字节开始计，索引 1 为 0x44（Normal NC），索引 7 为 0x0c（Device-GRE）。APPATTR 十进制 12 正是后者。Device 内存不支持该未对齐访问。
+
+F46q 的 `_wimg_to_pte` 在 0xfffffff00adb7c04。反汇编中 +0x30 与 +0x6c 同跳至 +0xc8，+0xe4 比较物理地址相对 DRAM 起点的偏移与范围大小，范围内 +0xec 将 0x1c 减到 0x04。属性位 [4:2] 因而为 1。0033 已进入成品，排除了受管 DRAM 的正常 RT 分支直接生成 0x0c 的解释。
+
+| 24B156 WIMG | DRAM 上的索引 | DRAM 外的索引 |
+| --- | ---: | ---: |
+| WCOMB 0x06、RT 0x17 | 1 | 7 |
+| IO 0x07 | 7 | 3 |
+| POSTED 0x27 | 7 | 5 |
+| POSTED_REORDERED 0x2e | 7 | 6 |
+| POSTED_COMBINED_REORDERED 0x26 | 7 | 7 |
+
+IOMemoryDescriptor.cpp 的 iomd_mem_types 将 kIOInhibitCache 转为 VM_WIMG_IO，将 kIORealTimeCache 转为 VM_WIMG_RT。pmap_enter_options_internal 可用显式 WIMG 覆盖页策略，pmap_update_cache_attributes_locked 也会更新已有映射。F46q 未记录页策略和映射申请者，无法从 0x0c 唯一倒推申请参数。0037 记录异常页分类及其当前策略，不改变映射。
+
+最小修复应在确认所属缓冲区后，限定到 CPU 合成使用的受管 DRAM 表面，在分配或创建映射时统一选择正常内存属性，检查同一页的其他映射和缓存同步。若范围判断失败，应先核对 gDramBase/gDramSize 与实际 DRAM 覆盖。保留 MMIO、UFS DMA、全局 MAIR 和访问保护。不要全局替换所有 VM_WIMG_IO，也不要单改 NativeLegacyDisplay 的内核只读回读映射来推断用户态问题已解决。
+
+### F46s 双核 240 秒与高窗口越界
+
+**双核跑满，Setup 进入主事件循环。两次 backboardd 对齐异常，唯一提交全黑。** 源码 85b869b，K70U-F46s/boot.lab.bin，固件 e759131，24B156，cpus=2。140 个补丁通过，Zig cc 和 GCC 日志回放通过，ArmCpu 和 cpu.o 指令检查通过，18 对 DriverKit 副本一致。原生 24,149,776 字节，严格预链接 93,634,560 字节，0 未解析、0 存根，214 基础 + 50 IOHIDFamily 绑定与 F46m 一致。载荷 49,872,896 字节，摘要两端一致，AVB RSA-2048 验证覆盖 49,889,280 字节。签名 SHA-256 为 26db84427d24c6a2c87948d26d375fc3a13e6e839d512e362998121fca1c6123。
+
+核对机内 b17201 完整父描述、init_boot_b 及 F46r 镜像后仅刷 boot_b。已回 Android A，Enforcing，头部读回一致。恢复时另行取得 pmsg，未取得精确回连秒数。首轮 389,281 字节，单起点，remaining=5，CRC 正确，无尾随。ACCEPT、SYS_MOUNT_OK /dev/disk4s1、RAMVAR 8/0/197、81/81。唯一 UFSERR 为早期 GPT LBA 1 的 0x60102，重试恢复。UTPEND、UTPREG、VRERR、BIOERR、VMERR、KSTATE 均为 0。
+
+- WINDOW 从 135.220356 到 375.311719 秒，实长 240.091363 秒，最后 call=130325。首个 MCOMMIT 距窗口起点 239.434550 秒，pulse=5，MREAD nonblack=0、different=0。未取得非黑首帧。F46p 首个非黑提交在 262..267 秒，超出本次窗口，不能据此计算 UI 加速比。
+- 24B156 共享缓存 slide=0x13814000。Setup PID 312 在第 186.121773 秒首次发起系统调用，较 F46p 的 222..227 秒提早约 36..41 秒。第 187 秒 receive=168，第 192、197 秒 receive=547、558 均到达 GSEventRunModal / UIApplicationMain。第 202 秒起普查未见此 PID。PID 383 于第 232.173360 秒启动，第 237、240 秒 receive=1086、1128 也在主循环。SpringBoard 退出专用额度内无 0x8badf00d 记录。PID 312 消失原因不明，第二实例只观察了约 8 秒，不能判定超时已经消失。
+- ACTIVE 共 23 次。第 2 到 3 次从 142.490512 到 164.614393 秒，间隔 22.123881 秒，复现 F46r 同一位置的 22.316074 秒间隔。其余均低于 11 秒。期间 SYSIO 65536 到 131072，PROGRESS 两点相隔 16.378046 秒，PID 1 调用号仅由 15441 增至 15449。两个定时器仍增长。续期由符合条件的 PID 1 事件触发，证据指向读盘期间 launchd 进展稀疏，未见整机停转或复位。
+- 34 条 CPUS 均为 1/1/3。48 组 SMPRESET 2/25/256、SMPSTEP 7/0/0，最后一组在第 217 秒。CPU1 timer 11458→59193、SGI 301→140644，CPU0 timer 4029→54795、SGI 819→140846。CPU1 SGI 在第 12 和 17 秒同为 17919，之后恢复增长。末段受日志额度限制。
+- PID 65 在 192..197 秒间重现 vImage +0x230770 读异常，PID 325 在首次黑帧提交后出现 libsystem_platform 的 __platform_memset_pattern16 +0x100 写异常（stp q1, q2, [x3]）。两者均经 QuartzCore +0x2e29d8，code=257、APPATTR=0x0c、MAIR=0x0c0804ff00bb44ff、dram=0、managed=1、page_wimg=0x06。由此锁定 WCOMB 页被按非 DRAM 路径映为 Device-GRE。F46q 同一读故障缺少当时的 APPMAP，归因依据是本轮复现。
+- 只读解析两版载荷，/chosen 的 dram-base=0x40000000、dram-size=0x1c0000000，XNU arm_init.c 直接采用，vm_param.h 的 is_dram_addr 上界为 0x200000000。两轮 EFISPAN 均为 [0x16d004000, 0x20d004000)，上端 208 MiB + 16 KiB 在此上界之外。Android A 实机 FDT 内存为 [0x40000000, 0x340000000)，/proc/iomem 确认 [0x1c0000000, 0x33d600000) 为 System RAM。应优先纠正实验机 ADT 的物理 DRAM 长度。可分配内存仍由 DarwinBoot 的 2560 MiB 窗口和排除区决定。此次没有更改映射、启用更多核心或调整 WDT。
