@@ -899,3 +899,9 @@ RAWIO 327,680 次请求中命中 298,988 次（91.24%）。SystemOS 第 65,536 �
 SpringBoard 标号 32 至 85 接收为 260，仍经 ControlCenterServices +0xed10 和 CoreServices +0x2b598。十次 AddContext 入口有两个上下文，owner 都为 65（backboardd）。门控 0x80010，五次 0xf7。未见 MSURFOP 0、MFBOP 4/5、MSWAP 或 MCOMMIT。启动图两层读回各 51,849 个非黑像素，pulse=5。
 
 PID 1 满 85 秒，末次 #17850 为 368 入口。HS-G1 104.83 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk4s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/32。未见 BREAK、FAIL、REASON 或 K70PAN。14:31:17 从 B 启动，单起点，首轮 437,766 字节，CRC 正确、剩余 5 次、尾随 0。350 秒 ADB，365 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
+
+### F45q 真机结果
+
+打包 `66d3c82`，复用内核 `4319eb4`，镜像 `K70U-F45q/boot.lab.bin`。[内存申请对照](linux-build.md#f45q-对照常规内存分配量)。两份 16,168 字节的 ADT 解析后仅 darwinboot-memory-size 由 384 MiB 改为 768 MiB。严格预链接 93,618,176 字节、0 未解析、0 存根、214 个分支目标一致，AVB 验证 49,856,512 字节。本地打包，未新建云机。仅刷 boot_b，正常切槽。
+
+14:40:41 从 B 启动。RTC 中三次匹配本轮载荷大小的记录至下一次启动间隔约 176、177、176 秒。pmsg 仅 96 字节，未见 F44 的 UFSIN 起点，解码器按预期拒绝。console-ramoops 中也未找到 DarwinBoot、EFI_OUT_OF_RESOURCES 或 K70U-F44。没有直接证据确认实际分配结果或停止位置，无法评价 jetsam、合成器或换帧。557 秒 ADB，572 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。下一轮改用 512 MiB 对照。
