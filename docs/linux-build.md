@@ -530,3 +530,13 @@ SpringBoard 或 backboardd 遇到 EL0 数据对齐中止时，APPATTR 只记录 
 - UFSERR、VRERR、BIOERR、VMERR 按类各限 32 条。us32 是启动微秒低 32 位，pid 是当前执行者，available_pages 是 memorystatus_available_pages 快照。存储块按逻辑卷或 policy 起点计，每块 4096 字节。VMERR 只记录虚拟页号、保护位、缺页类型和返回码。异步工作线程 PID 不一定等于应用 PID，不能据最近一次块读取伪造归属。
 - UFSERR 阶段 1 为前置检查（错误 1 越界、2 未就绪、3 DMA 已停），2 为 UTP，3 为 OCS，4 为 UPIU 头，5 为 sense/response/status，6 为残量。UTPEND 是已过原截止时间的最终门铃、OCS 和迟到微秒。UTPREG 为失败时 IS、HCS、UTRLRSR。
 - VRERR 阶段 1、2 为清单与固定表页摘要，3 为请求边界，4 为数据读取，5 为摘要位置，6 为策略页读取，7、8 为策略页计算和比对，9 为 vr_verify_block 返回值，10 为短复制。4、6、10 使用 EIO，其余使用 vr_status。BIOERR 记录 IOReturn，阶段 1..4 为参数、未就绪、RAM 短复制和 UFS 分块失败。
+
+### F46r 双核交接
+
+在 F46q 构建参数中改用 `--fast-reset --graphics-seconds 80`，打包阶段给 fileset_volume.py 增加 `--dual-core`。核对最终配置含 `cpus=2 sheng-smp=1 armcpu-self-ipi=1 rothko-regboot=1`。保留 0028 的阶段标记和 0035 的失败采样。
+
+0036 只在 DEVELOPMENT、ROTHKO_CACHE_TRACE 且关闭 SPTM 的副核启动路径执行。反汇编 cpu.o，确认调用 PE_cpu_start_internal 前有以下操作。
+
+- 按 CTR_EL0.DminLine 逐行 dc cvac，覆盖 cpu_ttep 变量本身和 BOOTSTRAP_TABLE_SIZE 指定的启动页表。24B156 原生 4 KiB 配置为 34 页。
+- 对 128 字节独占的 rothkoSecondaryHandoff 执行 dc civac，最后 dsb sy 和 isb。
+- 实机按 SMPRESET、SMPSTEP、SMPIRQ 和 CPUS 分别判断副核执行位置、初始化、定时器与 SGI。CPU_ON 成功只表示固件接受了请求。

@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "F46r selects 0036 for DEVELOPMENT trace kernels without SPTM.",
   "F46q adds 0035 to the selected 24B156 patch series for development failure sampling.",
   "F46p permits 420 seconds only for the timed CPU compositor with fast reset. Includes 0034.",
   "0034 follows the F46o image. The iPhone resolver includes the Setup relaunch sampler.",
@@ -468,6 +469,7 @@ inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
 findings = [
+  "F46r cleans cpu_ttep and bootstrap_pagetables to PoC, then cleans and invalidates the secondary handoff before PE_cpu_start_internal. CPU_ON success alone does not establish CPU1 timer or SGI delivery.",
   "Separate warm reset milestones before enabling translation and after the branch into the kernel virtual trampoline. Check phase 25 against ArmCpu::initCPU, then timer and SGI counts.",
   "SMPRESET 2/4/256 and SMPSTEP 4/0/0. CPU_ON returned success, CPU1 matched MPIDR 0x100 and entered start_cpu. No initCPU marker, timer or SGI.",
   "In the 24B156 binary processor_start aliases processor_start_from_kext and returns 5. ml_processor_register calls processor_boot first. F46e avoids overwriting CPU state after registration.",
@@ -524,6 +526,7 @@ configuration = [
 ]
 procedure = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
 findings = [
+  "0036 uses CTR_EL0.DminLine, the address of cpu_ttep storage, BOOTSTRAP_TABLE_SIZE and a dedicated 128-byte handoff. The page-table base stored in cpu_ttep is a physical address.",
   "F46q records virtual page, protection, fault type, current PID and available pages for KERN_MEMORY_ERROR.",
   "F46o tests the existing WCOMB index only for VM_WIMG_RT in DRAM. MMIO, default memory, permission checks and NX bits stay unchanged.",
   "F46b max_mem 2617245696, 439127 pages available at call 39424. 128 MiB RAM Data and 16 MiB transport cache.",
@@ -1237,6 +1240,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46r pairs --dual-core with an 80 s graphics window, fast reset and the F46q storage probes.",
   "F46q selects 0035 with the F46p single-core display and touch package, retaining 9838ebd trace budgets.",
   "F46p requires --fast-reset --graphics-seconds 420 --cpu-compositor and the same strict 214 plus 50 branches.",
   "0034 changes diagnostic sampling only. Both F46o tests use 112539c without 0034.",
@@ -1533,6 +1537,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F46r retains SMPRESET phase 1..25 and the independent ACTIVE and FTSCAN quotas.",
   "F46q distinguishes raw read, policy acquisition, hash, media and VM failure stages. UTPEND reports the post-deadline sample. Only failures collect PID and available pages.",
   "After F46p, synthetic 301 s and 420 s traces verify progress logging after exhausting task and touch budgets. Device verification pending.",
   "F46p. Setup PID 208 watchdog exit. PID 243 sampled after relaunch. LIVE to 377 s, no 420 s end or CRC. ACTIVE hit shared budget.",
