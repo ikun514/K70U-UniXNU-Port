@@ -300,6 +300,12 @@ git diff --exit-code a79be6e 7f04779 -- drivers/RothkoRamMedia/BootTrace.cpp pat
 
 复用 F45j 参数和 0018 补丁。psignal_internal 确认目标是 lsd 且信号为 SIGKILL 后，使用 XNU backtrace_packed 的 BTP_KERN_OFFSET_32，最多取 20 帧。只保留首次投递，退出时输出 LSKERN。按 PID、index 排序，偏移相对于 vm_kernel_stext。用本轮严格预链接报告 segment_layout 中 __TEXT_EXEC 和 __TEXT 的重定位量之差校正偏移，再结合原生 kernel.macho 的 __TEXT 和 LC_SYMTAB 还原调用者，按返回位置前一条指令检查调用关系。不能拿上轮镜像的符号表套用。该记录和 LSFRAME 分别来自投递与退出时刻，可能是不同线程。
 
+### F45l 导入 24B156 的 spawn 资源字段
+
+0019 补丁限于当前 DEVELOPMENT 设备配置。仅当调用者为 64 位且 attr_size 为 0x100 时执行转换。一次 copyin 读取前 0xc8 字节，保留原 0xac 字节前缀。跳过新版额外的 8 字节，从 +0xb4、+0xb8、+0xbc、+0xc0、+0xc4 分别导入 crash count、throttle timeout、KQ soft、KQ hard 及 conclave 内存限制。其他尺寸保留原路径。未导入扩展指针，未更改安全策略、硬限制判断或信号处理。这里只适配了该版本的资源字段，未实现新版 task security policy 和 sanitizer 接口。
+
+SPAWNLIM 记录传入长度和传给原生逻辑的各项数值。结合 SPAWN、EXEC 的 PID 识别经 xpcproxy 启动的服务。普查追加角色 lsd。主机单测从补丁提取实际 copyin 分支，用非零限制、节流值 1、旧布局、32 位分支、复制错误和指针边界核对。需要在真机独立验证服务存活和同步回复。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。

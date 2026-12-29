@@ -420,6 +420,8 @@ int main() {
     offsets[0] = 0;
     rothkoLsSignal(118, 8, 1, offsets, 2);
     rothkoLsEvent(118, 5, 1, 0, 0);
+    rothkoTrace35("SPAWNLIM", (118ULL << 32) | 256, (7ULL << 32) | 1, (128ULL << 32) | 256);
+    rothkoTrace35("APPSTART", 19, 118, 372);
     rothkoTrace35("LSEXIT", 118, 2, 0x100000009ULL);
     rothkoTrace35("LSFLAGS", 118, 0x1004001, 1);
     rothkoTrace35("LSFLAGS", 119, 1, 0xffffffffU);
@@ -451,9 +453,69 @@ int main() {
 """
 
 
+def spawn_test(compiler, folder):
+    """Compile the actual copyin branch against a native-layout fixture."""
+    patch = (ROOT / "patches/xnu/ios27/0019-spawn-limits.patch").read_text()
+    branch = patch[patch.index("+\t\t\tif (is_64"):patch.index("\n@@", patch.index("if (is_64"))]
+    branch = "\n".join(line[1:] for line in branch.splitlines() if not line.startswith("+#"))
+    source = folder / "spawn.c"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+struct _posix_spawnattr {
+    uint8_t prefix[0xac];
+    uint32_t psa_crash_count, psa_throttle_timeout;
+    uint32_t psa_kqworkloop_soft_limit, psa_kqworkloop_hard_limit, psa_conclave_mem_limit;
+    void *psa_ports;
+};
+static unsigned copied;
+static int copyin(const void *from, void *to, size_t len) {
+    if (!from) return 14;
+    memcpy(to, from, len);
+    copied += len;
+    return 0;
+}
+static int run(int is_64, unsigned size, const void *src, struct _posix_spawnattr *dst) {
+    struct { unsigned attr_size; const void *attrp; } px_args = {size, src};
+    struct _posix_spawnattr px_sa = {0};
+    size_t px_sa_offset = offsetof(struct _posix_spawnattr, psa_ports);
+    int error = 0;
+    copied = 0;
+""" + branch + r"""
+    *dst = px_sa;
+bad:
+    return error;
+}
+int main(void) {
+    uint32_t wire[64];
+    memset(wire, 0xa5, sizeof(wire));
+    wire[0xb4/4] = 7;
+    wire[0xb8/4] = 1;
+    wire[0xbc/4] = 128;
+    wire[0xc0/4] = 256;
+    wire[0xc4/4] = 512;
+    struct _posix_spawnattr result;
+    assert(!run(1, 256, wire, &result));
+    assert(copied == 0xc8 && !result.psa_ports && !memcmp(&result, wire, 0xac));
+    assert(result.psa_crash_count == 7 && result.psa_throttle_timeout == 1);
+    assert(result.psa_kqworkloop_soft_limit == 128 && result.psa_kqworkloop_hard_limit == 256);
+    assert(result.psa_conclave_mem_limit == 512);
+    assert(!run(1, 248, wire, &result) && copied == 0xc0 && !memcmp(&result, wire, 0xc0));
+    assert(!run(0, 256, wire, &result) && copied == 0xc0 && !memcmp(&result, wire, 0xc0));
+    assert(run(1, 256, NULL, &result) == 14);
+}
+""")
+    exe = folder / "spawn.exe"
+    subprocess.run([*compiler, "-std=c11", source, "-o", exe], check=True)
+    subprocess.run([exe], check=True)
+
+
 def run(compiler):
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
+        spawn_test(compiler, d)
         key = d / "fixture"
         key.write_bytes(b"VROOTKEY" + bytes(384) + b"\x01\x00\x01")
         media = STAGE(d / "media", key, True, True, "trust").parent
@@ -561,6 +623,8 @@ def run(compiler):
             lsdata = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
             assert b"private-name" not in lsdata
             ls = list(DECODE(lsdata))
+            assert "SPAWNLIM pid=118 bytes=256 crashes=7 throttle=1 soft=128 hard=256" in ls
+            assert "APPSTART role=lsd pid=118 syscall=372" in ls
             assert "LSEXIT pid=118 namespace=2 code=4294967305" in ls
             assert "LSFLAGS pid=118 csflags=0x1004001 valid=1 validated=1 killed=1 sender=1" in ls
             assert "LSFLAGS pid=119 csflags=0x1 valid=1 validated=0 killed=0 sender=-1" in ls
