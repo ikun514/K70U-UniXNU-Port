@@ -540,3 +540,5 @@ SpringBoard 或 backboardd 遇到 EL0 数据对齐中止时，APPATTR 只记录 
 - 按 CTR_EL0.DminLine 逐行 dc cvac，覆盖 cpu_ttep 变量本身和 BOOTSTRAP_TABLE_SIZE 指定的启动页表。24B156 原生 4 KiB 配置为 34 页。
 - 对 128 字节独占的 rothkoSecondaryHandoff 执行 dc civac，最后 dsb sy 和 isb。
 - 实机按 SMPRESET、SMPSTEP、SMPIRQ 和 CPUS 分别判断副核执行位置、初始化、定时器与 SGI。CPU_ON 成功只表示固件接受了请求。
+
+初版 F46r（7b4e9a6，未刷机）的 Darwin arm64 汇编把分号后的指令当作注释。用 llvm-objdump -d 检查 tree/build/armcpu/ArmCpu.o，确认 signalCPU 及单发自测各有连续的 dsb ishst、msr ICC_SGI1R_EL1、isb，计时轮询能读 CNTVCT_EL0。检查 cpu.o 中 dc civac 循环后连续出现 dsb sy 和 isb。只检查源码字符串会漏掉这个问题。

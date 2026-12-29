@@ -31,7 +31,7 @@ diff --git a/osfmk/arm64/cpu.c b/osfmk/arm64/cpu.c
 +	for (uintptr_t p = handoff & mask; p < handoff + sizeof(rothkoSecondaryHandoff); p += line) {
 +		__asm__ volatile("dc civac, %0" :: "r"(p) : "memory");
 +	}
-+	__asm__ volatile("dsb sy; isb" ::: "memory");
++	__asm__ volatile("dsb sy\n isb" ::: "memory");
 +}
 +#endif
 +

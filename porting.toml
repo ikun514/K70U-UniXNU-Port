@@ -469,6 +469,7 @@ inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
 findings = [
+  "The first F46r Mach-O omitted the SGI write in signalCPU, CNTVCT reads and the final PoC ISB. Use newlines in ArmCpu inline assembly and correct the self-probe SGI input and counter output.",
   "F46r cleans cpu_ttep and bootstrap_pagetables to PoC, then cleans and invalidates the secondary handoff before PE_cpu_start_internal. CPU_ON success alone does not establish CPU1 timer or SGI delivery.",
   "Separate warm reset milestones before enabling translation and after the branch into the kernel virtual trampoline. Check phase 25 against ArmCpu::initCPU, then timer and SGI counts.",
   "SMPRESET 2/4/256 and SMPSTEP 4/0/0. CPU_ON returned success, CPU1 matched MPIDR 0x100 and entered start_cpu. No initCPU marker, timer or SGI.",
