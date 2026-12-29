@@ -134,9 +134,12 @@ int main() {
     stackData[0x130] = 247;
     stackData[0x1a8] = 7;
     stackData[0x11c] = 1;
+    stackData[0x660] = 0xf7; // bit 1 only, with unrelated bits set
     rothko_render_sample(framePCs, 6, 1); // mismatched caller
     memcpy(stackData + 0x5438, &framePCs[4], 8);
     rothko_render_sample(framePCs, 6, 2);
+    stackData[0x660] = 8;
+    rothko_render_sample(framePCs, 6, 5);
     nextFrame += 16;
     rothko_render_sample(framePCs, 6, 3); // copyin fails
     nextFrame -= 16;
@@ -367,7 +370,10 @@ def run(compiler):
         assert sum(line.startswith("IOMETHOD ") for line in lines) == 48
         assert "MSLIMIT width=8192 height=8192 row_bytes=32768" in lines
         assert [s for s in lines if s.startswith("MRENDER ")] == [
-            "MRENDER sample=2 status=247 entries=7 updated=1"]
+            "MRENDER sample=2 status=247 entries=7 updated=1",
+            "MRENDER sample=5 status=247 entries=7 updated=1"]
+        assert [s for s in lines if s.startswith("MUPDATE ")] == [
+            "MUPDATE sample=2 bit1=1 bit3=0", "MUPDATE sample=5 bit1=0 bit3=1"]
         assert [line for line in lines if line.startswith("MSABI ")] == [
             "MSABI actor=2 bytes=40 version_ok=1", "MSABI actor=2 bytes=32 version_ok=0"]
         assert "MSURFOP selector=7 calls=32 result=0x00000000" in lines
