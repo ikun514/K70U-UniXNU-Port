@@ -150,6 +150,11 @@ int main() {
     rothkoIORequest("backboardd", "IOPATH", "IODeviceTree:/arm-io", 0, 1);
     rothkoIORequest("backboardd", "IOPATH", "private-path", 0, 1);
     rothkoIORequest("SpringBoard", "IOPROP", "dot-pitch", 0, 0);
+    rothkoIORequest("backboardd", "IOPROP", "TimingElements", 0, 1);
+    rothkoIORequest("backboardd", "IOPROP", "ColorElements", 0, 1);
+    rothkoTrace35("MBLOCK", 12, 1, 0);
+    for (unsigned i = 0; i < 40; ++i)
+        rothkoTrace35("MBLOCK", 79, 64, 0xe00002c7);
     rothkoTrace35("APPTRAP", 29, 0x190000120, 0x191112220);
     rothkoTrace35("APPESR", 29, 1, 0xf2000001);
     rothkoTrace35("APPSTACK", 29, 1, 0);
@@ -340,6 +345,10 @@ def run(compiler):
         assert "AKSPID pid=65 event=2 result=0" in lines
         assert lines.count("MSEND pid=65 seconds=22 receiver=28 depth=5 limit=5 msgid=4294967295") == 48
         assert "MOBILE stage=12 status=1 detail=0" in lines
+        assert "IOPROP role=backboardd target=TimingElements reserved=0 direct=1" in lines
+        assert "IOPROP role=backboardd target=ColorElements reserved=0 direct=1" in lines
+        assert "MBLOCK selector=12 request=1 result=0x00000000" in lines
+        assert lines.count("MBLOCK selector=79 request=64 result=0xe00002c7") == 23
         assert "CPUDISP stage=1 status=0 detail=136" in lines
         assert "CPUDISP stage=4 status=1 detail=1" in lines
         assert "IOITER role=backboardd target=IOAcceleratorES reserved=0 iterator=1" in lines

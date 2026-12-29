@@ -223,6 +223,12 @@ MSTACK site 1201 对应 AGXAccelerator 查找，1213 对应 IOSurfaceRootUserCli
 - MRENDER 仅针对当前 backboardd 线程。把四处返回地址与本机 24B156 的位置及同一个缓存偏移相核对，复核栈记录后读取三个定长整数。+0x2e030 与 +0x2e048 的栈布局给出 0x5430 的差值。status 是局部 +0x130 的低字节，entries 为 +0x1a8 的列表计数，updated 为 +0x11c 的标志。后两者都不能当成帧数。任何位置不匹配、超界或读取失败均跳过。不跟随帧中的对象指针。
 - MSLIMIT 来自 F45d 已验证的 IOSurface 同步内联回复。按 24B156 IOSurfaceClientGetPropertyMaximum 中的键名和字段顺序，+8 为每行字节数上限，+16 为宽度上限，+24 为高度上限。与 1220 × 2712 的 BGRA 最低需求比较。上限符合不能代替实际分配证据。
 
+### F45f 固定显示模式
+
+F45e 的 0xf7 路径包含更新前的模式判断。参考 [hakios 的面板模式字典](https://github.com/oosexgang/hakios-xnu-kernel/blob/63fc2b4633bac3af8e57dadab9f5a8d4cb940438/xnu/files/iokit/Kernel/MiniIOMobileFramebuffer.cpp#L470-L560) 和 [diting 的请求和供电状态](https://github.com/dddqmmx/UniXNU-diting/blob/54b7cd546edd1124323e92cfff363812d05beaa9/scripts/build-diting-ios27-drivers.py#L780-L789)。24B156 客户端的 RequestPowerChange 通过分派偏移 0xcd0 调用 +0x67d0，对应选择器 12。79 是另一条分块查询路径。
+
+仅在 CPU 模式且两个属性都缺失时，为已有的单层扫描缓冲发布 1220 × 2712、60 Hz（16.16）、8 位 RGB。两轴 Total 取逻辑像素数，未测量物理消隐或改动 DSI0。MOBILE 17 的两列为发布前后掩码，1 表示 TimingElements，2 表示 ColorElements。18 的第二列为状态请求返回码，第三列的低两位是 requested，接下来两位是 powered，值 2 表示跳过。MBLOCK 分别记录 12 和 79 的首个小整数参数及原始返回码。模式发布、模式被选中及实际提交要分开验证。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
