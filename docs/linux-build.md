@@ -247,6 +247,17 @@ MPOWER 受相同的帧边界与返回地址校验约束。waiting=1 在上述 Qu
 
 CARenderUpdateGetFlags 在 +0x2bbaf8 从更新对象 +0x140 读取标志并转换位序。CARenderUpdateAddContext 和 AddContext3 均进入 +0x5eaf0，其 +0x5f964 和 +0x5f9a4 可分别写入内部第 1、3 位。栈上原始位序与导出接口的返回值不能直接混用。
 
+### F45h 隔离逻辑显示 PM
+
+`7f04779` 在 F45g 的基础上仅移除 NativeLegacyDisplay 的逻辑 PM 注册、状态请求、回调及清理，使该文件与 F45f（`b357a78`）逐字节相同。保留 `a79be6e` 的只读采样，沿用 80 秒窗口和同一组构建参数。执行下列命令可检查对照组的边界。
+
+```sh
+git diff --exit-code b357a78 7f04779 -- drivers/RothkoRamMedia/NativeLegacyDisplay.cpp
+git diff --exit-code a79be6e 7f04779 -- drivers/RothkoRamMedia/BootTrace.cpp patches/xnu/ios27/0017-display-wait.patch scripts/entry/boot_trace.py
+```
+
+判读时先核对 site 1006 对应的返回地址，再检查 MWAIT 及前后 MPOWER。waiting=1 时的 s4 仍可能为 0。只有后续清理阶段的读数才能表明此次调用之后的状态。若没有匹配采样，保留未知，不改写选择器结果。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
