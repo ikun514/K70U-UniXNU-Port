@@ -80,7 +80,9 @@ def app_disk(manifest):
     return data
 
 
-WINDOW_MIB = (384, 512)
+SPAN_MIB = 2560
+SPAN_FD = "e759131"
+WINDOW_MIB = (384, 512, SPAN_MIB)
 
 
 def add_ram_layout(adt, layout, window_mib=None):
@@ -113,11 +115,15 @@ def add_ram_layout(adt, layout, window_mib=None):
     require(count == len(chosen), "chosen property count")
     extra = [("rothko-var", bytes(data))]
     if window_mib is not None:
-        # DarwinBoot must allocate the entire window as conventional memory.
-        # Do not select a base, add exclusions or extend an existing span.
         require(window_mib in WINDOW_MIB and not any(k.startswith("darwinboot-") for k in chosen),
-                "expected the unmodified F44 contiguous-window handoff")
+                "expected the unmodified F44 handoff")
         extra.append(("darwinboot-memory-size", struct.pack("<Q", window_mib * MIB)))
+        if window_mib == SPAN_MIB:
+            # Match owned_memory_excluded_ranges=3. Only DarwinBoot writes
+            # physical exclusions, using the final ExitBootServices map.
+            extra.extend([("darwinboot-memory-floor", struct.pack("<Q", 0x16C000000)),
+                          ("darwinboot-memory-excluded", bytes(3 * 16)),
+                          ("rothko-map", bytes(40))])
     chosen.update(extra)
     new = node("chosen", [*props, *extra])
     result = new[:4] + adt[start-4:start] + new[8:]
@@ -180,7 +186,7 @@ def volume(path, files, *, sparse=False):
     return raw
 
 
-def pack(images, shim, fd, disk, *, tag="F01"):
+def pack(images, shim, fd, disk, *, tag="F01", span=False):
     helper = runpy.run_path(str(ROOT / "scripts/build-uefi-lab.py"))
     helper["reference"](images)
     require(len(shim) == 4096 and shim[56:60] == b"ARMd" and
@@ -201,6 +207,9 @@ def pack(images, shim, fd, disk, *, tag="F01"):
     require(not any(header[44:]) and not any(header[12:16]), "unexpected Android v4 reference")
     require(tag in TAGS, "unknown build")
     version = "966c370" if tag in SPARSE_TAGS else "3e0d77d"
+    if span:
+        require(tag == "F44", "span requires the F44 payload")
+        version = SPAN_FD
     require((disk[:8] == b"K70USP01") == (tag in SPARSE_TAGS), "FAT encoding mismatch")
     token = f"k70u.uefi={version}:{tag.lower()}".encode()
     header[44:44+len(token)] = token
@@ -218,7 +227,7 @@ def main():
     cli.add_argument("--display-node", action="store_true",
                      help="describe the Rothko internal display in the F44v timed handoff")
     cli.add_argument("--window-mib", type=int, choices=WINDOW_MIB,
-                     help="request a larger contiguous DarwinBoot allocation with --f44 --ram-var")
+                     help="384/512 contiguous or 2560 with the 12 GiB board span firmware")
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--f44", action="store_true",
                       help="F44 owner-trusted media with PID 1 cache and syscall diagnostics")
@@ -295,12 +304,19 @@ def main():
             "use an external *.offline.bin")
     tag = next((t for t in TAGS[1:] if getattr(args, t.lower())), "F01")
     version = "966c370" if tag in SPARSE_TAGS else "3e0d77d"
+    span = args.window_mib == SPAN_MIB
+    if span:
+        version = SPAN_FD
     require(args.fd.name == f"SILICIUM_UEFI-{version}-release.fd", "use the matched board RELEASE FD")
     report = json.loads(args.kernel.with_suffix(".json").read_text("utf8"))
     verify(report, args.kernel)
     require(report["matcher_version"] == 14 and Path(report["output"]).resolve() == args.kernel.resolve(),
             "mismatched prelink report")
     kernel = args.kernel.read_bytes()
+    if span:
+        require(all(marker in kernel for marker in
+                    (b"darwinboot-memory-excluded\0", b"EFIRUN\0", b"EFISPAN\0", b"EFIHOLE\0")),
+                "span requires the exclusion-aware XNU and map observer")
     config = CONFIG
     adt, trust = inputs(args.deps, args.dtb, args.manifest, xnu_handle=tag >= "F08",
                         match_os=tag >= "F20", ramdisk=tag in SPARSE_TAGS)
@@ -386,6 +402,10 @@ def main():
         config = config.replace(b'args = "-v"', b'args = "-v use_contiguous_hint=0"')
         require(tomllib.loads(config.decode())["entry"][0]["args"] == "-v use_contiguous_hint=0",
                 "expected F11 kernel arguments")
+    if span:
+        config = config.replace(b'use_contiguous_hint=0"', b'use_contiguous_hint=0 window-auto=0"')
+        require(tomllib.loads(config.decode())["entry"][0]["args"].endswith(" window-auto=0"),
+                "expected fixed span")
     files = {"unixnu.toml": config, "Payloads/kernel.macho": kernel,
              "Payloads/kernel.macho.adt": adt, "Payloads/kernel.macho.trustcache": trust}
     if tag in SPARSE_TAGS:
@@ -414,7 +434,7 @@ def main():
                 selected["args"] == "-v use_contiguous_hint=0", "non-root AppOS handoff")
     with tempfile.TemporaryDirectory() as temp:
         disk = volume(Path(temp) / "fileset.fat", files, sparse=tag in SPARSE_TAGS)
-        body = pack(args.images, args.shim.read_bytes(), args.fd.read_bytes(), disk, tag=tag)
+        body = pack(args.images, args.shim.read_bytes(), args.fd.read_bytes(), disk, tag=tag, span=span)
     with args.output.open("xb") as f:
         f.write(body)
     print(f"{tag} body {len(body)}, LZ4 {struct.unpack_from('<I', body, 8)[0]}, "

@@ -447,6 +447,9 @@ int main() {
     rothkoLsEvent(119, 3, lsdDir, 0, 0);
     rothkoLsEvent(119, 3, store, 0, 2);
     rothkoLsEvent(119, 7, 110, 0, 0);
+    rothkoTrace35("EFIRUN", 0x48a00000, 485ULL << 20, 462ULL << 20);
+    rothkoTrace35("EFISPAN", 0x16d004000ULL, 2560ULL << 20, 1);
+    rothkoTrace35("EFIHOLE", 0, 0x1be000000ULL, 64ULL << 20);
     rothkoTrace35("LSFOOT", (119ULL << 32) | 62, 12345678, (16ULL << 32) | 10);
     rothkoTrace35("LSHIWAT", 119, 18000000, 16ULL << 20);
     rothkoTrace35("LSBAND", (119ULL << 32) | 10, (16ULL << 32) | 0xffffffff, 12345);
@@ -666,6 +669,9 @@ def run(compiler):
             assert "LSLOOK system-catalog pid=119 group=18 found=1 noleaf=0 failed=0 last_error=0" in ls
             assert "LSLOOK lsd-dir pid=119 group=19 found=0 noleaf=1 failed=0 last_error=0" in ls
             assert "LSLOOK csstore pid=119 group=20 found=0 noleaf=0 failed=1 last_error=2" in ls
+            assert "EFIRUN base=1218445312 bytes=508559360 aligned_bytes=484442112" in ls
+            assert "EFISPAN base=6123700224 bytes=2684354560 measured=1" in ls
+            assert "EFIHOLE index=0 base=7482638336 bytes=67108864" in ls
             assert "LSFOOT pid=119 seconds=62 footprint=12345678 limit_mb=16 priority=10" in ls
             assert "LSHIWAT pid=119 footprint=18000000 limit_bytes=16777216" in ls
             assert "LSBAND pid=119 priority=10 active_mb=16 inactive_mb=-1 available_pages=12345" in ls
