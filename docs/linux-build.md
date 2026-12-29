@@ -510,3 +510,9 @@ FTBUS 记录时钟选择和门控，FTPINS 为 SPI 功能号、复位和中断�
 ### F46m Block 描述符鉴权
 
 `0031-block-descriptor-pac.patch`（适配自固定版本 `UniXNU-diting`）补齐 Linux Clang 缺少 `ptrauth_signed_block_descriptors` 时 `__Block_copy` 对带签名描述符指针的 `autda`/重签与 `isa` 签名；`0032-action-block-trace.patch` 增加 `BLKCALL`/`BLKDONE` 采样。合入后共 135 个补丁，编译后核对 `__Block_copy` 的 `autda`/`xpacd` 指令与 `IODispatchQueue::Dispatch` 的 `_ptmf2ptf` → `0xe4fe` 调用。
+
+### F46o 显示进程对齐故障对照
+
+0033 在 DEVELOPMENT 且启用 ROTHKO_CACHE_TRACE 时，仅对 VM_WIMG_RT 且 is_dram_addr 成立的映射选用已有的 CACHE_ATTRINDX_WRITECOMB。使用普通非缓存内存，可供 CPU 合成器做非对齐向量写。保留非 DRAM 分支、外设类型与原有 NX/PXN。F46n 只有故障地址和指令，尚不能证明该地址属于 RT 映射。
+
+SpringBoard 或 backboardd 遇到 EL0 数据对齐中止时，APPATTR 只记录 S1E0R 翻译的属性字节或失败状态。attr=256 时看 fsc，成功时 attr 为十进制，例如 68 对应 0x44。此采样不读取目标内容，不记录物理地址，也不改变异常投递。FTHEAD、FTGRID 单独限额共 40 条。对照时核对首笔 FTSEND、后续 MCOMMIT 和现场反馈，不能以 handleReport 成功代替界面验证。

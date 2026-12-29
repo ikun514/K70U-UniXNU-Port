@@ -1,0 +1,38 @@
+diff --git a/osfmk/arm/pmap/pmap.c b/osfmk/arm/pmap/pmap.c
+--- a/osfmk/arm/pmap/pmap.c
++++ b/osfmk/arm/pmap/pmap.c
+@@ -6107,6 +6107,13 @@
+ 	case VM_WIMG_RT:
+ 		if (is_dram_addr(pa)) {
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++			// A CPU renderer can make unaligned vector stores to RT RAM.
++			// Use the normal non-cacheable index already used by WCOMB.
++			// Preserve the non-DRAM path and the common NX/PXN bits.
++			pte = ARM_PTE_ATTRINDX(CACHE_ATTRINDX_WRITECOMB);
++#else
+ 			pte = ARM_PTE_ATTRINDX(CACHE_ATTRINDX_RT);
++#endif
+ 		} else {
+ #if HAS_FEAT_XS
+ 			pte = ARM_PTE_ATTRINDX(CACHE_ATTRINDX_POSTED_COMBINED_REORDERED_XS);
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -112,4 +112,17 @@
+ 	rothkoTrace35("APPTRAP", pid, pc, lr);
+ 	rothkoTrace35("APPESR", pid, role, esr);
+ 	rothkoTrace35("APPFAULT", pid, code, far);
++	if ((esr >> 26) == 0x24 && (esr & 0x3f) == 0x21 && !(far >> 56)) {
++		// As in mmu_uvtop, keep interrupts masked across AT and PAR.
++		// Observe only the memory type or translation error, never the PA.
++		uint64_t daif, par;
++		__asm__ volatile("mrs %0, daif\n\t"
++		    "msr daifset, #7\n\t"
++		    "at s1e0r, %2\n\t"
++		    "isb sy\n\t"
++		    "mrs %1, par_el1\n\t"
++		    "msr daif, %0"
++		    : "=&r"(daif), "=&r"(par) : "r"(far) : "memory");
++		rothkoTrace35("APPATTR", pid, (par & 1) ? 256 : par >> 56, (par & 1) ? ((par >> 1) & 63) : 0);
++	}
+ }

@@ -134,6 +134,7 @@ int main() {
     rothkoIORequest("backboardd", "IOFIND", "IOSurfaceAccelerator", 0, 0xe00002f0);
     rothkoTrace35("MCLIENT", 65, 0, 0);
     rothkoTrace35("MSWAP", 65, 0, 0x42475241);
+    rothkoTrace35("APPATTR", 65, 68, 0);
     rothkoTrace35("APPFAULT", 65, 2, 0x1234000);
     rothkoTrace35("FTHID", 1, 208, 1);
     rothkoTrace35("FTRX", 2, 0, 33);
@@ -628,6 +629,7 @@ def run(compiler):
         assert "IOFIND role=backboardd target=IOSurfaceAccelerator reserved=0 result=0xe00002f0" in lines
         assert "MCLIENT pid=65 type=0 result=0" in lines
         assert "MSWAP pid=65 check=0 format=1111970369" in lines
+        assert "APPATTR pid=65 attr=68 fsc=0" in lines
         assert "APPFAULT pid=65 code=2 far=0x1234000" in lines
         assert "FTHID step=1 result=208 detail=1" in lines
         assert "FTRX sample=2 status=0 header=0x21" in lines

@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "F46o registers patch 0033 after the F46m block trace, guarded by DEVELOPMENT and ROTHKO_CACHE_TRACE.",
   "Add 0028-secondary-mmu-stages.patch for the same two-core experiment. All 131 patches replayed.",
   "F46i adds the Setup process name to the timed census. All 130 pinned patches apply.",
   "Explicit --focal-probe requires timed CPU compositor on the N12 36 lab phone.",
@@ -171,6 +172,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46o retains the e759131 firmware handoff. APPATTR reports the user mapping type on a display alignment fault.",
   "F46n keeps e759131 and the existing F44 handoff. New FTHEAD and FTGRID records use the existing pmsg writer.",
   "F46i returned automatically to Android A in 579 seconds. B counters zero. One 410031 byte first boot log with valid CRC.",
   "F46i decodes Setup and guarded power-up observations alongside the existing reset trailer. No firmware change.",
@@ -513,6 +515,7 @@ configuration = [
 ]
 procedure = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
 findings = [
+  "F46o tests the existing WCOMB index only for VM_WIMG_RT in DRAM. MMIO, default memory, permission checks and NX bits stay unchanged.",
   "F46b max_mem 2617245696, 439127 pages available at call 39424. 128 MiB RAM Data and 16 MiB transport cache.",
   "F46b retains the 2560 MiB window and default jetsam. RAM Data still preallocates the entire volume.",
   "F46a EFIRUN 485 MiB raw, 468697088 bytes aligned. EFISPAN 2560 MiB, EFIHOLE 64 MiB. Measured XNU max_mem 2617245696 bytes on the 12 GiB board.",
@@ -572,6 +575,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46o gives FTHEAD and FTGRID a separate 40-record budget in the media trace. No storage path changes.",
   "F46n changes the optional HID poller built alongside RothkoRamMedia. No storage command, mount or on-disk format changes.",
   "Existing media snapshot reads the same aligned secondary phase and affinity words.",
   "Guarded optional FT3683 start in the service snapshot, no change to media transfers.",
@@ -866,6 +870,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46n backboardd faulted before the first HID send. F46o tests whether normal non-cacheable RT RAM permits the CoreGraphics vector writes.",
   "F46n maps the FT3683 grid to a portrait 1220 x 2712 panel. Android physical sweeps confirmed increasing X and Y with no swap or inversion.",
   "Setup PID 208 appeared at seconds 227 through 267 then exited under SpringBoard with 0x8badf00d. At least 48 commits with six matching readbacks through frame 49.",
   "Handoff data for CPU1 moved to arm_init.c. The display array and all 28 mapped handoff reads are unchanged.",
@@ -1198,6 +1203,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46o adds 0033 to the selected series and the arm64e patch resolver. Keep 214 base and 50 HID branches.",
   "F46n uses the F46m --focal-hid package recipe and extends the host decoder for 16-byte headers and grid peak samples.",
   "F46i 24116376 native and 93618176 prelinked bytes, 214 branches, local AVB verified 49881088 bytes.",
   "The patch resolver now requires the secondary MMU trace after the Setup census. All 131 steps apply in order.",
@@ -1487,6 +1493,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F46o samples the translated memory type on a terminal display alignment fault. APPATTR attr=256 means translation failed. The physical address is not logged.",
   "F46m Setup receive 215 traced to MCFeatureAutoLockTime=300 with a port wait. 440 was QuartzCore snapshot synchronization. 444 was RunningBoard assertion acquisition with TH_RUN at all six samples. F46n trace replay passed with FTHEAD and FTGRID.",
   "First Setup process census. CHILD status 9 namespace 10 reason 0x8badf00d. Need targeted first-thread wait sampling without changing watchdog policy.",
   "SMPRESET phase 25 and legacy phase 4 decoded correctly with the F46i trace schema.",

@@ -109,7 +109,7 @@ FIELDS = {
     "MBOX": "sequence left top right bottom last128",
     "MQUEUE": "layers validated full", "MREAD": "sequence nonblack different",
     "MCOMMIT": "sequence nonblack pulse",
-    "APPFAULT": "pid code far",
+    "APPFAULT": "pid code far", "APPATTR": "pid attr fsc",
     "APPTRAP": "pid pc lr", "APPESR": "pid role esr",
     "APPSTACK": "pid frames error", "APPFRAME": "pid index pc",
     "FRAMEPATH": "phase firmware intsta",
