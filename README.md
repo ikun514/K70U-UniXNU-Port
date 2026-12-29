@@ -2,6 +2,8 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
+**[F46h](docs/rothko-lab.md#f46h-真机确认-ios-界面) 已在 K70U 真机显示 iOS 界面。** 机主拍到状态栏、底部提示、手势条和右下角圆形按钮。六次双缓冲读回均一致。尚未验证触控交互或激活。
+
 **[F44t](docs/rothko-lab.md#f44t-真机结果) 和 [F44u](docs/rothko-lab.md#f44u-真机结果) 已在真机确认 XNU 苹果启动图持续可见。** DSI0 的 BUSY 位在提交前后均为 1。两层各读回 51,849 个非黑像素。
 
 [F44y](docs/rothko-lab.md#f44y-真机结果) 确认 `backboardd` 成功打开 KeyStore 和原生显示客户端。[F45a](docs/rothko-lab.md#f45a-真机结果) 定位到 QuartzCore 轮询 `IOAcceleratorES`。[F45b](docs/rothko-lab.md#f45b-真机结果) 已通过此处，打开 `IOSurfaceRoot`。[F45d](docs/rothko-lab.md#f45d-真机结果) 确认 IOSurface 初始化响应符合 24B156 要求，QuartzCore 运行循环持续活动。
@@ -14,9 +16,9 @@
 
 [真机日志](docs/rothko-lab.md) · [构建说明](docs/linux-build.md) · [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目](docs/mt6989.md)
 
-[F46a](docs/rothko-lab.md#f46a-真机结果) 在 12 GiB 的 K70U 上实测 XNU 可用 **2496 MiB**。[F46d](docs/rothko-lab.md#f46d-真机结果) 使用 16 MiB 只读缓存和 128 MiB 临时 Data。原版 jetsam 下，`lsd` 持续到 210 秒，SpringBoard 在第 192 至 197 秒之间越过 LaunchServices 同步等待，随后进入 CoverSheet 初始化。[F46e2](docs/rothko-lab.md#f46e2-首次换帧请求) 已进入 SpringBoard 主事件循环，捕获到 backboardd 的 **3 次 BGRA 换帧请求**。[F46g](docs/rothko-lab.md#f46g-首次连续提交真实帧) 记录到 **至少 48 次真实换帧和 DSI0 提交**。前三帧双缓冲读回一致。现场疑似可见手势线，完整界面和触控交互仍待确认。
+[F46a](docs/rothko-lab.md#f46a-真机结果) 在 12 GiB 的 K70U 上实测 XNU 可用 **2496 MiB**。[F46d](docs/rothko-lab.md#f46d-真机结果) 使用 16 MiB 只读缓存和 128 MiB 临时 Data。原版 jetsam 下，`lsd` 持续到 210 秒，SpringBoard 在第 192 至 197 秒之间越过 LaunchServices 同步等待，随后进入 CoverSheet 初始化。[F46e2](docs/rothko-lab.md#f46e2-首次换帧请求) 已进入 SpringBoard 主事件循环，捕获到 backboardd 的 **3 次 BGRA 换帧请求**。[F46g](docs/rothko-lab.md#f46g-首次连续提交真实帧) 记录到 **至少 48 次真实换帧和 DSI0 提交**。前三帧双缓冲读回一致。
 
-## F43b 至 F46g 真机结果
+## F43b 至 F46h 真机结果
 
 - 实验机从独立 `unixnu` 分区读取 OS 和 SystemOS，复用偏移 16,128 MiB 处的签名策略包。F43b 的 HS-G1 加载策略包实测 **104.89 MiB/s**。
 - `--trust-media` 启用上游 `XNU_OWNER_ROOT_TRUST=1`。Apple 认证返回 `EAUTH(80)`，只读设备绑定与所有者校验通过后记录 `ACCEPT`。SystemOS 只读联合挂载成功，日志依次出现 `SYS_MOUNT_OK: /dev/disk5s1` 和 `DYLD_FLAGS_8`。F44 对应设备为 `/dev/disk1s1`，设备名由运行时解析。
