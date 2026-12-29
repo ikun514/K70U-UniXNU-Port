@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Opt-in dual-core includes rothko-regboot=1 for the 24B156 callback order. Old startup retained without this flag.",
   "F46d permits up to 210 seconds for an explicit CPU compositor sample.",
   "F46c opt-in dual-core packaging limited to the F46 window and matching CPU probes.",
   "F46b 126 patches applied. 105 s sampling on the same fixed span.",
@@ -84,6 +85,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "84d71f3ebe09dc532258835220f8c987ea21d912", result = "127 patches applied to pinned iPhone XNU. Synthetic SMPRESET decoder test passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "9457e2d022203b26bcb6c186dd917c6b84a97b65", result = "Synthetic RAMVAR, LSAPPS, 210 second watchdog and trace checks passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "d82d1a5bbf753a8d2030fb342a81ab39644d3ea5", result = "Synthetic timer, SGI and PSCI trace checks passed. CPU1 runtime not yet established."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "5427d2117247e77d6d694a6182c39e7a8f98441e", result = "RAM last block, overflow, three read-only providers, cache collisions, failed fills and reset passed. 197-directory metadata round trip and 29216-byte ADT verified."},
@@ -159,6 +161,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Reset phase records use aligned kernel data. No firmware, partition or pstore change.",
   "F46c one start, first pmsg 473546 bytes and valid CRC. Android A ready at 387 seconds, B retries and priority zero.",
   "F46d tests a bounded 20 reloads only on the armed first attempt with launchd progress.",
   "Use the same e759131 span and PSCI SMC interface.",
@@ -281,6 +284,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "84d71f3ebe09dc532258835220f8c987ea21d912", result = "127 patches applied to pinned iPhone XNU. Synthetic SMPRESET decoder test passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d82d1a5bbf753a8d2030fb342a81ab39644d3ea5", result = "K70U-F46c/boot.lab.bin. CPU1 step 3, only CPU0 timer advanced."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "9457e2d022203b26bcb6c186dd917c6b84a97b65", result = "Synthetic RAMVAR, LSAPPS, 210 second watchdog and trace checks passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "d82d1a5bbf753a8d2030fb342a81ab39644d3ea5", result = "Synthetic timer, SGI and PSCI trace checks passed. CPU1 runtime not yet established."},
@@ -423,7 +427,8 @@ inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
 findings = [
-  "F46c requested dual-core. All 27 snapshots at CPU1 step 3. No secondary timer, SGI, or evidence of a CPU_ON call.",
+  "In the 24B156 binary processor_start aliases processor_start_from_kext and returns 5. ml_processor_register calls processor_boot first. F46e avoids overwriting CPU state after registration.",
+  "F46c requested dual-core. All 27 snapshots at CPU1 step 3. No secondary timer or SGI. SMC path selected, late step writes masked earlier CPU_ON progress.",
   "F46c host check of start.o found 24-bit MPIDR matching before the reset table walk. cpus=2 limits topology, sheng-smp=1 enables secondary registration.",
   "F44n CPU counters reported zero requested and running secondaries and timer bit 0 only. SMP not established.",
   "At calls 740 and 1163 ArmCpu reported no SMP request, no running secondaries and timer activity on CPU 0 only.",
@@ -435,6 +440,7 @@ next_action = [
   "Measure timer interrupts and secondary CPU starts independently of PID 1 progress.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "84d71f3ebe09dc532258835220f8c987ea21d912", result = "127 patches applied to pinned iPhone XNU. Synthetic SMPRESET decoder test passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d82d1a5bbf753a8d2030fb342a81ab39644d3ea5", result = "K70U-F46c/boot.lab.bin. CPU1 step 3, only CPU0 timer advanced."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "d82d1a5bbf753a8d2030fb342a81ab39644d3ea5", result = "Synthetic timer, SGI and PSCI trace checks passed. CPU1 runtime not yet established."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "K70U-F44n/boot.lab.bin. Two active UI processes, IOSurfaceRoot match, 367785 bytes retained CRC OK, Android A successful."},
@@ -802,6 +808,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "No display register changes. Secondary markers are independent of the panel handoff.",
   "F46c mirror readback 51849 pixels, no MSWAP or MCOMMIT.",
   "F46b refused AKS open after a successful VAR2 mount. Host tests now reject VAR1, partial directories and initialization errors.",
   "F46c retains the compositor probes while measuring secondary interrupts.",
@@ -897,6 +904,7 @@ limits = [
 ]
 next_action = ["Keep 2496 MiB usable and stock jetsam. Expand the read cache and RAM Data directory coverage, then check registration and SpringBoard wait stacks."]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "84d71f3ebe09dc532258835220f8c987ea21d912", result = "127 patches applied to pinned iPhone XNU. Synthetic SMPRESET decoder test passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d82d1a5bbf753a8d2030fb342a81ab39644d3ea5", result = "K70U-F46c/boot.lab.bin. CPU1 step 3, only CPU0 timer advanced."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "9457e2d022203b26bcb6c186dd917c6b84a97b65", result = "Synthetic RAMVAR, LSAPPS, 210 second watchdog and trace checks passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "d82d1a5bbf753a8d2030fb342a81ab39644d3ea5", result = "Synthetic timer, SGI and PSCI trace checks passed. CPU1 runtime not yet established."},
@@ -1092,6 +1100,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46e requires SMPRESET and the matching kernel boot argument before dual-core assembly.",
   "F46c strict prelink, 214 targets, local AVB verified 49864704 bytes.",
   "F46d cloud incremental build uses 210 seconds and the source audit. Kernel size 24114856 bytes.",
   "The optional --dual-core entry requires a matching memory profile and secondary boot markers.",
@@ -1214,6 +1223,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "84d71f3ebe09dc532258835220f8c987ea21d912", result = "127 patches applied to pinned iPhone XNU. Synthetic SMPRESET decoder test passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d82d1a5bbf753a8d2030fb342a81ab39644d3ea5", result = "K70U-F46c/boot.lab.bin. CPU1 step 3, only CPU0 timer advanced."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/build-iphone-linux.py DEPS OUT --trust-media ANCHOR --audit-crypto source --incremental --ram-var --fast-reset --graphics-seconds 210 --boot-frame --mobile-display --cpu-compositor", revision = "9457e2d022203b26bcb6c186dd917c6b84a97b65", result = "Native arm64e kernel built on the persistent builder."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "d82d1a5bbf753a8d2030fb342a81ab39644d3ea5", result = "Synthetic timer, SGI and PSCI trace checks passed. CPU1 runtime not yet established."},
@@ -1357,6 +1367,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "SMPRESET tracks the CPU_ON call and physical reset vector independently of the registration thread.",
   "SpringBoard receive 268 at 22 through 110 seconds in ControlCenterServices, os_log and libdispatch. No LSEXIT or LSHIWAT.",
   "LSAPPS measures boot-wide top-level app coverage. Extended samples reserve pmsg space for later SpringBoard receives.",
   "SMPSTEP, SMPIRQ and SMPBOOT record the first secondary and the boot CPU separately. RAMDIR2 decoding replayed on F46b.",
@@ -1483,6 +1494,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "84d71f3ebe09dc532258835220f8c987ea21d912", result = "127 patches applied to pinned iPhone XNU. Synthetic SMPRESET decoder test passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d82d1a5bbf753a8d2030fb342a81ab39644d3ea5", result = "K70U-F46c/boot.lab.bin. CPU1 step 3, only CPU0 timer advanced."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "9457e2d022203b26bcb6c186dd917c6b84a97b65", result = "Synthetic RAMVAR, LSAPPS, 210 second watchdog and trace checks passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "d82d1a5bbf753a8d2030fb342a81ab39644d3ea5", result = "Synthetic timer, SGI and PSCI trace checks passed. CPU1 runtime not yet established."},

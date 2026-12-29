@@ -953,6 +953,6 @@ lsd PID 110 在 105 秒时为 221,955 次调用，未见 LSHIWAT 或 LSEXIT。�
 
 源码 `d82d1a5`，固件 `e759131`，镜像 `K70U-F46c/boot.lab.bin`。[双核对照](linux-build.md#f46c-双核对照)。云端原生 24,114,128 字节，严格预链接 93,618,176 字节，0 未解析、0 存根、214 分支检查通过。待签名镜像摘要一致，本地 AVB 验证 49,864,704 字节。仅刷 boot_b 并正常切槽。387 秒自动回到 Android A，B 重试与优先级均为零。pmsg 单次启动，473,546 字节，尾标 CRC 通过。
 
-ACCEPT、SYS_MOUNT_OK /dev/disk5s1、DYLD_FLAGS_8、81/81 分卷正读，MEMORY 2,617,245,696 字节。27 次 CPUS 采样均为 requested=1、secondaries=0、timers=1。CPU1 始终为步骤 3，MPIDR、定时器和 SGI 读数均为 0。ArmCpu::startThread 在调用 processor_start 前写入 3，真正的 CPU_ON 前才写入 4。此处 psci_u32 初值为 0，不能解释为 CPU_ON 成功。CPU0 定时器从 14,996 增至 42,970。下轮先恢复单核。
+ACCEPT、SYS_MOUNT_OK /dev/disk5s1、DYLD_FLAGS_8、81/81 分卷正读，MEMORY 2,617,245,696 字节。27 次 CPUS 采样均为 requested=1、secondaries=0、timers=1。CPU1 始终为步骤 3，MPIDR、定时器和 SGI 读数均为 0。ArmCpu::startThread 在调用 processor_start 前写入 3，但本版 ml_processor_register 内已执行 processor_boot。注册返回后驱动的 2、3 会覆盖更早的 4 至 7。conduit=1 证明进入过 startCPU 的 SMC 路径，不能据此证明副核执行到了复位向量。旧记录的 psci_u32 初值与成功值均为 0。[F46e 复核](linux-build.md#f46e-副核首次启动)。CPU0 定时器从 14,996 增至 42,970。下轮先恢复单核。
 
 RAMVAR 8/0/197，AKSPID 仍拒绝打开，已定位旧目录数检查。[F46d 修复及探针](linux-build.md#f46d-目录就绪与应用扫描)。lsd 到 110 秒共 92,613 次调用，无 LSEXIT 或 LSHIWAT。SpringBoard 主线程从第 22 秒至 110 秒的末次接收均为 268，栈包含 ControlCenterServices +0xeb1c、__os_log_impl、libdispatch 和 mach_msg，和 F46b 的 CoreServices 等待不同。仅此无法认定已完成注册或确定日志服务死锁。镜像读回 51,849 像素，MSWAP、MCOMMIT 均为 0。

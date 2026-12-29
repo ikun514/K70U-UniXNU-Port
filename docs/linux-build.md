@@ -445,3 +445,9 @@ VAR2 完成 197 个目录和临时用户记录初始化才允许现有 AppleKeyS
 在 lsd 每 32,768 次系统调用和 LSLIVE 时输出 LSAPPS。统计本次启动期间 namei 收到的 /Applications 下顶层 .app 路径数、不同包名的散列计数、直接 Info.plist 查询数和超出探测上限的次数。固定 1,024 槽、每个散列最多探测 16 次，不输出名称或散列。计数包含失败查询，也跨 lsd 实例累计。散列冲突和探测上限可能导致低估。应与 LSLOOK、LSWORK 和 SpringBoard 接收序号一起判读，不能据此单独认定注册完成。
 
 CPU 合成采样上限扩展到 210 秒。超过 110 秒的窗口保留前 2,048 对密集调用、所有后续里程碑及末次调用，另留空间给延长的接收栈记录。仅首次有 5 次剩余重试且已具备快速复位条件，并持续观察到 launchd 进展时，才允许最多 20 次间隔至少 10 秒的喂狗。保留原硬件超时、复位和回退逻辑。
+
+### F46e 副核首次启动
+
+对照 [ArmCpu](https://github.com/UniXNU/ArmCpu/blob/main/ArmCpu.cpp) 与锁定的 diting 驱动后，再检查实际 24B156 内核。F46d 原生符号表中 processor_start 与 processor_start_from_kext 同址，指令为返回 5。ml_processor_register 内存在直接调用 processor_boot 的指令。旧版驱动在注册返回后重新设置未初始化状态并写阶段 2、3，因而无法用 F46c 的阶段 3 判断是否调用过 PSCI。
+
+`--dual-core` 增加 `rothko-regboot=1`，先设置 CPU 编号和初始状态，再交由内核在注册时完成首次启动。此模式不启动旧辅助线程。未选用该参数时保留原流程。SMPRESET 的 call 值 0 表示未记录到 CPU_ON，1 表示即将调用，2 表示调用已返回，此时再解读 SMPSTEP 的 psci_u32。phase 1 表示复位向量，2 为查表前并记录实际低 24 位 MPIDR，3 为找到对应 cpu_data，4 为进入 start_cpu，9 为未能转入有效的复位处理程序或处理程序返回。0 仅表示启动核未观察到记录。标记使用内核内独立对齐数据，无新增设备映射。最终仍以 CPU1 进入运行态和持续的中断进展为准。
