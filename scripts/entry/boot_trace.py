@@ -54,6 +54,16 @@ FIELDS = {
     **IO_REQUESTS,
     "MPOWER": "sample waiting s0 s1 s2 s3 s4 s5 mode2c3 saved75e0 flags140",
     "MWAIT": "selector options result",
+    "LSEXIT": "pid namespace code",
+    "LSFLAGS": "pid csflags valid validated killed sender",
+    "LSMEM": "pid state jetsam_flags",
+    "LSLAST": "pid calls syscall error",
+    "LSSEND": "pid delivery flavor kill_caller",
+    "LSFAIL": "pid seq syscall operation error",
+    "LSPATH": "pid seq group key error",
+    "LSSTACK": "pid frames error",
+    "LSFRAME": "pid index pc",
+    "LSTRAP": "pid pc esr",
     "MSBWAIT": "pid seconds receive trap options frames error",
     "MSBFRAME": "receive index pc",
     "MARM": "query stage detail",
@@ -241,6 +251,24 @@ def decode(log):
         if kind == "MSTACK":
             key, site, status = words
             words = [key >> 32, key & 0xffffffff, site, status >> 32, status & 0xffffffff]
+        if kind == "LSFLAGS":
+            pid, cs, sender = words
+            words = [pid, cs, cs & 1, (cs >> 14) & 1, (cs >> 24) & 1, sender]
+        if kind == "LSSEND":
+            pid, delivery, kill = words
+            words = [pid, delivery >> 32 if delivery else -1,
+                     (delivery >> 1) & 0x7fffffff, kill >> 32 if kill else -1]
+        if kind in ("LSFAIL", "LSPATH"):
+            pid, seq, packed = words
+            words = [pid, seq, packed >> 32, (packed >> 16) & 65535, packed & 65535]
+            if kind == "LSPATH":
+                group = words[2]
+                roots = ("unknown", "mobile-caches", "mobile-prefs", "mobile-library",
+                         "mobile-containers", "mobile", "var-db", "var-folders", "var-containers",
+                         "var-tmp", "var-run", "var", "system-library", "applications",
+                         "usr", "library", "other", "relative")
+                if group < len(roots):
+                    label += " " + roots[group]
         if kind == "MSBWAIT":
             stamp, seq, meta = words
             words = [stamp >> 32, stamp & 0xffffffff, seq, (meta >> 16) & 65535,
@@ -251,13 +279,17 @@ def decode(log):
         if kind == "LIVE":
             stamp, pid, packed = words
             words = [stamp >> 8, stamp & 255, pid, *(packed >> i & 65535 for i in (48, 32, 16, 0))]
-        if kind == "APPCALL" or kind in IO_REQUESTS:
+        if kind in ("APPCALL", "LSLAST") or kind in IO_REQUESTS:
             words = [words[0], words[1], words[2] >> 32, words[2] & 0xffffffff]
         if kind == "CHILD":
             names = "pid status namespace reason32"
             words = [words[0], words[1], words[2] >> 32, words[2] & 0xffffffff]
         for name, value in zip(names.split(), words):
             radix = "#x" if name in ("mount_device", "selected_device", "rootdev", "entry", "stack", "header", "esr", "far", "pc", "slide", "maximum", "lr", "sp") else "d"
+            if name in ("csflags", "jetsam_flags") or (kind == "LSMEM" and name == "state"):
+                radix = "#x"
+            if kind == "LSFLAGS" and name == "sender" and value == 0xffffffff:
+                value = -1
             if (kind == "FRAMEPATH" and name == "intsta") or (kind == "DSIEN" and name != "step") or kind in ("DSISTART", "DSICON", "DSICMD", "DSIFSM", "OVLDMA", "OVLDMAB",
                         "DISPCG", "DSICG", "OVLCG", "DISPPWR", "DISPPWRB", "DSISYNC"):
                 radix = "#010x"

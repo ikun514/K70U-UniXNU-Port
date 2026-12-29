@@ -32,6 +32,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0015-display-discovery.patch",
     "patches/xnu/ios27/0016-display-send.patch",
     "patches/xnu/ios27/0017-display-wait.patch",
+    "patches/xnu/ios27/0018-lsd-exit.patch",
 )
 
 

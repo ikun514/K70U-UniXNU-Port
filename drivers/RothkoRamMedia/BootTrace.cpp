@@ -132,6 +132,12 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "MPOWER") || same(kind, "MWAIT")) {
         static unsigned powers, waits;
         if (next(same(kind, "MPOWER") ? powers : waits) > 8) return 0;
+    } else if (same(kind, "LSEXIT") || same(kind, "LSFLAGS") || same(kind, "LSMEM") ||
+               same(kind, "LSLAST") || same(kind, "LSSEND") || same(kind, "LSFAIL") ||
+               same(kind, "LSPATH") || same(kind, "LSFRAME") || same(kind, "LSSTACK") ||
+               same(kind, "LSTRAP")) {
+        static unsigned lsEvents;
+        if (next(lsEvents) > 608) return 0;
     } else if (same(kind, "MSBWAIT") || same(kind, "MSBFRAME")) {
         static unsigned reports, frames;
         if (same(kind, "MSBWAIT") ? next(reports) > 20 : next(frames) > 384) return 0;
@@ -293,6 +299,94 @@ extern "C" void rothkoIORequest(const char *actor, const char *op, const char *n
         }
     }
     rothkoTrace35(op, role, id, (static_cast<Word>(argument) << 32) | result);
+}
+
+// F45j. Only lsd calls these hooks. No allocation, waiting or pmsg writes
+// from namei or signal delivery. Slots are claimed once for this boot.
+namespace {
+struct LsdTail {
+    unsigned count;
+    Word records[8];
+    void put(unsigned operation, unsigned detail, unsigned error) {
+        unsigned seq = next(count);
+        Word packed = (Word(seq & 0xffff) << 48) | (Word(operation & 0xffff) << 32) |
+                      (Word(detail & 0xffff) << 16) | (error & 0xffff);
+        __atomic_store_n(&records[seq % 8], packed, __ATOMIC_RELEASE);
+    }
+    void dump(const char *kind, unsigned pid) {
+        unsigned end = current(count);
+        for (unsigned back = end < 8 ? end : 8; back; --back) {
+            unsigned seq = end - back + 1;
+            Word packed = __atomic_load_n(&records[seq % 8], __ATOMIC_ACQUIRE);
+            if ((packed >> 48) == (seq & 0xffff))
+                rothkoTrace35(kind, pid, seq, packed & 0xffffffffffffULL);
+        }
+    }
+};
+struct LsdHistory {
+    unsigned pid, calls;
+    Word last, delivery, kill;
+    LsdTail failures, paths;
+};
+static LsdHistory lsHistory[16];
+static LsdHistory *lsEntry(unsigned pid) {
+    if (pid <= 1 || !rothkoWindow()) return nullptr;
+    for (auto &h : lsHistory) {
+        unsigned owner = current(h.pid);
+        if (owner == pid) return &h;
+        if (!owner && (__atomic_compare_exchange_n(&h.pid, &owner, pid, false,
+                       __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE) || owner == pid)) return &h;
+    }
+    return nullptr;
+}
+}
+
+extern "C" unsigned rothkoLsPath(const char *path)
+{
+    if (under(path, "/private/var")) path += 8;
+    static const char *const roots[] = {
+        "/var/mobile/Library/Caches", "/var/mobile/Library/Preferences",
+        "/var/mobile/Library", "/var/mobile/Containers", "/var/mobile",
+        "/var/db", "/var/folders", "/var/containers", "/var/tmp", "/var/run",
+        "/var", "/System/Library", "/Applications", "/usr", "/Library"
+    };
+    for (unsigned i = 0; i < sizeof(roots) / sizeof(*roots); ++i) {
+        if (!under(path, roots[i])) continue;
+        unsigned hash = 2166136261u;
+        for (; *path; ++path) hash = (hash ^ static_cast<unsigned char>(*path)) * 16777619u;
+        return ((i + 1) << 16) | (hash & 0xffff);
+    }
+    return (*path == '/' ? 16u : 17u) << 16;
+}
+
+extern "C" void rothkoLsEvent(unsigned pid, unsigned event, unsigned a, unsigned b, unsigned error)
+{
+    auto *h = lsEntry(pid);
+    if (!h) return;
+    switch (event) {
+    case 1:
+        next(h->calls);
+        __atomic_store_n(&h->last, (Word(a) << 32) | 0xffffffffu, __ATOMIC_RELEASE);
+        break;
+    case 2:
+        __atomic_store_n(&h->last, (Word(a) << 32) | error, __ATOMIC_RELEASE);
+        if (error) h->failures.put(a, b, error);
+        break;
+    case 3: h->paths.put(a >> 16, a, error); break;
+    case 4: case 5: {
+        Word vacant = 0;
+        __atomic_compare_exchange_n(event == 4 ? &h->delivery : &h->kill, &vacant,
+            (Word(a) << 32) | (Word(b) << 1) | 1, false, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
+        break;
+    }
+    case 6:
+        rothkoTrace35("LSLAST", pid, current(h->calls), __atomic_load_n(&h->last, __ATOMIC_ACQUIRE));
+        rothkoTrace35("LSSEND", pid, __atomic_load_n(&h->delivery, __ATOMIC_ACQUIRE),
+                      __atomic_load_n(&h->kill, __ATOMIC_ACQUIRE));
+        h->failures.dump("LSFAIL", pid);
+        h->paths.dump("LSPATH", pid);
+        break;
+    }
 }
 
 // Match only system executable paths against the on-host launchd catalog.

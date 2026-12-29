@@ -1,0 +1,149 @@
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -90,6 +90,8 @@
+ 	if (!rothkoWindow()) return;
+ 	proc_t p = current_proc();
+ 	unsigned role = rothko_role(p);
++	if (!strncmp(p->p_comm, "lsd", sizeof(p->p_comm)))
++		rothkoTrace35("LSTRAP", (unsigned)proc_pid(p), pc, esr);
+ 	if (role != 1 && role != 2) return;
+ 	unsigned pid = (unsigned)proc_pid(p);
+ 	rothkoTrace35("APPTRAP", pid, pc, lr);
+@@ -513,6 +515,15 @@
+ 			if (graphics_timer) rothko_schedule(2);
+ 		}
+ 	}
++	extern void rothkoLsEvent(unsigned, unsigned, unsigned, unsigned, unsigned);
++	bool ls_call = proc->p_comm[0] == 'l' && !strncmp(proc->p_comm, "lsd", sizeof(proc->p_comm)) && rothkoWindow();
++	unsigned ls_op = 0;
++	if (ls_call) {
++		/* Only public operation numbers, never entitlement or syscall payloads. */
++		if (code == 169 || code == 170 || code == 381) ls_op = (unsigned)uthread->uu_arg[1];
++		if (code == 440) ls_op = (unsigned)uthread->uu_arg[0];
++		rothkoLsEvent(pid, 1, code, ls_op, 0);
++	}
+ 	unsigned role = pid > 1 && pid < 512 ? rothko_role(proc) : 0;
+ 	struct rothko_activity *entry = role ? &activity[pid] : NULL;
+ 	if (entry) {
+@@ -541,6 +552,7 @@
+ #if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
+ 	if (r35_call) rothkoTrace35("RETURN", r35_call, code, (unsigned)error);
+ #if defined(ROTHKO_CACHE_TRACE)
++	if (ls_call) rothkoLsEvent(pid, 2, code, ls_op, (unsigned)error);
+ 	if (entry) {
+ 		uint64_t result = ((uint64_t)code << 32) | (unsigned)error;
+ 		__atomic_store_n(&entry->last, result, __ATOMIC_RELAXED);
+diff --git a/bsd/vfs/vfs_lookup.c b/bsd/vfs/vfs_lookup.c
+--- a/bsd/vfs/vfs_lookup.c
++++ b/bsd/vfs/vfs_lookup.c
+@@ -313,6 +313,9 @@
+ 	struct componentname *cnp = &ndp->ni_cnd;
+ 	vfs_context_t ctx = cnp->cn_context;
+ 	proc_t p = vfs_context_proc(ctx);
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	unsigned ls_path = 0;
++#endif
+ #if CONFIG_AUDIT
+ /* XXX ut should be from context */
+ 	uthread_t ut = current_uthread();
+@@ -437,6 +440,14 @@
+ 		goto error_out;
+ 	}
+ 	assert(bytes_copied <= cnp->cn_pnlen);
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	/* Before symlink rewriting or buffer release. No additional user copy. */
++	extern unsigned rothkoLsPath(const char *);
++	ls_path = 0;
++	if (p && p->p_comm[0] == 'l' && !strncmp(p->p_comm, "lsd", sizeof(p->p_comm)) &&
++	    bytes_copied && !cnp->cn_pnbuf[bytes_copied - 1])
++		ls_path = rothkoLsPath(cnp->cn_pnbuf);
++#endif
+ 	ndp->ni_pathlen = (u_int)bytes_copied;
+ 	bytes_copied = 0;
+ 
+@@ -926,7 +937,12 @@
+ 		goto vnode_recycled;
+ 	}
+ 
+-
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	if (ls_path && error) {
++		extern void rothkoLsEvent(unsigned, unsigned, unsigned, unsigned, unsigned);
++		rothkoLsEvent(proc_getpid(p), 3, ls_path, 0, (unsigned)error);
++	}
++#endif
+ 	return error;
+ }
+ 
+diff --git a/bsd/kern/kern_sig.c b/bsd/kern/kern_sig.c
+--- a/bsd/kern/kern_sig.c
++++ b/bsd/kern/kern_sig.c
+@@ -1407,6 +1407,12 @@
+ 			proc_rele(p);
+ 			return EPERM;
+ 		}
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++		if (uap->signum == SIGKILL && !strncmp(p->p_comm, "lsd", sizeof(p->p_comm))) {
++			extern void rothkoLsEvent(unsigned, unsigned, unsigned, unsigned, unsigned);
++			rothkoLsEvent(proc_getpid(p), 5, proc_getpid(cp), 0, 0);
++		}
++#endif
+ 		if (uap->signum) {
+ 			psignal(p, uap->signum);
+ 		}
+@@ -2122,6 +2128,12 @@
+ 		return;
+ 	}
+ 
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	if (signum == SIGKILL && sig_proc && !strncmp(sig_proc->p_comm, "lsd", sizeof(sig_proc->p_comm))) {
++		extern void rothkoLsEvent(unsigned, unsigned, unsigned, unsigned, unsigned);
++		rothkoLsEvent(proc_getpid(sig_proc), 4, proc_getpid(current_proc()), flavor, 0);
++	}
++#endif
+ 	if ((flavor & (PSIG_VFORK | PSIG_THREAD)) == 0) {
+ 		proc_knote(sig_proc, NOTE_SIGNAL | signum);
+ 	}
+diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -1797,6 +1797,38 @@
+ 	proc_transend(p, 1);
+ 	proc_unlock(p);
+ 
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	/* The winning exit has installed p_exit_reason and dropped the proc lock. */
++	extern unsigned rothkoWindow(void);
++	if (p->p_comm[0] == 'l' && !strncmp(p->p_comm, "lsd", sizeof(p->p_comm)) &&
++	    !proc_is_shadow(p) && rothkoWindow()) {
++		extern void rothkoLsEvent(unsigned, unsigned, unsigned, unsigned, unsigned);
++		unsigned pid = (unsigned)proc_getpid(p), sender = ~0u, mem = 0;
++		if (exit_reason && exit_reason->osr_namespace == OS_REASON_SIGNAL &&
++		    exit_reason->osr_kcd_buf && exit_reason->osr_bufsize) {
++			kcdata_iter_t it = kcdata_iter(exit_reason->osr_kcd_buf, exit_reason->osr_bufsize);
++			it = kcdata_iter_find_type(it, KCDATA_TYPE_PID);
++			if (kcdata_iter_valid(it) && kcdata_iter_size(it) >= sizeof(pid_t))
++				memcpy(&sender, kcdata_iter_payload(it), sizeof(pid_t));
++		}
++#if CONFIG_MEMORYSTATUS
++		mem = __atomic_load_n(&p->p_memstat_state, __ATOMIC_RELAXED);
++#endif
++		rothkoTrace35("LSEXIT", pid, exit_reason ? exit_reason->osr_namespace : 0,
++		    exit_reason ? exit_reason->osr_code : 0);
++		rothkoTrace35("LSFLAGS", pid, proc_getcsflags(p), sender);
++		rothkoTrace35("LSMEM", pid, mem, (unsigned)jetsam_flags);
++		rothkoLsEvent(pid, 6, 0, 0, 0);
++		if (p == current_proc()) {
++			uintptr_t frames[12] = {0};
++			struct backtrace_user_info info = BTUINFO_INIT;
++			unsigned n = backtrace_user(frames, 12, NULL, &info);
++			rothkoTrace35("LSSTACK", pid, n, (unsigned)info.btui_error);
++			for (unsigned i = 0; i < n && i < 12; ++i)
++				rothkoTrace35("LSFRAME", pid, i, frames[i]);
++		}
++	}
++#endif
+ 	proc_prepareexit(p, rv, perf_notify);
+ 
+ 	/* Last thread to terminate will call proc_exit() */
