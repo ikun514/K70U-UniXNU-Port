@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46ab](#f46ab-八核-192-mib-易失-data-未取得启动记录)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46ac](#f46ac-四核同簇复现早期停顿)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1298,3 +1298,11 @@ c85e938，K70U-F46aa/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 fbbfaa2，K70U-F46ab/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 57ea6897ef556206f87993a887c97cd124cd00777685664ad7944f7befa62974。仅刷 boot_b。8 核、G3 Rate A x1、实时 ACM、300 秒目标。构建时选择 192 MiB 易失 Data，关闭 64 MiB 小块缓存。F46ab 全部 64 MiB 的 boot_b 读回与签名文件逐字节一致。离线解压确认 8 核启动参数、12 GiB 描述、2560 MiB 窗口均与 F46x 相同，前三个 8 MiB 固件块内容一致。
 
 第 609 秒观察到 ADB 在线，第 621 秒 Android A 就绪，Enforcing。Windows 未观察到新 ACM 枚举。回 A 后仅有 console-ramoops-0，未见 pmsg 或控制台里的 XNU 标记。无法确认启动阶段、Data 实际容量、G3、核心、Setup 或首帧状态。无日志不能用于认定某个具体故障。
+
+### F46ac 四核同簇复现早期停顿
+
+fbbfaa2，K70U-F46ac/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 e85b576ad14b6adc85144cdaf863dac0ac8ebef19a7d886989b53bb486ff1417。仅刷 boot_b。沿用 F46ab 已预链接的内核，在本地重新打包。解压后仅 cpus=8 改为 cpus=4 一个字节。延续 G3、300 秒、192 MiB 易失 Data、无小块缓存。ADB 第 560 秒恢复，第 573 秒 Android A 就绪，Enforcing。单起点 149645 字节，remaining=5，无 CRC。
+
+串口恢复，分卷 81 在 86.637 秒。RAMDIR2 确认 192 MiB 和 197 个目录。3 个副核均已交接，最终计时器位图 0x0f，四核均 step=7、failure=0。WINDOW 从 97.332332 秒开始。唯一 ACTIVE 为 96.646064 秒。第 15727 次调用 361 留下 LAST，时标 108.094009 秒，与 F46aa 两轮的 108.182007、108.215329 接近。最后一次串口 SYSIO 为 147456。约第 48.5 秒断开，缺少结束标记和 CRC。
+
+未见 K70PAN、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR 或 UTPEND。无 Setup、MCOMMIT、MREAD 或 FTSEND。四核下也出现同样的早期停顿，无法单凭四核恢复枚举认定八核跨簇是根因。
