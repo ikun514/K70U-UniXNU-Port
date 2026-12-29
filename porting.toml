@@ -581,6 +581,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "After F46p, the pmsg writer reserves separate counts for 42 ACTIVE and 21 FTSCAN records. No change to storage I/O.",
   "F46p reduces dense call logging to 512 in extended windows to preserve pmsg capacity. No storage format changes.",
   "F46o gives FTHEAD and FTGRID a separate 40-record budget in the media trace. No storage path changes.",
   "F46n changes the optional HID poller built alongside RothkoRamMedia. No storage command, mount or on-disk format changes.",
@@ -1109,6 +1110,7 @@ inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Optional --focal-probe --focal-start --focal-hid on N12 36. Only submit after IOHID binding and a valid SPI frame."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
+  "The host test keeps all 21 FTSCAN summaries after filling the shared FTSEND budget.",
   "F46p. HID mask 15. 31 down/up pairs and at least 186 successful reports. Owner saw severe lag and possible response.",
   "F46p adds bit 8 to the FTHID step 4 mask if an IOHIDEventServiceUserClient is present below the digitizer.",
   "F46n submitted 42 successful HID reports across five real contacts. F46o recorded HID binding 7. At least 512 reads, 18 matrix samples, nine sampled peaks of 5 to 9 and no FTSEND.",
@@ -1519,6 +1521,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "After F46p, synthetic 301 s and 420 s traces verify progress logging after exhausting task and touch budgets. Device verification pending.",
   "F46p. Setup PID 208 watchdog exit. PID 243 sampled after relaunch. LIVE to 377 s, no 420 s end or CRC. ACTIVE hit shared budget.",
   "F46p reserves 96 additional late LIVE samples for SpringBoard, backboardd and Setup. Host trace tests cover 301 and 420 seconds.",
   "0034 rebinds the Setup receiver to the first BSD caller on relaunch. Frames must match the sampled thread. Receive sequences and the capture limit span launches.",
@@ -1661,7 +1664,7 @@ limits = [
   "SETWAIT records the latest receive. F46p hit both job and input log caps. Its first trace was not sealed.",
 ]
 next_action = [
-  "Separate watchdog and input counters from high-rate traces. Identify the source of KERN_MEMORY_ERROR without extending the 420 s window.",
+  "Verify late ACTIVE and FTSCAN records and identify the source of KERN_MEMORY_ERROR without extending the 420 s window.",
 ]
 evidence = [
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "50261b3d0fb08f37c1b27cfb2a294d44de1733e1", result = "K70U-F46p/boot.lab.bin. Setup PID 208 watchdog exit. PID 243 sampled after relaunch. LIVE to 377 s, no 420 s end or CRC. ACTIVE hit shared budget."},

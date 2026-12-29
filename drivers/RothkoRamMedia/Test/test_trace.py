@@ -505,6 +505,20 @@ int main() {
     before = page[1];
     rothkoTrace35("LIVE", (420u << 8) | 20, 239, 0);
     assert(page[1] == before);
+    for (unsigned i = 0; i < 768; ++i) rothkoTrace35("KEVENT", i, 1, 0);
+    for (unsigned i = 0; i < 96; ++i) rothkoTrace35("FTSEND", i & 1, 0, 10);
+    before = page[1];
+    rothkoTrace35("KEVENT", 769, 1, 0);
+    rothkoTrace35("FTSEND", 0, 0, 10);
+    assert(page[1] == before);
+    for (unsigned i = 0; i <= 10000; i += 500) {
+        before = page[1];
+        rothkoTrace35("FTSCAN", i, i / 2, i / 4);
+        assert(page[1] > before);
+    }
+    before = page[1];
+    rothkoTrace35("FTSCAN", 10500, 0, 0);
+    assert(page[1] == before);
 #endif
     finalHeader = now / 1000;
     armedTries = 5;
@@ -524,8 +538,14 @@ int main() {
             assert(!regs[2]);
             regs[1] = 51200;
         }
+#if ROTHKO_GRAPHICS_SECONDS > 300
+        before = page[1];
+#endif
         rothkoEventReturn(i + 1, 1);
         assert(regs[2] == (i < cap ? 0x1971 : 0));
+#if ROTHKO_GRAPHICS_SECONDS > 300
+        assert((page[1] > before) == (i < cap));
+#endif
         regs[2] = 0;
     }
 }

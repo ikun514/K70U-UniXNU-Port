@@ -1123,3 +1123,7 @@ e1f1916 的 0034 尚未装入上述两次 F46o 镜像。只对 Setup 重登第�
 构建目录确认 FAST_RESET=1 和 GRAPHICS_SECONDS=420。反汇编确认 rothkoWindow 返回 420，rothkoEventProgress 检查 armedTries=5 并选择 42 或 3。实机 WDT mode=125、length=51200、SLOT remaining=5。第 4096 次调用在 136.765 秒，最后第 101091 次调用在 517.381 秒，间隔约 380.6 秒。最后可见 LIVE 为第 377 秒。ACTIVE 记录到第 27 次，恰为共享任务日志第 768 条。续期操作先于限额判断，无法由此得出实际续期次数。没有确认首轮复位源。
 
 后续保持单核窗口上限 420 秒。优先隔离续期和触控计数日志，定位共享缓存缺页返回错误的路径。确认具体控件对实触有响应后，转 F46j 的 CPU_ON 前 PoC 刷回实验，范围为 cpu_ttep、bootstrap_pagetables 和 rothkoSecondaryHandoff。
+
+#### F46p 后的主机回归
+
+针对两组日志恰好达到限额的问题，将 ACTIVE 独立限为 42 条，FTSCAN 独立限为 21 条（0..10000，每 500 次）。使用 Zig cc 执行 drivers/RothkoRamMedia/Test/test_trace.py，在 301 和 420 秒合成场景中先耗尽 768 条任务和 96 条触控记录，再检查每次有效续期和每条轮询汇总均留下记录。越界汇总和超过上限的续期均被拒绝。未改变 WDT 配置、轮询时机和窗口长度。改动仅通过主机测试，未刷入 F46p。

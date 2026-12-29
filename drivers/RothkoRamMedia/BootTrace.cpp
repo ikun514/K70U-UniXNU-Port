@@ -118,8 +118,12 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "CACHE")) {
         static unsigned reads;
         if (next(reads) > 256) return 0;
+    } else if (same(kind, "ACTIVE")) {
+        // Keep every permitted renewal even after the task log fills up.
+        static unsigned renewals;
+        if (next(renewals) > 42) return 0;
     } else if (same(kind, "SPAWN") || same(kind, "EXEC") || same(kind, "CHILD") ||
-               same(kind, "KEVENT") || same(kind, "ACTIVE") ||
+               same(kind, "KEVENT") ||
                same(kind, "SERVICES") || same(kind, "CPUS")) {
         static unsigned jobs;
         if (next(jobs) > 768) return 0;
@@ -216,8 +220,12 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "FTHEAD") || same(kind, "FTGRID")) {
         static unsigned grid;
         if (next(grid) > 40) return 0;
-    } else if (same(kind, "FTHID") || same(kind, "FTRX") || same(kind, "FTSEND") ||
-               same(kind, "FTSCAN")) {
+    } else if (same(kind, "FTSCAN")) {
+        // The poller emits at 0, 500, ... 10000. Never lose cumulative
+        // report counts just because down/up traces reached their limit.
+        static unsigned scans;
+        if (next(scans) > 21) return 0;
+    } else if (same(kind, "FTHID") || same(kind, "FTRX") || same(kind, "FTSEND")) {
         static unsigned input;
         if (next(input) > 96) return 0;
     } else if (same(kind, "FTBUS") || same(kind, "FTPINS") || same(kind, "FTPOWER") ||
