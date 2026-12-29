@@ -163,6 +163,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "578 seconds to Android A. B priority and retries zero. One 411559 byte capture, valid CRC.",
   "Armed 300 second first attempt bounded by 30 progress-dependent reloads. Hardware timeout unchanged.",
   "F46d single start, CRC valid, 381128 bytes, Android A at 490 seconds. B priority and tries zero.",
   "Reset phase records use aligned kernel data. No firmware, partition or pstore change.",
@@ -288,6 +289,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d7d1fce14f67c393e76888812660ea457f59f8bb", result = "K70U-F46e2/boot.lab.bin. First three accepted BGRA requests and SpringBoard main loop. No display commit yet."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "d7d1fce14f67c393e76888812660ea457f59f8bb", result = "128 patches applied to the pinned 24B156 tree. Host trace checks through 300 seconds passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "9457e2d022203b26bcb6c186dd917c6b84a97b65", result = "K70U-F46d/boot.lab.bin. SpringBoard progressed beyond the LaunchServices synchronous receive between 192 and 197 seconds."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "84d71f3ebe09dc532258835220f8c987ea21d912", result = "127 patches applied to pinned iPhone XNU. Synthetic SMPRESET decoder test passed."},
@@ -433,6 +435,7 @@ inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
 findings = [
+  "SMPRESET 2/4/256 and SMPSTEP 4/0/0. CPU_ON returned success, CPU1 matched MPIDR 0x100 and entered start_cpu. No initCPU marker, timer or SGI.",
   "In the 24B156 binary processor_start aliases processor_start_from_kext and returns 5. ml_processor_register calls processor_boot first. F46e avoids overwriting CPU state after registration.",
   "F46c requested dual-core. All 27 snapshots at CPU1 step 3. No secondary timer or SGI. SMC path selected, late step writes masked earlier CPU_ON progress.",
   "F46c host check of start.o found 24-bit MPIDR matching before the reset table walk. cpus=2 limits topology, sheng-smp=1 enables secondary registration.",
@@ -446,6 +449,7 @@ next_action = [
   "Measure timer interrupts and secondary CPU starts independently of PID 1 progress.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d7d1fce14f67c393e76888812660ea457f59f8bb", result = "K70U-F46e2/boot.lab.bin. First three accepted BGRA requests and SpringBoard main loop. No display commit yet."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "84d71f3ebe09dc532258835220f8c987ea21d912", result = "127 patches applied to pinned iPhone XNU. Synthetic SMPRESET decoder test passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d82d1a5bbf753a8d2030fb342a81ab39644d3ea5", result = "K70U-F46c/boot.lab.bin. CPU1 step 3, only CPU0 timer advanced."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "d82d1a5bbf753a8d2030fb342a81ab39644d3ea5", result = "Synthetic timer, SGI and PSCI trace checks passed. CPU1 runtime not yet established."},
@@ -544,6 +548,8 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46f trace and display changes leave F46d VAR2 and cache settings intact.",
+  "F46e2 lsd 692698 calls and 221 distinct app hashes. No LSEXIT or LSHIWAT through 300 seconds. csstore 9 found, 4 noleaf, 8 errors.",
   "F46e2 retains 16 MiB transport cache and 128 MiB VAR2 with the F46d 197-directory gate.",
   "F46d one lsd, 697836 calls, 221 distinct app hashes, no skipped probes. csstore found 7, noleaf 4, errors 8. No LSHIWAT or LSEXIT.",
   "F46c RAMVAR 8/0/197 but state client refused open. Same VAR2 mismatch as F46b. lsd 92613 calls at 110 seconds.",
@@ -670,6 +676,8 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig c++", revision = "e9c09ead9376fa5d6b8f408170f166a8348f00f1", result = "24B156 host test of admission, request reuse, multiple slots and rejection. Synthetic trace checks cover MQUEUE and MREAD."},
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d7d1fce14f67c393e76888812660ea457f59f8bb", result = "K70U-F46e2/boot.lab.bin. First three accepted BGRA requests and SpringBoard main loop. No display commit yet."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "d7d1fce14f67c393e76888812660ea457f59f8bb", result = "128 patches applied to the pinned 24B156 tree. Host trace checks through 300 seconds passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "9457e2d022203b26bcb6c186dd917c6b84a97b65", result = "K70U-F46d/boot.lab.bin. SpringBoard progressed beyond the LaunchServices synchronous receive between 192 and 197 seconds."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d82d1a5bbf753a8d2030fb342a81ab39644d3ea5", result = "K70U-F46c/boot.lab.bin. CPU1 step 3, only CPU0 timer advanced."},
@@ -818,6 +826,8 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46f remembers up to eight pairs from the validation callback. A live single-layer head must still match its request, surface and backing constraints.",
+  "First three MSWAP from backboardd PID 65, BGRA and check 0, three pending queue heads refused at MOBILE 13/1. Zero MCOMMIT.",
   "F46e2 late compositor queries at multiples of 1024 from 6144 through 24576.",
   "F46d backboardd opened state service, selectors 0, 17, 35 succeeded. Only early backboardd contexts sampled. No MSWAP or MCOMMIT. Mirror readback 51849.",
   "No display register changes. Secondary markers are independent of the panel handoff.",
@@ -916,6 +926,8 @@ limits = [
 ]
 next_action = ["Keep 2496 MiB usable and stock jetsam. Expand the read cache and RAM Data directory coverage, then check registration and SpringBoard wait stacks."]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig c++", revision = "e9c09ead9376fa5d6b8f408170f166a8348f00f1", result = "24B156 host test of admission, request reuse, multiple slots and rejection. Synthetic trace checks cover MQUEUE and MREAD."},
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d7d1fce14f67c393e76888812660ea457f59f8bb", result = "K70U-F46e2/boot.lab.bin. First three accepted BGRA requests and SpringBoard main loop. No display commit yet."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "d7d1fce14f67c393e76888812660ea457f59f8bb", result = "128 patches applied to the pinned 24B156 tree. Host trace checks through 300 seconds passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "9457e2d022203b26bcb6c186dd917c6b84a97b65", result = "K70U-F46d/boot.lab.bin. SpringBoard progressed beyond the LaunchServices synchronous receive between 192 and 197 seconds."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "84d71f3ebe09dc532258835220f8c987ea21d912", result = "127 patches applied to pinned iPhone XNU. Synthetic SMPRESET decoder test passed."},
@@ -1114,6 +1126,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46e2 native 24115096, prelinked 93618176, no unresolved references or stubs. Verified 214 branches and local AVB covering 49868800 bytes.",
   "F46e was built only. Combine SMP and late sampling for the next device run with F46e2.",
   "F46d local AVB verified 49868800 bytes. Strict cloud kernel 93618176 bytes. 214 branch targets preserved.",
   "F46e requires SMPRESET and the matching kernel boot argument before dual-core assembly.",
@@ -1239,6 +1252,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d7d1fce14f67c393e76888812660ea457f59f8bb", result = "K70U-F46e2/boot.lab.bin. First three accepted BGRA requests and SpringBoard main loop. No display commit yet."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "d7d1fce14f67c393e76888812660ea457f59f8bb", result = "128 patches applied to the pinned 24B156 tree. Host trace checks through 300 seconds passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "9457e2d022203b26bcb6c186dd917c6b84a97b65", result = "K70U-F46d/boot.lab.bin. SpringBoard progressed beyond the LaunchServices synchronous receive between 192 and 197 seconds."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "84d71f3ebe09dc532258835220f8c987ea21d912", result = "127 patches applied to pinned iPhone XNU. Synthetic SMPRESET decoder test passed."},
@@ -1385,6 +1399,8 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "MQUEUE distinguishes head and surface identity from a second packed-header check. MREAD measures mirror nonblack pixels and mismatches.",
+  "SpringBoard PID 29 has a rooted render context. Receive 10641 at 300 seconds in GSEventRunModal, UIApplicationMain and SBSystemAppMain.",
   "Extend SpringBoard receives and liveness past the F46d 192-second wait, reserve pmsg space and retain failure channels.",
   "SpringBoard receive 263 from 32 through 192 seconds in CoreServices, then 818 at 197 seconds. Receive 1563 at 210 seconds in CoverSheet and PosterBoardServices.",
   "SMPRESET tracks the CPU_ON call and physical reset vector independently of the registration thread.",
@@ -1514,6 +1530,8 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig c++", revision = "e9c09ead9376fa5d6b8f408170f166a8348f00f1", result = "24B156 host test of admission, request reuse, multiple slots and rejection. Synthetic trace checks cover MQUEUE and MREAD."},
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d7d1fce14f67c393e76888812660ea457f59f8bb", result = "K70U-F46e2/boot.lab.bin. First three accepted BGRA requests and SpringBoard main loop. No display commit yet."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "d7d1fce14f67c393e76888812660ea457f59f8bb", result = "128 patches applied to the pinned 24B156 tree. Host trace checks through 300 seconds passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "9457e2d022203b26bcb6c186dd917c6b84a97b65", result = "K70U-F46d/boot.lab.bin. SpringBoard progressed beyond the LaunchServices synchronous receive between 192 and 197 seconds."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "84d71f3ebe09dc532258835220f8c987ea21d912", result = "127 patches applied to pinned iPhone XNU. Synthetic SMPRESET decoder test passed."},

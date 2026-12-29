@@ -14,9 +14,9 @@
 
 [真机日志](docs/rothko-lab.md) · [构建说明](docs/linux-build.md) · [设备配置](board.toml) · [适配记录](porting.toml) · [同芯片项目](docs/mt6989.md)
 
-[F46a](docs/rothko-lab.md#f46a-真机结果) 在 12 GiB 的 K70U 上实测 XNU 可用 **2496 MiB**。[F46d](docs/rothko-lab.md#f46d-真机结果) 使用 16 MiB 只读缓存和 128 MiB 临时 Data。原版 jetsam 下，`lsd` 持续到 210 秒，SpringBoard 在第 192 至 197 秒之间越过 LaunchServices 同步等待，随后进入 CoverSheet 初始化。合成器尚未提交首帧。
+[F46a](docs/rothko-lab.md#f46a-真机结果) 在 12 GiB 的 K70U 上实测 XNU 可用 **2496 MiB**。[F46d](docs/rothko-lab.md#f46d-真机结果) 使用 16 MiB 只读缓存和 128 MiB 临时 Data。原版 jetsam 下，`lsd` 持续到 210 秒，SpringBoard 在第 192 至 197 秒之间越过 LaunchServices 同步等待，随后进入 CoverSheet 初始化。[F46e2](docs/rothko-lab.md#f46e2-首次换帧请求) 已进入 SpringBoard 主事件循环，捕获到 backboardd 的 **3 次 BGRA 换帧请求**。队首处理失败，尚无真实界面提交。
 
-## F43b 至 F46d 真机结果
+## F43b 至 F46e2 真机结果
 
 - 实验机从独立 `unixnu` 分区读取 OS 和 SystemOS，复用偏移 16,128 MiB 处的签名策略包。F43b 的 HS-G1 加载策略包实测 **104.89 MiB/s**。
 - `--trust-media` 启用上游 `XNU_OWNER_ROOT_TRUST=1`。Apple 认证返回 `EAUTH(80)`，只读设备绑定与所有者校验通过后记录 `ACCEPT`。SystemOS 只读联合挂载成功，日志依次出现 `SYS_MOUNT_OK: /dev/disk5s1` 和 `DYLD_FLAGS_8`。F44 对应设备为 `/dev/disk1s1`，设备名由运行时解析。

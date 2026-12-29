@@ -964,3 +964,13 @@ RAMVAR 8/0/197，AKSPID 仍拒绝打开，已定位旧目录数检查。[F46d �
 RAMVAR 8/0/197 后 backboardd 的 AKSPID 为 2/0，AKSSTATE 选择器 0、17、35 均返回 0。lsd 同一实例持续到第 210 秒共 697,836 次系统调用，无高水位或退出记录。LSAPPS 从第 62 秒的 34 个包增加到 97 秒的 155 个，第 262,144 次调用时达到 221 个，之后保持。总计 99,195 次应用路径尝试、2,346 次直接 Info.plist 查询，跳过 0 次。csstore 从 97 秒的 0/0/5 变为 210 秒的 7/4/8（找到、成功但无叶节点、失败）。这些数据支持应用扫描推进，不能单独证明每个应用注册成功。
 
 **SpringBoard 已越过 LaunchServices 同步等待。** 第 32 至 192 秒仍为接收 263，栈含 CoreServices +0x2b750。第 197、202、207、210 秒依次为 818、930、1554、1563。末次栈包含 UIKitCore、CoverSheet、PosterBoardServices、BoardServices 和 libxpc。只有一次末尾栈，尚不能认定新死锁。前期 103 条 MCTX 均为 backboardd，最后一次采样查询 4096 在第 87 至 92 秒之间，未覆盖上述变化。MSWAP 和 MCOMMIT 均为 0，启动图镜像读回 51,849 像素。
+
+### F46e2 首次换帧请求
+
+源码 `d7d1fce`，固件 `e759131`，镜像 `K70U-F46e2/boot.lab.bin`。[300 秒采样](linux-build.md#f46e2-晚期合成采样)。云端原生 24,115,096 字节，严格预链接 93,618,176 字节，0 未解析、0 存根、214 分支一致。待签名镜像摘要匹配，本机 AVB 验证 49,868,800 字节。仅刷 boot_b，正常切槽，578 秒自动回到 Android A。B 重试与优先级均归零。首轮 pmsg 411,559 字节，单次启动，尾标 CRC 通过。ACCEPT、SYS_MOUNT_OK /dev/disk3s1、DYLD_FLAGS_8、81/81 分卷正读，SYS64K。
+
+**SpringBoard 进入主事件循环。** 第 187 秒接收仍为 258，第 192 秒变为 802。第 300 秒接收 10,641，用户栈含 GSEventRunModal、UIApplicationMain 和 SBSystemAppMain。lsd 同一实例 692,698 次系统调用，221 个应用包散列，未观察到 LSEXIT、LSHIWAT 或 APPTRAP。csstore 计数为 9/4/8。SpringBoard、backboardd、lsd、mobileactivationd 均存活到 300 秒。
+
+**MSWAP 3，MCOMMIT 0。** 查询 11,264 首次采到 SpringBoard PID 29 的上下文，12,288 已有根层。早期和间歇 MGATE 的 18 个样本仍为 0x80010，未覆盖实际提交瞬间。第 257 至 267 秒 backboardd PID 65 连续三次送来 BGRA 请求，均为 check=0。每次 MKICK 均为 0/1/1，随后 MOBILE 13/1，队首存在但再次解析图层或取得 backing 失败。未进入像素提交。启动图镜像读回 51,849 个非黑像素。后续 selector 6 等待错误出现于队列未退休之后，未改动等待逻辑。
+
+[副核](linux-build.md#f46e-副核首次启动)记录 SMPRESET 2/4/256，SMPSTEP 4/0/0，CPU_ON 已返回 0，CPU1 通过 MPIDR 0x100 匹配且进入 start_cpu，未到 initCPU，未观察到副核定时器或 SGI。下轮隔离显示问题，暂用单核。
