@@ -905,3 +905,9 @@ PID 1 满 85 秒，末次 #17850 为 368 入口。HS-G1 104.83 MiB/s，ACCEPT、
 打包 `66d3c82`，复用内核 `4319eb4`，镜像 `K70U-F45q/boot.lab.bin`。[内存申请对照](linux-build.md#f45q-对照常规内存分配量)。两份 16,168 字节的 ADT 解析后仅 darwinboot-memory-size 由 384 MiB 改为 768 MiB。严格预链接 93,618,176 字节、0 未解析、0 存根、214 个分支目标一致，AVB 验证 49,856,512 字节。本地打包，未新建云机。仅刷 boot_b，正常切槽。
 
 14:40:41 从 B 启动。RTC 中三次匹配本轮载荷大小的记录至下一次启动间隔约 176、177、176 秒。pmsg 仅 96 字节，未见 F44 的 UFSIN 起点，解码器按预期拒绝。console-ramoops 中也未找到 DarwinBoot、EFI_OUT_OF_RESOURCES 或 K70U-F44。没有直接证据确认实际分配结果或停止位置，无法评价 jetsam、合成器或换帧。557 秒 ADB，572 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。下一轮改用 512 MiB 对照。
+
+### F45r 真机结果
+
+打包 `2914566`，复用内核 `4319eb4`，镜像 `K70U-F45r/boot.lab.bin`。本地对照 F45p，解析两份 16,168 字节 ADT 后确认仅 darwinboot-memory-size 从 384 MiB 改为 512 MiB。严格预链接 93,618,176 字节、0 未解析、0 存根、214 个分支目标一致，AVB 验证 49,856,512 字节。未新建云机。仅刷 boot_b，正常切槽。
+
+14:52:11 从 B 启动，RTC 中有三次匹配本轮载荷大小的记录。pmsg 仅 96 字节，未见 F44 的 UFSIN 起点。未取得 XNU 实际分配大小或失败位置，不能判断 lsd 或换帧结果。557 秒 ADB，572 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。停止扩大申请，回到已确认可启动的 384 MiB，直接测量高水位分支。
