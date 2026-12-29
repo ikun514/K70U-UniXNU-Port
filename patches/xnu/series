@@ -16,3 +16,4 @@ ios27/0015-display-discovery.patch
 ios27/0016-display-send.patch
 ios27/0017-display-wait.patch
 ios27/0018-lsd-exit.patch
+ios27/0019-spawn-limits.patch

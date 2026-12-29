@@ -16,7 +16,7 @@ SERVICES = (
 )
 ROLES = ("unknown", "SpringBoard", "backboardd", "WindowServer", "mobileactivationd",
          "securityd", "keybagd", "runningboardd", "watchdogd", "trustd", "notifyd",
-         "logd", "coreauthd", "usermanagerd", "configd", "launchservicesd", "mediaserverd", "xpcproxy", "applekeystored")
+         "logd", "coreauthd", "usermanagerd", "configd", "launchservicesd", "mediaserverd", "xpcproxy", "applekeystored", "lsd")
 IO_CLASSES = (
         "other", "IOService", "IOFramebuffer", "IOMobileFramebuffer",
         "IOMobileFramebufferService", "IOMobileFramebufferAP", "IOMobileFramebufferLegacy",
@@ -54,6 +54,7 @@ FIELDS = {
     **IO_REQUESTS,
     "MPOWER": "sample waiting s0 s1 s2 s3 s4 s5 mode2c3 saved75e0 flags140",
     "MWAIT": "selector options result",
+    "SPAWNLIM": "pid bytes crashes throttle soft hard",
     "LSKERN": "pid index offset",
     "LSEXIT": "pid namespace code",
     "LSFLAGS": "pid csflags valid validated killed sender",
@@ -252,6 +253,8 @@ def decode(log):
         if kind == "MSTACK":
             key, site, status = words
             words = [key >> 32, key & 0xffffffff, site, status >> 32, status & 0xffffffff]
+        if kind == "SPAWNLIM":
+            words = [v for pair in words for v in (pair >> 32, pair & 0xffffffff)]
         if kind == "LSFLAGS":
             pid, cs, sender = words
             words = [pid, cs, cs & 1, (cs >> 14) & 1, (cs >> 24) & 1, sender]
