@@ -272,6 +272,68 @@ extern "C" void rothkoObserveSlot(const uint8_t *ctl)
 
 #if defined(ROTHKO_TRANSPORT_PROBE)
 #include "Mtu3Probe.h"
+#if defined(ROTHKO_LAB_ACM)
+#include <IOKit/IOLib.h>
+#include "Mtu3Log.h"
+struct Mtu3Bus {
+    static constexpr unsigned phyBase = 0x4000;
+    volatile uint32_t *mac, *phy;
+    bool map() {
+        mac = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x11201000, 0x3000));
+        phy = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x11e40000, 0x400));
+        return mac && phy;
+    }
+    static void note(const char *tag, unsigned value) { rothkoHex32(tag, value); }
+    static void delay(unsigned us) { IODelay(us); }
+    volatile uint32_t *reg(unsigned off) {
+        return off >= phyBase ? phy + (off-phyBase)/4 : mac + off/4;
+    }
+    unsigned read(unsigned off) { return *reg(off); }
+    void put(unsigned off, unsigned value) {
+        *reg(off) = value;
+        __asm__ volatile("dsb sy" ::: "memory");
+    }
+    void receive(uint8_t *data, unsigned n) {
+        for (unsigned i = 0; i < n; i += 4) {
+            const unsigned v = read(0x300);
+            for (unsigned j = 0; j < 4 && i+j < n; ++j) data[i+j] = uint8_t(v >> (8*j));
+        }
+    }
+    void send(unsigned off, const uint8_t *data, unsigned n) {
+        auto *fifo = reg(off);
+        while (n >= 4) {
+            uint32_t v;
+            __builtin_memcpy(&v, data, 4);
+            *fifo = v;
+            n -= 4;
+            data += 4;
+        }
+        if (n >= 2) {
+            *reinterpret_cast<volatile uint16_t *>(fifo) = uint16_t(data[0]) | (uint16_t(data[1])<<8);
+            n -= 2;
+            data += 2;
+        }
+        if (n) *reinterpret_cast<volatile uint8_t *>(fifo) = *data;
+        __asm__ volatile("dsb sy" ::: "memory");
+    }
+};
+static void testAcm()
+{
+    Rothko::Mtu3Log<Mtu3Bus> log{};
+    if (log.attach()) {
+        unsigned next = 0;
+        const uint64_t start = rothkoTraceUsec();
+        for (unsigned i = 0; i < 12000 && !frozen(); ++i) {
+            const uint64_t ms = (rothkoTraceUsec() - start) / 1000;
+            if (ms >= 12000) break;
+            log.poll();
+            if (ms >= next && log.progress(unsigned(ms))) next = unsigned(ms) + 250;
+            IOSleep(1);
+        }
+    }
+    log.close();
+}
+#endif
 extern "C" int rothkoProbeReady(void)
 {
     return !frozen() && armedTries == 5 && resetReady() && validLog();
@@ -292,7 +354,11 @@ extern "C" void rothkoTransportProbe(void)
             return value;
         }
     } io{};
+#if defined(ROTHKO_LAB_ACM)
+    if (Rothko::probeMtu3(io)) testAcm();
+#else
     Rothko::probeMtu3(io);
+#endif
     ROTHKO_MARK("TRDONE");
     finishSample();
 }
