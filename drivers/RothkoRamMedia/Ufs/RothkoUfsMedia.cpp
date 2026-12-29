@@ -258,6 +258,9 @@ IOReturn RothkoRamMedia::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 blo
 #endif
 #if ROTHKO_UFS_TRACE
 extern "C" {
+extern volatile uint32_t armcpu_smp_step[8], armcpu_smp_fail[8], armcpu_smp_seen_mpidr[8];
+extern volatile uint32_t armcpu_core_sgi[8], armcpu_smp_conduit;
+extern volatile int32_t armcpu_smp_psci_rc[8];
 extern volatile uint32_t armcpu_smp_requested, armcpu_smp_running, armcpu_core_timer[8];
 }
 
@@ -317,6 +320,12 @@ extern "C" void rothkoServiceSnapshot(unsigned call)
     rothkoTrace35("SERVICES", call, checked, present);
     rothkoTrace35("CPUS", armcpu_smp_requested,
                   __atomic_load_n(&armcpu_smp_running, __ATOMIC_RELAXED), timers);
+    if (armcpu_smp_requested) {
+        rothkoTrace35("SMPSTEP", armcpu_smp_step[1], armcpu_smp_fail[1],
+                      static_cast<uint32_t>(armcpu_smp_psci_rc[1]));
+        rothkoTrace35("SMPIRQ", armcpu_smp_seen_mpidr[1], armcpu_core_timer[1], armcpu_core_sgi[1]);
+        rothkoTrace35("SMPBOOT", armcpu_smp_conduit, armcpu_core_timer[0], armcpu_core_sgi[0]);
+    }
 }
 
 // Called only after the verified read-only union has been checked.

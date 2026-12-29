@@ -131,6 +131,8 @@ FIELDS = {
     "REGISTRY": "call providers loaded",
     "SLOT": "remaining priority_a priority_b",
     "SIGNAL": "call syscall error", "FRAME": "call index pc",
+    "SMPSTEP": "step failure psci_u32", "SMPIRQ": "mpidr timer sgi",
+    "SMPBOOT": "conduit timer sgi",
     "RAMDIR2": "dirs layout_bytes capacity_mib",
     "EFIRUN": "base bytes aligned_bytes", "EFISPAN": "base bytes measured",
     "EFIHOLE": "index base bytes",

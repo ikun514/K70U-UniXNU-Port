@@ -233,6 +233,8 @@ def main():
     cli.add_argument("--ram-var", type=Path, metavar="LAYOUT", help="local var_input.py --layout for RAM Data")
     cli.add_argument("--display-node", action="store_true",
                      help="describe the Rothko internal display in the F44v timed handoff")
+    cli.add_argument("--dual-core", action="store_true",
+                     help="limit the F46 high-window pilot to CPU 0 and CPU 1 with PSCI and SGI")
     cli.add_argument("--window-mib", type=int, choices=WINDOW_MIB,
                      help="384/512 contiguous or 2560 with the 12 GiB board span firmware")
     mode = cli.add_mutually_exclusive_group()
@@ -312,6 +314,8 @@ def main():
     tag = next((t for t in TAGS[1:] if getattr(args, t.lower())), "F01")
     version = "966c370" if tag in SPARSE_TAGS else "3e0d77d"
     span = args.window_mib == SPAN_MIB
+    if args.dual_core:
+        require(span and tag == "F44" and args.ram_var, "dual core requires the F46 handoff")
     if span:
         version = SPAN_FD
     require(args.fd.name == f"SILICIUM_UEFI-{version}-release.fd", "use the matched board RELEASE FD")
@@ -415,6 +419,11 @@ def main():
         config = config.replace(b'use_contiguous_hint=0"', b'use_contiguous_hint=0 window-auto=0"')
         require(tomllib.loads(config.decode())["entry"][0]["args"].endswith(" window-auto=0"),
                 "expected fixed span")
+    smp = " cpus=2 sheng-smp=1 armcpu-self-ipi=1" if args.dual_core else ""
+    if smp:
+        require(all(marker in kernel for marker in (b"SMPSTEP\0", b"SMPIRQ\0", b"SMPBOOT\0",
+                                                     b"RAMDIR2\0")), "missing dual-core probes")
+        config = config.replace(b'window-auto=0"', b'window-auto=0' + smp.encode() + b'"')
     files = {"unixnu.toml": config, "Payloads/kernel.macho": kernel,
              "Payloads/kernel.macho.adt": adt, "Payloads/kernel.macho.trustcache": trust}
     if tag in SPARSE_TAGS:
@@ -440,7 +449,8 @@ def main():
         files["unixnu.toml"] = config.replace(b'args = ', b'initrd = "Payloads/AppOS.img"\nargs = ')
         selected = tomllib.loads(files["unixnu.toml"].decode())["entry"][0]
         require(selected["initrd"] == "Payloads/AppOS.img" and
-                selected["args"] == "-v use_contiguous_hint=0" + (" window-auto=0" if span else ""), "non-root AppOS handoff")
+                selected["args"] == "-v use_contiguous_hint=0" + (" window-auto=0" if span else "") + smp,
+                "non-root AppOS handoff")
     with tempfile.TemporaryDirectory() as temp:
         disk = volume(Path(temp) / "fileset.fat", files, sparse=tag in SPARSE_TAGS)
         body = pack(args.images, args.shim.read_bytes(), args.fd.read_bytes(), disk, tag=tag, span=span)
