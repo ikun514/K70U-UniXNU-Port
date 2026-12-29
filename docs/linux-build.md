@@ -522,3 +522,11 @@ SpringBoard 或 backboardd 遇到 EL0 数据对齐中止时，APPATTR 只记录 
 在 F46o 基础上包含 e1f1916 的 0034。保持单核、--fast-reset、--boot-frame、--mobile-display、--cpu-compositor、--focal-probe、--focal-start 和 --focal-hid，将 --graphics-seconds 设为 420。首轮须满足 resetReady() 且 armedTries=5。末个缓存头之后，每隔至少 10 秒且 PID 1 有有效进展才可续期，最多 42 次，续期截止于末个缓存头后 435 秒。其它尝试仍最多 3 次。硬件超时值不变。窗口从 PID 1 第 4096 次调用起计，独立于末个缓存头，须核对 WINDOW 末标与 RESET CRC。
 
 超过 300 秒的窗口保留前 512 次密集调用，原普查预算用尽后另留 96 条 LIVE 给 SpringBoard、backboardd 和 Setup。FTHID 第 4 步结果保留低三位，增加 0x8 表示轮询时在触摸设备子树见到 IOHIDEventServiceUserClient，不能单独证明 backboardd 消费了事件。
+
+### F46q 失败现场
+
+保留 F46p 配置及 9838ebd。主机运行 python drivers/RothkoRamMedia/Test/test_utp.py clang++ 和 python drivers/RothkoRamMedia/Test/test_trace.py clang++。前者截取实际轮询代码并注入截止时序，后者回放限额、旧十六进制字段及新记录。0035 仅在 DEVELOPMENT 和 ROTHKO_CACHE_TRACE 下记录失败。不在正常路径查询 PID、空闲页或时间，不读取文件名、密钥、缓冲内容或物理页号。
+
+- UFSERR、VRERR、BIOERR、VMERR 按类各限 32 条。us32 是启动微秒低 32 位，pid 是当前执行者，available_pages 是 memorystatus_available_pages 快照。存储块按逻辑卷或 policy 起点计，每块 4096 字节。VMERR 只记录虚拟页号、保护位、缺页类型和返回码。异步工作线程 PID 不一定等于应用 PID，不能据最近一次块读取伪造归属。
+- UFSERR 阶段 1 为前置检查（错误 1 越界、2 未就绪、3 DMA 已停），2 为 UTP，3 为 OCS，4 为 UPIU 头，5 为 sense/response/status，6 为残量。UTPEND 是已过原截止时间的最终门铃、OCS 和迟到微秒。UTPREG 为失败时 IS、HCS、UTRLRSR。
+- VRERR 阶段 1、2 为清单与固定表页摘要，3 为请求边界，4 为数据读取，5 为摘要位置，6 为策略页读取，7、8 为策略页计算和比对，9 为 vr_verify_block 返回值，10 为短复制。4、6、10 使用 EIO，其余使用 vr_status。BIOERR 记录 IOReturn，阶段 1..4 为参数、未就绪、RAM 短复制和 UFS 分块失败。

@@ -10,6 +10,7 @@ extern "C" {
 void rothkoMapLabLog(void);
 #if ROTHKO_UFS_TRACE
 void rothkoProgress(unsigned);
+void rothkoReadFailure(const char *, unsigned, uint64_t, unsigned, unsigned);
 #if defined(ROTHKO_FAST_RESET)
 void rothkoObserveSlot(const uint8_t *control);
 #endif

@@ -51,6 +51,8 @@ IO_REQUESTS = {
     "IOMETHOD": "role target selector result",
 }
 FIELDS = {
+    "UFSERR": "", "VRERR": "", "BIOERR": "", "VMERR": "",
+    "UTPEND": "us32 doorbell ocs late_us", "UTPREG": "us32 is hcs run",
     **IO_REQUESTS,
     "MPOWER": "sample waiting s0 s1 s2 s3 s4 s5 mode2c3 saved75e0 flags140",
     "MWAIT": "selector options result",
@@ -234,7 +236,18 @@ def decode(log):
               5: "LaunchDaemons", 6: "LaunchAgents", 7: "libexec"}
     pending = {"CALL": {}, "FAULT": {}}
     responses = {"RETURN": "CALL", "RESULT": "FAULT"}
+    # Preserve ordering with the older transport hex markers. In particular,
+    # the F46p terminal OCS was a sentinel, not a SCSI response.
+    legacy = iter(re.finditer(rb"F44:(UFT|UOC|UDB|SEL|OEL)([0-9a-f]{8})\n", log))
+    marker = next(legacy, None)
+    def media_hex(m):
+        field = {b"UFT": "fatal", b"UOC": "ocs", b"UDB": "doorbell",
+                 b"SEL": "SystemOS_block", b"OEL": "OS_block"}[m[1]]
+        return f"UFSHEX {field}={int(m[2],16):#x}"
     for record in EVENT.finditer(log):
+        while marker and marker.start() < record.start():
+            yield media_hex(marker)
+            marker = next(legacy, None)
         kind = record[1].decode()
         if kind == "LAST" and tag == b"F44":
             n, code, error, us = [int(x, 16) for x in record[2].split()]
@@ -256,6 +269,19 @@ def decode(log):
                 label += " [unmatched]"
         fields = []
         names = "syscall faults us" if kind == "CALL" and tag == b"F44" else FIELDS[kind]
+        if kind in ("UTPEND", "UTPREG"):
+            words.insert(0, ticket)
+        if kind in ("UFSERR", "VRERR", "BIOERR", "VMERR"):
+            task, block, detail = words
+            volume, stage, error = detail >> 56, (detail >> 32) & 0xffffff, detail & 0xffffffff
+            label = f"{kind} us32={ticket} pid={task >> 32} available_pages={task & 0xffffffff}"
+            if kind == "VMERR":
+                yield f"{label} vpage={block:#x} prot={stage & 255} type={stage >> 8} error={error}"
+            else:
+                vol = {0: "OS", 1: "SystemOS", 2: "policy", 3: "AppOS", 4: "Data"}.get(volume, "unknown")
+                where = "none" if block == (1 << 64) - 1 else hex(block)
+                yield f"{label} volume={vol} block={where} stage={stage} error={error:#x}"
+            continue
         if kind == "CACHE" and 1 <= words[0] <= 81 and not words[1] and words[2]:
             parts.add(words[0])
         if kind == "LOOKUP":
@@ -377,6 +403,9 @@ def decode(log):
                 found = [name for i, name in enumerate(SERVICES) if bits & (1 << i)]
                 fields.append(field + "=" + (",".join(found) or "-"))
         yield label + " " + " ".join(fields)
+    while marker:
+        yield media_hex(marker)
+        marker = next(legacy, None)
     if tag == b"F44":
         missing = sorted(set(range(1, 82)) - parts)
         yield f"Cache parts with positive reads: {len(parts)}/81. Unobserved: {missing}"

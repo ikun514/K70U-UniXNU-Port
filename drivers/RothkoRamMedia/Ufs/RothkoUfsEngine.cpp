@@ -374,8 +374,27 @@ struct Engine {
             if (mach_absolute_time() >= dl) break;
             __asm__ volatile("yield" ::: "memory");
         }
+        // A scheduling gap can straddle the deadline after a busy DB read.
+        // Recheck the same tag exactly once. Never resubmit or trust DB alone.
+        if (!done && !fatal) {
+            const uint32_t db = r32(ufs, kUtrlDoorbell);
+            if (!(db & (1U << tag))) {
+                __asm__ volatile("dsb sy" ::: "memory");
+                invalDcache(utrd, kTrdSize);
+                ocsVal = *reinterpret_cast<const volatile uint32_t *>(utrd + 8) & 0x0FU;
+                done = ocsVal != 0x0FU;
+            }
+#if ROTHKO_UFS_TRACE
+            uint64_t ns;
+            absolutetime_to_nanoseconds(mach_absolute_time() - dl, &ns);
+            rothkoTrace35("UTPEND", db, ocsVal, ns / 1000);
+#endif
+        }
         fatal |= r32(ufs, kIs) & kIsFatalMask;
         if (!done || fatal) {
+#if ROTHKO_UFS_TRACE
+            rothkoTrace35("UTPREG", r32(ufs, kIs), r32(ufs, kHcs), r32(ufs, kUtrlRunStop));
+#endif
             ready = false;
             dmaBad = true;
             rothkoHex32("UFT", fatal);
@@ -452,6 +471,27 @@ struct Engine {
 #endif
     {
         lastSense = 0xFF;
+        auto failed = [&](unsigned stage, unsigned error) {
+#if ROTHKO_UFS_TRACE
+            unsigned volume = 255;
+            uint64_t relative = lba;
+            if (inWindow(windows[0], lba, 1)) {
+                volume = 0;
+                relative -= windows[0].firstLba;
+            } else if (inWindow(windows[1], lba, 1)) {
+                volume = 1;
+                relative -= windows[1].firstLba;
+            } else if (lba >= kApprovedUnixnuFirst + Rothko::policyOffset &&
+                       lba - kApprovedUnixnuFirst - Rothko::policyOffset < Rothko::policyBlocks) {
+                volume = 2;
+                relative -= kApprovedUnixnuFirst + Rothko::policyOffset;
+            }
+            rothkoReadFailure("UFSERR", volume, relative, stage, error);
+#else
+            (void)stage; (void)error;
+#endif
+            return false;
+        };
 #if ROTHKO_UFS_PAGED
         const uint64_t base = kApprovedUnixnuFirst + Rothko::policyOffset;
         const bool allowed = policy
@@ -465,7 +505,7 @@ struct Engine {
         if (!allowed || !ready || !blocks || blocks > 32 || lba > 0xFFFFFFFFULL ||
             blocks - 1ULL > 0xFFFFFFFFULL - lba ||
             (capBlocks && (lba >= capBlocks || blocks > capBlocks - lba)))
-            return false;
+            return failed(1, !ready ? (dmaBad ? 3 : 2) : 1);
         const uint32_t bytes = blocks * kBlockBytes;
         const unsigned tag = 0;
         uint8_t *ucd = hostPtr + kUcdOffset + tag * kUcdStride;
@@ -484,16 +524,19 @@ struct Engine {
         cdb[7] = uint8_t(blocks >> 8);
         cdb[8] = uint8_t(blocks);
         uint32_t ocs = 0x0F;
-        if (!runUtp(tag, cmdType(false), 0x04000000U, bytes, 5000, &ocs)) return false;
+        if (!runUtp(tag, cmdType(false), 0x04000000U, bytes, 5000, &ocs)) return failed(2, dmaBad ? 5 : 22);
         uint8_t *rsp = ucd + kUpiuRespOff;
-        if (ocs != 0 || rsp[0] != 0x21 || rsp[2] != kUserLun || rsp[3] != tag) return false;
+        if (ocs != 0) return failed(3, ocs);
+        if (rsp[0] != 0x21 || rsp[2] != kUserLun || rsp[3] != tag)
+            return failed(4, be32(rsp));
         if (rsp[6] != 0 || rsp[7] != 0) {
             uint32_t slen = be16(rsp + 32);
             if (slen >= 14 && slen <= 18 && (rsp[34] & 0x7E) == 0x70)
                 lastSense = rsp[36] & 0xFU;
-            return false;
+            return failed(5, (unsigned(lastSense) << 16) | be16(rsp + 6));
         }
-        if ((rsp[1] & 0x60U) || rsp[12] || rsp[13] || rsp[14] || rsp[15]) return false;
+        if ((rsp[1] & 0x60U) || rsp[12] || rsp[13] || rsp[14] || rsp[15])
+            return failed(6, (unsigned(rsp[1]) << 24) | (be32(rsp + 12) & 0xffffff));
         if (dst) memmove(dst, dataPtr, bytes);
         return true;
     }

@@ -141,6 +141,14 @@ int main() {
     rothkoTrace35("FTHEAD", 3, 0xa55f00350000a54cULL, 0x0000021bffff5ab3ULL);
     rothkoTrace35("FTGRID", 3, 1109, 285);
     rothkoTrace35("FTSEND", 2, 0, 81);
+    rothkoHex32("UOC", 15);
+    rothkoHex32("SEL", 0x487d9);
+    rothkoTrace35("UTPEND", 0, 0, 800);
+    rothkoTrace35("UTPREG", 1, 15, 1);
+    rothkoTrace35("UFSERR", 1234, 0x487d9, (1ULL<<56) | (2ULL<<32) | 5);
+    rothkoTrace35("VRERR", 1234, 0x487da, (1ULL<<56) | (9ULL<<32) | 5);
+    rothkoTrace35("BIOERR", 1234, 0x487d9, (1ULL<<56) | (4ULL<<32) | 0xe00002bc);
+    rothkoTrace35("VMERR", (65ULL<<32) | 1234, 0x23fbc2, (255ULL<<56) | (769ULL<<32) | 10);
     rothkoTrace35("FTSCAN", 500, 2, 2);
     unsigned copy = rothkoTrace35("BLKCALL", 0xfffffff00b406df4ULL, 3, 0);
     assert(copy == 1);
@@ -671,6 +679,14 @@ def run(compiler):
         assert "FTHEAD sample=3 first=0xa55f00350000a54c second=0x0000021bffff5ab3" in lines
         assert "FTGRID sample=3 peak=1109 index=285" in lines
         assert "FTSEND event=2 result=0 presented=81" in lines
+        assert "UFSHEX ocs=0xf" in lines
+        assert lines.index("UFSHEX SystemOS_block=0x487d9") < next(i for i,v in enumerate(lines) if v.startswith("UFSERR "))
+        for key, suffix in [("UTPEND", "doorbell=0 ocs=0 late_us=800"), ("UTPREG", "is=1 hcs=15 run=1"),
+                            ("UFSERR", "pid=0 available_pages=1234 volume=SystemOS block=0x487d9 stage=2 error=0x5"),
+                            ("VRERR", "block=0x487da stage=9 error=0x5"),
+                            ("BIOERR", "block=0x487d9 stage=4 error=0xe00002bc"),
+                            ("VMERR", "pid=65 available_pages=1234 vpage=0x23fbc2 prot=1 type=3 error=10")]:
+            assert any(v.startswith(key + " us32=") and v.endswith(suffix) for v in lines), key
         assert "FTSCAN polls=500 reads=2 reports=2" in lines
         assert "BLKCALL lr=0xfffffff00b406df4 shape=3 sample=1" in lines
         assert "BLKDONE sample=1 copied=1 reserved=0" in lines

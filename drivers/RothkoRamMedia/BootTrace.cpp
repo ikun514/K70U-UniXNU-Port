@@ -118,6 +118,15 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "CACHE")) {
         static unsigned reads;
         if (next(reads) > 256) return 0;
+    } else if (same(kind, "UFSERR") || same(kind, "VRERR") ||
+               same(kind, "BIOERR") || same(kind, "VMERR") ||
+               same(kind, "UTPEND") || same(kind, "UTPREG")) {
+        static unsigned transport, verify, media, faultsVM, end, regs;
+        unsigned &budget = same(kind, "UFSERR") ? transport : same(kind, "VRERR") ? verify :
+            same(kind, "BIOERR") ? media : same(kind, "VMERR") ? faultsVM :
+            same(kind, "UTPEND") ? end : regs;
+        if (next(budget) > 32) return 0;
+        ticket = static_cast<unsigned>(rothkoTraceUsec());
     } else if (same(kind, "ACTIVE")) {
         // Keep every permitted renewal even after the task log fills up.
         static unsigned renewals;

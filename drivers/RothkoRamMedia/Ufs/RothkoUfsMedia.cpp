@@ -126,11 +126,20 @@ IOReturn RothkoRamMedia::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 blo
         else ROTHKO_MARK("VRCALL");
     }
 #endif
+    auto failed = [&](unsigned stage, IOReturn error, UInt64 at) {
+#if ROTHKO_UFS_TRACE
+        rothkoReadFailure("BIOERR", isVar() ? 4 : ufsIndex < 0 ? 3 : unsigned(ufsIndex),
+                          at, stage, static_cast<unsigned>(error));
+#else
+        (void)stage; (void)at;
+#endif
+        return error;
+    };
     if (!buffer || !completion || !completion->action || !count ||
         block >= blocks || count > blocks - block ||
         count > 0xFFFFFFFFULL / kBlockBytes ||
         buffer->getLength() < count * kBlockBytes)
-        return kIOReturnBadArgument;
+        return failed(1, kIOReturnBadArgument, block);
 #if ROTHKO_UFS_TRACE
     // Only the dedicated, privately allocated Data buffer accepts writes.
     // Never pass it to the UFS transport or to the read-only AppOS path.
@@ -144,6 +153,8 @@ IOReturn RothkoRamMedia::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 blo
             ? buffer->readBytes(0, at, size) : buffer->writeBytes(0, at, size);
         IOLockUnlock(ioLock);
         const auto status = copied == size ? kIOReturnSuccess : kIOReturnIOError;
+        if (status != kIOReturnSuccess && direction == kIODirectionIn)
+            failed(3, status, block + copied / kBlockBytes);
         if (direction == kIODirectionOut && copied == size) {
             static unsigned wrote;
             if (!__atomic_exchange_n(&wrote, 1u, __ATOMIC_RELAXED)) ROTHKO_MARK("VRWR01");
@@ -162,13 +173,14 @@ IOReturn RothkoRamMedia::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 blo
     UInt64 done = 0;
 
     if (ufsIndex < 0) {
-        if (!ramBytes) return kIOReturnNotReady;
+        if (!ramBytes) return failed(2, kIOReturnNotReady, block);
         done = buffer->writeBytes(0, ramBytes + block * kBlockBytes, length);
         status = (done == length) ? kIOReturnSuccess : kIOReturnIOError;
+        if (status != kIOReturnSuccess) failed(3, status, block + done / kBlockBytes);
         if (status == kIOReturnSuccess && !__atomic_exchange_n(&gAppReads, 1u, __ATOMIC_RELAXED))
             ROTHKO_MARK("APPR01");
     } else {
-        if (!ioLock || !bounce) return kIOReturnNotReady;
+        if (!ioLock || !bounce) return failed(2, kIOReturnNotReady, block);
         IOLockLock(ioLock);
 #if ROTHKO_UFS_TRACE
         const uint64_t began = mach_absolute_time();
@@ -188,7 +200,7 @@ IOReturn RothkoRamMedia::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 blo
             if (!rothkoUfsRead(static_cast<unsigned>(ufsIndex), rel, chunkBlocks, bounce) ||
                 buffer->writeBytes(done, bounce, chunkBytes) != chunkBytes) {
 #endif
-                status = kIOReturnIOError;
+                status = failed(4, kIOReturnIOError, rel);
                 if (ufsIndex == 0 && !__atomic_exchange_n(&gOsErrLogged, 1u, __ATOMIC_RELAXED)) {
                     ROTHKO_MARK("OSERR!");
                     rothkoHex32("OEL", static_cast<uint32_t>(rel));

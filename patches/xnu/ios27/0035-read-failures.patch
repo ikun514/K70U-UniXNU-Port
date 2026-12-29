@@ -1,0 +1,40 @@
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -64,5 +64,17 @@
+ extern unsigned rothkoWindow(void);
+ extern void rothkoServiceSnapshot(unsigned);
++/* Never walk a vnode, map, or task from the fault or storage path. */
++void rothkoReadFailure(const char *, unsigned, uint64_t, unsigned, unsigned);
++__attribute__((cold, noinline)) void
++rothkoReadFailure(const char *kind, unsigned volume, uint64_t block, unsigned stage, unsigned error)
++{
++	extern uint32_t memorystatus_available_pages;
++	unsigned pages = __atomic_load_n(&memorystatus_available_pages, __ATOMIC_RELAXED);
++	proc_t p = current_proc();
++	unsigned pid = p ? (unsigned)proc_pid(p) : 0;
++	rothkoTrace35(kind, ((uint64_t)pid << 32) | pages, block,
++	    ((uint64_t)volume << 56) | ((uint64_t)stage << 32) | error);
++}
+-
++
+ /* Only fixed process names have identifiers. No argv, ports or credentials. */
+ static unsigned
+diff --git a/osfmk/vm/vm_fault.c b/osfmk/vm/vm_fault.c
+--- a/osfmk/vm/vm_fault.c
++++ b/osfmk/vm/vm_fault.c
+@@ -7256,5 +7256,13 @@
+ 	}
+-
++
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++	if (__improbable(kr == KERN_MEMORY_ERROR)) {
++		extern void rothkoReadFailure(const char *, unsigned, uint64_t, unsigned, unsigned);
++		/* This is a virtual page, never a guessed disk block. */
++		rothkoReadFailure("VMERR", 255, trace_vaddr >> 12,
++		    ((unsigned)type_of_fault & 0xffffu) << 8 | (caller_prot & 0xffu), (unsigned)kr);
++	}
++#endif
+ 	vmlp_api_end(VM_FAULT_INTERNAL, kr);
+ 	return kr;
+ }
