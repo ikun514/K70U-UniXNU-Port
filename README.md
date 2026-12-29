@@ -86,7 +86,7 @@ python scripts/verify-rothko.py --profile .reference-iphone.toml
 
 ## 联发科移植参考
 
-当前主线固定为 UniXNU 和 iOS 27.2.1（24B156）。以下项目仅在线或在常驻编译机只读查阅，不加入构建依赖。先验证 FT3683 触控和 SMP，再评估 MTU3 调试、背光、持久 Data 和 Immortalis-G720。
+当前主线固定为 UniXNU 和 iOS 27.2.1（24B156）。以下项目可在线或在独立的只读参考目录查阅，不加入构建依赖。先验证 FT3683 触控和 SMP，再评估 MTU3 调试、背光、持久 Data 和 Immortalis-G720。
 
 - [songyingqi12321/mtk-dimensity-ios-xnu](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu) 的 [MT6991 板级源码](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/tree/6ddd719779eae66210d6b30e01802710fe269f31/patches/xnu-12377/added/bsd/dev/board) 可对照 `mtk_pmif.c` 的事务顺序、`mtk_i2c.c` 的 FIFO 限制、`buttons_mtk.c` 的 GPIO 和 PMIC 按键采样。GT7 的 `s3910_mtk.c` 用 GPIO 模拟 SPI。K70U 的 N12 36 使用硬件 SPI6 和 FocalTech，寄存器、引脚、供电和中断均以 MT6989 实机设备树及对应驱动为准。后续可查 `usb_mtk.c` 的 CDC-ACM、CDC-ECM，以及 `cpufreq_mtk.c`、`lvts_mtk.c`、`audio_mtk.c`。GPU 可对照 `mali.c` 和 [BoardMali.cpp](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/blob/6ddd719779eae66210d6b30e01802710fe269f31/patches/xnu-12377/added/iokit/Kernel/BoardMali.cpp) 的 CSF 服务边界。
 - [Dracen-W/MaliMetal](https://github.com/Dracen-W/MaliMetal) 的 [用户态栈](https://github.com/Dracen-W/MaliMetal/tree/2c5840d3bcd362c18a70868f2f7f84d5cef356bf) 可参考 Metal 前端、metal2vulkan 和 PanVK 的接口。该版本面向 Mali-G52 Bifrost v7，G720 的 CSF 提交、同步、缓存一致性和 24B156 兼容性仍需独立验证。
