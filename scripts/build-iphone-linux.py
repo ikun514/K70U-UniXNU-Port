@@ -183,8 +183,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
         require(cpu_compositor and graphics_seconds and graphics_seconds >= 55,
                 "--focal-probe requires a timed CPU compositor build")
     if graphics_seconds is not None:
-        require(fast_reset and 5 <= graphics_seconds <= (300 if cpu_compositor else 55 if mobile_display else 30),
-                "--graphics-seconds requires --fast-reset and 5..30 seconds (55 with --mobile-display, 300 with --cpu-compositor)")
+        require(fast_reset and 5 <= graphics_seconds <= (420 if cpu_compositor else 55 if mobile_display else 30),
+                "--graphics-seconds requires --fast-reset and 5..30 seconds (55 with --mobile-display, 420 with --cpu-compositor)")
     if fast_reset:
         require(ram_var and matching == "trust" and crypto == "source",
                 "fast reset requires --trust-media with --ram-var and source crypto")
@@ -366,7 +366,7 @@ if __name__ == "__main__":
     parser.add_argument("--focal-probe", action="store_true",
                         help="N12 36 lab only, check touch rails and read FT3683 identity via SPI6")
     parser.add_argument("--graphics-seconds", type=int,
-                        help="sample from PID 1 call 4096 for 5-30 seconds (55 max with --mobile-display, 300 with --cpu-compositor), then reset")
+                        help="sample from PID 1 call 4096 for 5-30 seconds (55 max with --mobile-display, 420 with --cpu-compositor), then reset")
     parser.add_argument("--fast-reset", action="store_true",
                         help="F44 lab only, guarded MT6989 reset on panic, PID 1 exit or 8192 calls")
     parser.add_argument("--ram-var", action="store_true", help="build an empty volatile APFS volume with mkapfs and apfsck")

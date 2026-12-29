@@ -19,7 +19,8 @@ static unsigned current(unsigned &counter)
 
 // Reserve pmsg space for late client stacks in extended samples.
 #if defined(ROTHKO_GRAPHICS_SECONDS) && ROTHKO_GRAPHICS_SECONDS > 110
-constexpr unsigned denseCalls = ROTHKO_GRAPHICS_SECONDS > 210 ? 1024 : 2048;
+constexpr unsigned denseCalls = ROTHKO_GRAPHICS_SECONDS > 300 ? 512 :
+                                ROTHKO_GRAPHICS_SECONDS > 210 ? 1024 : 2048;
 #else
 constexpr unsigned denseCalls = 4096;
 #endif
@@ -135,7 +136,17 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "APPSTART") || same(kind, "APPCALL") || same(kind, "APPERROR") ||
                same(kind, "LIVE")) {
         static unsigned samples;
-        if (!same(kind, "WINDOW") && next(samples) > 2850) return 0;
+        if (!same(kind, "WINDOW") && next(samples) > 2850) {
+#if defined(ROTHKO_GRAPHICS_SECONDS) && ROTHKO_GRAPHICS_SECONDS > 300
+            // Reserve 3 roles per census after the shared budget is exhausted.
+            static unsigned lateLive;
+            unsigned role = unsigned(a & 255);
+            if (!same(kind, "LIVE") || (role != 1 && role != 2 && role != 20) ||
+                next(lateLive) > 96) return 0;
+#else
+            return 0;
+#endif
+        }
     } else if (same(kind, "MPOWER") || same(kind, "MWAIT")) {
         static unsigned powers, waits;
         if (next(same(kind, "MPOWER") ? powers : waits) > 8) return 0;

@@ -438,6 +438,9 @@ LONG_WINDOW = r"""
 int main() {
     regs[0] = 125; regs[1] = 51200; cacheWdt = regs;
     assert(rothkoWindow() == ROTHKO_GRAPHICS_SECONDS);
+#if ROTHKO_GRAPHICS_SECONDS > 300
+    static_assert(denseCalls == 512);
+#endif
     rothkoMapLabLog();
     ROTHKO_MARK("UFSIN!");
     auto key = rothkoLsPath("/private/var/mobile/Library/Caches/private-name");
@@ -492,9 +495,21 @@ int main() {
     rothkoTrace35("LSWORK", (119ULL << 32) | 512, 220, 1ULL << 32);
     rothkoTrace35("LSWPC", (119ULL << 32) | 512, 0, 0x190000024ULL);
     fwrite(page+3, 1, page[1], stdout);
+#if ROTHKO_GRAPHICS_SECONDS > 300
+    for (unsigned i = 0; i < 2850; ++i) rothkoTrace35("CENSUS", i, 0, 0);
+    unsigned before = page[1];
+    rothkoTrace35("LIVE", (417u << 8) | 19, 111, 0);
+    assert(before == page[1]);
+    for (unsigned i = 0; i < 96; ++i) rothkoTrace35("LIVE", (417u << 8) | 20, 239, 0);
+    assert(page[1] > before);
+    before = page[1];
+    rothkoTrace35("LIVE", (420u << 8) | 20, 239, 0);
+    assert(page[1] == before);
+#endif
     finalHeader = now / 1000;
     armedTries = 5;
-    const unsigned cap = ROTHKO_GRAPHICS_SECONDS > 210 ? 30 : ROTHKO_GRAPHICS_SECONDS > 110 ? 20 : ROTHKO_GRAPHICS_SECONDS > 55 ? 10 : 7;
+    const unsigned cap = ROTHKO_GRAPHICS_SECONDS == 420 ? 42 : ROTHKO_GRAPHICS_SECONDS == 301 ? 31 :
+                         ROTHKO_GRAPHICS_SECONDS > 210 ? 30 : ROTHKO_GRAPHICS_SECONDS > 110 ? 20 : ROTHKO_GRAPHICS_SECONDS > 55 ? 10 : 7;
     for (unsigned i = 0; i <= cap; ++i) {
         now += 10000000000ULL;
         rothkoEventReturn(i + 1, 0);
@@ -701,7 +716,7 @@ def run(compiler):
         source.write_text("#define ROTHKO_FAST_RESET 1\n#define ROTHKO_GRAPHICS_SECONDS 20\n" + HOST + log + RESET)
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         assert subprocess.check_output([exe]).replace(b"\r\n", b"\n") == pilot
-        for seconds in (55, 80, 110, 210, 300):
+        for seconds in (55, 80, 110, 210, 300, 301, 420):
             cpu = "#define ROTHKO_CPU_COMPOSITOR 1\n" if seconds >= 80 else ""
             source.write_text(cpu + f"#define ROTHKO_FAST_RESET 1\n#define ROTHKO_GRAPHICS_SECONDS {seconds}\n"
                               "#define ROTHKO_MOBILE_DISPLAY 1\n" + HOST + log + LONG_WINDOW)

@@ -516,3 +516,9 @@ FTBUS 记录时钟选择和门控，FTPINS 为 SPI 功能号、复位和中断�
 0033 在 DEVELOPMENT 且启用 ROTHKO_CACHE_TRACE 时，仅对 VM_WIMG_RT 且 is_dram_addr 成立的映射选用已有的 CACHE_ATTRINDX_WRITECOMB。使用普通非缓存内存，可供 CPU 合成器做非对齐向量写。保留非 DRAM 分支、外设类型与原有 NX/PXN。F46n 只有故障地址和指令，尚不能证明该地址属于 RT 映射。
 
 SpringBoard 或 backboardd 遇到 EL0 数据对齐中止时，APPATTR 只记录 S1E0R 翻译的属性字节或失败状态。attr=256 时看 fsc，成功时 attr 为十进制，例如 68 对应 0x44。此采样不读取目标内容，不记录物理地址，也不改变异常投递。FTHEAD、FTGRID 单独限额共 40 条。对照时核对首笔 FTSEND、后续 MCOMMIT 和现场反馈，不能以 handleReport 成功代替界面验证。
+
+### F46p 单核 420 秒实触
+
+在 F46o 基础上包含 e1f1916 的 0034。保持单核、--fast-reset、--boot-frame、--mobile-display、--cpu-compositor、--focal-probe、--focal-start 和 --focal-hid，将 --graphics-seconds 设为 420。首轮须满足 resetReady() 且 armedTries=5。末个缓存头之后，每隔至少 10 秒且 PID 1 有有效进展才可续期，最多 42 次，续期截止于末个缓存头后 435 秒。其它尝试仍最多 3 次。硬件超时值不变。窗口从 PID 1 第 4096 次调用起计，独立于末个缓存头，须核对 WINDOW 末标与 RESET CRC。
+
+超过 300 秒的窗口保留前 512 次密集调用，原普查预算用尽后另留 96 条 LIVE 给 SpringBoard、backboardd 和 Setup。FTHID 第 4 步结果保留低三位，增加 0x8 表示轮询时在触摸设备子树见到 IOHIDEventServiceUserClient，不能单独证明 backboardd 消费了事件。

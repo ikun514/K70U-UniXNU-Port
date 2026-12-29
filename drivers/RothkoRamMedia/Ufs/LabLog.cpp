@@ -163,8 +163,9 @@ extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned lon
 // rothko DT watchdog@1c00b000 (mt6989-wdt, mt6589-wdt). Match the
 // shipping mtk_wdt_ping. Never change mode, length or reset configuration.
 // PID 1 can service the cache window only on a new numbered header.
-// After the last header, permit up to three additional reloads on positive
-// kevent_id results or successful PID 1 spawn returns, all within 45 seconds of the final cache reload.
+// After the last header, positive kevent_id results or successful PID 1
+// spawns allow three reloads by default. Only the first armed display
+// attempt can use the extended budget in rothkoEventProgress.
 static volatile uint32_t *cacheWdt;
 #if defined(ROTHKO_FAST_RESET)
 static unsigned priorTries, armedTries;
@@ -349,8 +350,10 @@ static void rothkoEventProgress(unsigned call)
     // Keep the original hardware timeout and stop feeding on stalled IPC.
 #if defined(ROTHKO_FAST_RESET) && defined(ROTHKO_MOBILE_DISPLAY) && ROTHKO_GRAPHICS_SECONDS > 30
 #if defined(ROTHKO_CPU_COMPOSITOR) && ROTHKO_GRAPHICS_SECONDS > 55
-    constexpr unsigned budget = ROTHKO_GRAPHICS_SECONDS > 210 ? 30 :
+    constexpr unsigned budget = ROTHKO_GRAPHICS_SECONDS > 300 ? (ROTHKO_GRAPHICS_SECONDS + 9) / 10 :
+                                ROTHKO_GRAPHICS_SECONDS > 210 ? 30 :
                                 ROTHKO_GRAPHICS_SECONDS > 110 ? 20 : 10;
+    static_assert(budget <= 42, "CPU display sample exceeds 420 seconds");
     const unsigned cap = resetReady() && armedTries == 5 ? budget : 3;
 #else
     const unsigned cap = resetReady() && armedTries == 5 ? 7 : 3;

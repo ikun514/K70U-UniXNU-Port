@@ -54,6 +54,9 @@ unsigned children(IORegistryEntry *parent, unsigned depth)
         if (child->metaCast("IOHIDInterface")) flags |= 1;
         if (child->metaCast("IOHIDEventDriver")) flags |= 2;
         if (child->metaCast("IOHIDEventService")) flags |= 4;
+        // A client in this subtree is stronger evidence than driver binding.
+        // It does not identify the receiving process or prove dispatch.
+        if (child->metaCast("IOHIDEventServiceUserClient")) flags |= 8;
         flags |= children(child, depth - 1);
     }
     it->release();

@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "F46p permits 420 seconds only for the timed CPU compositor with fast reset. Includes 0034.",
   "0034 follows the F46o image. The iPhone resolver includes the Setup relaunch sampler.",
   "F46o registers patch 0033 after the F46m block trace, guarded by DEVELOPMENT and ROTHKO_CACHE_TRACE.",
   "Add 0028-secondary-mmu-stages.patch for the same two-core experiment. All 131 patches replayed.",
@@ -173,6 +174,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46p keeps hardware watchdog configuration intact. After the final cache header, allow 42 progress renewals for the first armed 420 s run only.",
   "F46o retains the e759131 firmware handoff. APPATTR reports the user mapping type on a display alignment fault.",
   "F46n keeps e759131 and the existing F44 handoff. New FTHEAD and FTGRID records use the existing pmsg writer.",
   "F46i returned automatically to Android A in 579 seconds. B counters zero. One 410031 byte first boot log with valid CRC.",
@@ -578,6 +580,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46p reduces dense call logging to 512 in extended windows to preserve pmsg capacity. No storage format changes.",
   "F46o gives FTHEAD and FTGRID a separate 40-record budget in the media trace. No storage path changes.",
   "F46n changes the optional HID poller built alongside RothkoRamMedia. No storage command, mount or on-disk format changes.",
   "Existing media snapshot reads the same aligned secondary phase and affinity words.",
@@ -875,6 +878,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46p retains the F46o single-core CPU compositor and first-commit gate. Allow 420 seconds for late Setup.",
   "F46o recorded 40 swaps, 39 commits and five matching dual-buffer readbacks. backboardd PID 65 still present at 297 s.",
   "F46n backboardd faulted before the first HID send. F46o tests whether normal non-cacheable RT RAM permits the CoreGraphics vector writes.",
   "F46n maps the FT3683 grid to a portrait 1220 x 2712 panel. Android physical sweeps confirmed increasing X and Y with no swap or inversion.",
@@ -1101,6 +1105,7 @@ inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Optional --focal-probe --focal-start --focal-hid on N12 36. Only submit after IOHID binding and a valid SPI frame."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
+  "F46p adds bit 8 to the FTHID step 4 mask if an IOHIDEventServiceUserClient is present below the digitizer.",
   "F46n submitted 42 successful HID reports across five real contacts. F46o recorded HID binding 7. At least 512 reads, 18 matrix samples, nine sampled peaks of 5 to 9 and no FTSEND.",
   "F46m activated IOHIDDevice, IOHIDInterface, IOHIDEventDriver and IOHIDEventService. All 19 sampled headers were 0x5f. No input delivered.",
   "Android A FT3683 in host processing mode uses A5 5F while idle and touched. A 17 x 37 signed big-endian difference grid starts at byte 64. F46n tracks a single peak with 300/220 hysteresis and a weighted neighborhood.",
@@ -1214,6 +1219,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46p requires --fast-reset --graphics-seconds 420 --cpu-compositor and the same strict 214 plus 50 branches.",
   "0034 changes diagnostic sampling only. Both F46o tests use 112539c without 0034.",
   "F46o adds 0033 to the selected series and the arm64e patch resolver. Keep 214 base and 50 HID branches.",
   "F46n uses the F46m --focal-hid package recipe and extends the host decoder for 16-byte headers and grid peak samples.",
@@ -1506,6 +1512,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F46p reserves 96 additional late LIVE samples for SpringBoard, backboardd and Setup. Host trace tests cover 301 and 420 seconds.",
   "0034 rebinds the Setup receiver to the first BSD caller on relaunch. Frames must match the sampled thread. Receive sequences and the capture limit span launches.",
   "F46o completed 300 s with a valid trace CRC. No KSTATE, APPTRAP or APPFAULT. Setup PID 207 watchdog termination, PID 239 alive at 297 s.",
   "F46o samples the translated memory type on a terminal display alignment fault. APPATTR attr=256 means translation failed. The physical address is not logged.",
