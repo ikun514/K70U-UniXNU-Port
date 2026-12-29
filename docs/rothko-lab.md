@@ -871,3 +871,17 @@ SpringBoard 标号 57 至 92 的八次接收快照均为 259，栈仍经 Control
 SpringBoard 标号 72、77、82、85 的接收序号均为 260。栈仍经 ControlCenterServices +0xed10、CoreServices +0x2b598 和同步 XPC。六个 AddContext 入口均为上下文 404250905、owner 65（backboardd）。门控 0x80010，六次 0xf7。无 MSURFOP 0、MFBOP 4/5、MSWAP 或 MCOMMIT。启动图两层读回各 51,849 个非黑像素，pulse=5。
 
 PID 1 满 85 秒，末次 #17645 为 75 返回 0。HS-G1 104.84 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk3s1、DYLD_FLAGS_8、81/81、SYS64K。未见 BREAK、FAIL、REASON 或 K70PAN。13:47:29 从 B 启动，一个起点，首轮 424,415 字节，CRC 正确、剩余 5 次、尾随 0。359 秒 ADB，375 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
+
+### F45o 真机结果
+
+源码 `140bd82`，镜像 `K70U-F45o/boot.lab.bin`。[双进程接收栈](linux-build.md#f45o-比较两个进程的-mach-接收)。原生 24,095,560 字节，严格预链接 93,618,176 字节，0 未解析、0 存根，214 个原生分支与 F45n 一致。AVB 验证 49,856,512 字节。签名镜像差分还原一致。云机和启动盘已删除。仅刷 boot_b，正常切槽。
+
+**lsd 的早期等待是一次同步容器查询。** PID 113 只执行一次，throttle=1、KQ soft/hard=0/0，未见退出。标号 57、62、67 的 LSWAIT 均为接收 37。23 帧用户栈经 _LSServerMain（CoreServices +0x183154）、+0x104030、libsystem_containermanager 的 _container_query_get_result_at_index、container_xpc_send_sync_message 和同步 XPC。标号 62 的 161 次调用在 72 增至 201，调用 192 经 _LSServerMain +0x1833d4（相对 CoreServices 基址）进入 getuid。该等待已结束，无法仅凭栈确定容器查询结果。
+
+标号 77、85 分别为 544、660 次调用。两次 LSLOOK 均为 db/lsd 组失败 2 次、.csstore 组失败 5 次，均为 ENOENT。未观察到组 18。组 19 包含子项，不能将 ENOENT 归为目录本身缺失。空白 RAM 卷上也不能将缺少现成缓存判定为注册失败。
+
+**系统卷累计忙时。** 从请求 65,536 至 131,072，PROGRESS 由 166.888 秒到 196.131 秒，SYSIO 由 91.387 秒到 113.585 秒。区间内共 80,961 块，锁内累计 22.197 秒，占 75.91%。含设备读取、验证、交付。计数覆盖所有进程。下一步在相同窗口对照重复读取的开销。
+
+SpringBoard 标号 52 至 85 的接收仍为 260，栈经 ControlCenterServices +0xed10、CoreServices +0x2b598 和同步 XPC。七个 AddContext 入口均为上下文 4046379901、owner 65（backboardd）。门控 0x80010，五次 0xf7。无 MSURFOP 0、MFBOP 4/5、MSWAP 或 MCOMMIT。启动图两层读回各 51,849 个非黑像素，pulse=5。
+
+PID 1 满 85 秒，末次 #17202 为 398 入口。HS-G1 104.93 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk3s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/32。未见 BREAK、FAIL、REASON 或 K70PAN。14:09:17 从 B 启动，单起点，首轮 426,940 字节，CRC 正确、剩余 5 次、尾随 0。362 秒 ADB，375 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
