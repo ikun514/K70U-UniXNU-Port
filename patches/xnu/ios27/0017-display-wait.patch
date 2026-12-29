@@ -1,7 +1,7 @@
 diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 --- a/bsd/dev/arm/systemcalls.c
 +++ b/bsd/dev/arm/systemcalls.c
-@@ -98,4 +98,186 @@
+@@ -98,4 +98,193 @@
 +/* 24B156 backboardd only. Require an exact return chain and slide,
 + * then the corresponding display vtable. Never emit object addresses. */
 +static void
@@ -138,67 +138,75 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 +	}
 +}
 +
-+/* Sample the first SpringBoard BSD caller. Only report when the same
-+ * thread is still first in the census and waiting for Mach receive.
-+ * No port names, message data or cross-thread stack reads. */
-+static uint64_t sb_tid;
-+static unsigned sb_busy, sb_calls;
-+static struct {
++/* Track the first BSD caller for each service. Record only the caller's
++ * own frames. No port names, XPC payloads or cross-thread stack access. */
++struct rothko_receive_sample {
 +	unsigned seq, trap, options, count, error;
 +	uintptr_t frames[24];
-+} sb_last;
++};
++struct rothko_receiver {
++	uint64_t tid;
++	unsigned busy, calls, reported;
++	struct rothko_receive_sample last;
++};
++static struct rothko_receiver sb_wait, ls_wait;
 +
 +void rothko_sb_receive(unsigned, unsigned);
 +void
 +rothko_sb_receive(unsigned trap, unsigned options)
 +{
-+	if (!(options & 2) || __atomic_load_n(&sb_tid, __ATOMIC_ACQUIRE) != thread_tid(current_thread()) ||
-+	    !rothkoWindow() || sb_calls >= 4096) return;
-+	/* Single writer. Do not hold the snapshot guard while walking the stack. */
-+	__typeof__(sb_last) sample = {};
++	if (!(options & 2)) return;
++	uint64_t tid = thread_tid(current_thread());
++	struct rothko_receiver *r;
++	if (tid == __atomic_load_n(&sb_wait.tid, __ATOMIC_ACQUIRE)) r = &sb_wait;
++	else if (tid == __atomic_load_n(&ls_wait.tid, __ATOMIC_ACQUIRE)) r = &ls_wait;
++	else return;
++	if (!tid || !rothkoWindow() || r->calls >= 4096) return;
++	/* Single writer per service. Walk without holding the snapshot guard. */
++	struct rothko_receive_sample sample = {};
 +	struct backtrace_user_info info = BTUINFO_INIT;
-+	sample.seq = ++sb_calls;
++	sample.seq = ++r->calls;
 +	sample.trap = trap;
 +	sample.options = options & 3;
 +	sample.count = backtrace_user(sample.frames, 24, NULL, &info);
 +	sample.error = (unsigned)info.btui_error;
-+	if (__atomic_exchange_n(&sb_busy, 1, __ATOMIC_ACQUIRE)) return;
-+	sb_last = sample;
-+	__atomic_store_n(&sb_busy, 0, __ATOMIC_RELEASE);
++	if (__atomic_exchange_n(&r->busy, 1, __ATOMIC_ACQUIRE)) return;
++	r->last = sample;
++	__atomic_store_n(&r->busy, 0, __ATOMIC_RELEASE);
 +}
 +
 +static void
-+rothko_sb_report(unsigned pid, unsigned phase, uint64_t first, uint64_t threads)
++rothko_receive_report(struct rothko_receiver *r, unsigned pid, unsigned phase, uint64_t first, uint64_t threads)
 +{
-+	static unsigned reported;
-+	if (!first || first != __atomic_load_n(&sb_tid, __ATOMIC_ACQUIRE) ||
-+	    (threads & 65535) != 2 || __atomic_exchange_n(&sb_busy, 1, __ATOMIC_ACQUIRE)) return;
-+	__typeof__(sb_last) last = sb_last;
-+	__atomic_store_n(&sb_busy, 0, __ATOMIC_RELEASE);
++	if (!first || first != __atomic_load_n(&r->tid, __ATOMIC_ACQUIRE) ||
++	    (threads & 65535) != 2 || __atomic_exchange_n(&r->busy, 1, __ATOMIC_ACQUIRE)) return;
++	struct rothko_receive_sample last = r->last;
++	__atomic_store_n(&r->busy, 0, __ATOMIC_RELEASE);
 +	if (!last.seq) return;
-+	rothkoTrace35("MSBWAIT", ((uint64_t)pid << 32) | phase, last.seq,
++	rothkoTrace35(r == &ls_wait ? "LSWAIT" : "MSBWAIT", ((uint64_t)pid << 32) | phase, last.seq,
 +	    ((uint64_t)last.error << 32) | (last.trap << 16) | (last.options << 8) | last.count);
-+	if (last.seq == reported) return;
-+	reported = last.seq;
++	if (last.seq == r->reported) return;
++	r->reported = last.seq;
 +	for (unsigned i = 0; i < last.count && i < 24; i++)
-+		rothkoTrace35("MSBFRAME", last.seq, i, last.frames[i]);
++		rothkoTrace35(r == &ls_wait ? "LSRECV" : "MSBFRAME", last.seq, i, last.frames[i]);
 +}
 +
  struct rothko_activity {
  	unsigned role, count;
  	uint64_t last, failure;
  	uint64_t send;
-@@ -144,3 +326,9 @@
+@@ -144,3 +333,10 @@
  	uint64_t threads = rothko_thread_sample(proc_task(p), &first);
  	rothkoTrace35("LIVE", (scan->phase << 8) | role, pid, threads);
-+	if (role == 1) rothko_sb_report(pid, scan->phase, first, threads);
++	if (role == 1 || role == 19)
++		rothko_receive_report(role == 1 ? &sb_wait : &ls_wait, pid, scan->phase, first, threads);
 +	if (role == 19 && (scan->phase == 32 || scan->phase == 62 ||
 +	    scan->phase == 77 || scan->phase == 97 || scan->phase == rothkoWindow())) {
 +		extern void rothkoLsEvent(unsigned, unsigned, unsigned, unsigned, unsigned);
 +		rothkoLsEvent(pid, 7, scan->phase, 0, 0);
 +	}
  	if (pid < 512 && __atomic_load_n(&activity[pid].role, __ATOMIC_ACQUIRE) == role) {
-@@ -354,3 +542,19 @@
+@@ -354,3 +550,20 @@
  		if (role != 17 && n == 1) rothkoTrace35("APPSTART", role, pid, code);
 +		if (role == 19 && rothkoWindow() && (n == 192 || n == 320 || n == 512 ||
 +		    n == 768 || n == 1024 || n == 1536 || n == 2048 || n == 4096 || n == 8192)) {
@@ -210,9 +218,10 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 +			for (unsigned i = 0; i < depth && i < 16; i++)
 +				rothkoTrace35("LSWPC", key, i, pcs[i]);
 +		}
-+		if (role == 1 && n == 1 && rothkoWindow()) {
++		if ((role == 1 || role == 19) && n == 1 && rothkoWindow()) {
++			struct rothko_receiver *r = role == 1 ? &sb_wait : &ls_wait;
 +			uint64_t vacant = 0;
-+			(void)__atomic_compare_exchange_n(&sb_tid, &vacant, thread_tid(current_thread()),
++			(void)__atomic_compare_exchange_n(&r->tid, &vacant, thread_tid(current_thread()),
 +			    false, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
 +		}
 +		if (role == 2 && (code == 334 || code == 75)) rothko_display_wait(code);

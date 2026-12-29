@@ -207,7 +207,8 @@ IOReturn RothkoRamMedia::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 blo
             static unsigned requests;
             blocksRead += count;
             ioTime += mach_absolute_time() - began;
-            if (++requests <= 32768 && !(requests % 256)) {
+            ++requests;
+            if (requests <= 16384 ? !(requests % 256) : !(requests % 16384)) {
                 uint64_t ns;
                 absolutetime_to_nanoseconds(ioTime, &ns);
                 rothkoTrace35("SYSIO", requests, blocksRead, ns / 1000);

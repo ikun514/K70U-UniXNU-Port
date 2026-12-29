@@ -48,7 +48,8 @@ using thread_state_t = void *;
 struct arm_saved_state_t { uintptr_t pc, regs[27]; };
 static MockThread th;
 static thread_t current_thread() { return &th; }
-static uint64_t thread_tid(thread_t) { return 65; }
+static uint64_t mockTid = 65;
+static uint64_t thread_tid(thread_t) { return mockTid; }
 static uintptr_t get_saved_state_pc(arm_saved_state_t *s) { return s->pc; }
 static uintptr_t get_saved_state_reg(arm_saved_state_t *s, unsigned i) { return s->regs[i]; }
 static uintptr_t get_saved_state_sp(arm_saved_state_t *) { return 0x10000; }
@@ -251,14 +252,23 @@ int main() {
         assert(rothko_context_hit(&cpu));
     }
     assert(!th.machine.DebugData);
-    sb_tid = 65;
+    sb_wait.tid = 65;
+    ls_wait.tid = 66;
     rothko_sb_receive(47, 1);
-    assert(!sb_calls);
+    assert(!sb_wait.calls && !ls_wait.calls);
     rothko_sb_receive(47, 3);
-    rothko_sb_report(29, 52, 67, 2);
-    rothko_sb_report(29, 52, 65, 1);
-    rothko_sb_report(29, 57, 65, 2);
-    rothko_sb_report(29, 62, 65, 2);
+    rothko_receive_report(&sb_wait, 29, 52, 67, 2);
+    rothko_receive_report(&sb_wait, 29, 52, 65, 1);
+    rothko_receive_report(&sb_wait, 29, 57, 65, 2);
+    rothko_receive_report(&sb_wait, 29, 62, 65, 2);
+    mockTid = 66;
+    rothko_sb_receive(47, 2);
+    rothko_receive_report(&ls_wait, 114, 62, 65, 2);
+    rothko_receive_report(&ls_wait, 114, 62, 66, 1);
+    rothko_receive_report(&ls_wait, 114, 67, 66, 2);
+    rothko_receive_report(&ls_wait, 114, 72, 66, 2);
+    assert(sb_wait.calls == 1 && ls_wait.calls == 1);
+    mockTid = 65;
     assert(rothkoJobId("/Applications/Setup.app/Setup") == 3014272336u);
     assert(!rothkoJobId("/Applications/Setup.app/SetupOther"));
     rothkoTrace35("MSLIMIT", 8192, 8192, 32768);
@@ -548,7 +558,7 @@ def run(compiler):
         probe = probe[:probe.index("\n+#endif")]
         # Only the separate reset tests enable the real graphics timer.
         sample += "\n#define rothkoWindow() 80\n" + "\n".join(line[1:] for line in probe.splitlines())
-        sb = patch[patch.index("+static uint64_t sb_tid;"):patch.index("\n struct rothko_activity {")]
+        sb = patch[patch.index("+struct rothko_receive_sample {"):patch.index("\n struct rothko_activity {")]
         sample += "\n" + "\n".join(line[1:] for line in sb.splitlines())
         sample += "\n#undef rothkoWindow\n"
         source.write_text("#define ROTHKO_MOBILE_DISPLAY 1\n" + HOST + log + RENDER + sample + MAIN)
@@ -602,6 +612,10 @@ def run(compiler):
         assert "MWORDS query=64 hit=6 sp170=0x8 spf0=0x10000000000" in lines
         assert "MCTX query=64 hit=13 offset=0x5fb80 context=37 owner=29 source=1 root=1" in lines
         assert "MCTX query=512 hit=6 offset=0x5fabc context=37 owner=29 source=1 root=1" in lines
+        assert [s for s in lines if s.startswith(("LSWAIT ", "LSRECV "))] == [
+            "LSWAIT pid=114 seconds=67 receive=1 trap=47 options=2 frames=1 error=0",
+            "LSRECV receive=1 index=0 pc=0x190000124",
+            "LSWAIT pid=114 seconds=72 receive=1 trap=47 options=2 frames=1 error=0"]
         assert [s for s in lines if s.startswith("MSB")] == [
             "MSBWAIT pid=29 seconds=57 receive=1 trap=47 options=3 frames=1 error=0",
             "MSBFRAME receive=1 index=0 pc=0x190000124",

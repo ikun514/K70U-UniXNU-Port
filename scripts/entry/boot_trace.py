@@ -70,6 +70,8 @@ FIELDS = {
     "LSSTACK": "pid frames error",
     "LSFRAME": "pid index pc",
     "LSTRAP": "pid pc esr",
+    "LSWAIT": "pid seconds receive trap options frames error",
+    "LSRECV": "receive index pc",
     "MSBWAIT": "pid seconds receive trap options frames error",
     "MSBFRAME": "receive index pc",
     "MARM": "query stage detail",
@@ -285,7 +287,7 @@ def decode(log):
                      "usr", "library", "other", "relative", "system-catalog", "lsd-dir", "csstore")
             if group < len(roots):
                 label += " " + roots[group]
-        if kind == "MSBWAIT":
+        if kind in ("MSBWAIT", "LSWAIT"):
             stamp, seq, meta = words
             words = [stamp >> 32, stamp & 0xffffffff, seq, (meta >> 16) & 65535,
                      (meta >> 8) & 255, meta & 255, meta >> 32]
