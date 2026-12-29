@@ -885,3 +885,17 @@ PID 1 满 85 秒，末次 #17645 为 75 返回 0。HS-G1 104.84 MiB/s，ACCEPT�
 SpringBoard 标号 52 至 85 的接收仍为 260，栈经 ControlCenterServices +0xed10、CoreServices +0x2b598 和同步 XPC。七个 AddContext 入口均为上下文 4046379901、owner 65（backboardd）。门控 0x80010，五次 0xf7。无 MSURFOP 0、MFBOP 4/5、MSWAP 或 MCOMMIT。启动图两层读回各 51,849 个非黑像素，pulse=5。
 
 PID 1 满 85 秒，末次 #17202 为 398 入口。HS-G1 104.93 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk3s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/32。未见 BREAK、FAIL、REASON 或 K70PAN。14:09:17 从 B 启动，单起点，首轮 426,940 字节，CRC 正确、剩余 5 次、尾随 0。362 秒 ADB，375 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
+
+### F45p 真机结果
+
+源码 `4319eb4`，镜像 `K70U-F45p/boot.lab.bin`。[只读索引页复用](linux-build.md#f45p-对照只读索引页的重复传输)。原生 24,095,872 字节，严格预链接 93,618,176 字节，0 未解析、0 存根，214 个原生分支与 F45o 一致。AVB 验证 49,856,512 字节。签名镜像差分还原一致。云机和启动盘已删除。仅刷 boot_b，正常切槽。
+
+RAWIO 327,680 次请求中命中 298,988 次（91.24%）。SystemOS 第 65,536 至 131,072 次请求间锁内累计时间从 F45o 的 22.197 秒降至 13.208 秒，本轮占区间 64.41%。两轮块数分别为 80,961 和 79,640，不是完全相同的访问序列。首个 lsd 到标号 32 已有 629 次调用，47 时为 7,053 次。调用 4,096 的栈为 CoreServices +0x1a1178 → +0x1a04a0 → CoreServicesStore 的 _CSStoreGarbageCollect → ftello → lseek。
+
+**新的退出原因是 jetsam 高水位。** 两次执行均为 throttle=1、KQ soft/hard=0/0。PID 112 和 117 分别在累计 7,053 和 6,773 次调用后以 status=9 退出。末条为 199 和 75，均返回 0。两次 namespace=1、code=2、state=0x80a4、jetsam_flags=0x28000000、CS_KILLED=0，未捕获用户 kill。对照 ac9718f 的 bsd/sys/reason.h 和 kern_memorystatus.h，分别是 OS_REASON_JETSAM 和 JETSAM_REASON_MEMORY_HIGHWATER，与 F45k2 的 2/9 不同。
+
+24B156 系统卷 com.apple.jetsamproperties.V54.plist 的 Version4/Daemon/Override/com.apple.lsd 指定优先级 140、活动软限制 16 MiB、非活动硬限制 12 MiB。当前 ac9718f 的 memorystatus_kill_hiwat_proc 按物理占用与当前生效的 MB 限额比较。尚无退出瞬间的具体占用和生效限额。先保持配置与执行逻辑不变，对照扩大 UEFI 常规内存请求后的行为。
+
+SpringBoard 标号 32 至 85 接收为 260，仍经 ControlCenterServices +0xed10 和 CoreServices +0x2b598。十次 AddContext 入口有两个上下文，owner 都为 65（backboardd）。门控 0x80010，五次 0xf7。未见 MSURFOP 0、MFBOP 4/5、MSWAP 或 MCOMMIT。启动图两层读回各 51,849 个非黑像素，pulse=5。
+
+PID 1 满 85 秒，末次 #17850 为 368 入口。HS-G1 104.83 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk4s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/32。未见 BREAK、FAIL、REASON 或 K70PAN。14:31:17 从 B 启动，单起点，首轮 437,766 字节，CRC 正确、剩余 5 次、尾随 0。350 秒 ADB，365 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。

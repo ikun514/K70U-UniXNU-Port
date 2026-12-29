@@ -137,6 +137,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F45p 437766 bytes with valid CRC, ADB 350 s and Android A ready 365 s. B priority and retries zero.",
   "F45p keeps the existing watchdog, HS-G1 and fast reset configuration.",
   "F45o 426940 bytes, valid CRC. ADB 362 s and Android A 375 s. B retries and priority zero.",
   "F45o retains the F45n watchdog and reset bounds.",
@@ -243,6 +244,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "K70U-F45p/boot.lab.bin. Lsd reached CSStore garbage collection and two high-water kills under the 384 MiB allocation."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "Compiled the actual fetch path and tested hits, collision, failed fill, reinitialization, bounds, RAM access and three read-only providers."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "140bd82da522fdc813e99ae70c105c94c9f560b3", result = "K70U-F45o/boot.lab.bin. Observed a transient synchronous container lookup before LaunchServices registration."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "140bd82da522fdc813e99ae70c105c94c9f560b3", result = "Verified independent sequence numbers, receive filtering, thread identity and stack deduplication for lsd and SpringBoard."},
@@ -468,6 +470,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F45p 298988 raw hits at 327680 requests. SystemOS busy time fell from 22.197 s to 13.208 s over requests 65536 to 131072. HS-G1 104.83 MiB/s and 81/81.",
   "F45p adds 256 volatile raw index slots after the media probes. Every page and data block still goes through VerifiedPair. No verification result is cached.",
   "F45o SystemOS busy time rose 22.197 s over 29.242 s between 65536 and 131072 requests. Five csstore and two db/lsd group ENOENT results by sample 77.",
   "F45o samples cumulative SystemOS busy time at later request counts without changing reads or verification.",
@@ -578,6 +581,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "K70U-F45p/boot.lab.bin. Lsd reached CSStore garbage collection and two high-water kills under the 384 MiB allocation."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "Compiled the actual fetch path and tested hits, collision, failed fill, reinitialization, bounds, RAM access and three read-only providers."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "140bd82da522fdc813e99ae70c105c94c9f560b3", result = "K70U-F45o/boot.lab.bin. Observed a transient synchronous container lookup before LaunchServices registration."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "140bd82da522fdc813e99ae70c105c94c9f560b3", result = "Verified independent sequence numbers, receive filtering, thread identity and stack deduplication for lsd and SpringBoard."},
@@ -710,6 +714,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F45p SpringBoard still at receive 260 in CoreServices +0x2b598 through sample 85. Two distinct AddContext IDs, both from backboardd PID 65. No swap or commit.",
   "F45p retains the 85 s CPU compositor trial, SpringBoard and lsd receiver sampling.",
   "F45o SpringBoard still waiting in CoreServices +0x2b598 at 85 s. Seven AddContext samples all owned by backboardd. No swap or commit.",
   "F45o keeps the SpringBoard receive and compositor probes in the same 85 s experiment.",
@@ -791,8 +796,9 @@ completion = ["Demonstrate sustained updates at native resolution."]
 limits = [
   "Only one XNU frame verified. Sustained iOS compositor output and touch remain unverified.",
 ]
-next_action = ["Measure whether reducing redundant physical reads advances LaunchServices registration and the SpringBoard synchronous reply in the same 85 s window."]
+next_action = ["Request a larger contiguous UEFI allocation with the same kernel and jetsam policy. Check high-water exits, LaunchServices progress and context ownership."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "K70U-F45p/boot.lab.bin. Lsd reached CSStore garbage collection and two high-water kills under the 384 MiB allocation."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "Compiled the actual fetch path and tested hits, collision, failed fill, reinitialization, bounds, RAM access and three read-only providers."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "140bd82da522fdc813e99ae70c105c94c9f560b3", result = "K70U-F45o/boot.lab.bin. Observed a transient synchronous container lookup before LaunchServices registration."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "140bd82da522fdc813e99ae70c105c94c9f560b3", result = "Verified independent sequence numbers, receive filtering, thread identity and stack deduplication for lsd and SpringBoard."},
@@ -976,6 +982,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F45p native 24095872 bytes. Strict 93618176, zero unresolved or stubbed references. 214 branch targets match F45o. AVB verified 49856512 bytes.",
   "F45p host staging, block transport and trace tests passed.",
   "F45o native 24095560 bytes. Strict 93618176, zero unresolved or stubbed references. 214 branch targets match F45n. AVB verified 49856512 bytes.",
   "F45o resolved 122 patches and replayed the dual-process receiver probe.",
@@ -1082,6 +1089,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "K70U-F45p/boot.lab.bin. Lsd reached CSStore garbage collection and two high-water kills under the 384 MiB allocation."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "Compiled the actual fetch path and tested hits, collision, failed fill, reinitialization, bounds, RAM access and three read-only providers."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "140bd82da522fdc813e99ae70c105c94c9f560b3", result = "K70U-F45o/boot.lab.bin. Observed a transient synchronous container lookup before LaunchServices registration."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "140bd82da522fdc813e99ae70c105c94c9f560b3", result = "Verified independent sequence numbers, receive filtering, thread identity and stack deduplication for lsd and SpringBoard."},
@@ -1209,6 +1217,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F45p lsd PIDs 112 and 117 reached 7053 and 6773 calls and exited with OS_REASON_JETSAM / JETSAM_REASON_MEMORY_HIGHWATER (1/2). CS_KILLED clear. Saw CSStore garbage collection.",
   "F45p RAWIO reports cumulative index page requests and transport hits for the two read-only volumes.",
   "F45o lsd PID 113 receive 37 maps to _LSServerMain via container query and synchronous XPC at 57, 62 and 67 s. Progress resumed by 72 s. One exec and 660 calls at 85 s.",
   "F45o captures the first lsd caller's Mach receive stack independently of SpringBoard and reports only while the census still identifies that waiting thread.",
@@ -1319,6 +1328,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "K70U-F45p/boot.lab.bin. Lsd reached CSStore garbage collection and two high-water kills under the 384 MiB allocation."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "4319eb4887e1cf2ef82b4805563e1ab5704c25f3", result = "Compiled the actual fetch path and tested hits, collision, failed fill, reinitialization, bounds, RAM access and three read-only providers."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "140bd82da522fdc813e99ae70c105c94c9f560b3", result = "K70U-F45o/boot.lab.bin. Observed a transient synchronous container lookup before LaunchServices registration."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "140bd82da522fdc813e99ae70c105c94c9f560b3", result = "Verified independent sequence numbers, receive filtering, thread identity and stack deduplication for lsd and SpringBoard."},
