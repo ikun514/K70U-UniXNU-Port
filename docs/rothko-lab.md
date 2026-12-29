@@ -839,3 +839,23 @@ PID 1 满 80 秒，最后 #18560，系统调用 368 入口。HS-G1 104.90 MiB/s�
 **尚未确认同步调用返回。** SpringBoard 第 62、67、72、77、80 秒均为接收序号 262，解析仍为 ControlCenterServices +0xed10 → CoreServices +0x2b598 → xpc_connection_send_message_with_reply_sync。六次 AddContext 入口均为上下文 847675299，owner=65（backboardd），没有观察到 SpringBoard 的顶层上下文。门控 0x80010，五次清理 0xf7。未见 MSURFOP 0、MFBOP 4/5、MSWAP 或 MCOMMIT。两层读回各 51,849 个非黑像素，pulse=5。
 
 PID 1 满 80 秒，最后 #16712，系统调用 368 入口。HS-G1 104.85 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk5s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。未见 BREAK、FAIL、REASON 或 K70PAN。12:08:02 从 B 启动，单起点，首轮 415,169 字节，CRC 正确、剩余 5 次、尾随 0。356 秒 ADB，372 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
+
+### F45m 真机结果
+
+源码 `62fdb69`，镜像 `K70U-F45m/boot.lab.bin`。[存活进程的采样点](linux-build.md#f45m-观察仍存活的-launchservices)。原生 24,095,336 字节，严格预链接 93,618,176 字节，0 未解析、0 存根，214 个原生分支与 F45l 一致。AVB 验证 49,856,512 字节。完整签名镜像与基于 F45l 的本机差分还原结果逐字节一致。云机和启动盘已删除。仅刷 boot_b，正常切槽。
+
+**lsd 已进入注册流程。** 唯一一次成功执行为 PID 109，throttle=1，KQ soft/hard=0/0。标号 17 至 92 均存活，未见其 CHILD 或 LSEXIT。标号 77 的快照累计 661 次调用，最近八次失败均为 ENOENT，路径分组为 System/Library 四条、其他绝对路径四条。标号 92 增至 1,915 次，之后仍有采样。
+
+| 调用序号 | 24B156 用户栈 |
+|---|---|
+| 192、512 | CoreServices 的 _LSServerMain |
+| 768 | _LSCreateRegistrationData → CFPropertyListCreateDeepCopy |
+| 1024 | _LSCreateRegistrationData → CFBundleGetInfoDictionary |
+| 1536 | _LSPlistDataGetValueForKey → _CFPropertyListCreateFiltered |
+| 2048 | CFBundleCopyResourceURLForLocalization → open_nocancel |
+
+SpringBoard 标号 57 至 92 的八次接收快照均为 259，栈仍经 ControlCenterServices +0xed10、CoreServices +0x2b598 和同步 XPC。八个 AddContext 入口均为上下文 4046318904、owner 65（backboardd）。门控 0x80010，五次 0xf7。无 MSURFOP 0、MFBOP 4/5、MSWAP 或 MCOMMIT。启动图两层读回各 51,849 个非黑像素，pulse=5。
+
+**110 秒窗口未完成。** 首轮 434,584 字节，一个起点，SLOT 剩余 5 次，未见结束标记或 CRC。第十次续期在 234.478 秒，PID 1 最后 #19302 为 368 入口，258.957 秒。时间差符合看门狗到期，不能直接确认复位源。HS-G1 104.81 MiB/s，ACCEPT、SYS_MOUNT_OK: /dev/disk5s1、DYLD_FLAGS_8、81/81、SYS64K、RAMVAR 8/0/31。未见 BREAK、FAIL、REASON 或 K70PAN。12:29:53 从 B 启动，736 秒 ADB，752 秒 Android A 完成，Enforcing，A 成功、B 优先级和次数归零。
+
+离线核对 246 项首次安装种子，存在 db/lsd 目录（501:501、0755），31 项 RAM 布局未包含它。系统卷存在 /System/Library/CoreServices/com.apple.launchservices.lsd.csdb（999,884 字节）。CoreServices 含 /var/db/lsd/com.apple.lsdidentifiers.plist、/private/var/db/lsd/com.apple.lsdschemes.plist 字符串。现有失败快照不能确认访问顺序或缺目录是否阻塞同步回复。
