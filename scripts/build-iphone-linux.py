@@ -408,7 +408,7 @@ if __name__ == "__main__":
                         help="F44 only, snapshot MT6989 USB0 and UFS capabilities then request early CRC reset")
     parser.add_argument("--fast-reset", action="store_true",
                         help="F44 lab only, guarded MT6989 reset on panic, PID 1 exit or 8192 calls")
-    parser.add_argument("--ram-var-mib", type=int, choices=(128, 256), default=128,
+    parser.add_argument("--ram-var-mib", type=int, choices=(128, 192, 256), default=128,
                         help="capacity of the volatile --ram-var APFS container (default 128 MiB)")
     parser.add_argument("--ram-var", action="store_true", help="build an empty volatile APFS volume with mkapfs and apfsck")
     parser.add_argument("--audit-crypto", choices=("source", "prelinked"), default="source")

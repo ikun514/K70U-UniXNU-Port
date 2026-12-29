@@ -576,6 +576,6 @@ MAIR 记录首个缓存头时的 MAIR_EL1。0037 在用户对齐错误且 AT 成
   --lab-transport-probe --lab-acm --live-acm --lab-g3 --small-reads
 ```
 
-F46z 使用默认 128 MiB，F46aa 选择 256 MiB。构建器通过 mkapfs 创建新卷，运行 apfsck，检查 NXSB 逻辑块数，将卷容量写到 UfsConfig.h，只把非零种子页打入内核。设备端整卷预分配，重启后不保留。通过 RAMDIR2 的 capacity_mib 确认实机容量。小块缓存另占 64 MiB，位于 SystemOS 校验层下方。
+F46z 使用默认 128 MiB，F46aa 选择 256 MiB。F46ab 使用 `--ram-var-mib 192`，移除 `--small-reads`，将两项合计预分配恢复为 192 MiB。构建器通过 mkapfs 创建新卷，运行 apfsck，检查 NXSB 逻辑块数，将卷容量写到 UfsConfig.h，只把非零种子页打入内核。设备端整卷预分配，重启后不保留。通过 RAMDIR2 的 capacity_mib 确认实机容量。小块缓存另占 64 MiB，位于 SystemOS 校验层下方。
 
 回 A 后用 `python scripts/entry/window_summary.py PMSG` 汇总显示、Setup、触控和异常，再运行 `python scripts/entry/check_smp.py PMSG --cpus 8` 核对 CRC、开始和结束标记及各核计数。以 WINDOW 起点计首帧，检查 MCOMMIT 的 nonblack 与 pulse、MREAD 的 different，按 PID 对照 Setup 的 APPSTART、LIVE 与 CHILD。FTSEND 返回 0 表示 HID 接收报告，控件级响应仍须与操作者观察对应。

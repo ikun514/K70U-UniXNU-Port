@@ -160,7 +160,7 @@ def run(compiler):
     with tempfile.TemporaryDirectory() as tmp:
         cpp = Path(tmp) / "var.cpp"
         exe = cpp.with_suffix(".exe")
-        for mib in (128, 256):
+        for mib in (128, 192, 256):
             cpp.write_text(f"#define ROTHKO_VAR_BYTES {mib << 20}U\n" + HOST + body + MAIN)
             subprocess.run([*compiler, "-std=c++17", cpp, "-o", exe], check=True)
             subprocess.run([exe], check=True)
