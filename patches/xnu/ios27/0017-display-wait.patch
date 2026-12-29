@@ -105,7 +105,7 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 +		unsigned sequence = __atomic_add_fetch(counter, 1u, __ATOMIC_RELAXED);
 +		if (site == 1082 && rothkoWindow() && (sequence == 1 || sequence == 2 ||
 +		    sequence == 64 || sequence == 512 || sequence == 1024 ||
-+		    sequence == 1536 || sequence == 2048)) {
++		    sequence == 1536 || sequence == 2048 || sequence == 3072 || sequence == 4096)) {
 +			extern void rothko_context_arm(const uintptr_t *, unsigned, unsigned, unsigned);
 +			uintptr_t pcs[8] = {0};
 +			struct backtrace_user_info bt = BTUINFO_INIT;
@@ -188,13 +188,27 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
  	unsigned role, count;
  	uint64_t last, failure;
  	uint64_t send;
-@@ -144,3 +326,4 @@
+@@ -144,3 +326,8 @@
  	uint64_t threads = rothko_thread_sample(proc_task(p), &first);
  	rothkoTrace35("LIVE", (scan->phase << 8) | role, pid, threads);
 +	if (role == 1) rothko_sb_report(pid, scan->phase, first, threads);
++	if (role == 19 && (scan->phase == 77 || scan->phase == 97 || scan->phase == 110)) {
++		extern void rothkoLsEvent(unsigned, unsigned, unsigned, unsigned, unsigned);
++		rothkoLsEvent(pid, 7, scan->phase, 0, 0);
++	}
  	if (pid < 512 && __atomic_load_n(&activity[pid].role, __ATOMIC_ACQUIRE) == role) {
-@@ -354,3 +537,9 @@
+@@ -354,3 +541,19 @@
  		if (role != 17 && n == 1) rothkoTrace35("APPSTART", role, pid, code);
++		if (role == 19 && rothkoWindow() && (n == 192 || n == 320 || n == 512 ||
++		    n == 768 || n == 1024 || n == 1536 || n == 2048 || n == 4096 || n == 8192)) {
++			uintptr_t pcs[16] = {0};
++			struct backtrace_user_info info = BTUINFO_INIT;
++			unsigned depth = backtrace_user(pcs, 16, NULL, &info);
++			uint64_t key = ((uint64_t)pid << 32) | n;
++			rothkoTrace35("LSWORK", key, code, ((uint64_t)depth << 32) | (unsigned)info.btui_error);
++			for (unsigned i = 0; i < depth && i < 16; i++)
++				rothkoTrace35("LSWPC", key, i, pcs[i]);
++		}
 +		if (role == 1 && n == 1 && rothkoWindow()) {
 +			uint64_t vacant = 0;
 +			(void)__atomic_compare_exchange_n(&sb_tid, &vacant, thread_tid(current_thread()),

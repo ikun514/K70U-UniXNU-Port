@@ -427,6 +427,9 @@ int main() {
     rothkoTrace35("LSFLAGS", 119, 1, 0xffffffffU);
     rothkoLsEvent(118, 6, 0, 0, 0);
     rothkoLsEvent(119, 6, 0, 0, 0);
+    rothkoLsEvent(119, 7, 110, 0, 0);
+    rothkoTrace35("LSWORK", (119ULL << 32) | 512, 220, 1ULL << 32);
+    rothkoTrace35("LSWPC", (119ULL << 32) | 512, 0, 0x190000024ULL);
     fwrite(page+3, 1, page[1], stdout);
     finalHeader = now / 1000;
     armedTries = 5;
@@ -615,8 +618,8 @@ def run(compiler):
         source.write_text("#define ROTHKO_FAST_RESET 1\n#define ROTHKO_GRAPHICS_SECONDS 20\n" + HOST + log + RESET)
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         assert subprocess.check_output([exe]).replace(b"\r\n", b"\n") == pilot
-        for seconds in (55, 80):
-            cpu = "#define ROTHKO_CPU_COMPOSITOR 1\n" if seconds == 80 else ""
+        for seconds in (55, 80, 110):
+            cpu = "#define ROTHKO_CPU_COMPOSITOR 1\n" if seconds >= 80 else ""
             source.write_text(cpu + f"#define ROTHKO_FAST_RESET 1\n#define ROTHKO_GRAPHICS_SECONDS {seconds}\n"
                               "#define ROTHKO_MOBILE_DISPLAY 1\n" + HOST + log + LONG_WINDOW)
             subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
@@ -633,6 +636,9 @@ def run(compiler):
             assert sum(l.startswith("LSKERN ") for l in ls) == 20
             assert "LSSEND pid=118 delivery=1 flavor=4 kill_caller=1" in ls
             assert "LSSEND pid=119 delivery=0 flavor=7 kill_caller=-1" in ls
+            assert "LSLIVE pid=119 seconds=110 calls=0" in ls
+            assert "LSWORK pid=119 calls=512 syscall=220 frames=1 error=0" in ls
+            assert "LSWPC pid=119 calls=512 index=0 pc=0x190000024" in ls
             assert "LSLAST pid=118 calls=10 syscall=169 error=13" in ls
             assert [l for l in ls if l.startswith("LSFAIL ")] == [
                 f"LSFAIL pid=118 seq={i} syscall=169 operation={i} error=13" for i in range(3, 11)]

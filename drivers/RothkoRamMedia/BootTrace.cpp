@@ -128,10 +128,13 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "APPSTART") || same(kind, "APPCALL") || same(kind, "APPERROR") ||
                same(kind, "LIVE")) {
         static unsigned samples;
-        if (!same(kind, "WINDOW") && next(samples) > 640) return 0;
+        if (!same(kind, "WINDOW") && next(samples) > 920) return 0;
     } else if (same(kind, "MPOWER") || same(kind, "MWAIT")) {
         static unsigned powers, waits;
         if (next(same(kind, "MPOWER") ? powers : waits) > 8) return 0;
+    } else if (same(kind, "LSWORK") || same(kind, "LSWPC") || same(kind, "LSLIVE")) {
+        static unsigned work;
+        if (next(work) > 170) return 0;
     } else if (same(kind, "SPAWNLIM")) {
         static unsigned limits;
         if (next(limits) > 192) return 0;
@@ -146,11 +149,11 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         if (next(lsEvents) > 608) return 0;
     } else if (same(kind, "MSBWAIT") || same(kind, "MSBFRAME")) {
         static unsigned reports, frames;
-        if (same(kind, "MSBWAIT") ? next(reports) > 20 : next(frames) > 384) return 0;
+        if (same(kind, "MSBWAIT") ? next(reports) > 24 : next(frames) > 480) return 0;
     } else if (same(kind, "MARM") || same(kind, "MCTX") || same(kind, "MWORDS") ||
                same(kind, "MSEED") || same(kind, "MGATE") || same(kind, "MLIST")) {
         static unsigned contexts;
-        if (next(contexts) > 288) return 0;
+        if (next(contexts) > 360) return 0;
     } else if (same(kind, "MUPDATE")) {
         static unsigned updates;
         if (next(updates) > 8) return 0;
@@ -400,6 +403,11 @@ extern "C" void rothkoLsEvent(unsigned pid, unsigned event, unsigned a, unsigned
             (Word(a) << 32) | (Word(b) << 1) | 1, false, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
         break;
     }
+    case 7:
+        rothkoTrace35("LSLIVE", pid, a, current(h->calls));
+        h->failures.dump("LSFAIL", pid);
+        h->paths.dump("LSPATH", pid);
+        break;
     case 6:
         rothkoTrace35("LSLAST", pid, current(h->calls), __atomic_load_n(&h->last, __ATOMIC_ACQUIRE));
         rothkoTrace35("LSSEND", pid, __atomic_load_n(&h->delivery, __ATOMIC_ACQUIRE),

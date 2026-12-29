@@ -150,8 +150,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
     if boot_frame:
         require(graphics_seconds is not None, "--boot-frame requires timed graphics sampling")
     if graphics_seconds is not None:
-        require(fast_reset and 5 <= graphics_seconds <= (80 if cpu_compositor else 55 if mobile_display else 30),
-                "--graphics-seconds requires --fast-reset and 5..30 seconds (55 with --mobile-display, 80 with --cpu-compositor)")
+        require(fast_reset and 5 <= graphics_seconds <= (110 if cpu_compositor else 55 if mobile_display else 30),
+                "--graphics-seconds requires --fast-reset and 5..30 seconds (55 with --mobile-display, 110 with --cpu-compositor)")
     if fast_reset:
         require(ram_var and matching == "trust" and crypto == "source",
                 "fast reset requires --trust-media with --ram-var and source crypto")
@@ -302,7 +302,7 @@ if __name__ == "__main__":
     parser.add_argument("--boot-frame", action="store_true",
                         help="submit one XNU boot picture on the verified N12 36 panel")
     parser.add_argument("--graphics-seconds", type=int,
-                        help="sample from PID 1 call 4096 for 5-30 seconds (55 max with --mobile-display, 80 with --cpu-compositor), then reset")
+                        help="sample from PID 1 call 4096 for 5-30 seconds (55 max with --mobile-display, 110 with --cpu-compositor), then reset")
     parser.add_argument("--fast-reset", action="store_true",
                         help="F44 lab only, guarded MT6989 reset on panic, PID 1 exit or 8192 calls")
     parser.add_argument("--ram-var", action="store_true", help="build an empty volatile APFS volume with mkapfs and apfsck")

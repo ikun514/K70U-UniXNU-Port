@@ -55,6 +55,9 @@ FIELDS = {
     "MPOWER": "sample waiting s0 s1 s2 s3 s4 s5 mode2c3 saved75e0 flags140",
     "MWAIT": "selector options result",
     "SPAWNLIM": "pid bytes crashes throttle soft hard",
+    "LSWORK": "pid calls syscall frames error",
+    "LSWPC": "pid calls index pc",
+    "LSLIVE": "pid seconds calls",
     "LSKERN": "pid index offset",
     "LSEXIT": "pid namespace code",
     "LSFLAGS": "pid csflags valid validated killed sender",
@@ -253,6 +256,12 @@ def decode(log):
         if kind == "MSTACK":
             key, site, status = words
             words = [key >> 32, key & 0xffffffff, site, status >> 32, status & 0xffffffff]
+        if kind == "LSWORK":
+            key, code, info = words
+            words = [key >> 32, key & 0xffffffff, code, info >> 32, info & 0xffffffff]
+        if kind == "LSWPC":
+            key, index, pc = words
+            words = [key >> 32, key & 0xffffffff, index, pc]
         if kind == "SPAWNLIM":
             words = [v for pair in words for v in (pair >> 32, pair & 0xffffffff)]
         if kind == "LSFLAGS":
