@@ -168,7 +168,7 @@ IOPATH 表明路径查询是否返回对象，IOCHILD 只说明子项迭代器�
 - 加载 IOSurface 并等待 IOSurfaceRoot。检查 IOMobileGraphicsFamily 的 IOMobileFramebufferLegacy 元类与实例大小。子类 NativeLegacyDisplay 必须同时匹配 IOMobileFramebuffer。IOService 提供者 NativeGOPFramebuffer 在 arm-io 下以 gop-display 发布 device_type=display-subsystem、dot-pitch=446、dot-pitch-float 约 445.614。IOMFBNumLayers 中 MaxNumLayers 为 1。默认 IOSurface 为 1220×2712、BGRA、每行 4992 字节。这些是本次实验的输入，尚未逐一证明为必要条件。
 - 保留原生 `IOReturn newUserClient(task_t, void *, UInt32, IOUserClient **)`。覆写槽 313 的 `bool validateSwap(const OriginalLegacySwapRequest *)` 与槽 307 的 `void kickSwapQueue()`。仅处理单层无变换全屏且几何、像素格式和内存范围校验通过的请求。只读映射 IOSurface，逐行复制并镜像到两个缓冲，复核面板状态后提交，再从原生队列取出并调用槽 312 的 `completeCurrentSwap()`。不提供 GPU 加速或独立垂直同步时钟。
 - MOBILE 1 是 AppleKeyStore 启动，3 至 7 检查 IOSurface、元类、实例、父节点和 probe，8 至 12 记录尺寸、默认表面、发布、供电和启动结果。另查 SERVICES 匹配、MCLIENT 打开、MSWAP 请求、MCOMMIT 序号与非黑像素数及硬件触发结果。MOBILE 14 代表调用了完成方法。开机图不计入换帧，触发也不能证明屏幕内容。各类别限 48 条。
-- 复用 AppleKeyStoreState 的 AppleKeyStore 和原有用户客户端。实验室临时 Data 完成 `RAMVAR 8/0/31` 才允许打开。AKSSTATE 1 拒绝，2 打开，3 记录选择器和返回值。只提供 0、7、14、17、35 的握手及空白临时系统状态，锁状态取 0。KeyOperationsAvailable 为 false。不提供密钥、口令和持久化操作。未改 AUTH 或所有者信任。
+- 复用 AppleKeyStoreState 的 AppleKeyStore 和原有用户客户端。实验室临时 Data 完成目录和用户记录初始化后才允许打开。F45m 及以前要求 `RAMVAR 8/0/31`，F45n 起要求 `RAMVAR 8/0/32`。AKSSTATE 1 拒绝，2 打开，3 记录选择器和返回值。只提供 0、7、14、17、35 的握手及空白临时系统状态，锁状态取 0。KeyOperationsAvailable 为 false。不提供密钥、口令和持久化操作。未改 AUTH 或所有者信任。
 
 主机用 `python drivers/RothkoRamMedia/Test/test_mobile.py DITING zig cc`、`test_trace.py zig cc`、`python3 drivers/NativeKeyStoreEvents/test_closed_boundary.py`。已准备的内核树中另跑 `UNIXNU_XNU_ARCH=arm64e UNIXNU_IOS_VERSION=27.2 CCC_OVERRIDE_OPTIONS=+-Wno-error=missing-designated-field-initializers python3 scripts/build-arm-driver.py AppleKeyStoreState`。Clang 24 的 XNU 分配器宏缺字段告警与集成构建同级处理。
 
@@ -311,6 +311,14 @@ SPAWNLIM 记录传入长度和传给原生逻辑的各项数值。结合 SPAWN�
 CPU 合成实验支持显式选择 110 秒图形窗口，保留 55 和 80 秒选择。喂狗上限仍为 10 次。LSWORK 和 LSWPC 在 lsd 的系统调用计数达到指定值时记录调用号和用户栈，采样点为 192、320、512、768、1024、1536、2048、4096、8192。LSLIVE 在第 77、97、110 秒输出最近的失败环形记录，关联其后的 LSFAIL 和 LSPATH。相邻快照可能重叠，同一事件不能重复计数。LSLIVE 与 LSEXIT 分开判读。
 
 比较 MSBWAIT 的接收序号及 MSBFRAME 调用栈，同时按 MCTX 的 owner 区分提交方。进程存活或系统调用数增加均不能单独证明同步回复已返回。
+
+### F45n 核对 LaunchServices 目录和查找结果
+
+重新执行 `python scripts/entry/var_input.py DITING OS.dmg first-var.tar.gz --inspect --layout LAYOUT.json` 导出到新文件。24B156 的 23 项元数据比旧布局多 db/lsd（501:501、0755），打包仍固定校验导出文件，补齐原有 9 个目录后共 32 项。只在 RAM APFS 创建。未复制 LaunchServices 数据库，未改变机内策略包。
+
+LSLIVE 在 32、62、77、97 和窗口结束时采样，以实际到达的标号为准。LSLOOK 是该 PID 在 namei 常规返回点的分类累计值。found 表示成功且有叶节点，noleaf 表示成功但没有叶节点，failed 是返回错误次数，last_error 保留最近错误。计数按字段独立读取。ATFD 特殊短路和无法取得初始路径的操作未覆盖。成功查找不能证明数据已读取或文件已成功写入。
+
+组 18 为系统卷 CoreServices 下指定的 com.apple.launchservices.lsd.csdb，19 为 /var/db/lsd 本身及子项（含 /private 前缀），20 为其余以 .csstore 结尾的路径。其他组沿用 LSPATH。namei 内只更新内存，按进程普查输出，不记录路径原文。
 
 ## 单独检查公开设备树
 

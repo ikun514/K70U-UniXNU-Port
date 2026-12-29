@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "F45n requires a newly exported 23-row startup layout with the 24B156 lsd directory.",
   "F45m allows an explicit 110 s CPU compositor window.",
   "F45l verified the 24B156 spawn layout fix on device. No changes to limit enforcement, trust, power or SwapWait.",
   "F45l translates 24B156 arm64 256-byte spawn attributes at import. It preserves limit enforcement and the legacy layout for other lengths.",
@@ -70,6 +71,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "e86f73cdb0fd9c8bcdaa21979c91f003818af796", result = "Trace replay passed including exact RAM completion, namei result classes and path component boundaries. New export compared to the original 22 rows."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "62fdb693876b81d8c44acb1a0234c3c4c35f2544", result = "Trace replay passed at 55, 80 and 110 seconds, including the ten reload cap and new lsd records."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "K70U-F45l/boot.lab.bin. lsd relaunch loop cleared, LaunchServices synchronous reply pending at cutoff."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "Compiled actual import branch with distinct throttle, KQ limits and memory cap. Native fallback, copyin failure and trace replay passed."},
@@ -131,6 +133,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F45n keeps the existing reset and watchdog limits.",
   "F45m partial first attempt, no trailer, ten reloads. ADB 736 s, Android A ready 752 s with B retries and priority zero.",
   "F45m keeps the existing ten reload cap.",
   "F45l first attempt 415169 bytes with valid CRC. ADB 356 s, Android A 372 s. B retries and priority zero.",
@@ -232,6 +235,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "e86f73cdb0fd9c8bcdaa21979c91f003818af796", result = "Trace replay passed including exact RAM completion, namei result classes and path component boundaries. New export compared to the original 22 rows."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "62fdb693876b81d8c44acb1a0234c3c4c35f2544", result = "K70U-F45m/boot.lab.bin. Registration work in progress, no evidence of synchronous reply through sample 92."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "62fdb693876b81d8c44acb1a0234c3c4c35f2544", result = "Trace replay passed at 55, 80 and 110 seconds, including the ten reload cap and new lsd records."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "K70U-F45l/boot.lab.bin. lsd relaunch loop cleared, LaunchServices synchronous reply pending at cutoff."},
@@ -452,6 +456,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F45n adds only db/lsd (501:501, 0755) to the fixed startup export, for 32 RAM directories including the original nine additions.",
   "F45m RAMVAR 8/0/31. The 24B156 first-boot seed contains mobile-owned db/lsd, missing from the RAM layout. System CoreServices contains a 999884-byte com.apple.launchservices.lsd.csdb.",
   "F45m keeps the existing in-memory var layout and owner media.",
   "F45l HS-G1 104.85 MiB/s, ACCEPT, disk5s1, 81/81, SYS64K and RAMVAR 8/0/31.",
@@ -557,6 +562,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "e86f73cdb0fd9c8bcdaa21979c91f003818af796", result = "Trace replay passed including exact RAM completion, namei result classes and path component boundaries. New export compared to the original 22 rows."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "62fdb693876b81d8c44acb1a0234c3c4c35f2544", result = "K70U-F45m/boot.lab.bin. Registration work in progress, no evidence of synchronous reply through sample 92."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "62fdb693876b81d8c44acb1a0234c3c4c35f2544", result = "Trace replay passed at 55, 80 and 110 seconds, including the ten reload cap and new lsd records."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "K70U-F45l/boot.lab.bin. lsd relaunch loop cleared, LaunchServices synchronous reply pending at cutoff."},
@@ -684,6 +690,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F45n retains the requirement that all RAM directories and the user record store are ready before enabling the state client.",
   "F45m SpringBoard receive 259 still in CoreServices +0x2b598 through sample 92. Eight AddContext samples all owned by backboardd. No swap or commit.",
   "F45m adds later SpringBoard receive samples to track LaunchServices progress.",
   "F45l lsd survived, but SpringBoard receive 262 still mapped to CoreServices +0x2b598 through 80 s. Six AddContext samples belonged to backboardd alone. No swap or commit.",
@@ -762,6 +769,7 @@ limits = [
 ]
 next_action = ["Measure lsd access to the system catalog and writable database paths during registration. Verify the synchronous reply and SpringBoard context ownership."]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "e86f73cdb0fd9c8bcdaa21979c91f003818af796", result = "Trace replay passed including exact RAM completion, namei result classes and path component boundaries. New export compared to the original 22 rows."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "62fdb693876b81d8c44acb1a0234c3c4c35f2544", result = "K70U-F45m/boot.lab.bin. Registration work in progress, no evidence of synchronous reply through sample 92."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "62fdb693876b81d8c44acb1a0234c3c4c35f2544", result = "Trace replay passed at 55, 80 and 110 seconds, including the ten reload cap and new lsd records."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "K70U-F45l/boot.lab.bin. lsd relaunch loop cleared, LaunchServices synchronous reply pending at cutoff."},
@@ -940,6 +948,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F45n resolves 122 patches and pins the new layout export.",
   "F45m native 24095336 bytes. Strict 93618176, zero unresolved or stubbed references. 214 branch targets match F45l. AVB verified 49856512 bytes.",
   "F45m resolved 122 patches for the extended trace.",
   "F45l native 24095144 bytes, strict 93618176 with no unresolved or stubbed references, 214 targets match F45k. AVB verified 49856512 bytes.",
@@ -1041,6 +1050,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "e86f73cdb0fd9c8bcdaa21979c91f003818af796", result = "Trace replay passed including exact RAM completion, namei result classes and path component boundaries. New export compared to the original 22 rows."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "62fdb693876b81d8c44acb1a0234c3c4c35f2544", result = "K70U-F45m/boot.lab.bin. Registration work in progress, no evidence of synchronous reply through sample 92."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "62fdb693876b81d8c44acb1a0234c3c4c35f2544", result = "Trace replay passed at 55, 80 and 110 seconds, including the ten reload cap and new lsd records."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "K70U-F45l/boot.lab.bin. lsd relaunch loop cleared, LaunchServices synchronous reply pending at cutoff."},
@@ -1163,6 +1173,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F45n counts regular namei exits with a leaf, without a leaf and with an error by path group. Lookup does not establish successful file I/O.",
   "F45m one lsd PID 109. Call 768 in _LSCreateRegistrationData, 1024 reading bundle information, 1536 reading plist data and 2048 looking up localized resources.",
   "F45m captures lsd syscall stacks and recent lookup failures independently of exit.",
   "F45l lsd PID 110 exec once, 256-byte attributes, throttle 1 and KQ soft/hard 0/0. Alive from 32 through 77 s, 157 calls at 67 s and 533 at 77 s. No lsd exit recorded.",
@@ -1268,6 +1279,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "e86f73cdb0fd9c8bcdaa21979c91f003818af796", result = "Trace replay passed including exact RAM completion, namei result classes and path component boundaries. New export compared to the original 22 rows."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "62fdb693876b81d8c44acb1a0234c3c4c35f2544", result = "K70U-F45m/boot.lab.bin. Registration work in progress, no evidence of synchronous reply through sample 92."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "62fdb693876b81d8c44acb1a0234c3c4c35f2544", result = "Trace replay passed at 55, 80 and 110 seconds, including the ten reload cap and new lsd records."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5ca29f44a20e5cc7bbe961f076d101957a851122", result = "K70U-F45l/boot.lab.bin. lsd relaunch loop cleared, LaunchServices synchronous reply pending at cutoff."},
