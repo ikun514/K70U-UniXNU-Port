@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "F46a fixed 2560 MiB window, 3 exclusion slots. Upstream window-memory-excluded-ranges applied after 123 iPhone patches. No outside adoption.",
   "F45t uses the same 384 MiB and 85 s settings as F45s.",
   "F45s pins 0020-lsd-footprint after the spawn layout fix in both checked patch lists.",
   "F45r requested 512 MiB using the same F45p kernel. No allocation confirmation. Use the verified 384 MiB request for further tests.",
@@ -79,6 +80,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "e569690be8e23df7d1ba9feab0a1f592b497eb58", result = "125 patches applied. RAM Data block tests and synthetic 64-bit EFI map trace passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "985b51fe0ba6b843007eedbbb99b8c9e6232551d", result = "Actual seed and storage paths tested for holes, multi-page writes, partial allocation failure, cleanup, last block, overflow, short buffer and read-only providers."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "Synthetic trace replay passed for limits including signed -1, priority, available pages, high-water selection and pressure thresholds."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "2914566ebe0bb4c7b205904b1c0112c469acd106", result = "K70U-F45r/boot.lab.bin. No F44 start in returned pmsg. Neither larger request produced a usable XNU trace."},
@@ -149,6 +151,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46a requires the separate e759131 board overlay, two checked extents of the 12 GiB unit, and a 64 MiB gap around DRAMC. The 24 GiB driver stays out.",
   "F45t preserves the 384 MiB allocation, watchdog and reset behavior.",
   "F45s 445601 bytes, valid CRC. ADB 362 s and Android A 378 s. B retries and priority zero.",
   "F45s returns to the verified F45p allocation and 85 s timer.",
@@ -263,6 +266,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "e569690be8e23df7d1ba9feab0a1f592b497eb58", result = "125 patches applied. RAM Data block tests and synthetic 64-bit EFI map trace passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "985b51fe0ba6b843007eedbbb99b8c9e6232551d", result = "Actual seed and storage paths tested for holes, multi-page writes, partial allocation failure, cleanup, last block, overflow, short buffer and read-only providers."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "K70U-F45s/boot.lab.bin. Confirmed lsd above its 16 MiB active soft limit while the system was below its soft page threshold."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "Synthetic trace replay passed for limits including signed -1, priority, available pages, high-water selection and pressure thresholds."},
@@ -496,6 +500,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F45t stopped after host tests without flashing. F46a restored F45s eager RAM Data with unchanged HS-G1, owner trust and media.",
   "F45t keeps 8192 logical blocks in volatile Data and allocates memory for nonzero seed pages and writes. Empty pages read as zero. No UFS writes.",
   "F45s returned to 384 MiB with RAMVAR 8/0/32. Available memory at two high-water selections fell 2187 and 4221 pages below the pressure threshold.",
   "F45s retains the RAM volume and F45p transport settings.",
@@ -612,6 +617,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "e569690be8e23df7d1ba9feab0a1f592b497eb58", result = "125 patches applied. RAM Data block tests and synthetic 64-bit EFI map trace passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "985b51fe0ba6b843007eedbbb99b8c9e6232551d", result = "Actual seed and storage paths tested for holes, multi-page writes, partial allocation failure, cleanup, last block, overflow, short buffer and read-only providers."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "K70U-F45s/boot.lab.bin. Confirmed lsd above its 16 MiB active soft limit while the system was below its soft page threshold."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "Synthetic trace replay passed for limits including signed -1, priority, available pages, high-water selection and pressure thresholds."},
@@ -750,6 +756,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46a retains F45s display sampling and 85 s timer.",
   "F45t retains the SpringBoard receive, context and swap probes.",
   "F45s SpringBoard receive 259 still in CoreServices +0x2b598 at 85 s. Fifteen AddContext samples all from backboardd. No swap or commit.",
   "F45s retains the two receiver and context owner probes.",
@@ -837,6 +844,7 @@ limits = [
 ]
 next_action = ["Reduce resident RAM volume cost without changing capacity or jetsam policy. Check lsd high-water selection and SpringBoard synchronous reply."]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "e569690be8e23df7d1ba9feab0a1f592b497eb58", result = "125 patches applied. RAM Data block tests and synthetic 64-bit EFI map trace passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "985b51fe0ba6b843007eedbbb99b8c9e6232551d", result = "Actual seed and storage paths tested for holes, multi-page writes, partial allocation failure, cleanup, last block, overflow, short buffer and read-only providers."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "K70U-F45s/boot.lab.bin. Confirmed lsd above its 16 MiB active soft limit while the system was below its soft page threshold."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "Synthetic trace replay passed for limits including signed -1, priority, available pages, high-water selection and pressure thresholds."},
@@ -1024,6 +1032,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46a ADT 16372 bytes within 16 KiB, prior 384/512 MiB controls 16168 bytes each. No change to AppOS alignment.",
   "F45t host media staging, trace replay and block I/O tests passed.",
   "F45s native 24096120 bytes. Strict 93618176, zero unresolved or stubbed references. 214 branch targets match F45p. AVB verified 49856512 bytes.",
   "F45s resolved 123 patches with the pinned 24B156 profile.",
@@ -1138,6 +1147,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "e569690be8e23df7d1ba9feab0a1f592b497eb58", result = "125 patches applied. RAM Data block tests and synthetic 64-bit EFI map trace passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "985b51fe0ba6b843007eedbbb99b8c9e6232551d", result = "Actual seed and storage paths tested for holes, multi-page writes, partial allocation failure, cleanup, last block, overflow, short buffer and read-only providers."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "K70U-F45s/boot.lab.bin. Confirmed lsd above its 16 MiB active soft limit while the system was below its soft page threshold."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "Synthetic trace replay passed for limits including signed -1, priority, available pages, high-water selection and pressure thresholds."},
@@ -1273,6 +1283,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "EFIRUN measures the pre-extension conventional and aligned maxima. EFISPAN and EFIHOLE describe the loaded window.",
   "F45t VARPAGES reports resident 4 KiB pages and logical capacity alongside process footprint samples.",
   "F45s lsd footprint 18035520 and 18051776 bytes against 16777216 bytes. Priority 140, active/inactive 16/12 MiB. Both selected PIDs exited with reason 1/2.",
   "F45s records the original lsd physical footprint and current threshold operands plus available pages before high-water handling. Logs emitted after list unlock.",
@@ -1391,6 +1402,7 @@ next_action = [
   "Verify the inherited N12 36 scanout. Separate visible XNU boot output from IOMobileFramebuffer clients and touch delivery.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "e569690be8e23df7d1ba9feab0a1f592b497eb58", result = "125 patches applied. RAM Data block tests and synthetic 64-bit EFI map trace passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "985b51fe0ba6b843007eedbbb99b8c9e6232551d", result = "Actual seed and storage paths tested for holes, multi-page writes, partial allocation failure, cleanup, last block, overflow, short buffer and read-only providers."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "K70U-F45s/boot.lab.bin. Confirmed lsd above its 16 MiB active soft limit while the system was below its soft page threshold."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "7ff25dbf641ec96ea5225d3b3e57c3c37f64fe15", result = "Synthetic trace replay passed for limits including signed -1, priority, available pages, high-water selection and pressure thresholds."},

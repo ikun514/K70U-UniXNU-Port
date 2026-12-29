@@ -350,11 +350,23 @@ RAWIO 每 16,384 次索引页请求记录累计请求数、命中数和是否已
 
 LSHIWAT 记录原高水位判断使用的两个字节数。LSBAND 记录优先级、活动和非活动限额（MiB）、比较时的可用页。LSPRESS 记录系统软阈值和临界阈值（页）。只在进程列表解锁后输出。进程被选中后内核还可能先回收内存，必须核对同一 PID 的 LSEXIT 和 CHILD 才能确认退出。
 
-### F45t 降低 RAM Data 常驻占用
+### F45t 降低 RAM Data 常驻占用（暂停）
+
+仅完成主机验证，未刷机。F46a 从 `c3f1772` 起恢复 F45s 的整卷预分配，以便单独测量物理内存变化。
 
 仍向 APFS 提供 8,192 个 4 KiB 块，逻辑容量 32 MiB。内存中保留 64 KiB 页表，初始化时只分配种子中非零的块。未分配页读零。写入时先为整个请求补齐缺页，分配在设备锁外完成，安装时重新检查槽位。分配失败时不复制请求数据，已安装的空页保留到设备释放。原有两个 UFS 提供者和 AppOS 继续只读。
 
 VARPAGES 报告采样时已安装的页数和逻辑块数。字节成本还包括页表和分配器开销。对照 LSFOOT、LSHIWAT、LSEXIT 和 MEMORY，确认临时卷占用与进程退出的关系。没有调整系统压力阈值或进程限额。
+
+### F46a 跨空洞窗口
+
+`966c370` 的 RELEASE 不含 RothkoHighMemDxe。MemoryMapLib 静态表中 24 段 Conv 合计约 1373 MiB，最大 Free 03a 为 [0x48a00000, 0x66f00000)，485 MiB。原 DarwinBoot `e27fa7b` 的 AllocateWindow 合并相邻常规段，然后从向上对齐 32 MiB 的起点加内核偏移。剩余长度不够就跳过，不调用 AllocatePages。若 GetMap 成功且没有候选，返回 EFI_OUT_OF_RESOURCES。F45q 的 768 MiB 和 F45r 的 512 MiB 都超过静态上限。两次旧启动没有记录 GetMemoryMap 或 EFI 状态码。
+
+[Silicium-Rothko 板级说明](https://github.com/ikun514/Silicium-Rothko/tree/e759131/Platforms/Xiaomi/rothkoPkg) 给出构建步骤。先在 Android A 核对 12 GiB 机型的 FDT、保留表和含嵌套项的 /proc/iomem。独立固件在读完输入后复测原始常规内存段，再校验当次 LK FDT 和 GCD。仅发布 [0x16c000000, 0x1be000000) 与 [0x1c2000000, 0x220000000)，避开 0x1bfffe000 的 DRAMC 保留页。禁止直接套用原 24 GiB 地址表。
+
+复用 F45s 的内核选项。打包增加 `--window-mib 2560`，指定 `SILICIUM_UEFI-e759131-release.fd`。原 ADT 追加等价于 `owned_memory_excluded_ranges=3` 的全零表、起点下限和空报告，禁用自动扩窗。表值由 DarwinBoot 根据 ExitBootServices 接受的内存图填写。0021 原样取自 UniXNU `988d8aff` 的 `profiles/os/macos-27.3-26C5035r/patches/xnu-12377/window-memory-excluded-ranges.patch`。两段都可在同一窗口内使用，本轮不接收窗口外的页。
+
+EFIRUN 是扩展前最大段起点、长度、各候选中最大的对齐后容量。EFISPAN 是选择的基址和跨度。EFIHOLE 是排除范围。核对 MEMORY 的 max_bytes 与扣除空洞后的字节数相等，并以此判断是否达到 2 GiB。再对照 LSFOOT、LSHIWAT、LSEXIT、SpringBoard 接收栈、MCTX 归属及 MSWAP / MCOMMIT。
 
 ## 单独检查公开设备树
 
