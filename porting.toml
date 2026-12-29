@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "0034 follows the F46o image. The iPhone resolver includes the Setup relaunch sampler.",
   "F46o registers patch 0033 after the F46m block trace, guarded by DEVELOPMENT and ROTHKO_CACHE_TRACE.",
   "Add 0028-secondary-mmu-stages.patch for the same two-core experiment. All 131 patches replayed.",
   "F46i adds the Setup process name to the timed census. All 130 pinned patches apply.",
@@ -1209,6 +1210,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "0034 changes diagnostic sampling only. Both F46o tests use 112539c without 0034.",
   "F46o adds 0033 to the selected series and the arm64e patch resolver. Keep 214 base and 50 HID branches.",
   "F46n uses the F46m --focal-hid package recipe and extends the host decoder for 16-byte headers and grid peak samples.",
   "F46i 24116376 native and 93618176 prelinked bytes, 214 branches, local AVB verified 49881088 bytes.",
@@ -1500,6 +1502,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "0034 rebinds the Setup receiver to the first BSD caller on relaunch. Frames must match the sampled thread. Receive sequences and the capture limit span launches.",
   "F46o completed 300 s with a valid trace CRC. No KSTATE, APPTRAP or APPFAULT. Setup PID 207 watchdog termination, PID 239 alive at 297 s.",
   "F46o samples the translated memory type on a terminal display alignment fault. APPATTR attr=256 means translation failed. The physical address is not logged.",
   "F46m Setup receive 215 traced to MCFeatureAutoLockTime=300 with a port wait. 440 was QuartzCore snapshot synchronization. 444 was RunningBoard assertion acquisition with TH_RUN at all six samples. F46n trace replay passed with FTHEAD and FTGRID.",
@@ -1639,7 +1642,7 @@ limits = [
   "SETWAIT records the latest receive. The registered thread ID survived Setup relaunch and excluded PID 239 from the receive samples.",
 ]
 next_action = [
-  "Rebind the Setup receiver on relaunch, discard stale stacks and sample the actual main thread state alongside the latest receive.",
+  "Verify that a relaunched Setup gets a new SETWAIT with its own PID and stack. Compare LIVE thread state with the latest receive.",
 ]
 evidence = [
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "112539cd67b3deef7ad73b1f51dc20c21249d734", result = "K70U-F46o/boot.lab.bin. 300 s, CRC OK. No KSTATE, APPTRAP or APPFAULT. Setup PID 207 watchdog termination, PID 239 alive at 297 s."},

@@ -48,6 +48,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0031-block-descriptor-pac.patch",
     "patches/xnu/ios27/0032-action-block-trace.patch",
     "patches/xnu/ios27/0033-dram-rt-normal.patch",
+    "patches/xnu/ios27/0034-setup-relaunch.patch",
 )
 
 

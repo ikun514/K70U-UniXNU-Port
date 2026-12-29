@@ -1,0 +1,64 @@
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -267,6 +267,7 @@
+ /* Track the first BSD caller for each service. Record only the caller's
+  * own frames. No port names, XPC payloads or cross-thread stack access. */
+ struct rothko_receive_sample {
++	uint64_t tid;
+ 	unsigned seq, trap, options, count, error;
+ 	uintptr_t frames[24];
+ };
+@@ -288,16 +289,20 @@
+ 	else if (tid == __atomic_load_n(&ls_wait.tid, __ATOMIC_ACQUIRE)) r = &ls_wait;
+ 	else if (tid == __atomic_load_n(&setup_wait.tid, __ATOMIC_ACQUIRE)) r = &setup_wait;
+ 	else return;
+-	if (!tid || !rothkoWindow() || r->calls >= 65536) return;
+-	/* Single writer per service. Walk without holding the snapshot guard. */
++	if (!tid || !rothkoWindow() || __atomic_load_n(&r->calls, __ATOMIC_RELAXED) >= 65536) return;
++	/* Walk outside the guard. A replacement Setup can register during the walk. */
+ 	struct rothko_receive_sample sample = {};
+ 	struct backtrace_user_info info = BTUINFO_INIT;
+-	sample.seq = ++r->calls;
++	sample.tid = tid;
++	sample.seq = __atomic_add_fetch(&r->calls, 1u, __ATOMIC_RELAXED);
++	if (sample.seq > 65536) return;
+ 	sample.trap = trap;
+ 	sample.options = options & 3;
+ 	sample.count = backtrace_user(sample.frames, 24, NULL, &info);
+ 	sample.error = (unsigned)info.btui_error;
+ 	if (__atomic_exchange_n(&r->busy, 1, __ATOMIC_ACQUIRE)) return;
+-	r->last = sample;
++	if (tid == __atomic_load_n(&r->tid, __ATOMIC_ACQUIRE)) {
++		r->last = sample;
++	}
+ 	__atomic_store_n(&r->busy, 0, __ATOMIC_RELEASE);
+ }
+@@ -312,7 +317,7 @@
+ 	(void)threads;
+ 	struct rothko_receive_sample last = r->last;
+ 	__atomic_store_n(&r->busy, 0, __ATOMIC_RELEASE);
+-	if (!last.seq) return;
++	if (!last.seq || last.tid != first) return;
+ 	rothkoTrace35(r == &setup_wait ? "SETWAIT" : r == &ls_wait ? "LSWAIT" : "MSBWAIT", ((uint64_t)pid << 32) | phase, last.seq,
+ 	    ((uint64_t)last.error << 32) | (last.trap << 16) | (last.options << 8) | last.count);
+ 	if (last.seq == r->reported) return;
+@@ -607,9 +612,15 @@
+ 		}
+ 		if ((role == 1 || role == 19 || role == 20) && n == 1 && rothkoWindow()) {
+ 			struct rothko_receiver *r = role == 20 ? &setup_wait : role == 1 ? &sb_wait : &ls_wait;
+-			uint64_t vacant = 0;
+-			(void)__atomic_compare_exchange_n(&r->tid, &vacant, thread_tid(current_thread()),
+-			    false, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
++			if (r == &setup_wait) {
++				/* Rebind after a watchdog relaunch. Keep sequence numbers unique
++				 * across PIDs because SETFRAME carries only the sequence. */
++				__atomic_store_n(&r->tid, thread_tid(current_thread()), __ATOMIC_RELEASE);
++			} else {
++				uint64_t vacant = 0;
++				(void)__atomic_compare_exchange_n(&r->tid, &vacant, thread_tid(current_thread()),
++				    false, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
++			}
+ 		}
+ 		if (role == 2 && (code == 334 || code == 75)) rothko_display_wait(code);
+ 	}
