@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46o](#f46o-检查首帧后的对齐异常与触摸)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46o 复测](#f46o-复测与首帧条件)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1086,3 +1086,15 @@ Windows Zig cc 运行 test_focal_stream.cpp、test_trace.py 通过。按约 40 m
 - Setup 以 PID 239 重启，257..297 秒均有 LIVE，未见新的 SETWAIT。0017、0023 和 0029 中的接收采样器只在 tid 为零时登记首线程，输出还要求与登记的 tid 一致。下一版需要在进程更替时重新登记，并隔离上个 PID 的调用记录。
 
 补查 F46n 的 Android 坐标回放。按原始缓冲时间戳去重，对峰值至少 300 且满足邻域条件的帧，取最近 12 ms 内的有效触摸坐标。两侧时钟以首个候选样本对齐，在 ±35 ms 内按 1 ms 步长寻找最多匹配数。偏移修正 −12..−9 ms 时均配对 136 帧，质心和 Android 坐标的绝对差中位数为 X 18.3..18.6、Y 11.5..11.8 像素，最大差分别为 73.4、61.1 像素。时间配对和滑动速度会影响差值。节点中心插值理论上距底边至少约 37 像素，需分别测量按钮命中和边缘手势。
+
+### F46o 复测与首帧条件
+
+机主确认首轮错过触摸窗口。复测前在 Android A 对照完整 boot_b，仍为 112539c 的 K70U-F46o/boot.lab.bin，SHA-256 同上。只重新激活 B 槽并重启，没有刷写分区镜像。ADB 566 秒，Android A 579 秒，Enforcing。单起点 pmsg 400,214 字节，CRC 正确、尾随 0。ACCEPT、SYS_MOUNT_OK /dev/disk5s1、RAMVAR 8/0/197、81/81。WINDOW 300 秒结束时 call=78393、state=1。KSTATE、APPTRAP、APPFAULT 均为 0。
+
+**机主看到标志或黑屏，已实触。** backboardd PID 65 至少存活至 292 秒，MSWAP、MCOMMIT 均为 0。芯片 ID 36 83，FTHID step=3 result=1。RothkoTouch 的 tick 在首次提交前每 250 ms 重新排队，未进入 poll。没有 step=4、FTSCAN、FTRX、FTSEND，不能据此评价触点识别率。
+
+Setup PID 243 于 267..272 秒之间启动，首次普查比上轮晚 45 秒。272..297 秒六次 receive=206。24B156 去 slide 0x1b91c000 后仍为 F46m 的 215 所在的 ManagedConfiguration 自动锁屏写入链。前四次 LIVE 为 1/2，最后两次为 4/0。窗口结束前未观察到该 PID 的退出记录。下轮需为晚启动保留首帧后的实触时间。
+
+#### Setup 重启采样主机验证
+
+e1f1916 的 0034 尚未装入上述两次 F46o 镜像。只对 Setup 重登第一位 BSD 调用者，以线程 ID 检查发布和读取，保留跨 PID 唯一的接收序号及 65536 次总上限。137 个补丁回放通过。取已应用补丁的接收器和登记代码，用 Zig cc 模拟重启、旧栈拒收、旧线程回溯期间新进程先发布、重复输出去重、SpringBoard 首次登记和计数上限，均通过。实机仍待捕获重启后的 SETWAIT。
