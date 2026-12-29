@@ -59,6 +59,11 @@ static UInt64 mach_absolute_time(){return 0;}
 static void absolutetime_to_nanoseconds(UInt64,UInt64*){}
 #define rothkoTrace35(...) ((void)0)
 #define rothkoProgress(...) ((void)0)
+static unsigned failures;
+static void rothkoReadFailure(const char *kind, unsigned volume, UInt64, unsigned stage, unsigned code) {
+    assert(!strcmp(kind, "BIOERR") && volume == 4 && stage == 1 && code == kIOReturnBadArgument);
+    ++failures;
+}
 #define rothkoHex32(...) ((void)0)
 """
 MAIN = r"""
@@ -89,7 +94,7 @@ int main(){
     buf.available=4095;
     assert(io(0,1)==kIOReturnBadArgument);
     buf.available=4096;
-    assert(!calls && !io(32767,1));
+    assert(failures == 5 && !calls && !io(32767,1));
     buf.direction=kIODirectionIn;
     assert(!io(0,1) && buf.bytes[4095]==0);
     assert(!io(32767,1) && buf.bytes[4095]==17 && calls==3);

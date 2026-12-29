@@ -158,6 +158,8 @@ static uint64_t rothkoTraceUsec()
     return ns / 1000;
 }
 
+extern "C" uint64_t rothkoLaunchdTime(void) { return rothkoTraceUsec(); }
+
 extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
 
 // rothko DT watchdog@1c00b000 (mt6989-wdt, mt6589-wdt). Match the
@@ -334,13 +336,18 @@ static void stopLive()
 {
     if (!__atomic_exchange_n(&liveReady, 0u, __ATOMIC_ACQ_REL) ||
         __atomic_exchange_n(&liveBusy, 1u, __ATOMIC_ACQUIRE)) return;
-    // The timed tick sends CPUS immediately before WINDOW. Permit at most
-    // 2 ms for this last pair, never wait on storage or panic paths.
-    for (unsigned i = 0; i < 20; ++i) {
-        if (liveLog.event("WINDOW", 1, 0, unsigned(rothkoTraceUsec()/1000))) break;
-        IODelay(50);
+    // Timed thread-call only. A host that received the last line drops DTR.
+    // Never let a missing host hold up the CRC or require a command channel.
+    const uint64_t begin = rothkoTraceUsec();
+    bool sent = false;
+    for (unsigned i = 0; i < 120 && rothkoTraceUsec()-begin < 120000; ++i) {
+        liveLog.poll();
+        if (!liveLog.acm.ready() || frozen()) break;
+        if (!sent) sent = liveLog.event("WINDOW", 1, 0, unsigned(begin/1000));
+        IOSleep(1);
     }
-    for (unsigned i = 0; i < 20 && (liveLog.read(0x110) & (1u<<16)); ++i) IODelay(50);
+    rothkoHex32("UEN", (sent ? 1u : 0u) | (liveLog.acm.dtr ? 2u : 0u));
+    rothkoHex32("UET", unsigned(rothkoTraceUsec()-begin));
     liveLog.close();
     __atomic_store_n(&liveBusy, 0u, __ATOMIC_RELEASE);
 }

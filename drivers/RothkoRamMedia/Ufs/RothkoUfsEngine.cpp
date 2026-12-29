@@ -11,6 +11,9 @@
 #include <kern/task.h>
 #include "RothkoUfsEngine.h"
 #include "LabLog.h"
+#if defined(ROTHKO_SMALL_READS)
+#include "SmallReadCache.h"
+#endif
 #if ROTHKO_UFS_TRACE && defined(ROTHKO_CPU_COMPOSITOR)
 extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
 #endif
@@ -248,6 +251,11 @@ IOMemoryMap *mapMmio(uint64_t base, IOByteCount len)
     mem->release();
     return map;
 }
+
+#if defined(ROTHKO_SMALL_READS)
+Rothko::SmallReadCache<4096> smallReads;
+static_assert(kBlockBytes == smallReads.page, "SystemOS block size");
+#endif
 
 struct Engine {
     IOLock *lock = nullptr;
@@ -506,6 +514,16 @@ struct Engine {
             blocks - 1ULL > 0xFFFFFFFFULL - lba ||
             (capBlocks && (lba >= capBlocks || blocks > capBlocks - lba)))
             return failed(1, !ready ? (dmaBad ? 3 : 2) : 1);
+#if defined(ROTHKO_SMALL_READS)
+        const bool cacheable = layoutValid && ready && !dmaBad && !policy && dst &&
+            blocks <= 4 && inWindow(windows[1], lba, blocks) && smallReads.memory;
+        if (cacheable) {
+            const bool hit = smallReads.lookup(lba, blocks, static_cast<uint8_t *>(dst));
+            if (smallReads.requests == 1 || !(smallReads.requests % 8192))
+                rothkoTrace35("SMALLIO", smallReads.requests, smallReads.hits, smallReads.blocks);
+            if (hit) return true;
+        }
+#endif
         const uint32_t bytes = blocks * kBlockBytes;
         const unsigned tag = 0;
         uint8_t *ucd = hostPtr + kUcdOffset + tag * kUcdStride;
@@ -538,6 +556,9 @@ struct Engine {
         if ((rsp[1] & 0x60U) || rsp[12] || rsp[13] || rsp[14] || rsp[15])
             return failed(6, (unsigned(rsp[1]) << 24) | (be32(rsp + 12) & 0xffffff));
         if (dst) memmove(dst, dataPtr, bytes);
+#if defined(ROTHKO_SMALL_READS)
+        if (cacheable) smallReads.fill(lba, blocks, static_cast<uint8_t *>(dst));
+#endif
         return true;
     }
 
@@ -898,6 +919,10 @@ bool rothkoUfsInit(RothkoUfsLayout *out)
     // After the initial probes, before publishing either child. Allocation
     // failure leaves all reads on the original physical path.
     rawPages.start();
+#if defined(ROTHKO_SMALL_READS)
+    smallReads.start(static_cast<uint8_t *>(IOMalloc(smallReads.bytes)));
+    rothkoHex32("SCB", smallReads.memory ? smallReads.bytes : 0);
+#endif
 #endif
 #if defined(ROTHKO_TRANSPORT_PROBE)
     if (rothkoProbeReady()) {

@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Small reads are opt-in for the G3 timed compositor experiment only.",
   "The compiled 24B156 CPU entry calculates the 128-byte target offset before the two CVAC loops and stores the initial phase after them. Check both operations in order.",
   "Keep --dual-core synonymous with --cpus 2. Default remains single CPU.",
   "--live-acm requires --lab-acm. --lab-g3 can also be tested independently of USB enumeration.",
@@ -182,6 +183,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The completion handshake runs on the final timed tick for up to 120 ms with no WDT renewal. Continue CRC reset without a host.",
   "Android FDT, rothko.dtb and ADT have affinities 0x000..0x700 at 0x100 stride. Board and ADT use four E then four P. GICR spans 0x200000 at 0x0c440000.",
   "A failed lab gear transition requests the existing guarded CRC reset without retrying I/O.",
   "Use MT6989 XSPHY U2 common offset 0x300 and the USB0 IPPC. No PMIC, USB3 or USB1 programming.",
@@ -554,6 +556,7 @@ configuration = [
 ]
 procedure = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
 findings = [
+  "One boot-lifetime 64 MiB optional untrusted data buffer for the short live G3 build, allocated after media checks.",
   "Aligned 128-byte reset slots isolate secondary PoC invalidations while retaining the same bootstrap page coverage.",
   "Android FDT reports 12 GiB from 0x40000000. F46s left 218120192 bytes of EFISPAN above the ADT DRAM limit. The host-only correction covers the span without changing memory ownership.",
   "APPMAP records the effective MAIR register and physical page policy on alignment traps. Explicit mapping flags can override page policy.",
@@ -624,6 +627,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Optional 64 MiB four-way SystemOS cache for 1 to 4 blocks below VerifiedPair. No speculative reads or digest exemptions. Fall back to physical reads if allocation fails.",
   "Media registry samples SMPCORE counters for every requested CPU, retaining CPUS timer mask.",
   "--lab-g3 verifies single-lane G1 Rate A and local and peer limits. Require PMC success and readback of all eight attributes before any faster read.",
   "ACM test starts after the same verified media probes and sends only progress. No change to link settings or media authentication.",
@@ -1295,6 +1299,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Add optional --small-reads to the short live G3 experiment and include 0038 launchd latency after the mapping trace.",
   "The compiled 24B156 CPU entry calculates the 128-byte target offset before the two CVAC loops and stores the initial phase after them. Check both operations in order.",
   "--cpus accepts 2, 4 or 8 in F46. More than two requires measured DRAM and the new kernel probes.",
   "Limit live USB and G3 experiments to explicit transport builds with 80 seconds or less. The live mode skips the early reset.",
@@ -1606,6 +1611,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "Time PID 1 system calls over 250 ms. Track small transport hits independently of policy page hits. Host lowers DTR after the final WINDOW line.",
   "The compiled 24B156 CPU entry calculates the 128-byte target offset before the two CVAC loops and stores the initial phase after them. Check both operations in order.",
   "Separate budgets for 64 CPU summaries, 64 samples per requested CPU and 8 handoff transitions per secondary. Preserve older two-core decoder.",
   "--live-acm sends numeric progress for RELOAD, SYSIO, FTHID, ACTIVE, CPUS, WINDOW and MCOMMIT after DTR. Best effort with no application payloads.",

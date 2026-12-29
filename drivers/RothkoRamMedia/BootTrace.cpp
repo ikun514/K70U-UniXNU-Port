@@ -139,6 +139,12 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned launches, exits;
         if (next(same(kind, "CHILD") ? exits : launches) > 32) return 0;
         ticket = static_cast<unsigned>(rothkoTraceUsec());
+    } else if (same(kind, "PIDSLOW") || same(kind, "PIDRET")) {
+        static unsigned slow, result;
+        if (next(same(kind, "PIDSLOW") ? slow : result) > 64) return 0;
+    } else if (same(kind, "SMALLIO")) {
+        static unsigned small;
+        if (next(small) > 128) return 0;
     } else if (same(kind, "ACTIVE")) {
         // Keep every permitted renewal even after the task log fills up.
         static unsigned renewals;

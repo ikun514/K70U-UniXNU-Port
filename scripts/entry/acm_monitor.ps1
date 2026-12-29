@@ -31,6 +31,10 @@ while($watch.Elapsed.TotalSeconds -lt $Timeout) {
                 $line=$port.ReadLine().Trim()
                 if($line -match '^K70U (VROK OSPASS SYPASS ms=[0-9]{8}|(RELOAD|ACTIVE|CPUS|FTHID|MCOMMIT|WINDOW|SYSIO)( [0-9]{10}){3})$'){
                     Write-Output "$($watch.Elapsed.TotalSeconds) $line"
+                    if ($line.StartsWith('K70U WINDOW 0000000001 ')) {
+                        $port.DtrEnable = $false
+                        break
+                    }
                 }
             } catch [System.TimeoutException] {continue}
         }

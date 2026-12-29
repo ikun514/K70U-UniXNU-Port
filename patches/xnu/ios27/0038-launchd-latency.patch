@@ -1,0 +1,24 @@
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -510,4 +510,6 @@
+ 	unsigned r35_call = pid == 1 ? rothkoTrace35("CALL", code, 0, 0) : 0;
+ #if defined(ROTHKO_CACHE_TRACE)
++	extern uint64_t rothkoLaunchdTime(void);
++	const uint64_t launchd_begin = r35_call ? rothkoLaunchdTime() : 0;
+ 	if (r35_call && (!(r35_call & 255) || r35_call == 1 || code == 328)) {
+ 		extern uint64_t max_mem;
+@@ -552,4 +554,13 @@
+ 	if (r35_call) rothkoTrace35("RETURN", r35_call, code, (unsigned)error);
+ #if defined(ROTHKO_CACHE_TRACE)
++	if (launchd_begin) {
++		const uint64_t elapsed = rothkoLaunchdTime() - launchd_begin;
++		if (elapsed >= 250000) {
++			unsigned count = code == 375 && !error ? (unsigned)uthread->uu_rval[0] : 0;
++			rothkoTrace35("PIDSLOW", ((uint64_t)r35_call << 32) | (unsigned)code,
++			    launchd_begin, elapsed);
++			rothkoTrace35("PIDRET", r35_call, (unsigned)error, count);
++		}
++	}
+ 	if (ls_call) rothkoLsEvent(pid, 2, code, ls_op, (unsigned)error);
+ 	if (entry) {

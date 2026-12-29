@@ -172,6 +172,8 @@ FIELDS = {
     "SLIDE": "slide maximum files", "CONTEXT": "esr lr sp", "RAMVAR": "stage error dirs",
     "RAWIO": "requests hits allocated",
     "SYSIO": "requests blocks busy_us",
+    "SMALLIO": "requests hits blocks",
+    "PIDSLOW": "meta begin_us elapsed_us", "PIDRET": "call error count",
     "CACHE": "part error bytes", "REGION": "files mappings result",
     "PROGRESS": "requests calls us", "LOOKUP": "group calls us",
     "SYSVAL": "flags selected actual", "SYSFLG": "flags",
@@ -199,9 +201,9 @@ def decode(log):
     pattern = rb"K70U-" + tag + rb":([A-Z0-9!]{6})\n"
     yield tag.decode() + " media " + " ".join(m.decode() for m in re.findall(pattern, log))
     if tag in (b"F37", b"F38", b"F39", b"F40", b"F41", b"F42", b"F43", b"F44"):
-        for key, raw in re.findall(tag + rb":(PRE|REJ|BAD|GOT|PMC|ERR|TMO|HSG|PSG|LRX|LTX|UCL)([0-9a-f]{8})\n", log):
+        for key, raw in re.findall(tag + rb":(PRE|REJ|BAD|GOT|PMC|ERR|TMO|HSG|PSG|LRX|LTX|UCL|SCB)([0-9a-f]{8})\n", log):
             yield f"link {key.decode()}={int(raw, 16):#x}"
-        usb = rb":(UPW|UCK|UXC|UFC|UID|USI|UC0|UC2|US1|US2|UP2|UDC|UPM|UCT|UCF|UTX|URX|UEP|UMC|UD0|UD1|UA1|UA2|UAP|UCS|URS|USQ|UST|UAC|USN|URQ)([0-9a-f]{8})\n"
+        usb = rb":(UPW|UCK|UXC|UFC|UID|USI|UC0|UC2|US1|US2|UP2|UDC|UPM|UCT|UCF|UTX|URX|UEP|UMC|UD0|UD1|UA1|UA2|UAP|UCS|URS|USQ|UST|UAC|USN|URQ|UEN|UET)([0-9a-f]{8})\n"
         for key, raw in re.findall(tag + usb, log):
             yield f"MTU3 {key.decode()}={int(raw, 16):#010x}"
         timings = tag + rb":BLK([0-9a-f]{8})\n" + tag + rb":USE([0-9a-f]{8})\n"
@@ -274,6 +276,11 @@ def decode(log):
                 label += " [unmatched]"
         fields = []
         names = "syscall faults us" if kind == "CALL" and tag == b"F44" else FIELDS[kind]
+        if kind == "PIDSLOW":
+            meta, start, elapsed = words
+            yield (f"PIDSLOW call={meta >> 32} syscall={meta & 0xffffffff} "
+                   f"begin_us={start} elapsed_us={elapsed} end_us={start+elapsed}")
+            continue
         if kind == "SMPCORE":
             meta, timer, sgi = words
             yield (f"SMPCORE call={meta >> 32} cpus={meta >> 24 & 255} cpu={meta >> 16 & 255} "
