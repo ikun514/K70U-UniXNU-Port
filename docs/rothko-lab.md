@@ -948,3 +948,11 @@ EFISPAN 起点 0x16d004000、跨度 2560 MiB，EFIHOLE 唯一空洞为 0x1be0000
 ACCEPT、SYS_MOUNT_OK /dev/disk4s1、DYLD_FLAGS_8 和 81/81 分卷正读。MEMORY 2,617,245,696 字节，在第 39,424 次调用时有 439,127 页可用。修正解码器对数字后缀的过滤后，原始记录回放确认 RAMDIR2 为 197 项、14,580 字节、128 MiB，RAMVAR 8/0/197。第 229,376 个缓存请求累计命中 213,866 次，同一计数 F46a 为 209,328 次。两轮工作量不同，不能从命中数直接推算速度。
 
 lsd PID 110 在 105 秒时为 221,955 次调用，未见 LSHIWAT 或 LSEXIT。主线程接收 229 的栈包含 __LSServerMain 和 xpc_connection_resume，第 196,608 次工作调用仍在 CFBundleCopyResourceURLForLocalization 查找目录。lsd-dir 组两次 ENOENT，csstore 组五次，分组包括目录下的文件，不能据此认定目录本身缺失。SpringBoard PID 29 在 22 秒接收 270，32 至 105 秒停在接收 271，栈包含 CoreServices +0x2b750 和同步 XPC。未证实注册完成。15 次 AddContext 入口全部归属 backboardd PID 65，三次 MRENDER 均为 0xf7，MSWAP 和 MCOMMIT 都为 0。镜像层读回 51,849 个像素。
+
+### F46c 真机结果
+
+源码 `d82d1a5`，固件 `e759131`，镜像 `K70U-F46c/boot.lab.bin`。[双核对照](linux-build.md#f46c-双核对照)。云端原生 24,114,128 字节，严格预链接 93,618,176 字节，0 未解析、0 存根、214 分支检查通过。待签名镜像摘要一致，本地 AVB 验证 49,864,704 字节。仅刷 boot_b 并正常切槽。387 秒自动回到 Android A，B 重试与优先级均为零。pmsg 单次启动，473,546 字节，尾标 CRC 通过。
+
+ACCEPT、SYS_MOUNT_OK /dev/disk5s1、DYLD_FLAGS_8、81/81 分卷正读，MEMORY 2,617,245,696 字节。27 次 CPUS 采样均为 requested=1、secondaries=0、timers=1。CPU1 始终为步骤 3，MPIDR、定时器和 SGI 读数均为 0。ArmCpu::startThread 在调用 processor_start 前写入 3，真正的 CPU_ON 前才写入 4。此处 psci_u32 初值为 0，不能解释为 CPU_ON 成功。CPU0 定时器从 14,996 增至 42,970。下轮先恢复单核。
+
+RAMVAR 8/0/197，AKSPID 仍拒绝打开，已定位旧目录数检查。[F46d 修复及探针](linux-build.md#f46d-目录就绪与应用扫描)。lsd 到 110 秒共 92,613 次调用，无 LSEXIT 或 LSHIWAT。SpringBoard 主线程从第 22 秒至 110 秒的末次接收均为 268，栈包含 ControlCenterServices +0xeb1c、__os_log_impl、libdispatch 和 mach_msg，和 F46b 的 CoreServices 等待不同。仅此无法认定已完成注册或确定日志服务死锁。镜像读回 51,849 像素，MSWAP、MCOMMIT 均为 0。
