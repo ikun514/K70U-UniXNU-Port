@@ -306,6 +306,12 @@ git diff --exit-code a79be6e 7f04779 -- drivers/RothkoRamMedia/BootTrace.cpp pat
 
 SPAWNLIM 记录传入长度和传给原生逻辑的各项数值。结合 SPAWN、EXEC 的 PID 识别经 xpcproxy 启动的服务。普查追加角色 lsd。主机单测从补丁提取实际 copyin 分支，用非零限制、节流值 1、旧布局、32 位分支、复制错误和指针边界核对。需要在真机独立验证服务存活和同步回复。
 
+### F45m 观察仍存活的 LaunchServices
+
+CPU 合成实验支持显式选择 110 秒图形窗口，保留 55 和 80 秒选择。喂狗上限仍为 10 次。LSWORK 和 LSWPC 在 lsd 的系统调用计数达到指定值时记录调用号和用户栈，采样点为 192、320、512、768、1024、1536、2048、4096、8192。LSLIVE 在第 77、97、110 秒输出最近的失败环形记录，关联其后的 LSFAIL 和 LSPATH。相邻快照可能重叠，同一事件不能重复计数。LSLIVE 与 LSEXIT 分开判读。
+
+比较 MSBWAIT 的接收序号及 MSBFRAME 调用栈，同时按 MCTX 的 owner 区分提交方。进程存活或系统调用数增加均不能单独证明同步回复已返回。
+
 ## 单独检查公开设备树
 
 准备固定提交的 `../deps/soc`，并安装 `device-tree-compiler` 和支持 C++17 的 `c++`。无需交叉编译器或内核输出。
