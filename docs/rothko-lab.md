@@ -974,3 +974,9 @@ RAMVAR 8/0/197 后 backboardd 的 AKSPID 为 2/0，AKSSTATE 选择器 0、17、3
 **MSWAP 3，MCOMMIT 0。** 查询 11,264 首次采到 SpringBoard PID 29 的上下文，12,288 已有根层。早期和间歇 MGATE 的 18 个样本仍为 0x80010，未覆盖实际提交瞬间。第 257 至 267 秒 backboardd PID 65 连续三次送来 BGRA 请求，均为 check=0。每次 MKICK 均为 0/1/1，随后 MOBILE 13/1，队首存在但再次解析图层或取得 backing 失败。未进入像素提交。启动图镜像读回 51,849 个非黑像素。后续 selector 6 等待错误出现于队列未退休之后，未改动等待逻辑。
 
 [副核](linux-build.md#f46e-副核首次启动)记录 SMPRESET 2/4/256，SMPSTEP 4/0/0，CPU_ON 已返回 0，CPU1 通过 MPIDR 0x100 匹配且进入 start_cpu，未到 initCPU，未观察到副核定时器或 SGI。下轮隔离显示问题，暂用单核。
+
+### F46f 真机结果
+
+源码 `e9c09ea`，固件 `e759131`，镜像 `K70U-F46f/boot.lab.bin`。单核、300 秒，[换帧队列修复](linux-build.md#f46f-换帧队列)。云端原生 24,115,200 字节，严格预链接 93,618,176 字节，0 未解析、0 存根，214 分支目标一致。待签名镜像摘要一致，本机 AVB 验证 49,872,896 字节。仅刷 boot_b 并正常切槽。578 秒自动回到 Android A，B 重试与优先级归零。首轮 pmsg 389,205 字节，单次启动，尾标 CRC 正确。ACCEPT、SYS_MOUNT_OK /dev/disk1s1、DYLD_FLAGS_8、81/81 分卷正读，SYS64K。
+
+lsd 运行到 300 秒，696,214 次调用，221 个不同应用包散列。未记录 LSEXIT 或 LSHIWAT。SpringBoard 已进入事件循环，采到 21 条属于 PID 29 的 MCTX。第 272 秒后 backboardd 的 IOSurface 创建与显示选择器 4 返回成功，随后 CHILD 记录 PID 65、状态 10、命名空间 2、原因 10，即 SIGBUS。第 277 至 300 秒 SpringBoard 保持接收序号 5,085，栈含同步 XPC、BoardServices 与 BackBoardServices。未出现 MSWAP、MQUEUE、MREAD 或 MCOMMIT，尚无法评估队列修复。启动图镜像读回 51,849 像素。现场反馈仅见苹果图案，反馈时间早于上述事件。
