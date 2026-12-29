@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-当前真机基线为 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46o](#f46o-检查首帧后的对齐异常与触摸)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1071,3 +1071,18 @@ Windows Zig cc 运行 test_focal_stream.cpp、test_trace.py 通过。按约 40 m
 - 首帧 MSWAP/MCOMMIT 各 1，MREAD nonblack=10805 different=0，pulse=5。第 3 次与第 4 次读包之间 backboardd PID 65 已发生 APPTRAP、APPFAULT 各 1，CHILD 状态 10。早于第一笔触摸。KSTATE=0，WINDOW seconds=300 call=81454 state=1，ACCEPT、SYS_MOUNT_OK /dev/disk1s1、RAMVAR 8/0/197、81/81。
 - 本机 24B156 去 slide 0x12248000，PC 为 libsystem_platform.dylib 的 __platform_memset_pattern16 +0x100（stp q1, q2, [x3]），LR 为 CoreGraphics +0x51bb8。QuartzCore +0x2e2360、+0x2e29d8 和 dispatch_apply 在栈。ESR 0x92000061，FAR 0x11b607548，EXC_ARM_DA_ALIGN。目标仅 8 字节对齐。需查映射内存类型，不能仅从 FAR 推定是哪个 surface。
 - Setup PID 208 在 232..247 秒的 receive=213 再现同一 ManagedConfiguration 写入路径。252..272 秒的 438 对应 F46m 的 441，最近一次接收为快照流程的 semaphore_create，采样状态为 TH_RUN。
+
+### F46o 检查首帧后的对齐异常与触摸
+
+源码 112539c，K70U-F46o/boot.lab.bin，e759131，24B156 单核 300 秒。仅刷 boot_b。原生 24,147,224 字节，严格预链接 93,634,560 字节，0 未解析、0 存根，214 基础 + 50 IOHIDFamily = 264 分支，符号、属主与目标均与 F46m 一致。未改 DriverKit，18 对生成文件一致。离线载荷 49,868,800 字节，SHA-256 两端一致。本机 avbtool 校验 RSA-2048，签名镜像 49,885,184 字节，SHA-256 为 dd5d6fd0f178c2c89132b0b8c74541afe73759b58ef6dad19462c417f022d776。
+
+0033 仅在 DEVELOPMENT 且定义 ROTHKO_CACHE_TRACE 时将 VM_WIMG_RT 的 DRAM 分支改用与 WCOMB 相同的 Normal Non-cacheable 属性，保留非 DRAM 路径和 NX/PXN。已确认重编 pmap.o 并核对分支。若显示进程再次发生用户态对齐异常，APPATTR 记录翻译属性或失败码。F46n 没有采集该属性，不能断言其故障页使用了 RT。FTHEAD、FTGRID 使用独立于 FTSEND 的日志预算。
+
+**300 秒内记录到 40 次 MSWAP、39 次 MCOMMIT，未复现 F46n 的 SIGBUS。** ADB 566 秒，Android A 582 秒，Enforcing。首轮 pmsg 414,255 字节，单起点，CRC 正确，尾随 0。ACCEPT、SYS_MOUNT_OK /dev/disk2s1、RAMVAR 8/0/197、81/81。WINDOW 结束时 call=65429、state=1。KSTATE、APPTRAP、APPFAULT 均为 0，无 APPATTR。
+
+- backboardd 保持 PID 65 至 297 秒。首次提交在 257 和 262 秒普查之间，最后一帧序号 39、nonblack=10244、pulse=5。序号 1、2、3、17、33 的 MREAD 均为 different=0。读回只能确认缓冲内容，不能确认现场画面或手势响应。
+- FTHID step=4 result=7。首帧后轮询，282 秒普查后 FTSCAN 500/429/0，287 秒普查后仍有第 512 次读取。18 条 FTRX 均为 status=6、header=0x5f，9 条 FTGRID 峰值 5..9。全程无 FTSEND。不能将不同启动中 F46n 的触摸和 F46o 的画面合并为一次交互验证。
+- Setup PID 207 的 receive=206 经本机 24B156 去 slide 0x0fbb0000 后，ManagedConfiguration 五个偏移均与 F46m 的 215 相同。232、237、242 秒主线程处于 1/2，247 秒转为 4/0。247 和 252 秒之间收到看门狗终止记录（status=9，namespace=10，reason=0x8badf00d）。尚未证明自动锁屏写入独自导致超时。
+- Setup 以 PID 239 重启，257..297 秒均有 LIVE，未见新的 SETWAIT。0017、0023 和 0029 中的接收采样器只在 tid 为零时登记首线程，输出还要求与登记的 tid 一致。下一版需要在进程更替时重新登记，并隔离上个 PID 的调用记录。
+
+补查 F46n 的 Android 坐标回放。按原始缓冲时间戳去重，对峰值至少 300 且满足邻域条件的帧，取最近 12 ms 内的有效触摸坐标。两侧时钟以首个候选样本对齐，在 ±35 ms 内按 1 ms 步长寻找最多匹配数。偏移修正 −12..−9 ms 时均配对 136 帧，质心和 Android 坐标的绝对差中位数为 X 18.3..18.6、Y 11.5..11.8 像素，最大差分别为 73.4、61.1 像素。时间配对和滑动速度会影响差值。节点中心插值理论上距底边至少约 37 像素，需分别测量按钮命中和边缘手势。
