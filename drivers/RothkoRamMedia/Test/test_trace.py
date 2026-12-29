@@ -45,7 +45,7 @@ struct arm_debug_state_t { struct { arm_debug_state64_t ds64; } uds; };
 struct MockThread { struct { arm_debug_state_t *DebugData; } machine; };
 using thread_t = MockThread *;
 using thread_state_t = void *;
-struct arm_saved_state_t { uintptr_t pc, regs[22]; };
+struct arm_saved_state_t { uintptr_t pc, regs[27]; };
 static MockThread th;
 static thread_t current_thread() { return &th; }
 static uint64_t thread_tid(thread_t) { return 65; }
@@ -66,6 +66,7 @@ static int machine_thread_set_state(thread_t t, int flavor, void *raw, unsigned 
 }
 static uint8_t mockPower[6] = {1, 0, 0, 0, 1, 1};
 static unsigned backtrace_user(uintptr_t *p, unsigned n, void *, backtrace_user_info *info) {
+    if (n == 24) { *p = 0x190000124; return 1; }
     assert(n == 4 || n == 6);
     memcpy(p, framePCs, n * sizeof(*p));
     info->btui_next_frame_addr = nextFrame;
@@ -76,9 +77,11 @@ static int copyin(uintptr_t addr, void *out, size_t n) {
         memcpy(out, context + (addr - 0x40000), n);
         return 0;
     }
-    const unsigned offsets[] = {0x5eb40, 0x5f1ac, 0x5f1b0, 0x5f948, 0x74d80};
-    const uint32_t words[] = {0xb9436008, 0x97ff6740, 0xf941de93, 0xf940bbe8, 0x394b0c08};
-    for (unsigned i = 0; i < 5; ++i)
+    const unsigned offsets[] = {0x5eb40, 0x5f1ac, 0x5f1b0, 0x5f948, 0x74d80,
+        0x5f548, 0x5f550, 0x5f8c8, 0x5f8f4, 0x5fabc, 0x5fb80};
+    const uint32_t words[] = {0xb9436008, 0x97ff6740, 0xf941de93, 0xf940bbe8, 0x394b0c08,
+        0xb500007a, 0xb4002b68, 0xb400019a, 0x36301468, 0x3957ce88, 0xb945f288};
+    for (unsigned i = 0; i < sizeof(offsets)/sizeof(offsets[0]); ++i)
         if (addr == 0x1842e4000ULL + offsets[i] && n == 4) {
             memcpy(out, words + i, n);
             return 0;
@@ -230,7 +233,9 @@ int main() {
     cpu.regs[0] = object;
     cpu.regs[1] = cpu.regs[20] = 0x10520;
     assert(!rothko_context_hit(&cpu));
-    const unsigned path[] = {0x5eb40, 0x5f1ac, 0x5f1b0, 0x5f948, 0x74d80};
+    const unsigned path[] = {0x5eb40, 0x5f1ac, 0x5f1b0, 0x5f548, 0x5f8c8, 0x5f948,
+                             0x5eb40, 0x5f1ac, 0x5f1b0, 0x5f548, 0x5f8c8, 0x5f8f4, 0x5fb80, 0x74d80};
+    cpu.regs[26] = 1;
     for (unsigned off : path) {
         cpu.pc = quartz + off;
         assert(rothko_context_hit(&cpu));
@@ -238,6 +243,24 @@ int main() {
         assert(!rothko_context_hit(&cpu));
     }
     assert(!th.machine.DebugData);
+    rothko_context_arm(framePCs, 8, 512, 65);
+    const unsigned skip[] = {0x5eb40, 0x5f1ac, 0x5f1b0, 0x5f548, 0x5f550, 0x5fabc, 0x74d80};
+    cpu.regs[26] = 0;
+    for (unsigned off : skip) {
+        cpu.pc = quartz + off;
+        assert(rothko_context_hit(&cpu));
+    }
+    assert(!th.machine.DebugData);
+    sb_tid = 65;
+    rothko_sb_receive(47, 1);
+    assert(!sb_calls);
+    rothko_sb_receive(47, 3);
+    rothko_sb_report(29, 52, 67, 2);
+    rothko_sb_report(29, 52, 65, 1);
+    rothko_sb_report(29, 57, 65, 2);
+    rothko_sb_report(29, 62, 65, 2);
+    assert(rothkoJobId("/Applications/Setup.app/Setup") == 3014272336u);
+    assert(!rothkoJobId("/Applications/Setup.app/SetupOther"));
     rothkoTrace35("MSLIMIT", 8192, 8192, 32768);
     rothkoIORequest("SpringBoard", "MSABI", nullptr, 40, 1);
     rothkoIORequest("backboardd", "MSABI", nullptr, 40, 1);
@@ -429,6 +452,8 @@ def run(compiler):
         probe = probe[:probe.index("\n+#endif")]
         # Only the separate reset tests enable the real graphics timer.
         sample += "\n#define rothkoWindow() 80\n" + "\n".join(line[1:] for line in probe.splitlines())
+        sb = patch[patch.index("+static uint64_t sb_tid;"):patch.index("\n struct rothko_activity {")]
+        sample += "\n" + "\n".join(line[1:] for line in sb.splitlines())
         sample += "\n#undef rothkoWindow\n"
         source.write_text("#define ROTHKO_MOBILE_DISPLAY 1\n" + HOST + log + RENDER + sample + MAIN)
         exe = d / "trace.exe"
@@ -477,9 +502,15 @@ def run(compiler):
             "MPOWER sample=2 waiting=0 s0=1 s1=0 s2=0 s3=0 s4=1 s5=1 mode2c3=0x10 saved75e0=0x1 flags140=0xf7",
             "MPOWER sample=6 waiting=1 s0=1 s1=0 s2=0 s3=0 s4=0 s5=1 mode2c3=0x10 saved75e0=0x1 flags140=0x8"]
         assert "MWAIT selector=6 options=0x80000003 result=0x0" in lines
-        assert "MCTX query=64 hit=4 offset=0x5f948 context=37 owner=29 source=1 root=1" in lines
-        assert "MWORDS query=64 hit=4 sp170=0x8 spf0=0x10000000000" in lines
-        assert "MGATE query=64 hit=5 flags140=0x8 byte761d=0x40 flags5f2=0x0" in lines
+        assert "MCTX query=64 hit=6 offset=0x5f948 context=37 owner=29 source=1 root=1" in lines
+        assert "MWORDS query=64 hit=6 sp170=0x8 spf0=0x10000000000" in lines
+        assert "MCTX query=64 hit=13 offset=0x5fb80 context=37 owner=29 source=1 root=1" in lines
+        assert "MCTX query=512 hit=6 offset=0x5fabc context=37 owner=29 source=1 root=1" in lines
+        assert [s for s in lines if s.startswith("MSB")] == [
+            "MSBWAIT pid=29 seconds=57 receive=1 trap=47 options=3 frames=1 error=0",
+            "MSBFRAME receive=1 index=0 pc=0x190000124",
+            "MSBWAIT pid=29 seconds=62 receive=1 trap=47 options=3 frames=1 error=0"]
+        assert "MGATE query=64 hit=14 flags140=0x8 byte761d=0x40 flags5f2=0x0" in lines
         assert "MLIST sample=2 contexts=0 byte761d=0x0 flags5f2=0x0 prepared=0 layer0=0" in lines
         assert [line for line in lines if line.startswith("MSABI ")] == [
             "MSABI actor=2 bytes=40 version_ok=1", "MSABI actor=2 bytes=32 version_ok=0"]
