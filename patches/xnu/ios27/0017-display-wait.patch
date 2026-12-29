@@ -1,61 +1,90 @@
 diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 --- a/bsd/dev/arm/systemcalls.c
 +++ b/bsd/dev/arm/systemcalls.c
-@@ -98,4 +98,92 @@
-+/* 24B156 only. Match the sampled render_for_time call chain including
-+ * its caller. Only read fixed scalars in this thread's active stack frame.
-+ * No pointer from that frame is followed. No Mach bodies or pixels. */
+@@ -98,4 +98,121 @@
++/* 24B156 backboardd only. Require an exact return chain and slide,
++ * then the corresponding display vtable. Never emit object addresses. */
 +static void
 +rothko_render_sample(const uintptr_t *pcs, unsigned count, unsigned id)
 +{
 +	const uintptr_t mask = (1ULL << 43) - 1;
 +	const uintptr_t quartz = 0x1842d4000ULL;
-+	if (count < 6 || (pcs[3] & mask) < quartz + 0x32154) return;
++	if (count < 6) return;
++	unsigned depth = 4;
 +	uintptr_t slide = (pcs[3] & mask) - (quartz + 0x32154);
 +	if (slide > 0x20000000 || (slide & 4095) ||
 +	    (pcs[2] & mask) != quartz + slide + 0x94354 ||
 +	    (pcs[4] & mask) != quartz + slide + 0xa348 ||
-+	    (pcs[5] & mask) != quartz + slide + 0x9420) return;
++	    (pcs[5] & mask) != quartz + slide + 0x9420) {
++		/* Scalar call, SwapWait, complete_powering_on, render_for_time. */
++		for (depth = 4; depth + 1 < count && depth < 16; depth++) {
++			slide = (pcs[depth - 1] & mask) - (quartz + 0x2f990);
++			if (slide <= 0x20000000 && !(slide & 4095) &&
++			    (pcs[depth - 2] & mask) == quartz + slide + 0x37c6c &&
++			    (pcs[depth - 3] & mask) == quartz + slide + 0x2df28 &&
++			    (pcs[depth] & mask) == quartz + slide + 0xa348 &&
++			    (pcs[depth + 1] & mask) == quartz + slide + 0x9420) break;
++		}
++		if (depth + 1 >= count || depth >= 16) return;
++	}
++	bool waiting = (pcs[depth - 1] & mask) == quartz + slide + 0x2f990;
 +
-+	/* After PC and three saved return addresses, the next frame is
++	/* After the matching return address, the next frame is
 +	 * render_for_time. Recheck the chain and the frame record itself. */
-+	uintptr_t chain[4], lr;
++	uintptr_t chain[16], lr;
 +	struct backtrace_user_info info = BTUINFO_INIT;
-+	if (backtrace_user(chain, 4, NULL, &info) != 4 || info.btui_error) return;
-+	for (unsigned i = 0; i < 4; i++) if (chain[i] != pcs[i]) return;
++	if (backtrace_user(chain, depth, NULL, &info) != depth || info.btui_error) return;
++	for (unsigned i = 0; i < depth; i++) if (chain[i] != pcs[i]) return;
 +	uintptr_t fp = info.btui_next_frame_addr;
 +	if (fp < 0x5430 || fp > mask - 16 || (fp & 15) ||
-+	    copyin(fp + 8, &lr, sizeof(lr)) || (lr & mask) != (pcs[4] & mask)) return;
++	    copyin(fp + 8, &lr, sizeof(lr)) || (lr & mask) != (pcs[depth] & mask)) return;
 +
 +	/* +0x2e030: fp = sp + 0x90 before the 0x53a0 local allocation.
 +	 * +0x32a30 loads the status, +0x32aec takes its low byte.
 +	 * +0x2e248 saves a list count. This is not a swap count. */
 +	uintptr_t locals = fp - 0x5430;
-+	uint8_t status;
-+	uint64_t entries;
-+	uint32_t updated;
-+	if (copyin(locals + 0x130, &status, sizeof(status)) ||
-+	    copyin(locals + 0x1a8, &entries, sizeof(entries)) ||
-+	    copyin(locals + 0x11c, &updated, sizeof(updated))) return;
-+	if (entries > 65535 || updated > 1) return;
-+	rothkoTrace35("MRENDER", id, status, (entries << 1) | updated);
-+	/* +0x2f9b4 passes locals+0x520. +0x74d94 tests bits 1 and 3
-+	 * at +0x140. Snapshot at cleanup, never follow object pointers. */
-+	uint8_t flags;
-+	if (!copyin(locals + 0x660, &flags, sizeof(flags)))
-+		rothkoTrace35("MUPDATE", id, (flags >> 1) & 1, (flags >> 3) & 1);
++	if (!waiting) {
++		uint8_t status;
++		uint64_t entries;
++		uint32_t updated;
++		if (copyin(locals + 0x130, &status, sizeof(status)) ||
++		    copyin(locals + 0x1a8, &entries, sizeof(entries)) ||
++		    copyin(locals + 0x11c, &updated, sizeof(updated))) return;
++		if (entries > 65535 || updated > 1) return;
++		rothkoTrace35("MRENDER", id, status, (entries << 1) | updated);
++	}
++	uint64_t flags;
++	if (copyin(locals + 0x660, &flags, sizeof(flags))) return;
++	rothkoTrace35("MUPDATE", id, (flags >> 1) & 1, (flags >> 3) & 1);
++	/* +0x2e0a8 loads the display, +0x2e144 saves it. Only copy the
++	 * requested scalar fields in the current process, never any pixels. */
++	uintptr_t display, vt, state;
++	uint8_t mode, saved, power[6];
++	if (copyin(locals + 0x70, &display, sizeof(display)) || display < 0x10000 ||
++	    display > mask - 0x75e0 || (display & 7) ||
++	    copyin(display, &vt, sizeof(vt))) return;
++	vt = (vt & mask) - slide;
++	if (vt != 0x1e2267d98ULL && vt != 0x1e22641f8ULL && vt != 0x1e2264cd0ULL &&
++	    vt != 0x1e22657b0ULL && vt != 0x1e22672c0ULL) return;
++	if (copyin(display + 0x3a0, &state, sizeof(state)) || state < 0x10000 ||
++	    state > mask - sizeof(power) || copyin(state, power, sizeof(power)) ||
++	    copyin(display + 0x2c3, &mode, 1) || copyin(display + 0x75e0, &saved, 1)) return;
++	uint64_t bytes = ((uint64_t)saved << 56) | ((uint64_t)mode << 48);
++	for (unsigned i = 0; i < 6; i++) bytes |= (uint64_t)power[i] << (8 * i);
++	rothkoTrace35("MPOWER", (id << 1) | waiting, bytes, flags);
 +}
 +void rothko_display_wait(unsigned);
 +void
 +rothko_display_wait(unsigned site)
 +{
-+	static unsigned display_pid, serial, sem, bsd, loop, queries, begin, end, gpu, surface, create;
++	static unsigned display_pid, serial, sem, bsd, loop, queries, begin, end, gpu, surface, create, swaps;
 +	unsigned pid = (unsigned)proc_pid(current_proc());
 +	if (site >= 1000) {
 +		if (rothko_role(current_proc()) != 2) return;
 +		__atomic_store_n(&display_pid, pid, __ATOMIC_RELEASE);
 +		unsigned *counter;
 +		switch (site) {
++		case 1006: counter = &swaps; break;
 +		case 1082: counter = &queries; break;
 +		case 1004: counter = &begin; break;
 +		case 1005: counter = &end; break;
@@ -82,7 +111,7 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 +	uintptr_t frames[16] = {0};
 +	struct backtrace_user_info info = BTUINFO_INIT;
 +	unsigned count = backtrace_user(frames, 16, NULL, &info);
-+	if (site == 75) rothko_render_sample(frames, count, id);
++	if (site == 75 || site == 1006) rothko_render_sample(frames, count, id);
 +	rothkoTrace35("MSTACK", ((uint64_t)pid << 32) | id, site,
 +	    ((uint64_t)count << 32) | (unsigned)info.btui_error);
 +	for (unsigned i = 0; i < count && i < 16; i++) {
@@ -94,7 +123,7 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
  	unsigned role, count;
  	uint64_t last, failure;
  	uint64_t send;
-@@ -354,3 +442,4 @@
+@@ -354,3 +471,4 @@
  		if (role != 17 && n == 1) rothkoTrace35("APPSTART", role, pid, code);
 +		if (role == 2 && (code == 334 || code == 75)) rothko_display_wait(code);
  	}
@@ -132,11 +161,18 @@ diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
 +	}
  }
  #endif
-@@ -5256,5 +5268,28 @@
+@@ -5256,5 +5268,35 @@
  		ret = client->callExternalMethod( selector, &args );
  	}
  #if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
  	rothko_io_result("IOMETHOD", nullptr, client, selector, ret);
++	if (selector == 6 && scalar_inputCnt == 3 && rothkoWindow() &&
++	    !strcmp(client->getMetaClass()->getClassName(), "IOMobileFramebufferUserClient")) {
++		char actor[32] = {};
++		proc_selfname(actor, sizeof(actor));
++		if (!strcmp(actor, "backboardd") && !scalar_input[0] && !scalar_input[2])
++			rothkoTrace35("MWAIT", selector, (unsigned)scalar_input[1], (unsigned)ret);
++	}
 +	if ((selector == 79 || selector == 12) && scalar_inputCnt && rothkoWindow() &&
 +	    !strcmp(client->getMetaClass()->getClassName(), "IOMobileFramebufferUserClient")) {
 +		char actor[32] = {};

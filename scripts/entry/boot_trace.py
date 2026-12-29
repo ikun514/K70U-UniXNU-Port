@@ -52,6 +52,8 @@ IO_REQUESTS = {
 }
 FIELDS = {
     **IO_REQUESTS,
+    "MPOWER": "sample waiting s0 s1 s2 s3 s4 s5 mode2c3 saved75e0 flags140",
+    "MWAIT": "selector options result",
     "MUPDATE": "sample bit1 bit3",
     "MBLOCK": "selector request result",
     "MRENDER": "sample status entries updated", "MSLIMIT": "width height row_bytes",
@@ -208,6 +210,9 @@ def decode(log):
             parts.add(words[0])
         if kind == "LOOKUP":
             label += " " + groups.get(words[0], "unknown")
+        if kind == "MPOWER":
+            sample, packed, flags = words
+            words = [sample >> 1, sample & 1, *(packed >> n & 255 for n in range(0, 64, 8)), flags]
         if kind == "MRENDER":
             sample, status, packed = words
             words = [sample, status, packed >> 1, packed & 1]
@@ -232,6 +237,8 @@ def decode(log):
                 radix = "#010x"
             if (kind in IO_REQUESTS or kind in ("MFBOP", "MSURFOP", "MBLOCK")) and name == "result":
                 radix = "#010x"
+            if (kind == "MWAIT" and name != "selector") or (kind == "MPOWER" and name in ("mode2c3", "saved75e0", "flags140")):
+                radix = "#x"
             if name == "target" and kind in IO_REQUESTS:
                 fields.append("target=" + (IO_CLASSES[value] if value < len(IO_CLASSES) else "unknown"))
             elif name == "role" and value < len(ROLES):
