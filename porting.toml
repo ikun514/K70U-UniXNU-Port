@@ -1084,6 +1084,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46d cloud incremental build uses 210 seconds and the source audit. Kernel size 24114856 bytes.",
   "The optional --dual-core entry requires a matching memory profile and secondary boot markers.",
   "F46b 24113920 native and 93618176 strict. Matching local and remote body digests. AVB verified 49864704 bytes locally.",
   "F46b cloud prelink 93618176 bytes with no unresolved or stubbed references and 214 matching branches. Unsigned body 49848320 bytes.",
@@ -1204,6 +1205,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/build-iphone-linux.py DEPS OUT --trust-media ANCHOR --audit-crypto source --incremental --ram-var --fast-reset --graphics-seconds 210 --boot-frame --mobile-display --cpu-compositor", revision = "9457e2d022203b26bcb6c186dd917c6b84a97b65", result = "Native arm64e kernel built on the persistent builder."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_trace.py zig cc", revision = "d82d1a5bbf753a8d2030fb342a81ab39644d3ea5", result = "Synthetic timer, SGI and PSCI trace checks passed. CPU1 runtime not yet established."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5427d2117247e77d6d694a6182c39e7a8f98441e", result = "K70U-F46b/boot.lab.bin. 197 directories, 128 MiB Data. Same SpringBoard synchronous receive from 32 to 105 seconds."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "5427d2117247e77d6d694a6182c39e7a8f98441e", result = "RAM last block, overflow, three read-only providers, cache collisions, failed fills and reset passed. 197-directory metadata round trip and 29216-byte ADT verified."},
