@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46t](#f46t-双核恢复连续非黑帧)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46u](#f46u-mt6989-usb0-与-ufs-能力短测)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1213,3 +1213,18 @@ IOMemoryDescriptor.cpp 的 iomd_mem_types 将 kIOInhibitCache 转为 VM_WIMG_IO�
 - Setup PID 307 从第 186.314082 秒首次系统调用到结束至少 53.76 秒。SETWAIT 从 187 秒 receive=113 到 240 秒 receive=583。无对应 CHILD、无换 PID。另有 PID 124 的 namespace=10 reason32=0x8badf00d，不能归给 Setup。
 - ACTIVE 24 次，第 2 到 3 次间隔 21.920061 秒，与 F46r/F46s 同位置抖动一致。48 组中 CPU1 timer 12073→234565、SGI 250→138367，CPU0 timer 3389→224377、SGI 863→135711。33 条 CPUS 均为 1/1/3。
 - 实机 Android FDT 的 8 个 CPU reg 与本地 rothko.dtb、载荷 ADT 一致，为 0x000..0x700，步长 0x100。板级 FDT 的 unixnu,cluster-type 与 ADT 的 cluster-type 均为 4E + 4P。GICR 地址 0x0c440000，长度 0x200000，板级描述步长 0x20000。尚未验证 CPU2..7 的 XNU 中断投递。下一步先处理 USB 调试和 UFS 冷启动成本。
+
+### F46u MT6989 USB0 与 UFS 能力短测
+
+**Android 对照。** 本机 FDT 的 usb0@11201000 是连接到主机且已配置为 high-speed 的 UDC。MAC 为 0x11201000 长 0x2e00，IPPC 为 0x11203e00 长 0x100，USB2 PHY 为 0x11e40000 长 0x400。GIC SPI 273，电源域 2，sys_ck、host_ck、frmcnt_ck，OTG、force-vbus。另一个 usb1 未连接。Android 只读 debugfs 的 HW_ID/SUB_ID 为 0x20180724/0x10060000，U2_CTRL 为 0x1848，STS1 为 0x01013d0f。TX/RX 各 0x2000 字节，EPINFO 为 0x0808。SPARE0 为 0。参见 [MT6989 DTS](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/arch/arm64/boot/dts/mediatek/mt6989.dts#L11607-L11639) 和 [MTU3 寄存器](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/usb/mtu3/mtu3_hw_regs.h)。
+
+**构建。** 在原 F44 trust、G1、RAM Data、fast-reset 组合上给 build-iphone-linux.py 增加 --lab-transport-probe。保持双核与 --lab-dram-12g。仅在 B 剩余 5 次且 A 健康、WDT 和 pmsg 检查通过后，在发布介质之前读取本地与对端 PA_MAXRXHSGEAR。检查 SPM +0xe10、TOPCKGEN +0xa0/+0xb0、PERICFG_AO +0x14。仅在通过时读 IPPC，再按标识和复位状态决定是否读取 MAC。TRDONE 后请求现有 CRC 复位。USB 采样没有写寄存器、确认中断、读取 FIFO 或操作 PMIC。
+
+**目标边界。** [MT6991 的参考实现](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/blob/6ddd719779eae66210d6b30e01802710fe269f31/patches/xnu-12377/added/bsd/dev/board/usb_mtk.c) 的 eUSB2 转接器、UTMI 宽度、PMIF 操作不适用于直接移植。优先只发启动进度的 CDC-ACM，保留 pmsg CRC 作为独立回收渠道。CDC-ECM 还需要网络接口、双向帧收发和主机驱动。SSH 另需机内认证服务，当前不开放命令入口。
+
+**UFS 成本。** Android 读到双向 G4 x2、FAST、Rate B。FDT 的 UFS 时钟档位是 273 / 499.2 MHz。F46t 的第 1、81 份头分别在 24.250920 和 122.358317 秒，间隔 98.107397 秒。夹住第 81 份头的 SYSIO 两次累计 busy_us 为 62635283 和 63645298，含读盘之外的介质层开销。不能按物理档位倍率直接折算整段时间。下一步先单独评估同 Rate A 的 G3，保留当前通道数和所有读回检查。G4 另需核对 [初始适配](https://github.com/torvalds/linux/blob/master/drivers/ufs/core/ufshcd.c)、PHY 与时钟条件。没有改动认证策略。
+
+**F46u 实测。** 3b6841c，K70U-F46u/boot.lab.bin，24B156、e759131、双核。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 68a6024d6b185de7a079ef36f49e504a661a1c4f4904188b404fc6234ffea854。仅刷 boot_b。150 秒 ADB 回连，165 秒 Android A 启动完成，Enforcing。2093 字节，单起点，remaining=5，CRC 正确，尾随 0。GPT 仍有一次可恢复的 0x60102。G1GOOD、VROK、OSPASS、SYPASS、TRDONE，按预期未发布介质，未进入图形窗口。
+
+- XNU 的 UPW=0xe2f3000d、UCK=0x01050204、UXC=0x02010101、UFC=0，电源和门控检查通过。USB0 ID 与 Android 一致，UC0=0x10411021、UC2=1、US1=US2=0、UP2=0x4f、UDC=0x101。IP 仍处于软件复位，设备侧掉电，U2 主机选择、掉电和禁用位均置位。此时跳过 MAC 读取。下一次先按 MT6989 次序解除复位和启用 U2 设备端，仅在 PLL、参考时钟及两级复位检查通过后访问 MAC。
+- 本地 HSG=5、对端 PSG=5，当前 LRX=LTX=1。G1 Rate A 单通道，策略 32241 块耗时 1.201011 秒，104.86 MiB/s，认证 0.173928 秒。能力上限不能保证在当前 PHY 和时钟下稳定升档。
