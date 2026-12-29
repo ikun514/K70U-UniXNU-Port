@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46q](#f46q-单核完整窗口与读盘回归)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46r](#f46r-双核启动与中断实测)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1149,3 +1149,21 @@ F46q 在 UTP 截止时再读同一门铃。仅在该位已清零时重新失效�
 - 末个缓存头 123.259655 秒，窗口第 4096 次调用 136.658295 秒。第 1..42 次 ACTIVE 在 133.366034..546.808258 秒，相邻间隔 10.001..10.410 秒。最后调用 #127315 在 557.848472 秒，距末次续期 11.04 秒。按 [Linux MTK WDT 的编码](https://github.com/torvalds/linux/blob/master/drivers/watchdog/mtk_wdt.c#L340-L357) 估算，mode=125 含双阶段位，length=51200 对应每阶段 25 秒。F46p 从第 27 条记录至 LAST 仍经过约 122 秒，不能认定第 27 次后停止续期。两轮的 ADB 恢复时间差为 315 秒，符合首轮有无有效 CRC 时不同的重试路径。未测得 F46p 硬件复位原因。
 - 另有两次 backboardd 对齐异常，PID 65、279 均为 code=257、ESR 0x92000021，APPATTR attr=12（0x0c）、fsc=0。24B156 去 slide 0x12abc000 后同在 vImage +0x230770 的 ldp q4, q5, [x3], #0x20，QuartzCore +0x2e08dc、+0x2e29d8 和 dispatch_apply 在栈。两处地址均只对齐到 8 字节。此次仅 1 次 MCOMMIT，读回全黑。FTSCAN 最后为 4000/3878/0。本轮没有以控件响应为验收条件，显示问题仍在。
 - 下轮转双核 PoC 刷回，不再延长单核窗口。保留失败采样以区分副核交接、存储和显示异常。
+
+### F46r 双核启动与中断实测
+
+**CPU1 已进入运行态。21 组快照均有两个核的定时器和 SGI 计数，四项计数在每次采样之间都增长。** 24B156、固件 e759131，源码 305d7b8，K70U-F46r/boot.lab.bin。双核启动参数与 80 秒窗口见[构建记录](linux-build.md#f46r-双核交接)。本轮不要求实触。
+
+- 0036 在副核启动前将 cpu_ttep 的存储位置和 34 页 bootstrap_pagetables 刷至 PoC，清理并失效 rothkoSecondaryHandoff。初版 7b4e9a6 未刷机。反汇编发现 Darwin arm64 汇编器省略了分号后的指令，导致缓存维护缺少最后的 ISB，ArmCpu::signalCPU 的系统寄存器路径缺少 SGI 发送，轮询缺少计时读取。305d7b8 改为分行汇编，并修正自测输入、输出序号。两项修改一起上机，无法单独归因。
+- 139 个补丁通过。云端 build-arm-driver.py ArmCpu、check-rothko-dts.py 和 check-secondary-objects.py（6a22e8e）通过。反汇编核对 0x22000 字节、0x80 字节、dsb sy 和 isb，两个发送点都有 dsb ishst、msr ICC_SGI1R_EL1 和 isb。18 对 DriverKit 文件一致。原生 24,149,128 字节，严格预链接 93,634,560 字节，0 未解析、0 存根，214 基础 + 50 IOHIDFamily 分支与 F46m 逐项一致。离线载荷 49,872,896 字节，两端摘要一致。RSA-2048 验证通过，覆盖 49,889,280 字节。签名镜像 SHA-256 为 81259a2b2bf275bdf702362dd1c3de7bf23b1f54153c4ad15f426c2e1c25e675。
+- 仅刷 boot_b。342 秒 ADB 回连，358 秒 Android A 完成启动，Enforcing。首轮 pmsg 458,830 字节，单起点，remaining=5，CRC 正确，尾随 0。ACCEPT，SYS_MOUNT_OK /dev/disk4s1，RAMVAR 8/0/197，81/81 分卷正读。
+- 21 次均为 CPUS requested=1 secondaries=1 timers=3、SMPRESET call=2 phase=25 affinity=256、SMPSTEP step=7 failure=0 psci_u32=0。CPU1 的 MPIDR 低 32 位为 0x81000100，亲和值 0x100。计数来自 ArmCpu 中断处理函数。
+
+| 核心 | 定时器首次 → 末次 | SGI 首次 → 末次 |
+| --- | ---: | ---: |
+| CPU0 | 4,654 → 20,566 | 816 → 62,129 |
+| CPU1 | 10,852 → 26,606 | 335 → 63,564 |
+
+8 次 ACTIVE，第二到第三次间隔 22.316 秒，期间两核计数与 SYSIO 仍增长。其余间隔约 10 秒。窗口结束 call=44272 state=1，LAST 在 215.264451 秒。唯一 UFSERR 仍为布局发现前 GPT LBA 1 的 0x60102，重试恢复。SYSIO 最后 245760 次、1702218 块。UTPEND、UTPREG、VRERR、BIOERR、VMERR、KSTATE、APPTRAP 和 APPFAULT 均为 0。lsd PID 119、SpringBoard PID 30、backboardd PID 65 在第 80 秒仍存活。
+
+本轮在首帧之前结束，未见 MCOMMIT、FTSCAN、SETWAIT。尚未测得双核下的首帧时间、Setup 看门狗退出率或控件响应，亦未验证其余六核。后续保持双核，对照首帧、Setup 启动与退出时间，保留读盘及对齐异常采样。
