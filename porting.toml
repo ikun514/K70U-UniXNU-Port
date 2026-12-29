@@ -4,7 +4,7 @@ schema_version = 1
 name = "rothko"
 soc = "MT6989"
 os_profile = "ios-27.2.1-24B156"
-summary = "Redmi K70 Ultra 24B156. F46p combined 31 physical contact pairs, at least 186 successful HID reports and at least 81 frame submissions. UI response uncertain. Five user page-in errors and an incomplete 420 s capture."
+summary = "Redmi K70 Ultra 24B156. F46q completed 420 s with 42 renewals and valid CRC. No VM or verified read errors. Two backboardd vImage alignment faults and only one black frame."
 
 [[area]]
 id = "configuration"
@@ -311,6 +311,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "170b8fe8e2c861ff42f307508c3ab604d27d3998", result = "K70U-F46q/boot.lab.bin. Only boot_b flashed. ADB at 686 s and Android A ready at 702 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "50261b3d0fb08f37c1b27cfb2a294d44de1733e1", result = "K70U-F46p/boot.lab.bin. Only boot_b flashed. Android A recovered at 1013 s. Reset cause unknown."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "112539cd67b3deef7ad73b1f51dc20c21249d734", result = "K70U-F46o/boot.lab.bin, second run. Reactivated slot B with the same image. Android A recovered at 579 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "112539cd67b3deef7ad73b1f51dc20c21249d734", result = "K70U-F46o/boot.lab.bin. Only boot_b flashed. Android A recovered at 582 s."},
@@ -540,6 +541,7 @@ next_action = [
   "Measure resident memory and DMA allocations during dyld cache loading.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "170b8fe8e2c861ff42f307508c3ab604d27d3998", result = "K70U-F46q/boot.lab.bin. No KERN_MEMORY_ERROR recorded. Both backboardd faults were alignment errors with code 257."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5427d2117247e77d6d694a6182c39e7a8f98441e", result = "K70U-F46b/boot.lab.bin. 197 directories, 128 MiB Data. Same SpringBoard synchronous receive from 32 to 105 seconds."},
   {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_vario.py zig cc", revision = "5427d2117247e77d6d694a6182c39e7a8f98441e", result = "RAM last block, overflow, three read-only providers, cache collisions, failed fills and reset passed. 197-directory metadata round trip and 29216-byte ADT verified."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "49507ea3ed5369e1728db25124eddf711d5bc4f3", result = "K70U-F46a/boot.lab.bin. Measured 2496 MiB usable with stock jetsam. lsd survived through 85 s. No compositor frame observed."},
@@ -724,6 +726,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "170b8fe8e2c861ff42f307508c3ab604d27d3998", result = "K70U-F46q/boot.lab.bin. GPT unit attention recovered. 409600 successful SystemOS requests. No UTP timeout, verified read or copy-out errors. The deadline recheck was not exercised on device."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "50261b3d0fb08f37c1b27cfb2a294d44de1733e1", result = "K70U-F46p/boot.lab.bin. ACCEPT, /dev/disk5s1 and RAMVAR 8/0/197, 81/81 cache parts. Later page-in failures need attribution."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "112539cd67b3deef7ad73b1f51dc20c21249d734", result = "K70U-F46o/boot.lab.bin, second run. ACCEPT, /dev/disk5s1, RAMVAR 8/0/197, 81/81 cache parts."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "112539cd67b3deef7ad73b1f51dc20c21249d734", result = "K70U-F46o/boot.lab.bin. ACCEPT, /dev/disk2s1 and RAMVAR 8/0/197. All 81 cache parts read."},
@@ -999,6 +1002,7 @@ limits = [
 ]
 next_action = ["Correlate physical contact reports with frame commits and a visible menu or page change."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "170b8fe8e2c861ff42f307508c3ab604d27d3998", result = "K70U-F46q/boot.lab.bin. One black frame. Two backboardd alignment faults in vImage +0x230770, both attr 0x0c."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "50261b3d0fb08f37c1b27cfb2a294d44de1733e1", result = "K70U-F46p/boot.lab.bin. At least 81 frames. Eight matching readbacks, one backboardd and four SpringBoard KERN_MEMORY_ERROR faults."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "112539cd67b3deef7ad73b1f51dc20c21249d734", result = "K70U-F46o/boot.lab.bin, second run. No swaps or commits in 300 s. Owner saw logo or black screen. No terminal display fault."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "112539cd67b3deef7ad73b1f51dc20c21249d734", result = "K70U-F46o/boot.lab.bin. 40 swaps, 39 commits and five matching dual-buffer readbacks. backboardd PID 65 still present at 297 s."},
@@ -1134,6 +1138,7 @@ completion = ["Verify UI hit targets and key wake across lock cycles."]
 limits = ["Single finger only. F46p includes a user client and physical reports during commits. No clear menu or page response. Edge gestures and wet-screen behavior remain unverified."]
 next_action = ["Test a physical tap on a visible button and an upward swipe during continuous commits. Check event service clients and dispatch if HID succeeds without a visible response."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "170b8fe8e2c861ff42f307508c3ab604d27d3998", result = "K70U-F46q/boot.lab.bin. FTHID step 4 reached 15. FTSCAN 4000/3878/0. This storage run did not qualify UI gestures."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "50261b3d0fb08f37c1b27cfb2a294d44de1733e1", result = "K70U-F46p/boot.lab.bin. HID mask 15. 31 down/up pairs and at least 186 successful reports. Owner saw severe lag and possible response."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "112539cd67b3deef7ad73b1f51dc20c21249d734", result = "K70U-F46o/boot.lab.bin, second run. Owner tried physical gestures. No first frame, so the timer never polled. HID startup reached step 3."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "112539cd67b3deef7ad73b1f51dc20c21249d734", result = "K70U-F46o/boot.lab.bin. HID binding 7. At least 512 reads, 18 matrix samples, nine sampled peaks of 5 to 9 and no FTSEND."},
@@ -1370,6 +1375,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "170b8fe8e2c861ff42f307508c3ab604d27d3998", result = "K70U-F46q/boot.lab.bin. Native 24149224, strict 93634560, no unresolved or stubbed references. All 264 bindings identical to F46m. AVB verified."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "50261b3d0fb08f37c1b27cfb2a294d44de1733e1", result = "K70U-F46p/boot.lab.bin. Native 24147344, strict 93634560, zero missing or stubbed references, same 264 branch bindings as F46m. AVB verified."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "112539cd67b3deef7ad73b1f51dc20c21249d734", result = "K70U-F46o/boot.lab.bin. Native 24147224, strict 93634560, zero missing or stubbed references, 214 base and 50 IOHIDFamily branches identical to F46m. AVB verified."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "5c5a3f69e4b510451de7bb8cec8f06d7094cd41e", result = "K70U-F46n/boot.lab.bin. Native 24147088, strict 93634560, no missing or stubbed references and identical 264 branch bindings to F46m. AVB verified."},
@@ -1671,9 +1677,10 @@ limits = [
   "SETWAIT records the latest receive. F46p hit both job and input log caps. Its first trace was not sealed.",
 ]
 next_action = [
-  "Verify late ACTIVE and FTSCAN records and identify the source of KERN_MEMORY_ERROR without extending the 420 s window.",
+  "Keep failure-only UFS and VM records during the two-core PoC handoff experiment. Capture SMPRESET and CPU progress.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "170b8fe8e2c861ff42f307508c3ab604d27d3998", result = "K70U-F46q/boot.lab.bin. 420 s, first-attempt CRC OK, 42 ACTIVE records. No KSTATE or VMERR. lsd PID 112 present at 420 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "50261b3d0fb08f37c1b27cfb2a294d44de1733e1", result = "K70U-F46p/boot.lab.bin. Setup PID 208 watchdog exit. PID 243 sampled after relaunch. LIVE to 377 s, no 420 s end or CRC. ACTIVE hit shared budget."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "112539cd67b3deef7ad73b1f51dc20c21249d734", result = "K70U-F46o/boot.lab.bin, second run. 300 s and valid CRC. Setup PID 243 first observed at 272 s, receive 206 mapped to ManagedConfiguration. Last two samples runnable."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "112539cd67b3deef7ad73b1f51dc20c21249d734", result = "K70U-F46o/boot.lab.bin. 300 s, CRC OK. No KSTATE, APPTRAP or APPFAULT. Setup PID 207 watchdog termination, PID 239 alive at 297 s."},

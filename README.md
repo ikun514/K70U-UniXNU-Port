@@ -2,6 +2,8 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
+[F46q](docs/rothko-lab.md#f46q-单核完整窗口与读盘回归) 跑满 420 秒，记录 42 次续期并通过日志 CRC。未复现 F46p 的 UFS 超时和缺页错误。backboardd 在 vImage 出现两次对齐异常，仅提交一帧黑屏。
+
 **[F46p](docs/rothko-lab.md#f46p-单核实触与晚期缺页错误) 在同一轮实测中记录到 31 组单指按下和抬起、至少 186 次成功 HID 报告和至少 81 帧画面提交。** 界面卡顿，控件响应尚待确认。出现 5 次用户态缺页错误，未取得 420 秒结束标记和 CRC。
 
 [F46n](docs/rothko-lab.md#f46n-真机单指报告与首帧后的-sigbus) 首次从 FT3683 的 A5 5F 差分矩阵识别出 5 组真实单指操作，成功上报 42 次。[F46o](docs/rothko-lab.md#f46o-检查首帧后的对齐异常与触摸) 记录到 39 次画面提交，未复现 backboardd 对齐异常，该次未捕获触点。[复测](docs/rothko-lab.md#f46o-复测与首帧条件)时机主已实触，但 300 秒内没有首帧，触控轮询未启动。
