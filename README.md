@@ -2,6 +2,8 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
+**[F46t](docs/rothko-lab.md#f46t-双核恢复连续非黑帧) 修正 12 GiB 实验机的 DRAM 描述后，双核首次在第 195.844 秒提交非黑帧。** 48 条提交记录均为非黑，6 次双缓冲回读一致。Setup 同一 PID 运行至 240 秒，未见对齐异常。
+
 [F46s](docs/rothko-lab.md#f46s-双核-240-秒与高窗口越界) 双核 240 秒 CRC 正确，Setup 于第 192 秒进入事件循环。唯一提交全黑。两次对齐异常都落在受管 WCOMB 页，实测高窗口超出 ADT 描述的 DRAM 上界。
 
 **[F46r](docs/rothko-lab.md#f46r-双核启动与中断实测) 首次在 K70U 真机确认双核运行。** CPU1 到达 step 7，21 次采样中两核定时器和 SGI 计数持续增长。80 秒窗口正常结束，CRC 正确。尚未测量双核首帧与 Setup 稳定性。

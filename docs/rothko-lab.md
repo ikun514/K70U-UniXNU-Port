@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46s](#f46s-双核-240-秒与高窗口越界)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46t](#f46t-双核恢复连续非黑帧)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1202,3 +1202,14 @@ IOMemoryDescriptor.cpp 的 iomd_mem_types 将 kIOInhibitCache 转为 VM_WIMG_IO�
 - 只读解析两版载荷，/chosen 的 dram-base=0x40000000、dram-size=0x1c0000000，XNU arm_init.c 直接采用，vm_param.h 的 is_dram_addr 上界为 0x200000000。两轮 EFISPAN 均为 [0x16d004000, 0x20d004000)，上端 208 MiB + 16 KiB 在此上界之外。Android A 实机 FDT 内存为 [0x40000000, 0x340000000)，/proc/iomem 确认 [0x1c0000000, 0x33d600000) 为 System RAM。应优先纠正实验机 ADT 的物理 DRAM 长度。可分配内存仍由 DarwinBoot 的 2560 MiB 窗口和排除区决定。此次没有更改映射、启用更多核心或调整 WDT。
 
 **后续离线对照**　在 F46s 的 29216 字节 ADT 上验证了[只调整 dram-size 的可选打包参数](linux-build.md#f46s-后的-dram-描述对照)，其余属性相同，未刷机。目标是让高窗口内受管的 WCOMB 页走已有 Normal NC 分支。双核尚无非黑首帧，继续保持两核。待验收后再做分核交接区、八核统计及 SMP 额度、实机 MPIDR / cluster_type / GICR 核对，再评估 80 秒的多核短窗。
+
+### F46t 双核恢复连续非黑帧
+
+**第 195.843843 秒首次提交非黑帧，48 条 MCOMMIT 均为非黑且 pulse=5，6 次回读均一致。Setup 同一 PID 运行至 240 秒。** 源码 18cfa4f，K70U-F46t/boot.lab.bin，24B156、e759131。复用 F46s（85b869b）已验证的 240 秒双核载荷和同一严格预链接内核，0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。离线调用 --lab-dram-12g 对应的 lab_dram_12g，重放 ADT 检查、重压对应 LZ4 块，完整解压核对仅 /chosen/dram-size 从 0x1c0000000 改到 0x300000000。载荷 49,872,896 字节。AVB RSA-2048 覆盖 49,889,280 字节，签名 SHA-256 为 53b530d7c7c66a00a3aa7956f35172e04b8aaecdb7a1ded4d780bb5a036e76f4。
+
+仅刷 boot_b。ADB 在 510 秒回连，518 秒 Android A 启动完成，Enforcing。pmsg 单起点，396599 字节，remaining=5，CRC 正确，尾随 0。窗口 135.126058..375.201423 秒，结束 call=106246。ACCEPT、SYS_MOUNT_OK /dev/disk4s1、RAMVAR 8/0/197、81/81。EFISPAN、EFIHOLE 和 max_bytes=2617245696 与 F46s 一致。MAIR 仍为 0x0c0804ff00bb44ff。未见 APPFAULT、APPTRAP、KSTATE、VMERR、VRERR、BIOERR、UTPEND、UTPREG。早期 GPT 仍有一次 0x60102，重试恢复。两种对齐异常本轮均未复现。
+
+- 首帧为 6901 个非黑像素。第 48 条在窗口 +238.150610 秒。MREAD 在第 1、2、3、17、33、49 帧的 different 均为 0，第 49 帧仍有 7296 个非黑像素。FTHID step=4 result=15。没有安排人工实触，FTSCAN 3000/2924/15，捕获一组按下与抬起。无法由此确认人为输入、控件响应或排除误触。
+- Setup PID 307 从第 186.314082 秒首次系统调用到结束至少 53.76 秒。SETWAIT 从 187 秒 receive=113 到 240 秒 receive=583。无对应 CHILD、无换 PID。另有 PID 124 的 namespace=10 reason32=0x8badf00d，不能归给 Setup。
+- ACTIVE 24 次，第 2 到 3 次间隔 21.920061 秒，与 F46r/F46s 同位置抖动一致。48 组中 CPU1 timer 12073→234565、SGI 250→138367，CPU0 timer 3389→224377、SGI 863→135711。33 条 CPUS 均为 1/1/3。
+- 实机 Android FDT 的 8 个 CPU reg 与本地 rothko.dtb、载荷 ADT 一致，为 0x000..0x700，步长 0x100。板级 FDT 的 unixnu,cluster-type 与 ADT 的 cluster-type 均为 4E + 4P。GICR 地址 0x0c440000，长度 0x200000，板级描述步长 0x20000。尚未验证 CPU2..7 的 XNU 中断投递。下一步先处理 USB 调试和 UFS 冷启动成本。
