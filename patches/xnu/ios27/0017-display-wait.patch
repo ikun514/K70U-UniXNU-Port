@@ -1,7 +1,7 @@
 diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 --- a/bsd/dev/arm/systemcalls.c
 +++ b/bsd/dev/arm/systemcalls.c
-@@ -98,4 +98,121 @@
+@@ -98,4 +98,140 @@
 +/* 24B156 backboardd only. Require an exact return chain and slide,
 + * then the corresponding display vtable. Never emit object addresses. */
 +static void
@@ -72,6 +72,15 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 +	uint64_t bytes = ((uint64_t)saved << 56) | ((uint64_t)mode << 48);
 +	for (unsigned i = 0; i < 6; i++) bytes |= (uint64_t)power[i] << (8 * i);
 +	rothkoTrace35("MPOWER", (id << 1) | waiting, bytes, flags);
++	if (!waiting) {
++		uint8_t history, f2;
++		uint32_t layers[2], contexts;
++		uintptr_t update = locals + 0x520;
++		if (!copyin(display + 0x761d, &history, 1) && !copyin(update + 0x5f2, &f2, 1) &&
++		    !copyin(update + 0x350, layers, sizeof(layers)) && !copyin(update + 0x360, &contexts, 4))
++			rothkoTrace35("MLIST", id, ((uint64_t)contexts << 16) | ((unsigned)history << 8) | f2,
++			    ((uint64_t)layers[0] << 32) | layers[1]);
++	}
 +}
 +void rothko_display_wait(unsigned);
 +void
@@ -93,7 +102,17 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
 +		case 1200: counter = &create; break;
 +		default: return;
 +		}
-+		if (__atomic_add_fetch(counter, 1u, __ATOMIC_RELAXED) > 2) return;
++		unsigned sequence = __atomic_add_fetch(counter, 1u, __ATOMIC_RELAXED);
++		if (site == 1082 && rothkoWindow() && (sequence == 1 || sequence == 2 ||
++		    sequence == 64 || sequence == 512 || sequence == 1024 ||
++		    sequence == 1536 || sequence == 2048)) {
++			extern void rothko_context_arm(const uintptr_t *, unsigned, unsigned, unsigned);
++			uintptr_t pcs[8] = {0};
++			struct backtrace_user_info bt = BTUINFO_INIT;
++			unsigned n = backtrace_user(pcs, 8, NULL, &bt);
++			if (!bt.btui_error) rothko_context_arm(pcs, n, sequence, pid);
++		}
++		if (sequence > 2) return;
 +	} else {
 +		if (!pid || pid != __atomic_load_n(&display_pid, __ATOMIC_ACQUIRE)) return;
 +		if (site == 75) {
@@ -123,7 +142,7 @@ diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
  	unsigned role, count;
  	uint64_t last, failure;
  	uint64_t send;
-@@ -354,3 +471,4 @@
+@@ -354,3 +490,4 @@
  		if (role != 17 && n == 1) rothkoTrace35("APPSTART", role, pid, code);
 +		if (role == 2 && (code == 334 || code == 75)) rothko_display_wait(code);
  	}
@@ -197,3 +216,181 @@ diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
 +		rothkoIORequest(actor, "MSABI", nullptr, args.structureOutputSize, version == 1);
 +	}
  #endif
+diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
+--- a/osfmk/arm64/sleh.c
++++ b/osfmk/arm64/sleh.c
+@@ -177,3 +177,166 @@
+ static void handle_user_breakpoint(arm_saved_state_t *, uint64_t) __dead2;
++
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#include <arm/cpuid.h>
++#include <kern/backtrace.h>
++
++/* 24B156, one backboardd render thread. Use XNU's thread-local EL0 debug
++ * interface without changing user registers, instructions or debug policy. */
++extern unsigned rothkoWindow(void);
++void rothko_context_arm(const uintptr_t *, unsigned, unsigned, unsigned);
++static struct {
++	uint64_t tid;
++	uintptr_t base, display, update;
++	arm_debug_state_t *debug;
++	unsigned query, pid, hits;
++} rctx;
++
++static int
++rothko_context_debug(unsigned first, unsigned second, unsigned gate)
++{
++	arm_debug_state64_t d = {};
++	unsigned offsets[] = { first, second, gate };
++	for (unsigned i = 0; i < 3; i++) {
++		if (!offsets[i]) continue;
++		d.bvr[i] = rctx.base + offsets[i];
++		d.bcr[i] = ARM_DBG_CR_BYTE_ADDRESS_SELECT_MASK | ARM_DBG_CR_ENABLE_ENABLE;
++	}
++	return machine_thread_set_state(current_thread(), ARM_DEBUG_STATE64,
++	           (thread_state_t)&d, ARM_DEBUG_STATE64_COUNT);
++}
++
++static bool
++rothko_context_owned(void)
++{
++	thread_t t = current_thread();
++	return __atomic_load_n(&rctx.tid, __ATOMIC_ACQUIRE) == thread_tid(t) &&
++	       rctx.debug && t->machine.DebugData == rctx.debug;
++}
++
++static bool
++rothko_context_stop(void)
++{
++	if (!rothko_context_owned()) return false;
++	if (rothko_context_debug(0, 0, 0) != KERN_SUCCESS) return false;
++	rctx.debug = NULL;
++	__atomic_store_n(&rctx.tid, 0, __ATOMIC_RELEASE);
++	return true;
++}
++
++void
++rothko_context_arm(const uintptr_t *pcs, unsigned count, unsigned query, unsigned pid)
++{
++	/* Selector 82 inside render_for_time. Check the slide against both images. */
++	const uintptr_t mask = (1ULL << 43) - 1;
++	if (count < 8) return;
++	uintptr_t base = (pcs[5] & mask) - 0x2e9ec;
++	uintptr_t slide = base - 0x1842d4000ULL;
++	if (slide > 0x20000000 || (slide & 4095) ||
++	    (pcs[3] & mask) != 0x22cda943cULL + slide ||
++	    (pcs[4] & mask) != base + 0x50530 ||
++	    (pcs[6] & mask) != base + 0xa348 || (pcs[7] & mask) != base + 0x9420) return;
++	if (rothko_context_owned() && !rothko_context_stop()) return;
++	if (current_thread()->machine.DebugData || !developer_mode_state() ||
++	    arm_debug_info()->num_breakpoint_pairs < 3) {
++		rothkoTrace35("MARM", query, 1, arm_debug_info()->num_breakpoint_pairs);
++		return;
++	}
++	uintptr_t chain[6], lr, display, vt;
++	struct backtrace_user_info info = BTUINFO_INIT;
++	if (backtrace_user(chain, 6, NULL, &info) != 6 || info.btui_error) return;
++	for (unsigned i = 0; i < 6; i++) if (chain[i] != pcs[i]) return;
++	uintptr_t fp = info.btui_next_frame_addr;
++	if (fp < 0x5430 || fp > mask - 16 || (fp & 15) ||
++	    copyin(fp + 8, &lr, sizeof(lr)) || (lr & mask) != base + 0xa348 ||
++	    copyin(fp - 0x5430 + 0x70, &display, sizeof(display)) ||
++	    display < 0x10000 || display > mask - 0x761d || (display & 7) ||
++	    copyin(display, &vt, sizeof(vt))) return;
++	vt = (vt & mask) - slide;
++	if (vt != 0x1e2267d98ULL && vt != 0x1e22641f8ULL && vt != 0x1e2264cd0ULL &&
++	    vt != 0x1e22657b0ULL && vt != 0x1e22672c0ULL) return;
++	const unsigned offset[] = {0x5eb40, 0x5f1ac, 0x5f1b0, 0x5f948, 0x74d80};
++	const uint32_t expected[] = {0xb9436008, 0x97ff6740, 0xf941de93, 0xf940bbe8, 0x394b0c08};
++	for (unsigned i = 0; i < 5; i++) {
++		uint32_t word;
++		if (copyin(base + offset[i], &word, sizeof(word)) || word != expected[i]) {
++			rothkoTrace35("MARM", query, 2, i);
++			return;
++		}
++	}
++	uint64_t vacant = 0;
++	if (!__atomic_compare_exchange_n(&rctx.tid, &vacant, thread_tid(current_thread()),
++	    false, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return;
++	rctx.base = base;
++	rctx.display = display;
++	rctx.update = fp - 0x5430 + 0x520;
++	rctx.query = query;
++	rctx.pid = pid;
++	rctx.hits = 0;
++	int rc = rothko_context_debug(0x5eb40, 0x5f948, 0x74d80);
++	rctx.debug = current_thread()->machine.DebugData;
++	if (rc != KERN_SUCCESS || !rctx.debug) {
++		__atomic_store_n(&rctx.tid, 0, __ATOMIC_RELEASE);
++	}
++	rothkoTrace35("MARM", query, 3, rc);
++}
++
++static bool
++rothko_context_hit(arm_saved_state_t *state)
++{
++	if (!rothko_context_owned()) return false;
++	uintptr_t pc = get_saved_state_pc(state);
++	uintptr_t off = pc - rctx.base;
++	if (off != 0x5eb40 && off != 0x5f1ac && off != 0x5f1b0 &&
++	    off != 0x5f948 && off != 0x74d80) return false;
++	const arm_debug_state64_t *d = &rctx.debug->uds.ds64;
++	unsigned slot = off == 0x74d80 ? 2 : (off == 0x5f948 ? 1 : 0);
++	if (d->bvr[slot] != pc || !(d->bcr[slot] & ARM_DBG_CR_ENABLE_ENABLE)) return false;
++	if (!rothkoWindow()) return rothko_context_stop();
++	uint64_t key = ((uint64_t)rctx.query << 8) | ++rctx.hits;
++	uintptr_t u = get_saved_state_reg(state, slot == 2 ? 1 : 20);
++	uint8_t history, flags;
++	uint64_t current;
++	if (u != rctx.update || copyin(u + 0x5f2, &flags, 1) ||
++	    copyin(u + 0x140, &current, sizeof(current)) ||
++	    copyin(rctx.display + 0x761d, &history, 1)) {
++		rothkoTrace35("MARM", rctx.query, 4, off);
++		return rothko_context_stop();
++	}
++	if (slot == 2) {
++		if (get_saved_state_reg(state, 0) == rctx.display)
++			rothkoTrace35("MGATE", key, current, ((unsigned)history << 8) | flags);
++		return rothko_context_stop();
++	}
++	uintptr_t sp = get_saved_state_sp(state);
++	uintptr_t ctx = get_saved_state_reg(state, 21);
++	uint64_t f0, f170, root;
++	uint32_t cid, owner, remote, commits, changed;
++	if (sp < 0x10000 || sp >= u || (sp & 15) || get_saved_state_fp(state) != sp + 0x500 ||
++	    ctx < 0x10000 || ctx > (1ULL << 43) - 0x120 || (ctx & 7) ||
++	    copyin(ctx + 0x10, &cid, 4) || copyin(ctx + 0xec, &owner, 4) ||
++	    copyin(ctx + 0x108, &remote, 4) || copyin(ctx + 0x118, &root, 8) ||
++	    copyin(ctx + 0x28, &commits, 4) || copyin(ctx + 0x2c, &changed, 4)) {
++		rothkoTrace35("MARM", rctx.query, 5, off);
++		return rothko_context_stop();
++	}
++	/* GetProcessId uses getpid for a local uncached PID. Keep unknown
++	 * remote owners at zero. Do not emit layer pointers or audit tokens. */
++	unsigned source = owner ? 1 : (remote ? 0 : 2);
++	if (source == 2) owner = rctx.pid;
++	rothkoTrace35("MCTX", key, ((uint64_t)owner << 32) | cid,
++	    (off << 8) | (source << 1) | (root != 0));
++	if (off != 0x5eb40 && !copyin(sp + 0xf0, &f0, 8) && !copyin(sp + 0x170, &f170, 8))
++		rothkoTrace35("MWORDS", key, f170, f0);
++	rothkoTrace35("MSEED", key, ((uint64_t)commits << 32) | changed,
++	    ((unsigned)history << 8) | flags);
++	/* Move the comparator before resuming this exact instruction. */
++	unsigned next = off == 0x5eb40 ? 0x5f1ac : (off == 0x5f1ac ? 0x5f1b0 : 0x5eb40);
++	unsigned final = off == 0x5f948 ? 0 : 0x5f948;
++	if (rctx.hits >= 12) next = final = 0;
++	if (rothko_context_debug(next, final, 0x74d80) != KERN_SUCCESS)
++		return rothko_context_stop();
++	return true;
++}
++#endif
+ 
+ typedef void (*abort_inspector_t)(uint32_t, fault_status_t *, vm_prot_t *);
+@@ -1041,4 +1204,7 @@
+ 	case ESR_EC_BKPT_REG_MATCH_EL0:
+ 		if (FSC_DEBUG_FAULT == ISS_SSDE_FSC(esr)) {
++#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++			if (rothko_context_hit(state)) break;
++#endif
+ 			handle_user_breakpoint(state, esr);
+ 		}

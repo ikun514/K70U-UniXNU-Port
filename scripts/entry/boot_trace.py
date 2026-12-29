@@ -54,6 +54,12 @@ FIELDS = {
     **IO_REQUESTS,
     "MPOWER": "sample waiting s0 s1 s2 s3 s4 s5 mode2c3 saved75e0 flags140",
     "MWAIT": "selector options result",
+    "MARM": "query stage detail",
+    "MCTX": "query hit offset context owner source root",
+    "MWORDS": "query hit sp170 spf0",
+    "MSEED": "query hit commit changed byte761d flags5f2",
+    "MGATE": "query hit flags140 byte761d flags5f2",
+    "MLIST": "sample contexts byte761d flags5f2 prepared layer0",
     "MUPDATE": "sample bit1 bit3",
     "MBLOCK": "selector request result",
     "MRENDER": "sample status entries updated", "MSLIMIT": "width height row_bytes",
@@ -210,6 +216,20 @@ def decode(log):
             parts.add(words[0])
         if kind == "LOOKUP":
             label += " " + groups.get(words[0], "unknown")
+        if kind in ("MCTX", "MWORDS", "MSEED", "MGATE"):
+            packed, a, b = words
+            words = [packed >> 8, packed & 255]
+            if kind == "MCTX":
+                words.extend((b >> 8, a & 0xffffffff, a >> 32, (b >> 1) & 3, b & 1))
+            elif kind == "MWORDS":
+                words.extend((a, b))
+            elif kind == "MSEED":
+                words.extend((a >> 32, a & 0xffffffff, b >> 8, b & 255))
+            else:
+                words.extend((a, b >> 8, b & 255))
+        if kind == "MLIST":
+            sample, a, b = words
+            words = [sample, a >> 16, (a >> 8) & 255, a & 255, b >> 32, b & 0xffffffff]
         if kind == "MPOWER":
             sample, packed, flags = words
             words = [sample >> 1, sample & 1, *(packed >> n & 255 for n in range(0, 64, 8)), flags]
@@ -238,6 +258,9 @@ def decode(log):
             if (kind in IO_REQUESTS or kind in ("MFBOP", "MSURFOP", "MBLOCK")) and name == "result":
                 radix = "#010x"
             if (kind == "MWAIT" and name != "selector") or (kind == "MPOWER" and name in ("mode2c3", "saved75e0", "flags140")):
+                radix = "#x"
+            if kind in ("MCTX", "MWORDS", "MSEED", "MGATE", "MLIST") and name in (
+                    "offset", "sp170", "spf0", "flags140", "byte761d", "flags5f2"):
                 radix = "#x"
             if name == "target" and kind in IO_REQUESTS:
                 fields.append("target=" + (IO_CLASSES[value] if value < len(IO_CLASSES) else "unknown"))
