@@ -9,6 +9,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -141,7 +142,32 @@ def trace_builder(work, anchor=None, g1=False, probe_io=False, matching=None):
     return MEDIA["stage"](work / "trace-media", anchor, g1, probe_io, matching)
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False):
+def refresh_inputs(staged, work):
+    # Only the wrapper-owned inputs are refreshed. Keep the CLI's entire out/
+    # tree, including XNU timestamps, object files and locally fetched feeds.
+    previous = json.loads((work / "status.json").read_text(encoding="utf8"))
+    require(previous["name"] == "rothko" and previous["board"]["os"]["name"] == PROFILE
+            and Path(previous["output"]).resolve() == work / "out/rothko" / PROFILE / "rothko",
+            "Not a matching K70U iPhone workspace")
+    for name in ("core", "soc", "phone", "trace-media", "out"):
+        target = work / name
+        require(target.is_dir() and not target.is_symlink(), f"Bad build directory: {target}")
+    for name in ("core", "soc"):
+        require(git(staged / name, "rev-parse", "HEAD") == git(work / name, "rev-parse", "HEAD"),
+                "Source pin changed, use a new work directory")
+    # Do not delete files from an existing checkout. Reject stale device
+    # inputs rather than allowing removed sources to enter the next build.
+    for name in ("phone", "trace-media"):
+        for path in (work / name).rglob("*"):
+            if path.is_file() and "__pycache__" not in path.parts:
+                require((staged / path.relative_to(work)).is_file(), f"Stale staged input: {path}")
+    for name in ("core", "phone", "trace-media"):
+        subprocess.run(["rsync", "-rlpc", "--exclude=/.git", "--exclude=__pycache__",
+                        str(staged / name) + "/", str(work / name) + "/"], check=True)
+    os.environ["ROTHKO_MEDIA_BUILDER"] = str(work / "trace-media" / "build.py")
+
+
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False):
     if cpu_compositor:
         require(mobile_display, "--cpu-compositor requires --mobile-display")
     if mobile_display:
@@ -161,6 +187,12 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
     pins = tomllib.loads((ROOT / "iphone-reference.toml").read_text(encoding="utf8"))
     revision = pins["iphone_reference"]["revision"]
     soc_revision = pins["source"]["mt6989"]["commit"]
+    if incremental:
+        require(matching == "trust" and ram_var and fast_reset and cpu_compositor and crypto == "source",
+                "--incremental requires the existing F45s/F46 owner-trust build profile")
+        cached = work
+        staging = tempfile.TemporaryDirectory(prefix=".k70u-inputs-", dir=work)
+        work = Path(staging.name) / "inputs"
     work.mkdir(parents=True, exist_ok=False)
     for name, rev in (("core", CORE), ("soc", soc_revision)):
         # Clone only tracked inputs. Never patch the developer's UniXNU checkout.
@@ -218,6 +250,11 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
             config.write(f'\nCONFIG_XNU_CRYPTO_BOOTSTRAP="{crypto}"\n'
                          "CONFIG_XNU_SOURCE_STORAGE=y\nCONFIG_XNU_OWNER_ROOT_AUDIT=y\n"
                          f"CONFIG_XNU_OWNER_ROOT_TRUST={trust_val}\nCONFIG_XNU_VERIFIED_ROOT_PROBE=n\n")
+    if incremental:
+        refresh_inputs(work, cached)
+        staging.cleanup()
+        work = cached
+        core, device = work / "core", work / "phone"
     args = ["-D", device, "--local-module", f"soc:mt6989={work / 'soc'}", "--out", work / "out"]
     cli = [sys.executable, core / "unixnu"]
     subprocess.run([*cli, "defconfig", "rothko_defconfig", *args], cwd=core, check=True)
@@ -324,6 +361,8 @@ if __name__ == "__main__":
     media.add_argument("--appos-media", action="store_true",
                         help="build the optional DEVELOPMENT-only 24B156 read-only memory transport")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--incremental", action="store_true",
+                      help="reuse the same dedicated owner-trust work directory and XNU objects")
     mode.add_argument("--prepare-only", action="store_true")
     mode.add_argument("--release-reference", action="store_true",
                       help="also build the symbol-bearing RELEASE LTO kernel for strict prelink")
@@ -340,4 +379,4 @@ if __name__ == "__main__":
     probe = args.probe_media or args.sync_os or args.sample_os or args.trace_wake or args.audit_media or args.trust_media
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
           args.appos_media, args.trace_boot, args.verified_media or args.g1_media or probe,
-          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor)
+          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental)
