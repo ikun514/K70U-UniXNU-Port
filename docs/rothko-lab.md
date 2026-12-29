@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46aa](#f46aa-八核与-256-mib-易失-data-首测)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46ab](#f46ab-八核-192-mib-易失-data-未取得启动记录)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1292,3 +1292,9 @@ c85e938，K70U-F46aa/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 逐字节核对现有 boot_b 后只切到 B 重启，没有重新刷写。ADB 第 561 秒恢复，Android A 第 576 秒就绪，Enforcing。单起点 152354 字节，remaining=5，无 CRC。WINDOW 起点 97.944171 秒。唯一 ACTIVE 在 97.158339 秒，串口约 49.22 秒后断开。LAST 仍为 361，调用 15571，108.215329 秒，与首轮相差约 33 毫秒。22 秒仍有 81 个进程，SYSIO 最后 147456 次。没有首帧或 Setup 样本。
 
 本次捕获 K70PAN 的 Ticket spinlock timeout，尚无锁持有者及调用栈。两次相似的断开时序不能归因于续期额度不足。最后一次续期都只用了 30 次额度中的 1 次。第二轮的 panic 也无法直接解释第一轮缺失的尾标。
+
+### F46ab 八核 192 MiB 易失 Data 未取得启动记录
+
+fbbfaa2，K70U-F46ab/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 57ea6897ef556206f87993a887c97cd124cd00777685664ad7944f7befa62974。仅刷 boot_b。8 核、G3 Rate A x1、实时 ACM、300 秒目标。构建时选择 192 MiB 易失 Data，关闭 64 MiB 小块缓存。F46ab 全部 64 MiB 的 boot_b 读回与签名文件逐字节一致。离线解压确认 8 核启动参数、12 GiB 描述、2560 MiB 窗口均与 F46x 相同，前三个 8 MiB 固件块内容一致。
+
+第 609 秒观察到 ADB 在线，第 621 秒 Android A 就绪，Enforcing。Windows 未观察到新 ACM 枚举。回 A 后仅有 console-ramoops-0，未见 pmsg 或控制台里的 XNU 标记。无法确认启动阶段、Data 实际容量、G3、核心、Setup 或首帧状态。无日志不能用于认定某个具体故障。
