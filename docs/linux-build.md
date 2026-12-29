@@ -465,3 +465,11 @@ F46e 的 210 秒镜像仅在云端构建，未刷机。根据 F46d 的实际接�
 ### F46g 显示进程异常
 
 F46f 的 backboardd 退出原因是 SIGBUS，旧的退出栈条件只覆盖 SIGTRAP。F46g 在 SpringBoard 和 backboardd 的用户态访问异常进入异常分发前记录 PC、LR、ESR 和 APPFAULT 的异常码与故障地址，PC 或 SP 对齐异常的 ESR 字段以 0 表示未采集。该路径不访问故障映射。退出时在原有条件下为 SIGBUS 和 SIGSEGV 追加至多 16 帧调用栈。原始地址仅用于本机符号化，实测记录保留模块和相对偏移。未更改信号处理或映射权限。
+
+### F46h 触控身份和画面区域
+
+仅对 N12 36 实验机选择 `--focal-probe`。上机前在 Android A 核对 spi6.0 绑定 focaltech_touch_rothko，驱动上报 0x3683、模式 0、15 MHz，设备树的 SPI6 为 0x11016000、pad-select 1、tickdly 2，GPIO 3 复位，GPIO 4 中断，231 至 234 的 SPI 功能号均为 2。驱动上报读取长度 2,176 字节，尚未证明实际触点格式。核对随系统提供的 mt6373-regulator 模块，iovdd_focal 为 VANT18，avdd_focal 为 VCN33_3。Android 下分别为 1.8 V、3.3 V。此结果不能推定 XNU 接管时也已开启。
+
+FTBUS 记录时钟选择和门控，FTPINS 为 SPI 功能号、复位和中断功能号、两根输入电平。FTPOWER 的供电读值 0 为关、1 为开、2 为未读到可信状态。只读 PMIC 使能位。仅当两路均开、复位电平高、引脚和时钟满足条件时才通过短 FIFO 读取 A3 和 9F 两个 ID 字节。若临时打开 SPI6 外设时钟，读后恢复门控。无 DMA、触控固件写入、电压配置、重置或触点注入。FTID 状态每个半字节 0 成功、1 超时、2 设备状态错误、3 校验错误，首次失败不再读低字节。
+
+运行 `zig c++ -std=c++17 -Wall -Werror kits/rothko/test_focal_spi.cpp -o TEST && TEST`。显示侧 MBOX 使用镜像读回，给出非黑像素闭区间及底部 128 行非黑像素数。前三帧和之后每 16 帧抽样一次，至第 256 帧为止。只记录计数和范围，不保留画面。
