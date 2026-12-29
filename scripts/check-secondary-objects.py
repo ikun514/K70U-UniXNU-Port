@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the 24B156 dual-core handoff in compiled Darwin objects."""
+"""Check the 24B156 per-core handoff in compiled Darwin objects."""
 import argparse
 from pathlib import Path
 import re
@@ -32,6 +32,11 @@ def check(tree):
                     "_bootstrap_pagetables", r"#0x22,\s*lsl\s*#12", r"dc\s+cvac,",
                     "_rothkosecondaryhandoff", "#0x80", r"dc\s+civac,",
                     r"dsb\s+sy\b", r"\bisb\b", "_pe_cpu_start_internal")
+    start = disassemble(tree / "build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/osfmk/DEVELOPMENT/start.o")
+    slot = (r"mrs\s+x10, mpidr_el1\s*\n.*ubfx\s+x10, x10, #(?:0x)?8, #(?:0x)?3\s*\n"
+            r".*add\s+x9, x9, x10, lsl #(?:0x)?7")
+    if len(re.findall(slot, start)) != 10:
+        raise SystemExit("Expected all ten reset markers to use 128-byte Aff1 slots")
     for name in ("signalcpu", "_armcpu_ipi_selftest"):
         require_ordered(function(arm, name), r"dsb\s+ishst", r"msr\s+icc_sgi1r_el1,", r"\bisb\b")
     # The diagnostic self-probe also reads CNTVCT. Check the driver's polling code separately.

@@ -470,7 +470,10 @@ bool ArmCpu::start (IOService *provider)
   unsigned remote = 0;
   PE_parse_boot_argn ("sheng-smp-gic", &remote, sizeof (remote));
   gRemoteGic = remote != 0;
-  armcpu_smp_requested = gSmpWanted ? 1 : 0;
+  unsigned requested = 2;
+  PE_parse_boot_argn ("cpus", &requested, sizeof (requested));
+  armcpu_smp_requested = gSmpWanted && requested > 1 && requested <= ARMCPU_SMP_SLOTS
+      ? requested - 1 : 0;
   unsigned cpuCount = static_cast<unsigned> (ml_get_max_cpu_number ()) + 1;
   if (cpuCount == 0 || cpuCount > ARMCPU_SMP_SLOTS) {
     panic ("ArmCpu: unsupported CPU topology count %u", cpuCount);

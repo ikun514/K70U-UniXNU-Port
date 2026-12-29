@@ -147,6 +147,7 @@ FIELDS = {
     "REGISTRY": "call providers loaded",
     "SLOT": "remaining priority_a priority_b",
     "SIGNAL": "call syscall error", "FRAME": "call index pc",
+    "SMPCORE": "meta timer sgi", "SMPHAND": "state ids result",
     "SMPRESET": "call phase affinity",
     "SMPSTEP": "step failure psci_u32", "SMPIRQ": "mpidr timer sgi",
     "SMPBOOT": "conduit timer sgi",
@@ -273,6 +274,17 @@ def decode(log):
                 label += " [unmatched]"
         fields = []
         names = "syscall faults us" if kind == "CALL" and tag == b"F44" else FIELDS[kind]
+        if kind == "SMPCORE":
+            meta, timer, sgi = words
+            yield (f"SMPCORE call={meta >> 32} cpus={meta >> 24 & 255} cpu={meta >> 16 & 255} "
+                   f"step={meta >> 8 & 255} failure={meta & 255} timer={timer} sgi={sgi}")
+            continue
+        if kind == "SMPHAND":
+            state, ids, result = words
+            yield (f"SMPHAND cpu={state >> 16} call={state >> 8 & 255} phase={state & 255} "
+                   f"affinity={ids & 0xffffffff:#x} mpidr={ids >> 32:#x} "
+                   f"conduit={result >> 32} psci_u32={result & 0xffffffff}")
+            continue
         if kind == "MAIR":
             yield f"MAIR mair={words[0]:#018x}"
             continue

@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Keep --dual-core synonymous with --cpus 2. Default remains single CPU.",
   "--live-acm requires --lab-acm. --lab-g3 can also be tested independently of USB enumeration.",
   "Optional private ACM mode leaves the default kernel without a USB transport.",
   "Add an explicit lab transport probe option. Default build and clock programming unchanged.",
@@ -180,6 +181,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Android FDT, rothko.dtb and ADT have affinities 0x000..0x700 at 0x100 stride. Board and ADT use four E then four P. GICR spans 0x200000 at 0x0c440000.",
   "A failed lab gear transition requests the existing guarded CRC reset without retrying I/O.",
   "Use MT6989 XSPHY U2 common offset 0x300 and the USB0 IPPC. No PMIC, USB3 or USB1 programming.",
   "MT6989 USB0 MAC 0x11201000 and IPPC 0x11203e00 identified by Android FDT and controller debugfs. Do not assume a powered controller on XNU entry.",
@@ -484,6 +486,7 @@ inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
 findings = [
+  "Use eight 128-byte handoff slots indexed by Aff1 and logical CPU. Flush only the target slot. Report requested secondaries and timer/SGI counters per core.",
   "F46r verified both cores. CPU1 phase 25, step 7, no failure. All four interrupt counters increased between every pair of the 21 samples.",
   "The first F46r Mach-O omitted the SGI write in signalCPU, CNTVCT reads and the final PoC ISB. Use newlines in ArmCpu inline assembly and correct the self-probe SGI input and counter output.",
   "F46r cleans cpu_ttep and bootstrap_pagetables to PoC, then cleans and invalidates the secondary handoff before PE_cpu_start_internal. CPU_ON success alone does not establish CPU1 timer or SGI delivery.",
@@ -547,6 +550,7 @@ configuration = [
 ]
 procedure = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
 findings = [
+  "Aligned 128-byte reset slots isolate secondary PoC invalidations while retaining the same bootstrap page coverage.",
   "Android FDT reports 12 GiB from 0x40000000. F46s left 218120192 bytes of EFISPAN above the ADT DRAM limit. The host-only correction covers the span without changing memory ownership.",
   "APPMAP records the effective MAIR register and physical page policy on alignment traps. Explicit mapping flags can override page policy.",
   "0036 uses CTR_EL0.DminLine, the address of cpu_ttep storage, BOOTSTRAP_TABLE_SIZE and a dedicated 128-byte handoff. The page-table base stored in cpu_ttep is a physical address.",
@@ -615,6 +619,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Media registry samples SMPCORE counters for every requested CPU, retaining CPUS timer mask.",
   "--lab-g3 verifies single-lane G1 Rate A and local and peer limits. Require PMC success and readback of all eight attributes before any faster read.",
   "ACM test starts after the same verified media probes and sends only progress. No change to link settings or media authentication.",
   "Android reports G4 Rate B x2. Sample PA_MAXRXHSGEAR on both ends after unchanged G1 Rate A verification before considering faster reads.",
@@ -1282,6 +1287,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "--cpus accepts 2, 4 or 8 in F46. More than two requires measured DRAM and the new kernel probes.",
   "Limit live USB and G3 experiments to explicit transport builds with 80 seconds or less. The live mode skips the early reset.",
   "In-house F44 only. Require the gated transport probe for ACM. Non-unique 1209:0001 is for private testing only and must never ship.",
   "--lab-transport-probe requires F44 fast reset. Request a CRC reset before publishing media after the capability sample.",
@@ -1590,6 +1596,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "Separate budgets for 64 CPU summaries, 64 samples per requested CPU and 8 handoff transitions per secondary. Preserve older two-core decoder.",
   "--live-acm sends numeric progress for RELOAD, SYSIO, FTHID, ACTIVE, CPUS, WINDOW and MCOMMIT after DTR. Best effort with no application payloads.",
   "--lab-acm tries USB2 device-mode PIO on the measured dormant USB0. Limit to 12 seconds and fixed progress after DTR, then disconnect and restore IPPC and PHY.",
   "Opt-in F44 transport snapshot after media probes, only on guarded B try 5. Gate USB0 reads on MT6989 power, clocks, IP identity and reset state. No USB writes.",

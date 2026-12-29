@@ -1,37 +1,46 @@
 diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
 --- a/osfmk/arm64/start.s
 +++ b/osfmk/arm64/start.s
-@@ -398,4 +398,11 @@
+@@ -398,4 +398,14 @@
  	mov		sp, x0
  
 +#if defined(ROTHKO_DSI_HANDOFF)
 +	adrp	x9, EXT(rothkoSecondaryHandoff)@page
 +	add	x9, x9, EXT(rothkoSecondaryHandoff)@pageoff
++	mrs	x10, mpidr_el1
++	ubfx	x10, x10, #8, #3
++	add	x9, x9, x10, lsl #7
 +	mov	w10, #5
 +	str	w10, [x9]
 +	dsb	sy
 +#endif
  	// Convert lr to KVA
  	add		lr, lr, x22
-@@ -875,4 +882,11 @@
+@@ -875,4 +885,14 @@
  
  	cbz		x21, 1f
 +#if defined(ROTHKO_DSI_HANDOFF)
 +	adrp	x9, EXT(rothkoSecondaryHandoff)@page
 +	add	x9, x9, EXT(rothkoSecondaryHandoff)@pageoff
++	mrs	x10, mpidr_el1
++	ubfx	x10, x10, #8, #3
++	add	x9, x9, x10, lsl #7
 +	mov	w10, #6
 +	str	w10, [x9]
 +	dsb	sy
 +#endif
  	adrp	x0, EXT(cpu_ttep)@page
  	add		x0, x0, EXT(cpu_ttep)@pageoff
-@@ -902,4 +916,13 @@
+@@ -902,4 +922,16 @@
  #endif /* HAS_APPLE_PAC */
  
 +#if defined(ROTHKO_DSI_HANDOFF)
 +	cbz	x21, LrothkoCold7
 +	adrp	x9, EXT(rothkoSecondaryHandoff)@page
 +	add	x9, x9, EXT(rothkoSecondaryHandoff)@pageoff
++	mrs	x10, mpidr_el1
++	ubfx	x10, x10, #8, #3
++	add	x9, x9, x10, lsl #7
 +	mov	w10, #7
 +	str	w10, [x9]
 +	dsb	sy
@@ -39,24 +48,30 @@ diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
 +#endif
  	// Enable caches, MMU, ROP and JOP
  	MOV64   x0, SCTLR_EL1_DEFAULT
-@@ -1022,4 +1045,11 @@
+@@ -1022,4 +1054,14 @@
  
  
 +#if defined(ROTHKO_DSI_HANDOFF)
 +	adrp	x9, EXT(rothkoSecondaryHandoff)@page
 +	add	x9, x9, EXT(rothkoSecondaryHandoff)@pageoff
++	mrs	x10, mpidr_el1
++	ubfx	x10, x10, #8, #3
++	add	x9, x9, x10, lsl #7
 +	mov	w10, #8
 +	str	w10, [x9]
 +	dsb	sy
 +#endif
  	mov		x19, lr
  	// Convert CPU data PA to VA and set as first argument
-@@ -1027,4 +1057,11 @@
+@@ -1027,4 +1069,14 @@
  	bl		EXT(phystokv)
  
 +#if defined(ROTHKO_DSI_HANDOFF)
 +	adrp	x9, EXT(rothkoSecondaryHandoff)@page
 +	add	x9, x9, EXT(rothkoSecondaryHandoff)@pageoff
++	mrs	x10, mpidr_el1
++	ubfx	x10, x10, #8, #3
++	add	x9, x9, x10, lsl #7
 +	mov	w10, #10
 +	str	w10, [x9]
 +	dsb	sy
@@ -70,9 +85,9 @@ diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
  }
  
 +#if defined(ROTHKO_CACHE_TRACE)
-+// Separate cache line shared with the secondary reset vector, not persistent.
-+extern volatile uint32_t rothkoSecondaryHandoff[32];
-+__attribute__((aligned(128))) volatile uint32_t rothkoSecondaryHandoff[32] = {0, 0xffffffffU};
++// One aligned slot per MT6989 Aff1, shared with the reset vector.
++extern volatile uint32_t rothkoSecondaryHandoff[8][32];
++__attribute__((aligned(128))) volatile uint32_t rothkoSecondaryHandoff[8][32] = {{0, 0xffffffffU}};
 +#endif
 +
  /*
@@ -81,7 +96,7 @@ diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
  	uint64_t __unused hib_header_phys)
  {
 +#if defined(ROTHKO_CACHE_TRACE)
-+	__atomic_store_n(&rothkoSecondaryHandoff[0], 11u, __ATOMIC_RELEASE);
++	__atomic_store_n(&rothkoSecondaryHandoff[cpu_data_ptr->cpu_number][0], 11u, __ATOMIC_RELEASE);
 +#endif
  #if __ARM_PAN_AVAILABLE__
  	__builtin_arm_wsr("pan", 1);
@@ -89,7 +104,7 @@ diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
  #endif
  
 +#if defined(ROTHKO_CACHE_TRACE)
-+	__atomic_store_n(&rothkoSecondaryHandoff[0], 12u, __ATOMIC_RELEASE);
++	__atomic_store_n(&rothkoSecondaryHandoff[cpu_data_ptr->cpu_number][0], 12u, __ATOMIC_RELEASE);
 +#endif
  	os_atomic_andnot(&cpu_data_ptr->cpu_flags, SleepState, relaxed);
  
@@ -97,7 +112,7 @@ diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
  #endif
  
 +#if defined(ROTHKO_CACHE_TRACE)
-+	__atomic_store_n(&rothkoSecondaryHandoff[0], 13u, __ATOMIC_RELEASE);
++	__atomic_store_n(&rothkoSecondaryHandoff[cpu_data_ptr->cpu_number][0], 13u, __ATOMIC_RELEASE);
 +#endif
  	machine_set_current_thread(cpu_data_ptr->cpu_active_thread);
  
@@ -105,23 +120,23 @@ diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
  
  #if __arm64__
 +#if defined(ROTHKO_CACHE_TRACE)
-+	__atomic_store_n(&rothkoSecondaryHandoff[0], 14u, __ATOMIC_RELEASE);
++	__atomic_store_n(&rothkoSecondaryHandoff[cpu_data_ptr->cpu_number][0], 14u, __ATOMIC_RELEASE);
 +#endif
  	wfe_timeout_init();
 +#if defined(ROTHKO_CACHE_TRACE)
-+	__atomic_store_n(&rothkoSecondaryHandoff[0], 15u, __ATOMIC_RELEASE);
++	__atomic_store_n(&rothkoSecondaryHandoff[cpu_data_ptr->cpu_number][0], 15u, __ATOMIC_RELEASE);
 +#endif
  	pmap_clear_user_ttb();
  	flush_mmu_tlb();
  #endif
  
 +#if defined(ROTHKO_CACHE_TRACE)
-+	__atomic_store_n(&rothkoSecondaryHandoff[0], 16u, __ATOMIC_RELEASE);
++	__atomic_store_n(&rothkoSecondaryHandoff[cpu_data_ptr->cpu_number][0], 16u, __ATOMIC_RELEASE);
 +#endif
  	cpu_machine_idle_init(FALSE);
  
 +#if defined(ROTHKO_CACHE_TRACE)
-+	__atomic_store_n(&rothkoSecondaryHandoff[0], 17u, __ATOMIC_RELEASE);
++	__atomic_store_n(&rothkoSecondaryHandoff[cpu_data_ptr->cpu_number][0], 17u, __ATOMIC_RELEASE);
 +#endif
  	cpu_init();
  
@@ -129,7 +144,7 @@ diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
  	 * drivers use mach_absolute_time() to implement rate control
  	 */
 +#if defined(ROTHKO_CACHE_TRACE)
-+	__atomic_store_n(&rothkoSecondaryHandoff[0], 18u, __ATOMIC_RELEASE);
++	__atomic_store_n(&rothkoSecondaryHandoff[cpu_data_ptr->cpu_number][0], 18u, __ATOMIC_RELEASE);
 +#endif
  	cpu_timebase_init(FALSE);
  
@@ -137,7 +152,7 @@ diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
  #endif
  
 +#if defined(ROTHKO_CACHE_TRACE)
-+	__atomic_store_n(&rothkoSecondaryHandoff[0], 19u, __ATOMIC_RELEASE);
++	__atomic_store_n(&rothkoSecondaryHandoff[cpu_data_ptr->cpu_number][0], 19u, __ATOMIC_RELEASE);
 +#endif
  	fiq_context_init(TRUE);
  	cpu_data_ptr->rtcPop = EndOfAllTime;
@@ -145,7 +160,7 @@ diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
  #endif
  
 +#if defined(ROTHKO_CACHE_TRACE)
-+	__atomic_store_n(&rothkoSecondaryHandoff[0], 20u, __ATOMIC_RELEASE);
++	__atomic_store_n(&rothkoSecondaryHandoff[cpu_data_ptr->cpu_number][0], 20u, __ATOMIC_RELEASE);
 +#endif
  	secondary_cpu_main(NULL);
  }
@@ -156,8 +171,8 @@ diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
  secondary_cpu_main(void *machine_param)
  {
 +#if defined(ROTHKO_CACHE_TRACE)
-+	extern volatile uint32_t rothkoSecondaryHandoff[32];
-+	__atomic_store_n(&rothkoSecondaryHandoff[0], 21u, __ATOMIC_RELEASE);
++	extern volatile uint32_t rothkoSecondaryHandoff[8][32];
++	__atomic_store_n(&rothkoSecondaryHandoff[cpu_number()][0], 21u, __ATOMIC_RELEASE);
 +#endif
  	processor_t             processor = current_processor();
  	thread_t                thread = processor->idle_thread;
@@ -165,7 +180,7 @@ diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
  	thread->parameter = machine_param;
  
 +#if defined(ROTHKO_CACHE_TRACE)
-+	__atomic_store_n(&rothkoSecondaryHandoff[0], 22u, __ATOMIC_RELEASE);
++	__atomic_store_n(&rothkoSecondaryHandoff[cpu_number()][0], 22u, __ATOMIC_RELEASE);
 +#endif
  	load_context(thread);
  	/*NOTREACHED*/
@@ -173,8 +188,8 @@ diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
      __unused wait_result_t result)
  {
 +#if defined(ROTHKO_CACHE_TRACE)
-+	extern volatile uint32_t rothkoSecondaryHandoff[32];
-+	__atomic_store_n(&rothkoSecondaryHandoff[0], 23u, __ATOMIC_RELEASE);
++	extern volatile uint32_t rothkoSecondaryHandoff[8][32];
++	__atomic_store_n(&rothkoSecondaryHandoff[cpu_number()][0], 23u, __ATOMIC_RELEASE);
 +#endif
  	assert(ml_get_interrupts_enabled() == FALSE);
  	assert(current_thread() == current_processor()->idle_thread);
@@ -182,7 +197,7 @@ diff --git a/osfmk/kern/startup.c b/osfmk/kern/startup.c
  #endif /* USE_APPLEARMSMP */
  
 +#if defined(ROTHKO_CACHE_TRACE)
-+	__atomic_store_n(&rothkoSecondaryHandoff[0], 24u, __ATOMIC_RELEASE);
++	__atomic_store_n(&rothkoSecondaryHandoff[cpu_number()][0], 24u, __ATOMIC_RELEASE);
 +#endif
  	processor_cpu_reinit(machine_param, wait_for_cpu_signal, false);
  
@@ -193,9 +208,9 @@ diff --git a/osfmk/arm/cpu_common.c b/osfmk/arm/cpu_common.c
  
  	/* Note: this calls IOCPURunPlatformActiveActions when resuming on boot cpu */
 +#if defined(ROTHKO_CACHE_TRACE)
-+	extern volatile uint32_t rothkoSecondaryHandoff[32];
-+	if (cpu_data_ptr->cpu_number == 1) {
-+		__atomic_store_n(&rothkoSecondaryHandoff[0], 25u, __ATOMIC_RELEASE);
++	extern volatile uint32_t rothkoSecondaryHandoff[8][32];
++	if (cpu_data_ptr->cpu_number > 0 && cpu_data_ptr->cpu_number < 8) {
++		__atomic_store_n(&rothkoSecondaryHandoff[cpu_data_ptr->cpu_number][0], 25u, __ATOMIC_RELEASE);
 +	}
 +#endif
  	PE_cpu_machine_init(cpu_data_ptr->cpu_id, !started);

@@ -13,3 +13,7 @@ For the 24B156 dual-core experiment, `rothko-regboot=1` initializes the IOCPU be
 For the 24B156 DEVELOPMENT trace build, run `python3 scripts/check-secondary-objects.py TREE` from the device repository. This checks the compiled PoC loops, barriers, SGI writes and virtual counter read. Separate instructions with newlines in Darwin arm64 inline assembly. A semicolon starts a comment.
 
 在设备仓库执行 `python3 scripts/check-secondary-objects.py TREE`，TREE 指向本次 24B156 DEVELOPMENT 跟踪构建的 tree 目录。脚本检查缓存维护、屏障、中断发送及虚拟计数器读取。Darwin arm64 内联汇编请用换行分隔指令，分号会开始注释。
+
+The 24B156 lab uses Aff1 slots 0 through 7. Each reset vector writes its own 128-byte handoff. SMPCORE reports step, failure, timer and SGI counters per requested CPU. SMPHAND records secondary phase changes and PSCI status.
+
+24B156 ????? Aff1 ????? 128 ??????SMPCORE ????????????????? SGI ???SMPHAND ??????????? PSCI ????

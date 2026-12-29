@@ -334,6 +334,13 @@ static void stopLive()
 {
     if (!__atomic_exchange_n(&liveReady, 0u, __ATOMIC_ACQ_REL) ||
         __atomic_exchange_n(&liveBusy, 1u, __ATOMIC_ACQUIRE)) return;
+    // The timed tick sends CPUS immediately before WINDOW. Permit at most
+    // 2 ms for this last pair, never wait on storage or panic paths.
+    for (unsigned i = 0; i < 20; ++i) {
+        if (liveLog.event("WINDOW", 1, 0, unsigned(rothkoTraceUsec()/1000))) break;
+        IODelay(50);
+    }
+    for (unsigned i = 0; i < 20 && (liveLog.read(0x110) & (1u<<16)); ++i) IODelay(50);
     liveLog.close();
     __atomic_store_n(&liveBusy, 0u, __ATOMIC_RELEASE);
 }

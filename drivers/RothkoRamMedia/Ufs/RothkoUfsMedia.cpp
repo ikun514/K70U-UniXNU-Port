@@ -273,7 +273,7 @@ extern "C" {
 extern volatile uint32_t armcpu_smp_step[8], armcpu_smp_fail[8], armcpu_smp_seen_mpidr[8];
 extern volatile uint32_t armcpu_core_sgi[8], armcpu_smp_conduit;
 #if defined(ROTHKO_BOOT_FRAME)
-extern volatile uint32_t armcpu_smp_call[8], rothkoSecondaryHandoff[32];
+extern volatile uint32_t armcpu_smp_call[8], rothkoSecondaryHandoff[8][32];
 #endif
 extern volatile int32_t armcpu_smp_psci_rc[8];
 extern volatile uint32_t armcpu_smp_requested, armcpu_smp_running, armcpu_core_timer[8];
@@ -424,15 +424,25 @@ extern "C" void rothkoServiceSnapshot(unsigned call)
     rothkoTrace35("SERVICES", call, checked, present);
     rothkoTrace35("CPUS", armcpu_smp_requested,
                   __atomic_load_n(&armcpu_smp_running, __ATOMIC_RELAXED), timers);
-    if (armcpu_smp_requested) {
+    const unsigned wanted = armcpu_smp_requested;
+    if (!wanted || wanted >= 8) return;
+    for (unsigned i = 0; i <= wanted; ++i) {
+        const uint64_t meta = (uint64_t(call) << 32) | (uint64_t(wanted + 1) << 24) |
+            (i << 16) | ((armcpu_smp_step[i] & 255) << 8) | (armcpu_smp_fail[i] & 255);
+        rothkoTrace35("SMPCORE", meta,
+                      __atomic_load_n(&armcpu_core_timer[i], __ATOMIC_RELAXED),
+                      __atomic_load_n(&armcpu_core_sgi[i], __ATOMIC_RELAXED));
 #if defined(ROTHKO_BOOT_FRAME)
-        rothkoTrace35("SMPRESET", __atomic_load_n(&armcpu_smp_call[1], __ATOMIC_ACQUIRE),
-                      rothkoSecondaryHandoff[0], rothkoSecondaryHandoff[1]);
+        if (!i) continue;
+        const unsigned issued = __atomic_load_n(&armcpu_smp_call[i], __ATOMIC_ACQUIRE);
+        const unsigned phase = __atomic_load_n(&rothkoSecondaryHandoff[i][0], __ATOMIC_ACQUIRE);
+        const uint32_t state = (i << 16) | ((issued & 255) << 8) | (phase & 255);
+        static uint32_t previous[8];
+        if (__atomic_exchange_n(&previous[i], state, __ATOMIC_RELAXED) == state) continue;
+        rothkoTrace35("SMPHAND", state,
+                      (uint64_t(armcpu_smp_seen_mpidr[i]) << 32) | rothkoSecondaryHandoff[i][1],
+                      (uint64_t(armcpu_smp_conduit) << 32) | uint32_t(armcpu_smp_psci_rc[i]));
 #endif
-        rothkoTrace35("SMPSTEP", armcpu_smp_step[1], armcpu_smp_fail[1],
-                      static_cast<uint32_t>(armcpu_smp_psci_rc[1]));
-        rothkoTrace35("SMPIRQ", armcpu_smp_seen_mpidr[1], armcpu_core_timer[1], armcpu_core_sgi[1]);
-        rothkoTrace35("SMPBOOT", armcpu_smp_conduit, armcpu_core_timer[0], armcpu_core_sgi[0]);
     }
 }
 

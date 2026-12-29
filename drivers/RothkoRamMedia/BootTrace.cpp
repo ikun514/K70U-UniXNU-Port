@@ -21,6 +21,9 @@ static unsigned current(unsigned &counter)
 #if defined(ROTHKO_GRAPHICS_SECONDS) && ROTHKO_GRAPHICS_SECONDS > 110
 constexpr unsigned denseCalls = ROTHKO_GRAPHICS_SECONDS > 300 ? 512 :
                                 ROTHKO_GRAPHICS_SECONDS > 210 ? 1024 : 2048;
+#elif defined(ROTHKO_LIVE_ACM) && ROTHKO_GRAPHICS_SECONDS == 80
+// Keep space for up to eight CPUs and the CRC trailer in the short SMP lab.
+constexpr unsigned denseCalls = 2048;
 #else
 constexpr unsigned denseCalls = 4096;
 #endif
@@ -142,7 +145,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         if (next(renewals) > 42) return 0;
     } else if (same(kind, "SPAWN") || same(kind, "EXEC") || same(kind, "CHILD") ||
                same(kind, "KEVENT") ||
-               same(kind, "SERVICES") || same(kind, "CPUS")) {
+               same(kind, "SERVICES")) {
         static unsigned jobs;
         if (next(jobs) > 768) return 0;
     } else if (same(kind, "FRAMEPATH") || same(kind, "DSISNAP") || same(kind, "DSISTART") || same(kind, "DSICON") ||
@@ -202,6 +205,14 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "LSWORK") || same(kind, "LSWPC") || same(kind, "LSLIVE")) {
         static unsigned work;
         if (next(work) > 400) return 0;
+    } else if (same(kind, "CPUS")) {
+        static unsigned summaries;
+        if (next(summaries) > 64) return 0;
+    } else if (same(kind, "SMPCORE") || same(kind, "SMPHAND")) {
+        static unsigned snapshots[8], transitions[8];
+        const unsigned cpu = (a >> 16) & 255;
+        if (cpu >= 8) return 0;
+        if (same(kind, "SMPCORE") ? next(snapshots[cpu]) > 64 : next(transitions[cpu]) > 8) return 0;
     } else if (same(kind, "SMPSTEP") || same(kind, "SMPIRQ") || same(kind, "SMPBOOT") || same(kind, "SMPRESET")) {
         static unsigned smpEvents;
         if (next(smpEvents) > 192) return 0;
@@ -337,8 +348,8 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         same(kind, "MCOMMIT") || same(kind, "FTHID") || same(kind, "SYSIO"))
         liveEvent(kind, unsigned(a), unsigned(b));
     if (same(kind, "WINDOW")) {
-        liveEvent("WINDOW", unsigned(c), 0);
         if (c == 1) stopLive();
+        else liveEvent("WINDOW", unsigned(c), 0);
     }
 #endif
 #if defined(ROTHKO_FAST_RESET)

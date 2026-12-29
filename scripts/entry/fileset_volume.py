@@ -253,10 +253,12 @@ def main():
     cli.add_argument("--ram-var", type=Path, metavar="LAYOUT", help="local var_input.py --layout for RAM Data")
     cli.add_argument("--display-node", action="store_true",
                      help="describe the Rothko internal display in the F44v timed handoff")
-    cli.add_argument("--dual-core", action="store_true",
-                     help="limit the F46 high-window pilot to CPU 0 and CPU 1 with PSCI and SGI")
+    smp_mode = cli.add_mutually_exclusive_group()
+    smp_mode.add_argument("--cpus", type=int, choices=(2, 4, 8), help="F46 lab CPU count")
+    smp_mode.add_argument("--dual-core", action="store_true",
+                          help="limit the F46 high-window pilot to CPU 0 and CPU 1 with PSCI and SGI")
     cli.add_argument("--lab-dram-12g", action="store_true",
-                     help="use the measured 12 GiB DRAM extent for the F46 dual-core lab window")
+                     help="use the measured 12 GiB DRAM extent for the F46 SMP lab window")
     cli.add_argument("--window-mib", type=int, choices=WINDOW_MIB,
                      help="384/512 contiguous or 2560 with the 12 GiB board span firmware")
     mode = cli.add_mutually_exclusive_group()
@@ -336,10 +338,12 @@ def main():
     tag = next((t for t in TAGS[1:] if getattr(args, t.lower())), "F01")
     version = "966c370" if tag in SPARSE_TAGS else "3e0d77d"
     span = args.window_mib == SPAN_MIB
+    cores = 2 if args.dual_core else args.cpus
     if args.lab_dram_12g:
-        require(args.dual_core, "12 GiB lab description requires the dual-core profile")
-    if args.dual_core:
-        require(span and tag == "F44" and args.ram_var, "dual core requires the F46 handoff")
+        require(cores, "12 GiB lab description requires the SMP profile")
+    if cores:
+        require(span and tag == "F44" and args.ram_var, "SMP requires the F46 handoff")
+        require(cores == 2 or args.lab_dram_12g, "4/8 cores require the measured 12 GiB extent")
     if span:
         version = SPAN_FD
     require(args.fd.name == f"SILICIUM_UEFI-{version}-release.fd", "use the matched board RELEASE FD")
@@ -445,12 +449,16 @@ def main():
         config = config.replace(b'use_contiguous_hint=0"', b'use_contiguous_hint=0 window-auto=0"')
         require(tomllib.loads(config.decode())["entry"][0]["args"].endswith(" window-auto=0"),
                 "expected fixed span")
-    smp = " cpus=2 sheng-smp=1 armcpu-self-ipi=1 rothko-regboot=1" if args.dual_core else ""
+    smp = f" cpus={cores} sheng-smp=1 armcpu-self-ipi=1 rothko-regboot=1" if cores else ""
     if smp:
-        require(all(marker in kernel for marker in (b"SMPSTEP\0", b"SMPIRQ\0", b"SMPBOOT\0",
-                                                   b"SMPRESET\0", b"rothko-regboot\0",
-                                                     b"RAMDIR2\0")), "missing dual-core probes")
+        require(b"rothko-regboot\0" in kernel and b"RAMDIR2\0" in kernel, "missing SMP handoff")
+        slots = b"SMPCORE\0" in kernel and b"SMPHAND\0" in kernel
+        legacy = cores == 2 and all(marker in kernel for marker in
+                                    (b"SMPSTEP\0", b"SMPIRQ\0", b"SMPBOOT\0", b"SMPRESET\0"))
+        require(slots or legacy, "missing per-core startup probes")
         config = config.replace(b'window-auto=0"', b'window-auto=0' + smp.encode() + b'"')
+        require(tomllib.loads(config.decode())["entry"][0]["args"].endswith(smp),
+                "CPU arguments missing from final handoff")
     files = {"unixnu.toml": config, "Payloads/kernel.macho": kernel,
              "Payloads/kernel.macho.adt": adt, "Payloads/kernel.macho.trustcache": trust}
     if tag in SPARSE_TAGS:

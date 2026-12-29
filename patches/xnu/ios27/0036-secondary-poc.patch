@@ -1,7 +1,7 @@
 diff --git a/osfmk/arm64/cpu.c b/osfmk/arm64/cpu.c
 --- a/osfmk/arm64/cpu.c
 +++ b/osfmk/arm64/cpu.c
-@@ -895,5 +895,35 @@
+@@ -895,5 +895,40 @@
  #endif
 -
 +
@@ -9,17 +9,20 @@ diff --git a/osfmk/arm64/cpu.c b/osfmk/arm64/cpu.c
 +/* The secondary accesses these objects before joining the coherent domain.
 + * A coherent-I/O flush_dcache() can be only a barrier on this build. */
 +static void
-+rothko_secondary_poc(void)
++rothko_secondary_poc(unsigned cpu)
 +{
 +	extern uint8_t bootstrap_pagetables[];
-+	extern volatile uint32_t rothkoSecondaryHandoff[32];
++	extern volatile uint32_t rothkoSecondaryHandoff[8][32];
 +	uint64_t ctr;
 +	__asm__ volatile("mrs %0, ctr_el0" : "=r"(ctr));
 +	const uintptr_t line = (uintptr_t)4 << ((ctr >> 16) & 15);
 +	const uintptr_t mask = ~(line - 1);
 +	const uintptr_t ttep = (uintptr_t)&cpu_ttep;
 +	const uintptr_t tables = (uintptr_t)bootstrap_pagetables;
-+	const uintptr_t handoff = (uintptr_t)rothkoSecondaryHandoff;
++	if (cpu >= 8 || line > sizeof(rothkoSecondaryHandoff[0])) {
++		panic("rothko: unsupported handoff slot or line size");
++	}
++	const uintptr_t handoff = (uintptr_t)rothkoSecondaryHandoff[cpu];
 +	/* Clean the pointer storage, not the physical address stored in it. */
 +	for (uintptr_t p = ttep & mask; p < ttep + sizeof(cpu_ttep); p += line) {
 +		__asm__ volatile("dc cvac, %0" :: "r"(p) : "memory");
@@ -27,8 +30,10 @@ diff --git a/osfmk/arm64/cpu.c b/osfmk/arm64/cpu.c
 +	for (uintptr_t p = tables & mask; p < tables + BOOTSTRAP_TABLE_SIZE; p += line) {
 +		__asm__ volatile("dc cvac, %0" :: "r"(p) : "memory");
 +	}
++	rothkoSecondaryHandoff[cpu][0] = 0;
++	rothkoSecondaryHandoff[cpu][1] = 0xffffffffU;
 +	/* Drop the primary's cached copy before reset_vector writes its phase. */
-+	for (uintptr_t p = handoff & mask; p < handoff + sizeof(rothkoSecondaryHandoff); p += line) {
++	for (uintptr_t p = handoff & mask; p < handoff + sizeof(rothkoSecondaryHandoff[cpu]); p += line) {
 +		__asm__ volatile("dc civac, %0" :: "r"(p) : "memory");
 +	}
 +	__asm__ volatile("dsb sy\n isb" ::: "memory");
@@ -38,11 +43,11 @@ diff --git a/osfmk/arm64/cpu.c b/osfmk/arm64/cpu.c
  void
  cpu_start(int cpu)
  {
-@@ -966,3 +996,6 @@
+@@ -966,3 +1001,6 @@
  #endif /* CONFIG_SPTM */
 -
 +
 +#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE) && !CONFIG_SPTM
-+		rothko_secondary_poc();
++		rothko_secondary_poc(cpu);
 +#endif
  		PE_cpu_start_internal(cpu_data_ptr->cpu_id, (vm_offset_t)NULL, (vm_offset_t)NULL);

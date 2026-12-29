@@ -1,26 +1,32 @@
 diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
 --- a/osfmk/arm64/start.s
 +++ b/osfmk/arm64/start.s
-@@ -128,4 +128,12 @@
+@@ -128,4 +128,15 @@
  	.globl EXT(reset_vector)
  LEXT(reset_vector)
 +#if defined(ROTHKO_DSI_HANDOFF)
 +	// F46e, secondary only. x9 and x10 are scratch at these entry points.
 +	adrp	x9, EXT(rothkoSecondaryHandoff)@page
 +	add	x9, x9, EXT(rothkoSecondaryHandoff)@pageoff
++	mrs	x10, mpidr_el1
++	ubfx	x10, x10, #8, #3
++	add	x9, x9, x10, lsl #7
 +	mov	w10, #1
 +	str	w10, [x9]
 +	dsb	sy
 +#endif
  	// Preserve x0 for start_first_cpu, if called
  	// Unlock the core for debugging
-@@ -156,4 +164,13 @@
+@@ -156,4 +167,16 @@
  #endif
  	add		x3, x1, MAX_CPUS * 16				// end addr of data entries = start + (16 * MAX_CPUS)
 +#if defined(ROTHKO_DSI_HANDOFF)
 +	// F46e, secondary only. x9 and x10 are scratch at these entry points.
 +	adrp	x9, EXT(rothkoSecondaryHandoff)@page
 +	add	x9, x9, EXT(rothkoSecondaryHandoff)@pageoff
++	mrs	x10, mpidr_el1
++	ubfx	x10, x10, #8, #3
++	add	x9, x9, x10, lsl #7
 +	str	w0, [x9, #4]
 +	mov	w10, #2
 +	str	w10, [x9]
@@ -28,39 +34,48 @@ diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
 +#endif
  Lcheck_cpu_data_entry:
  	ldr		x21, [x1, CPU_DATA_PADDR]			// Load physical CPU data address
-@@ -168,4 +185,12 @@
+@@ -168,4 +191,15 @@
  	b		Lcheck_cpu_data_entry	// loop
  Lfound_cpu_data_entry:
 +#if defined(ROTHKO_DSI_HANDOFF)
 +	// F46e, secondary only. x9 and x10 are scratch at these entry points.
 +	adrp	x9, EXT(rothkoSecondaryHandoff)@page
 +	add	x9, x9, EXT(rothkoSecondaryHandoff)@pageoff
++	mrs	x10, mpidr_el1
++	ubfx	x10, x10, #8, #3
++	add	x9, x9, x10, lsl #7
 +	mov	w10, #3
 +	str	w10, [x9]
 +	dsb	sy
 +#endif
  
  #ifdef APPLEEVEREST
-@@ -208,4 +233,12 @@
+@@ -208,4 +242,15 @@
  	blr		x0
  Lskip_cpu_reset_handler:
 +#if defined(ROTHKO_DSI_HANDOFF)
 +	// F46e, secondary only. x9 and x10 are scratch at these entry points.
 +	adrp	x9, EXT(rothkoSecondaryHandoff)@page
 +	add	x9, x9, EXT(rothkoSecondaryHandoff)@pageoff
++	mrs	x10, mpidr_el1
++	ubfx	x10, x10, #8, #3
++	add	x9, x9, x10, lsl #7
 +	mov	w10, #9
 +	str	w10, [x9]
 +	dsb	sy
 +#endif
  	b		.									// Hang if the handler is NULL or returns
  
-@@ -305,4 +338,12 @@
+@@ -305,4 +350,15 @@
  	.globl EXT(start_cpu)
  LEXT(start_cpu)
 +#if defined(ROTHKO_DSI_HANDOFF)
 +	// F46e, secondary only. x9 and x10 are scratch at these entry points.
 +	adrp	x9, EXT(rothkoSecondaryHandoff)@page
 +	add	x9, x9, EXT(rothkoSecondaryHandoff)@pageoff
++	mrs	x10, mpidr_el1
++	ubfx	x10, x10, #8, #3
++	add	x9, x9, x10, lsl #7
 +	mov	w10, #4
 +	str	w10, [x9]
 +	dsb	sy
