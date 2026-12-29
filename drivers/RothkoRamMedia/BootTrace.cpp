@@ -158,9 +158,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "LSWORK") || same(kind, "LSWPC") || same(kind, "LSLIVE")) {
         static unsigned work;
         if (next(work) > 400) return 0;
-    } else if (same(kind, "SMPSTEP") || same(kind, "SMPIRQ") || same(kind, "SMPBOOT")) {
+    } else if (same(kind, "SMPSTEP") || same(kind, "SMPIRQ") || same(kind, "SMPBOOT") || same(kind, "SMPRESET")) {
         static unsigned smpEvents;
-        if (next(smpEvents) > 96) return 0;
+        if (next(smpEvents) > 192) return 0;
     } else if (same(kind, "SPAWNLIM")) {
         static unsigned limits;
         if (next(limits) > 192) return 0;

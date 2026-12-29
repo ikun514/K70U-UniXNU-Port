@@ -49,6 +49,7 @@ volatile uint32_t armcpu_smp_step[8], armcpu_smp_mpidr[8], armcpu_smp_seen_mpidr
 // System registers seen on each secondary core at initCPU entry: CurrentEL, SCTLR_EL1, TCR_EL1, MAIR_EL1 (low words), MIDR_EL1.
 volatile uint32_t armcpu_smp_sys[8][5], armcpu_boot_sys[5];
 volatile int32_t armcpu_smp_psci_rc[8];
+volatile uint32_t armcpu_smp_call[8];
 }
 
 #define ARMCPU_SMP_SLOTS 8
@@ -522,6 +523,15 @@ bool ArmCpu::finishSecondary (void)
   info.log_id = logicalId;
   info.cluster_id = static_cast<uint32_t> (ml_get_cluster_number (static_cast<uint32_t> (affinity)));
   info.cluster_type = clusterType (static_cast<uint32_t> (affinity));
+  // 24B156 processor_boot runs inside ml_processor_register. Initialize
+  // the IOCPU before the callback, and never demote a running CPU afterwards.
+  unsigned registerBoot = 0;
+  PE_parse_boot_argn ("rothko-regboot", &registerBoot, sizeof (registerBoot));
+  if (registerBoot == 1) {
+    setCPUNumber (info.log_id);
+    setCPUState (kIOCPUStateUninitalized);
+    armcpu_smp_step[logicalId] = 2;
+  }
   perfmon_interrupt_handler_func pmi = nullptr;
   kern_return_t status = ml_processor_register (&info, &machProcessor, &ipi_handler, &pmi);
   if (status != KERN_SUCCESS) {
@@ -529,6 +539,10 @@ bool ArmCpu::finishSecondary (void)
     kprintf ("YUNLUO-SMP register failed cpu=%u affinity=%08x status=%d\n",
              logicalId, static_cast<uint32_t> (affinity), status);
     return false;
+  }
+  if (registerBoot == 1) {
+    registerService ();
+    return true;
   }
   setCPUNumber (info.log_id);
   armcpu_smp_step[logicalId] = 2;
@@ -891,8 +905,10 @@ kern_return_t ArmCpu::startCPU (vm_offset_t, vm_offset_t)
   armcpu_smp_step[logicalId] = 4;
   kprintf ("YUNLUO-SMP CPU_ON cpu=%u affinity=%08x entry=%llx conduit=%s\n",
            logicalId, static_cast<uint32_t> (affinity), entry, hvc ? "hvc" : "smc");
+  __atomic_store_n (&armcpu_smp_call[logicalId], 1U, __ATOMIC_RELEASE);
   int64_t result = psciCall (hvc, 0xc4000003ULL, affinity & 0xff00ffffffULL, entry, 0);
   armcpu_smp_psci_rc[logicalId] = static_cast<int32_t> (result);
+  __atomic_store_n (&armcpu_smp_call[logicalId], 2U, __ATOMIC_RELEASE);
   kprintf ("YUNLUO-SMP CPU_ON result cpu=%u status=%d\n", logicalId, armcpu_smp_psci_rc[logicalId]);
   return result == 0 ? KERN_SUCCESS : KERN_FAILURE;
 }

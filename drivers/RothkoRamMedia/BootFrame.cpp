@@ -18,6 +18,9 @@ extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned lon
 // Initialized kernel data, never in a bootloader scratch page or pstore.
 extern "C" {
 volatile uint32_t rothkoDisplayHandoff[29] = {0x524b4453};
+// Private cache line in kernel data for the secondary before MMU enable.
+// Word 0 is the reset phase, word 1 the masked architectural affinity.
+alignas(128) volatile uint32_t rothkoSecondaryHandoff[32] = {0, 0xffffffffU};
 }
 
 namespace {

@@ -260,6 +260,9 @@ IOReturn RothkoRamMedia::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 blo
 extern "C" {
 extern volatile uint32_t armcpu_smp_step[8], armcpu_smp_fail[8], armcpu_smp_seen_mpidr[8];
 extern volatile uint32_t armcpu_core_sgi[8], armcpu_smp_conduit;
+#if defined(ROTHKO_BOOT_FRAME)
+extern volatile uint32_t armcpu_smp_call[8], rothkoSecondaryHandoff[32];
+#endif
 extern volatile int32_t armcpu_smp_psci_rc[8];
 extern volatile uint32_t armcpu_smp_requested, armcpu_smp_running, armcpu_core_timer[8];
 }
@@ -321,6 +324,10 @@ extern "C" void rothkoServiceSnapshot(unsigned call)
     rothkoTrace35("CPUS", armcpu_smp_requested,
                   __atomic_load_n(&armcpu_smp_running, __ATOMIC_RELAXED), timers);
     if (armcpu_smp_requested) {
+#if defined(ROTHKO_BOOT_FRAME)
+        rothkoTrace35("SMPRESET", __atomic_load_n(&armcpu_smp_call[1], __ATOMIC_ACQUIRE),
+                      rothkoSecondaryHandoff[0], rothkoSecondaryHandoff[1]);
+#endif
         rothkoTrace35("SMPSTEP", armcpu_smp_step[1], armcpu_smp_fail[1],
                       static_cast<uint32_t>(armcpu_smp_psci_rc[1]));
         rothkoTrace35("SMPIRQ", armcpu_smp_seen_mpidr[1], armcpu_core_timer[1], armcpu_core_sgi[1]);

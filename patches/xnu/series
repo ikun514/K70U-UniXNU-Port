@@ -21,3 +21,4 @@ ios27/0020-lsd-footprint.patch
 ios27/0021-window-memory-excluded-ranges.patch
 ios27/0022-efi-map-trace.patch
 ios27/0023-ram-data-directories.patch
+ios27/0024-secondary-reset-trace.patch

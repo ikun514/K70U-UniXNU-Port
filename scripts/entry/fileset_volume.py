@@ -419,9 +419,10 @@ def main():
         config = config.replace(b'use_contiguous_hint=0"', b'use_contiguous_hint=0 window-auto=0"')
         require(tomllib.loads(config.decode())["entry"][0]["args"].endswith(" window-auto=0"),
                 "expected fixed span")
-    smp = " cpus=2 sheng-smp=1 armcpu-self-ipi=1" if args.dual_core else ""
+    smp = " cpus=2 sheng-smp=1 armcpu-self-ipi=1 rothko-regboot=1" if args.dual_core else ""
     if smp:
         require(all(marker in kernel for marker in (b"SMPSTEP\0", b"SMPIRQ\0", b"SMPBOOT\0",
+                                                   b"SMPRESET\0", b"rothko-regboot\0",
                                                      b"RAMDIR2\0")), "missing dual-core probes")
         config = config.replace(b'window-auto=0"', b'window-auto=0' + smp.encode() + b'"')
     files = {"unixnu.toml": config, "Payloads/kernel.macho": kernel,
