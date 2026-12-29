@@ -73,16 +73,20 @@ extern "C" void rothkoStartRamMedia(uintptr_t base, uintptr_t size)
 #include "RamVar.h"
 #endif
 
-// The caller provides zeroed, page-aligned memory. No UFS provider can
-// receive a write through this independent memory device.
+// A null query returns logical capacity. For initialization the caller
+// owns a zeroed table and every page installed in it, including on error.
 extern "C" unsigned rothkoVarSeed(void *base, unsigned size)
 {
 #if __has_include("RamVar.h")
     if (base) {
-        if (size != (32U << 20)) return 0;
+        auto **table = static_cast<unsigned char **>(base);
+        if (size != 8192 * sizeof(*table)) return 0;
         for (const auto &page : ramPages) {
-            if (page.index >= size / 4096) return 0;
-            memcpy(static_cast<unsigned char *>(base) + page.index * 4096, page.data, 4096);
+            if (page.index >= 8192 || table[page.index]) return 0;
+            auto *copy = static_cast<unsigned char *>(IOMalloc(4096));
+            if (!copy) return 0;
+            memcpy(copy, page.data, 4096);
+            table[page.index] = copy;
         }
     }
     return 32U << 20;

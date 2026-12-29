@@ -136,6 +136,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "LSBAND") || same(kind, "LSPRESS")) {
         static unsigned lsmem;
         if (next(lsmem) > 96) return 0;
+    } else if (same(kind, "VARPAGES")) {
+        static unsigned volumes;
+        if (next(volumes) > 64) return 0;
     } else if (same(kind, "RAWIO")) {
         static unsigned rawSamples;
         if (next(rawSamples) > 48) return 0;
