@@ -179,6 +179,29 @@ struct Mtu3Log {
         }
     }
 
+    bool event(const char *name, unsigned a, unsigned b, unsigned ms) {
+        if (!connected || !acm.ready() || (read(0x110) & 0x2010000)) return false;
+        char line[60] = "K70U ";
+        unsigned pos = 5;
+        for (unsigned i = 0; name[i] && i < 8; ++i) line[pos++] = name[i];
+        auto decimal = [&](unsigned value) {
+            line[pos++] = ' ';
+            for (unsigned i = 0; i < 10; ++i) {
+                line[pos+9-i] = char('0' + (value % 10));
+                value /= 10;
+            }
+            pos += 10;
+        };
+        decimal(a);
+        decimal(b);
+        decimal(ms);
+        line[pos++] = '\r';
+        line[pos++] = '\n';
+        bus.send(0x310, reinterpret_cast<const uint8_t *>(line), pos);
+        update(0x110, 1u<<22, 1u<<16);
+        ++packets;
+        return true;
+    }
     bool progress(unsigned elapsed) {
         if (!connected || !acm.ready() || (read(0x110) & 0x2010000)) return false;
         char line[] = "K70U VROK OSPASS SYPASS ms=00000000\r\n";

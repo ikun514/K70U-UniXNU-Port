@@ -34,7 +34,37 @@ struct Mock {
     }
 };
 
+struct GearTest {
+    unsigned sets = 0, gear = 1, hostMax = 5, peerMax = 5, lanes = 1;
+    bool reject = false, fail = false, bad = false;
+    bool idle() { return true; }
+    bool get(uint16_t id, uint32_t &v) {
+        v = id == 0x1571 ? 0x11 : id == 0x1587 ? hostMax :
+            id == 0x1583 || id == 0x1568 ? gear : id == 0x1580 ? lanes : 1;
+        return true;
+    }
+    bool peer(uint16_t id, uint32_t &v) { v = peerMax; return id == 0x1587; }
+    bool set(uint16_t id, uint32_t v) {
+        ++sets;
+        return !reject && v == 3 && (id == 0x1583 || id == 0x1568 || id == 0x15d4);
+    }
+    bool power(uint32_t v) {
+        if (!bad) gear = 3;
+        return sets == 3 && !fail && v == 0x11;
+    }
+    void record(const char *, uint32_t) {}
+};
+
 int main() {
+    GearTest g;
+    assert(Rothko::tryG3(g) && g.gear == 3);
+    g = {}; g.hostMax = 2; assert(!Rothko::tryG3(g) && !g.sets);
+    g = {}; g.peerMax = 2; assert(!Rothko::tryG3(g) && !g.sets);
+    g = {}; g.lanes = 2; assert(!Rothko::tryG3(g) && !g.sets);
+    g = {}; g.reject = true; assert(!Rothko::tryG3(g) && g.sets == 1);
+    g = {}; g.fail = true; assert(!Rothko::tryG3(g));
+    g = {}; g.bad = true; assert(!Rothko::tryG3(g));
+    puts("G3 transition and 6 rejection paths passed");
     Mock m;
     assert(Rothko::fastG1(m) && m.writes == 17 && m.commands == 1);
     m = {}; m.first = 0x10; m.second = 0x400; assert(Rothko::fastG1(m));

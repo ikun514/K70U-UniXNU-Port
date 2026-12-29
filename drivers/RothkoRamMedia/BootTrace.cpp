@@ -331,6 +331,16 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     }
     *p = 0;
     rothkoPmsgStage(kind, line);
+#if defined(ROTHKO_LIVE_ACM)
+    // No raw pmsg, pointer fields, names or data supplied by applications.
+    if (same(kind, "RELOAD") || same(kind, "ACTIVE") || same(kind, "CPUS") ||
+        same(kind, "MCOMMIT") || same(kind, "FTHID") || same(kind, "SYSIO"))
+        liveEvent(kind, unsigned(a), unsigned(b));
+    if (same(kind, "WINDOW")) {
+        liveEvent("WINDOW", unsigned(c), 0);
+        if (c == 1) stopLive();
+    }
+#endif
 #if defined(ROTHKO_FAST_RESET)
     static bool timed;
     if (same(kind, "WINDOW") && !c && rothkoWindow()) timed = true;

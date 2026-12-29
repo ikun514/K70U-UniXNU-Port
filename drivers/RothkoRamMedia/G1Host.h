@@ -10,6 +10,9 @@ struct G1Host {
     }
     bool ready() { return e.waitMask(kHcs, kHcsUicReady, kHcsUicReady, 100000, 10); }
     bool get(uint16_t id, uint32_t &value) { return e.dmeGet(id, &value); }
+    bool peer(uint16_t id, uint32_t &value) {
+        return e.uic(0x03, uint32_t(id) << 16, 0, 0, nullptr, &value);
+    }
     bool set(uint16_t id, uint32_t value) { return e.dmeSet(id, value); }
     void record(const char *tag, uint32_t value) { rothkoHex32(tag, value); }
     uint32_t status() const { return r32(e.ufs, kIs); }

@@ -43,6 +43,37 @@ bool fastG1(Link &link) {
     return link.idle();
 }
 
+// Require the known F46u single-lane G1 Rate A state. Preserve lane counts,
+// termination, rate and controller clocks. Never resume reads on failure.
+template<class Link>
+bool tryG3(Link &link) {
+    const uint16_t id[] = {0x1571,0x1580,0x1560,0x1584,0x1569,0x156a,0x1583,0x1568};
+    const uint32_t before[] = {0x11,1,1,1,1,1,1,1};
+    const uint32_t after[] = {0x11,1,1,1,1,1,3,3};
+    auto verify = [&](const uint32_t *expect) {
+        for (unsigned i = 0; i < sizeof(id)/sizeof(*id); ++i) {
+            uint32_t got = 0;
+            if (!link.get(id[i], got) || got != expect[i]) {
+                link.record("BAD", id[i]);
+                link.record("GOT", got);
+                return false;
+            }
+        }
+        return link.idle();
+    };
+    uint32_t host = 0, peer = 0;
+    if (!link.idle() || !verify(before) ||
+        !link.get(0x1587, host) || !link.peer(0x1587, peer)) return false;
+    link.record("HSG", host);
+    link.record("PSG", peer);
+    if (host < 3 || host > 5 || peer < 3 || peer > 5 || !link.idle()) return false;
+    const uint16_t change[] = {0x1583,0x1568,0x15d4};
+    for (const uint16_t attr : change) {
+        if (!link.set(attr, 3)) { link.record("REJ", attr); return false; }
+    }
+    return link.idle() && link.power(0x11) && verify(after);
+}
+
 // UIC command completion and power-mode completion may arrive in either
 // order. Clear both stale events before starting, consume only observed bits.
 template<class Host>

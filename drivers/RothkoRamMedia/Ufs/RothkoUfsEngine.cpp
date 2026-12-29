@@ -683,6 +683,18 @@ struct Engine {
         ROTHKO_MARK("G1REQ!");
         if (!Rothko::fastG1(link)) { ROTHKO_MARK("G1FAIL"); return false; }
         ROTHKO_MARK("G1GOOD");
+#if defined(ROTHKO_LAB_G3)
+        if (rothkoProbeReady()) {
+            rothkoHex32("UCL", r32(clk, 0xc0));
+            ROTHKO_MARK("G3REQ!");
+            if (!Rothko::tryG3(link)) {
+                ROTHKO_MARK("G3FAIL");
+                rothkoTransportAbort();
+                return false;
+            }
+            ROTHKO_MARK("G3GOOD");
+        }
+#endif
 #if ROTHKO_UFS_WAKE
         ROTHKO_MARK("G1YLD!");
         IOSleep(1);
@@ -890,8 +902,8 @@ bool rothkoUfsInit(RothkoUfsLayout *out)
 #if defined(ROTHKO_TRANSPORT_PROBE)
     if (rothkoProbeReady()) {
         const bool ok = gEngine.transportCaps();
+        if (!ok) { rothkoTransportAbort(); return false; }
         rothkoTransportProbe();
-        if (!ok) return false;
     }
 #endif
     out->os = gEngine.windows[0];

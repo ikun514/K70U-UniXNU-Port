@@ -317,6 +317,42 @@ struct Mtu3Bus {
         __asm__ volatile("dsb sy" ::: "memory");
     }
 };
+#if defined(ROTHKO_LIVE_ACM)
+static Rothko::Mtu3Log<Mtu3Bus> liveLog{};
+static unsigned liveReady, liveBusy;
+static void liveEvent(const char *name, unsigned a, unsigned b)
+{
+    if (!__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) ||
+        __atomic_exchange_n(&liveBusy, 1u, __ATOMIC_ACQUIRE)) return;
+    if (__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) && !frozen()) {
+        liveLog.poll();
+        liveLog.event(name, a, b, unsigned(rothkoTraceUsec()/1000));
+    }
+    __atomic_store_n(&liveBusy, 0u, __ATOMIC_RELEASE);
+}
+static void stopLive()
+{
+    if (!__atomic_exchange_n(&liveReady, 0u, __ATOMIC_ACQ_REL) ||
+        __atomic_exchange_n(&liveBusy, 1u, __ATOMIC_ACQUIRE)) return;
+    liveLog.close();
+    __atomic_store_n(&liveBusy, 0u, __ATOMIC_RELEASE);
+}
+static void testAcm()
+{
+    if (liveLog.attach()) {
+        const uint64_t begin = rothkoTraceUsec();
+        for (unsigned i = 0; i < 3000 && rothkoTraceUsec()-begin < 3000000 && !frozen(); ++i) {
+            liveLog.poll();
+            if (liveLog.progress(unsigned((rothkoTraceUsec()-begin)/1000))) {
+                __atomic_store_n(&liveReady, 1u, __ATOMIC_RELEASE);
+                return;
+            }
+            IOSleep(1);
+        }
+    }
+    liveLog.close();
+}
+#else
 static void testAcm()
 {
     Rothko::Mtu3Log<Mtu3Bus> log{};
@@ -334,10 +370,13 @@ static void testAcm()
     log.close();
 }
 #endif
+#endif
 extern "C" int rothkoProbeReady(void)
 {
     return !frozen() && armedTries == 5 && resetReady() && validLog();
 }
+
+extern "C" void rothkoTransportAbort(void) { finishSample(); }
 
 extern "C" void rothkoTransportProbe(void)
 {
@@ -360,7 +399,9 @@ extern "C" void rothkoTransportProbe(void)
     Rothko::probeMtu3(io);
 #endif
     ROTHKO_MARK("TRDONE");
+#if !defined(ROTHKO_LIVE_ACM)
     finishSample();
+#endif
 }
 #endif
 

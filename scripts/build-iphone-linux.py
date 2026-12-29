@@ -167,7 +167,13 @@ def refresh_inputs(staged, work):
     os.environ["ROTHKO_MEDIA_BUILDER"] = str(work / "trace-media" / "build.py")
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False, lab_transport_probe=False, lab_acm=False):
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False, lab_transport_probe=False, lab_acm=False, live_acm=False, lab_g3=False):
+    if live_acm:
+        require(lab_acm and graphics_seconds and graphics_seconds <= 80,
+                "--live-acm requires --lab-acm and a short timed window")
+    if lab_g3:
+        require(lab_transport_probe and graphics_seconds and graphics_seconds <= 80,
+                "--lab-g3 requires --lab-transport-probe and a short timed window")
     if lab_acm:
         require(lab_transport_probe, "--lab-acm requires --lab-transport-probe")
     if lab_transport_probe:
@@ -247,6 +253,10 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                 if lab_transport_probe:
                     flags.write("#define ROTHKO_TRANSPORT_PROBE 1\n")
                     shutil.copyfile(ROOT / "drivers/RothkoRamMedia/Ufs/Mtu3Probe.h", builder.parent / "Mtu3Probe.h")
+                if lab_g3:
+                    flags.write("#define ROTHKO_LAB_G3 1\n")
+                if live_acm:
+                    flags.write("#define ROTHKO_LIVE_ACM 1\n")
                 if lab_acm:
                     flags.write("#define ROTHKO_LAB_ACM 1\n")
                     for name in ("Mtu3Log.h", "Mtu3Acm.h"):
@@ -379,6 +389,10 @@ if __name__ == "__main__":
                         help="N12 36 lab only, check touch rails and read FT3683 identity via SPI6")
     parser.add_argument("--graphics-seconds", type=int,
                         help="sample from PID 1 call 4096 for 5-30 seconds (55 max with --mobile-display, 420 with --cpu-compositor), then reset")
+    parser.add_argument("--lab-g3", action="store_true",
+                        help="F44 lab, try G3 Rate A x1 after G1 and check both ends")
+    parser.add_argument("--live-acm", action="store_true",
+                        help="continue into the timed boot and stream allowlisted counters after --lab-acm")
     parser.add_argument("--lab-acm", action="store_true",
                         help="in-house only, 12s USB0 ACM test with shared test ID 1209:0001. Never redistribute")
     parser.add_argument("--lab-transport-probe", action="store_true",
@@ -422,4 +436,4 @@ if __name__ == "__main__":
     probe = args.probe_media or args.sync_os or args.sample_os or args.trace_wake or args.audit_media or args.trust_media
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
           args.appos_media, args.trace_boot, args.verified_media or args.g1_media or probe,
-          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe, args.focal_start, args.focal_hid, args.lab_transport_probe, args.lab_acm)
+          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe, args.focal_start, args.focal_hid, args.lab_transport_probe, args.lab_acm, args.live_acm, args.lab_g3)

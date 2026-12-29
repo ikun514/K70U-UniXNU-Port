@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "--live-acm requires --lab-acm. --lab-g3 can also be tested independently of USB enumeration.",
   "Optional private ACM mode leaves the default kernel without a USB transport.",
   "Add an explicit lab transport probe option. Default build and clock programming unchanged.",
   "F46s adds 0037 to the 24B156 trace build.",
@@ -179,6 +180,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "A failed lab gear transition requests the existing guarded CRC reset without retrying I/O.",
   "Use MT6989 XSPHY U2 common offset 0x300 and the USB0 IPPC. No PMIC, USB3 or USB1 programming.",
   "MT6989 USB0 MAC 0x11201000 and IPPC 0x11203e00 identified by Android FDT and controller debugfs. Do not assume a powered controller on XNU entry.",
   "The opt-in 12 GiB lab ADT description leaves the 2560 MiB owned window, floor and exclusion slots unchanged.",
@@ -611,6 +613,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "--lab-g3 verifies single-lane G1 Rate A and local and peer limits. Require PMC success and readback of all eight attributes before any faster read.",
   "ACM test starts after the same verified media probes and sends only progress. No change to link settings or media authentication.",
   "Android reports G4 Rate B x2. Sample PA_MAXRXHSGEAR on both ends after unchanged G1 Rate A verification before considering faster reads.",
   "The optional DRAM description does not modify the RAM Data layout, block mappings or UFS DMA policy.",
@@ -1276,6 +1279,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Limit live USB and G3 experiments to explicit transport builds with 80 seconds or less. The live mode skips the early reset.",
   "In-house F44 only. Require the gated transport probe for ACM. Non-unique 1209:0001 is for private testing only and must never ship.",
   "--lab-transport-probe requires F44 fast reset. Request a CRC reset before publishing media after the capability sample.",
   "--lab-dram-12g requires the F46 dual-core high window. Replay on the original F46s ADT changed only chosen/dram-size and rejected five malformed or already corrected inputs.",
@@ -1582,6 +1586,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "--live-acm sends numeric progress for RELOAD, SYSIO, FTHID, ACTIVE, CPUS, WINDOW and MCOMMIT after DTR. Best effort with no application payloads.",
   "--lab-acm tries USB2 device-mode PIO on the measured dormant USB0. Limit to 12 seconds and fixed progress after DTR, then disconnect and restore IPPC and PHY.",
   "Opt-in F44 transport snapshot after media probes, only on guarded B try 5. Gate USB0 reads on MT6989 power, clocks, IP identity and reset state. No USB writes.",
   "Replay the F46s ADT with check_lab_dram.py. Recheck APPMAP, nonblack MCOMMIT and Setup PID changes on two cores before scaling.",
