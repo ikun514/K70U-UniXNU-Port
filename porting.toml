@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "The compiled 24B156 CPU entry calculates the 128-byte target offset before the two CVAC loops and stores the initial phase after them. Check both operations in order.",
   "Keep --dual-core synonymous with --cpus 2. Default remains single CPU.",
   "--live-acm requires --lab-acm. --lab-g3 can also be tested independently of USB enumeration.",
   "Optional private ACM mode leaves the default kernel without a USB transport.",
@@ -486,6 +487,7 @@ inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
 findings = [
+  "The compiled 24B156 CPU entry calculates the 128-byte target offset before the two CVAC loops and stores the initial phase after them. Check both operations in order.",
   "Use eight 128-byte handoff slots indexed by Aff1 and logical CPU. Flush only the target slot. Report requested secondaries and timer/SGI counters per core.",
   "F46r verified both cores. CPU1 phase 25, step 7, no failure. All four interrupt counters increased between every pair of the 21 samples.",
   "The first F46r Mach-O omitted the SGI write in signalCPU, CNTVCT reads and the final PoC ISB. Use newlines in ArmCpu inline assembly and correct the self-probe SGI input and counter output.",
@@ -1287,6 +1289,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The compiled 24B156 CPU entry calculates the 128-byte target offset before the two CVAC loops and stores the initial phase after them. Check both operations in order.",
   "--cpus accepts 2, 4 or 8 in F46. More than two requires measured DRAM and the new kernel probes.",
   "Limit live USB and G3 experiments to explicit transport builds with 80 seconds or less. The live mode skips the early reset.",
   "In-house F44 only. Require the gated transport probe for ACM. Non-unique 1209:0001 is for private testing only and must never ship.",
@@ -1596,6 +1599,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "The compiled 24B156 CPU entry calculates the 128-byte target offset before the two CVAC loops and stores the initial phase after them. Check both operations in order.",
   "Separate budgets for 64 CPU summaries, 64 samples per requested CPU and 8 handoff transitions per secondary. Preserve older two-core decoder.",
   "--live-acm sends numeric progress for RELOAD, SYSIO, FTHID, ACTIVE, CPUS, WINDOW and MCOMMIT after DTR. Best effort with no application payloads.",
   "--lab-acm tries USB2 device-mode PIO on the measured dormant USB0. Limit to 12 seconds and fixed progress after DTR, then disconnect and restore IPPC and PHY.",
