@@ -321,6 +321,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c556158d5997ef60fd47574beb9d242365a78639", result = "K70U-F46w/boot.lab.bin. Only boot_b flashed. Android A ready after 296 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "6f1a0505256cf6561ca64731ba4bd8d2f646422e", result = "K70U-F46v/boot.lab.bin. Only boot_b flashed. One guarded CRC reset, Android A ready after 177 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "3b6841cddfbb9e67134521376e1793396495aaea", result = "K70U-F46u/boot.lab.bin. Only boot_b flashed. Early reset after TRDONE. Android A ready at 165 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "18cfa4f40b03b3d8c1d88a7614c0f831fc6e50f8", result = "K70U-F46t/boot.lab.bin. Only boot_b flashed. Android A ready at 518 s. CRC OK. ACTIVE gap 21.920061 s."},
@@ -501,6 +502,7 @@ next_action = [
   "Retain two cores for first-frame and Setup timing. Monitor per-core timer and SGI progress.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c556158d5997ef60fd47574beb9d242365a78639", result = "K70U-F46w/boot.lab.bin. Both timer and SGI counters rising, 16 CPUS snapshots. ACTIVE gap 21.552377 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "18cfa4f40b03b3d8c1d88a7614c0f831fc6e50f8", result = "K70U-F46t/boot.lab.bin. Two active timers. CPU1 timer 12073 to 234565 and SGI 250 to 138367."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "85b869b8670bd922fca6366dc0d20d9061f984aa", result = "K70U-F46s/boot.lab.bin. 48 samples at phase 25 and step 7 through 217 s. Both timer and SGI totals advanced. 34 CPUS samples with two timers."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "305d7b86d6218ed7d5bbff1553a3d5562d173e2d", result = "K70U-F46r/boot.lab.bin. 21 snapshots with CPU1 running, phase 25, step 7, timer mask 3. CPU1 timer 10852 to 26606 and SGI 335 to 63564. CPU0 timer 4654 to 20566 and SGI 816 to 62129."},
@@ -758,6 +760,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c556158d5997ef60fd47574beb9d242365a78639", result = "K70U-F46w/boot.lab.bin. G3 Rate A x1, 328.44 MiB/s policy. Cache headers 1 to 81 in 62.244930 s, 36.6 percent less than F46t."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "6f1a0505256cf6561ca64731ba4bd8d2f646422e", result = "K70U-F46v/boot.lab.bin. VROK and both media probes completed on G1 x1 before ACM attach."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "3b6841cddfbb9e67134521376e1793396495aaea", result = "K70U-F46u/boot.lab.bin. G1 x1. Local and peer maximum HS gears both 5. Verified media probes passed, 104.86 MiB/s policy read."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "18cfa4f40b03b3d8c1d88a7614c0f831fc6e50f8", result = "K70U-F46t/boot.lab.bin. Same early GPT retry. No UTP deadline, VRERR or BIOERR. Cache headers 1 to 81 in 98.107397 s."},
@@ -1423,6 +1426,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c556158d5997ef60fd47574beb9d242365a78639", result = "K70U-F46w/boot.lab.bin. All 264 bindings, 18 IIG copies matched. Signed 24B156 dual-core G3 and ACM trial."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "6f1a0505256cf6561ca64731ba4bd8d2f646422e", result = "K70U-F46v/boot.lab.bin. 18 identical IIG copies and 264 strict branches. Only the private lab build opts into ACM."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "3b6841cddfbb9e67134521376e1793396495aaea", result = "K70U-F46u/boot.lab.bin. F44 early probe. 18 IIG copies matched. 0 missing, 0 stubs, 264 bindings."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "18cfa4f40b03b3d8c1d88a7614c0f831fc6e50f8", result = "K70U-F46t/boot.lab.bin. Only ADT dram-size changed in the expanded F46s payload. Retained all 264 bindings and verified AVB."},
@@ -1739,6 +1743,7 @@ next_action = [
   "Check MT6989 MTU3 for read-only live traces and quantify UFS boot cost before scaling cores.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c556158d5997ef60fd47574beb9d242365a78639", result = "K70U-F46w/boot.lab.bin. 185 of 186 USB packets, all 81 cache headers, final WINDOW missing on USB only. CRC valid."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "6f1a0505256cf6561ca64731ba4bd8d2f646422e", result = "K70U-F46v/boot.lab.bin. Windows received 45 of 45 high-speed ACM packets during the 12 s guarded USB0 probe."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "3b6841cddfbb9e67134521376e1793396495aaea", result = "K70U-F46u/boot.lab.bin. Guarded USB0 probe reached IPPC with matching ID. Device powered down, reset asserted, no MAC access. CRC valid."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "18cfa4f40b03b3d8c1d88a7614c0f831fc6e50f8", result = "K70U-F46t/boot.lab.bin. Setup PID 307 from 186.314 s to window end. Watchdog exit belonged to PID 124. No APPFAULT or KSTATE."},

@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46v](#f46v-usb0-高速串口首次实收)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46w](#f46w-g3-单通道与实时分卷进度)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1236,3 +1236,13 @@ IOMemoryDescriptor.cpp 的 iomd_mem_types 将 kIOInhibitCache 转为 VM_WIMG_IO�
 **Windows 在回 A 前实收 45/45 条固定进度。** XSPHY U2 的 DTM0/1 为 0x02000000/0。只在 F46u 初态启用设备端，UA1=0xd0f，UA2=1，UAP=0x1848。端点及 FIFO 与 Android 一致，UCF 低三位为 3，UPM=0x64f1。1 次总线复位，41 个 SETUP，1 次 STALL，与查询未实现的字符串 0xee 一致。配置和 DTR 均置位。Windows 自动识别串口，接收 45 条 VROK OSPASS SYPASS，设备相对时间 986..11998 ms，设备 USN=45。12 秒后断开并执行寄存器恢复，未启用 DMA、命令输入、ECM 或 SSH。本轮只验证媒体检查完成后的固定进度，尚未覆盖正常加载过程。
 
 [1209:0001](https://pid.codes/1209/0001/) 为共享的非唯一私测标识，禁止在分发、量产、销售设备上使用。测试时只接一台实验机。保留原 CRC 封存与回 A 流程。
+
+### F46w G3 单通道与实时分卷进度
+
+c556158，K70U-F46w/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 f81091141253c3357a57d99931e4603135870faa03e9d3989bc8862ff0c58b42。仅刷 boot_b。双核，55 秒，--lab-transport-probe --lab-acm --live-acm --lab-g3。280 秒 ADB 回连，296 秒 Android A 启动完成，Enforcing。444270 字节，单起点，remaining=5，CRC 正确，尾随 0。
+
+**第 1 到第 81 个分卷用时 62.244930 秒，比 F46t 缩短 35.862467 秒（36.6%）。** 第 81 份头从 122.358317 秒提前到 86.682335 秒。两轮图形窗口不同，不能用整轮时长计算 UFS 收益。
+
+- G1GOOD、G3GOOD，PMC 均为 1，UCL=0x07050202。两端最高档位均为 5。G3 x1 Rate A 读回成功，未调时钟或电压。32241 块策略读取用时 0.383454 秒，328.44 MiB/s，认证 0.174038 秒。VROK、OSPASS、SYPASS。第 10752 次请求与 F46t 同为 1347826 块，累计介质忙时从 62.635283 秒降到 27.136610 秒。保留 G3 作为可选短测参数。G4 未实测。
+- Windows 实收 185/186 包。81 个 RELOAD 无缺号，78 个 SYSIO、16 个 CPUS、5 个 ACTIVE、3 个 FTHID 以及起始进度和窗口开始均收到。窗口结束已写入 pmsg，串口未收到。最后一组 CPUS 和 WINDOW 紧邻，发送后即断开。下一轮在定时结束时给最后一包最多 2 ms 等待。
+- WINDOW 97.257625..153.214130 秒。ACTIVE 第 1 到 2 次相隔 21.552377 秒。CPU0 和 CPU1 的 timer、SGI 持续增长。GPT 仍有一次可恢复的 0x60102。未见 UTPEND、VRERR、BIOERR、VMERR、KSTATE 或 APPFAULT。未见 MCOMMIT，FTHID 到 step=3，未验收显示与触控。
