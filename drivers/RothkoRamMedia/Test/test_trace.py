@@ -36,17 +36,54 @@ RENDER = r"""
 #include <string.h>
 struct backtrace_user_info { unsigned btui_error; uintptr_t btui_next_frame_addr; };
 #define BTUINFO_INIT {}
-static uintptr_t framePCs[6], nextFrame = 0x15430;
-static unsigned char stackData[0x5440], mockDisplay[0x75e1];
+static uintptr_t framePCs[8], nextFrame = 0x15430;
+static unsigned char stackData[0x5440], mockDisplay[0x761e], context[0x120];
+static bool devMode = true;
+static bool developer_mode_state() { return devMode; }
+struct arm_debug_state64_t { uint64_t bvr[16], bcr[16]; };
+struct arm_debug_state_t { struct { arm_debug_state64_t ds64; } uds; };
+struct MockThread { struct { arm_debug_state_t *DebugData; } machine; };
+using thread_t = MockThread *;
+using thread_state_t = void *;
+struct arm_saved_state_t { uintptr_t pc, regs[22]; };
+static MockThread th;
+static thread_t current_thread() { return &th; }
+static uint64_t thread_tid(thread_t) { return 65; }
+static uintptr_t get_saved_state_pc(arm_saved_state_t *s) { return s->pc; }
+static uintptr_t get_saved_state_reg(arm_saved_state_t *s, unsigned i) { return s->regs[i]; }
+static uintptr_t get_saved_state_sp(arm_saved_state_t *) { return 0x10000; }
+static uintptr_t get_saved_state_fp(arm_saved_state_t *) { return 0x10500; }
+struct Info { unsigned num_breakpoint_pairs; };
+static Info *arm_debug_info() { static Info i = {4}; return &i; }
+enum { ARM_DBG_CR_BYTE_ADDRESS_SELECT_MASK = 480, ARM_DBG_CR_ENABLE_ENABLE = 1,
+       ARM_DEBUG_STATE64 = 15, ARM_DEBUG_STATE64_COUNT = 64, KERN_SUCCESS = 0 };
+static int machine_thread_set_state(thread_t t, int flavor, void *raw, unsigned n) {
+    assert(flavor == ARM_DEBUG_STATE64 && n == ARM_DEBUG_STATE64_COUNT);
+    static arm_debug_state_t hw;
+    memcpy(&hw.uds.ds64, raw, sizeof(hw.uds.ds64));
+    t->machine.DebugData = hw.uds.ds64.bcr[2] ? &hw : nullptr;
+    return 0;
+}
 static uint8_t mockPower[6] = {1, 0, 0, 0, 1, 1};
 static unsigned backtrace_user(uintptr_t *p, unsigned n, void *, backtrace_user_info *info) {
-    assert(n == 4);
+    assert(n == 4 || n == 6);
     memcpy(p, framePCs, n * sizeof(*p));
     info->btui_next_frame_addr = nextFrame;
     return n;
 }
 static int copyin(uintptr_t addr, void *out, size_t n) {
-    if (addr >= 0x20000 && addr < 0x275e1 && n <= 0x275e1 - addr) {
+    if (addr >= 0x40000 && addr < 0x40120 && n <= 0x40120 - addr) {
+        memcpy(out, context + (addr - 0x40000), n);
+        return 0;
+    }
+    const unsigned offsets[] = {0x5eb40, 0x5f1ac, 0x5f1b0, 0x5f948, 0x74d80};
+    const uint32_t words[] = {0xb9436008, 0x97ff6740, 0xf941de93, 0xf940bbe8, 0x394b0c08};
+    for (unsigned i = 0; i < 5; ++i)
+        if (addr == 0x1842e4000ULL + offsets[i] && n == 4) {
+            memcpy(out, words + i, n);
+            return 0;
+        }
+    if (addr >= 0x20000 && addr < 0x2761e && n <= 0x2761e - addr) {
         memcpy(out, mockDisplay + (addr - 0x20000), n);
         return 0;
     }
@@ -166,6 +203,41 @@ int main() {
     framePCs[5]--;
     rothko_render_sample(framePCs, 6, 6);
     rothkoTrace35("MWAIT", 6, 0x80000003, 0);
+    framePCs[3] = 0x22cdb943cULL;
+    framePCs[4] = quartz + 0x50530;
+    framePCs[5] = quartz + 0x2e9ec;
+    framePCs[6] = quartz + 0xa348;
+    framePCs[7] = quartz + 0x9420;
+    devMode = false;
+    rothko_context_arm(framePCs, 8, 1, 65);
+    assert(!th.machine.DebugData);
+    devMode = true;
+    arm_debug_state_t other = {};
+    th.machine.DebugData = &other;
+    rothko_context_arm(framePCs, 8, 2, 65);
+    assert(th.machine.DebugData == &other);
+    th.machine.DebugData = nullptr;
+    rothko_context_arm(framePCs, 8, 64, 65);
+    assert(th.machine.DebugData);
+    context[0x10] = 37;
+    context[0xec] = 29;
+    context[0x118] = 1;
+    mockDisplay[0x761d] = 0x40;
+    stackData[0x170] = 8;
+    stackData[0xf5] = 1;
+    arm_saved_state_t cpu = {};
+    cpu.regs[21] = 0x40000;
+    cpu.regs[0] = object;
+    cpu.regs[1] = cpu.regs[20] = 0x10520;
+    assert(!rothko_context_hit(&cpu));
+    const unsigned path[] = {0x5eb40, 0x5f1ac, 0x5f1b0, 0x5f948, 0x74d80};
+    for (unsigned off : path) {
+        cpu.pc = quartz + off;
+        assert(rothko_context_hit(&cpu));
+        assert(cpu.pc == quartz + off);
+        assert(!rothko_context_hit(&cpu));
+    }
+    assert(!th.machine.DebugData);
     rothkoTrace35("MSLIMIT", 8192, 8192, 32768);
     rothkoIORequest("SpringBoard", "MSABI", nullptr, 40, 1);
     rothkoIORequest("backboardd", "MSABI", nullptr, 40, 1);
@@ -353,6 +425,11 @@ def run(compiler):
         patch = (ROOT / "patches/xnu/ios27/0017-display-wait.patch").read_text()
         helper = patch[patch.index("+static void\n+rothko_render_sample"):patch.index("+void rothko_display_wait")]
         sample = "\n".join(line[1:] for line in helper.splitlines())
+        probe = patch[patch.index("+static struct {\n+\tuint64_t tid;"):]
+        probe = probe[:probe.index("\n+#endif")]
+        # Only the separate reset tests enable the real graphics timer.
+        sample += "\n#define rothkoWindow() 80\n" + "\n".join(line[1:] for line in probe.splitlines())
+        sample += "\n#undef rothkoWindow\n"
         source.write_text("#define ROTHKO_MOBILE_DISPLAY 1\n" + HOST + log + RENDER + sample + MAIN)
         exe = d / "trace.exe"
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
@@ -400,6 +477,10 @@ def run(compiler):
             "MPOWER sample=2 waiting=0 s0=1 s1=0 s2=0 s3=0 s4=1 s5=1 mode2c3=0x10 saved75e0=0x1 flags140=0xf7",
             "MPOWER sample=6 waiting=1 s0=1 s1=0 s2=0 s3=0 s4=0 s5=1 mode2c3=0x10 saved75e0=0x1 flags140=0x8"]
         assert "MWAIT selector=6 options=0x80000003 result=0x0" in lines
+        assert "MCTX query=64 hit=4 offset=0x5f948 context=37 owner=29 source=1 root=1" in lines
+        assert "MWORDS query=64 hit=4 sp170=0x8 spf0=0x10000000000" in lines
+        assert "MGATE query=64 hit=5 flags140=0x8 byte761d=0x40 flags5f2=0x0" in lines
+        assert "MLIST sample=2 contexts=0 byte761d=0x0 flags5f2=0x0 prepared=0 layer0=0" in lines
         assert [line for line in lines if line.startswith("MSABI ")] == [
             "MSABI actor=2 bytes=40 version_ok=1", "MSABI actor=2 bytes=32 version_ok=0"]
         assert "MSURFOP selector=7 calls=32 result=0x00000000" in lines
