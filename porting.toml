@@ -1182,6 +1182,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The patch resolver now requires the secondary MMU trace after the Setup census. All 131 steps apply in order.",
   "F46i opt-in guarded start requires the timed CPU compositor build.",
   "F46h prelink 93618176 bytes, 214 branches checked, zero missing and stubbed. Local AVB verified 49872896 bytes.",
   "F46h stages the SPI6 header only on request and retains all existing compositor dependencies.",
@@ -1313,6 +1314,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "ea0193d1d465975408bb4cbdbe0db929357a5e72", result = "Patch order and apply passed on arm64e."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "130 patches applied. Host trace, display, SPI6 power and handoff tests passed. Phone verification pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "a04eb88e7041606ad87bb318b23c513034c3634a", result = "K70U-F46h/boot.lab.bin. The owner observed iOS UI on the physical panel. No interaction yet."},
   {kind = "host", reference = "docs/linux-build.md", command = "zig c++ -std=c++17 -Wall -Werror kits/rothko/test_focal_spi.cpp -o TEST && TEST", revision = "4bc19e5bc46433a2eebd6bcd512b133573450648", result = "SPI6 FIFO read packets and synthetic regulator state checks passed. Trace and handoff tests passed."},
