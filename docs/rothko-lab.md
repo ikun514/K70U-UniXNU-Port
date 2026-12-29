@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46w](#f46w-g3-单通道与实时分卷进度)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46x](#f46x-八核短窗与跨簇中断验收)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1246,3 +1246,25 @@ c556158，K70U-F46w/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 II
 - G1GOOD、G3GOOD，PMC 均为 1，UCL=0x07050202。两端最高档位均为 5。G3 x1 Rate A 读回成功，未调时钟或电压。32241 块策略读取用时 0.383454 秒，328.44 MiB/s，认证 0.174038 秒。VROK、OSPASS、SYPASS。第 10752 次请求与 F46t 同为 1347826 块，累计介质忙时从 62.635283 秒降到 27.136610 秒。保留 G3 作为可选短测参数。G4 未实测。
 - Windows 实收 185/186 包。81 个 RELOAD 无缺号，78 个 SYSIO、16 个 CPUS、5 个 ACTIVE、3 个 FTHID 以及起始进度和窗口开始均收到。窗口结束已写入 pmsg，串口未收到。最后一组 CPUS 和 WINDOW 紧邻，发送后即断开。下一轮在定时结束时给最后一包最多 2 ms 等待。
 - WINDOW 97.257625..153.214130 秒。ACTIVE 第 1 到 2 次相隔 21.552377 秒。CPU0 和 CPU1 的 timer、SGI 持续增长。GPT 仍有一次可恢复的 0x60102。未见 UTPEND、VRERR、BIOERR、VMERR、KSTATE 或 APPFAULT。未见 MCOMMIT，FTHID 到 step=3，未验收显示与触控。
+
+### F46x 八核短窗与跨簇中断验收
+
+280d779，K70U-F46x/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 cf8b134519f399d18ba65938bd1f645fc0c050ffb95034971061416dc16bbc87。仅刷 boot_b。内核源码 4c1e043，280d779 调整反汇编检查的顺序，复用同一批通过检查的对象。--cpus 8，80 秒，保留 F46w 的 G3 和实时 ACM。解压后确认 12 GiB 描述、2560 MiB 窗口和 cpus=8。304 秒 ADB 回连，320 秒 Android A 启动完成，Enforcing。单起点，344114 字节，remaining=5，CRC 正确，尾随 0。
+
+**8 核首次通过 80 秒短窗。** 21 组 CPUS 均为 7 个请求、7 个副核运行。共 168 条 SMPCORE，全部 step=7、failure=0。CPU1..7 的 SMPHAND 均为 call=2、phase=25、conduit=1、PSCI 返回 0，affinity 0x100..0x700 与各 MPIDR 低 24 位一致。前 4 组 timer 位图 0x0f，后 17 组 0xff。部分相邻样本计数相同，八核计数均未回退且最后两组各核的 timer 和 SGI 仍在增长。无需回退到 4 核。
+
+| 核心 | timer 首末值 | SGI 首末值 |
+| --- | --- | --- |
+| CPU0 | 7667 → 20684 | 252 → 129946 |
+| CPU1 | 3246 → 15044 | 372 → 129078 |
+| CPU2 | 281 → 11100 | 108 → 123290 |
+| CPU3 | 1 → 10948 | 30 → 120749 |
+| CPU4 | 0 → 10610 | 62 → 119591 |
+| CPU5 | 0 → 10471 | 4 → 107176 |
+| CPU6 | 0 → 10752 | 6 → 97564 |
+| CPU7 | 0 → 10250 | 3 → 109821 |
+
+- G3 Rate A x1，策略读取 326.98 MiB/s。81/81，分卷 1..81 为 24.084164..86.581645 秒，间隔 62.497481 秒。10752 次 SystemOS 请求累计忙时 27.135369 秒，与双核 G3 接近。
+- WINDOW 97.389976..177.417712 秒，80.027736 秒，结束 call=100662。ACTIVE 7 次，间隔最大 21.125208 秒。GPT 早期一次 0x60102 重试恢复。未见 APPFAULT、APPTRAP、KSTATE、VMERR、VRERR、BIOERR、UTPEND 或 SIGBUS。无 Setup 样本、无 MCOMMIT 和 MREAD，FTHID 到 step=3。没有实触，也不能用本轮确认长窗显示、Setup 和温控稳定性。
+- USB 实收 203/204 包。81 个 RELOAD、89 个 SYSIO、21 个 CPUS、7 个 ACTIVE、3 个 FTHID 全部收到，还有起始进度和 WINDOW 开始。即使给最后两包最多 2 ms，最后一个 WINDOW 仍只在 pmsg 看到。USN 是提交到设备 FIFO 的计数。串口断开不能证明实验完成，以回 A 后的 CRC 为准。
+- 可用 python scripts/entry/check_smp.py PMSG --cpus 8 重放。检查单起点、CRC、窗口、每核计数及交接。传入错误核数 4 会拒绝。本轮按无调频温控的短窗约束收尾，不追加 240 秒测试。

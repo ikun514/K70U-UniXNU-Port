@@ -2,11 +2,15 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
+**[F46x 八核短测](docs/rothko-lab.md#f46x-八核短窗与跨簇中断验收)通过 80 秒窗口。** 7 个副核均完成交接，8 核的定时器与 SGI 计数均增长。实机仍缺调频温控，尚未完成八核长窗、首帧与实触验收。
+
+[F46v](docs/rothko-lab.md#f46v-usb0-高速串口首次实收) 打通 MT6989 USB0 的 CDC-ACM 单向进度。[F46w](docs/rothko-lab.md#f46w-g3-单通道与实时分卷进度) 在双核下把 UFS 提到 G3 Rate A 单通道，第 1 至 81 个分卷间隔从 98.11 秒降到 62.24 秒。Windows 在回 A 前收齐 81 个分卷序号，最终复位仍以 pmsg CRC 为准。[构建与监听](docs/linux-build.md#mt6989-实时进度与多核短测)。
+
 **[F46t](docs/rothko-lab.md#f46t-双核恢复连续非黑帧) 修正 12 GiB 实验机的 DRAM 描述后，双核首次在第 195.844 秒提交非黑帧。** 48 条提交记录均为非黑，6 次双缓冲回读一致。Setup 同一 PID 运行至 240 秒，未见对齐异常。
 
 [F46s](docs/rothko-lab.md#f46s-双核-240-秒与高窗口越界) 双核 240 秒 CRC 正确，Setup 于第 192 秒进入事件循环。唯一提交全黑。两次对齐异常都落在受管 WCOMB 页，实测高窗口超出 ADT 描述的 DRAM 上界。
 
-**[F46r](docs/rothko-lab.md#f46r-双核启动与中断实测) 首次在 K70U 真机确认双核运行。** CPU1 到达 step 7，21 次采样中两核定时器和 SGI 计数持续增长。80 秒窗口正常结束，CRC 正确。尚未测量双核首帧与 Setup 稳定性。
+**[F46r](docs/rothko-lab.md#f46r-双核启动与中断实测) 首次在 K70U 真机确认双核运行。** CPU1 到达 step 7，21 次采样中两核定时器和 SGI 计数持续增长。80 秒窗口正常结束，CRC 正确。双核首帧与 Setup 后续结果见 F46t。
 
 [F46q](docs/rothko-lab.md#f46q-单核完整窗口与读盘回归) 跑满 420 秒，记录 42 次续期并通过日志 CRC。未复现 F46p 的 UFS 超时和缺页错误。backboardd 在 vImage 出现两次对齐异常，仅提交一帧黑屏。
 
@@ -100,7 +104,7 @@ python scripts/verify-rothko.py --profile .reference-iphone.toml
 
 当前主线固定为 UniXNU 和 iOS 27.2.1（24B156）。以下项目可在线或在独立的只读参考目录查阅，不加入构建依赖。先验证 FT3683 触控和 SMP，再评估 MTU3 调试、背光、持久 Data 和 Immortalis-G720。
 
-- [songyingqi12321/mtk-dimensity-ios-xnu](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu) 的 [MT6991 板级源码](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/tree/6ddd719779eae66210d6b30e01802710fe269f31/patches/xnu-12377/added/bsd/dev/board) 可对照 `mtk_pmif.c` 的事务顺序、`mtk_i2c.c` 的 FIFO 限制、`buttons_mtk.c` 的 GPIO 和 PMIC 按键采样。GT7 的 `s3910_mtk.c` 用 GPIO 模拟 SPI。K70U 的 N12 36 使用硬件 SPI6 和 FocalTech，寄存器、引脚、供电和中断均以 MT6989 实机设备树及对应驱动为准。后续可查 `usb_mtk.c` 的 CDC-ACM、CDC-ECM，以及 `cpufreq_mtk.c`、`lvts_mtk.c`、`audio_mtk.c`。GPU 可对照 `mali.c` 和 [BoardMali.cpp](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/blob/6ddd719779eae66210d6b30e01802710fe269f31/patches/xnu-12377/added/iokit/Kernel/BoardMali.cpp) 的 CSF 服务边界。
+- [songyingqi12321/mtk-dimensity-ios-xnu](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu) 的 [MT6991 板级源码](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/tree/6ddd719779eae66210d6b30e01802710fe269f31/patches/xnu-12377/added/bsd/dev/board) 可对照 `mtk_pmif.c` 的事务顺序、`mtk_i2c.c` 的 FIFO 限制、`buttons_mtk.c` 的 GPIO 和 PMIC 按键采样。GT7 的 `s3910_mtk.c` 用 GPIO 模拟 SPI。K70U 的 N12 36 使用硬件 SPI6 和 FocalTech，寄存器、引脚、供电和中断均以 MT6989 实机设备树及对应驱动为准。已对照 `usb_mtk.c` 的 CDC-ACM 与 CDC-ECM。后续可查 `cpufreq_mtk.c`、`lvts_mtk.c`、`audio_mtk.c`。GPU 可对照 `mali.c` 和 [BoardMali.cpp](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/blob/6ddd719779eae66210d6b30e01802710fe269f31/patches/xnu-12377/added/iokit/Kernel/BoardMali.cpp) 的 CSF 服务边界。
 - [Dracen-W/MaliMetal](https://github.com/Dracen-W/MaliMetal) 的 [用户态栈](https://github.com/Dracen-W/MaliMetal/tree/2c5840d3bcd362c18a70868f2f7f84d5cef356bf) 可参考 Metal 前端、metal2vulkan 和 PanVK 的接口。该版本面向 Mali-G52 Bifrost v7，G720 的 CSF 提交、同步、缓存一致性和 24B156 兼容性仍需独立验证。
 
 本次仅记录对照结论。复用代码前按文件核对来源、提交、许可证及再分发义务，并保留署名。GT7 的[许可说明](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/blob/6ddd719779eae66210d6b30e01802710fe269f31/LICENSE) 区分工具、XNU 衍生代码和上游组件。MaliMetal 标记为 [GPL-2.0-only](https://github.com/Dracen-W/MaliMetal/blob/2c5840d3bcd362c18a70868f2f7f84d5cef356bf/LICENSE)，依赖另查各自许可。

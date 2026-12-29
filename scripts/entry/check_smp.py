@@ -1,0 +1,70 @@
+"""Verify a short MT6989 SMP trace using the retained CRC and per-CPU counters."""
+import argparse
+from pathlib import Path
+
+from boot_trace import START, decode
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def verify(data, count):
+    require(len(START.findall(data)) == 1, "expected a single boot")
+    lines = list(decode(data))
+    require(lines[0] == "RESET remaining=5 crc=ok trailing=0", "incomplete first-try evidence")
+
+    def events(tag):
+        return [dict(field.split("=", 1) for field in line.split()[1:] if "=" in field)
+                for line in lines if line.startswith(tag + " ")]
+
+    window = events("WINDOW")
+    require([e["state"] for e in window] == ["0", "1"], "missing timed window")
+    require(all(e["seconds"] == "80" for e in window), "expected an 80 s short trial")
+    span = (int(window[1]["us32"]) - int(window[0]["us32"])) & 0xffffffff
+    require(span >= 80000000, "short window")
+    summaries = events("CPUS")
+    require(len(summaries) >= 2, "insufficient snapshots")
+    full = (1 << count) - 1
+    previous = 0
+    for s in summaries:
+        mask = int(s["timers"])
+        require(int(s["requested"]) == int(s["secondaries"]) == count-1, "missing secondary")
+        # A timer bit means at least one IRQ observed. Idle CPUs may have none
+        # in the first snapshot. Once observed, a bit must stay set.
+        require(mask & previous == previous and not mask & ~full, "invalid timer mask")
+        previous = mask
+    require(all(int(s["timers"]) == full for s in summaries[-2:]), "incomplete final timer mask")
+    cores, handoffs = events("SMPCORE"), events("SMPHAND")
+    require(len(cores) == count*len(summaries), "incomplete per-CPU series")
+    for i in range(count):
+        rows = [r for r in cores if int(r["cpu"]) == i]
+        require(len(rows) == len(summaries), f"CPU{i} missing samples")
+        require(all(not (int(s["timers"]) & (1 << i)) or int(r["timer"]) > 0
+                    for s, r in zip(summaries, rows)), f"CPU{i} timer mask contradicts counter")
+        require(all(int(r["cpus"]) == count and r["step"] == "7" and r["failure"] == "0"
+                    for r in rows), f"CPU{i} did not reach step 7")
+        if i:
+            h = [r for r in handoffs if int(r["cpu"]) == i]
+            require(h and h[-1]["phase"] == "25" and h[-1]["call"] == "2" and
+                    h[-1]["psci_u32"] == "0" and
+                    (int(h[-1]["affinity"], 0) & 0xffffff) == (int(h[-1]["mpidr"], 0) & 0xffffff) == i << 8,
+                    f"CPU{i} affinity or handoff mismatch")
+        for key in ("timer", "sgi"):
+            series = [int(r[key]) for r in rows]
+            require(series[-1] > series[-2] and all(x <= y for x, y in zip(series, series[1:])),
+                    f"CPU{i} {key} did not grow monotonically")
+        print(f"CPU{i} timer {rows[0]['timer']}..{rows[-1]['timer']} SGI {rows[0]['sgi']}..{rows[-1]['sgi']}")
+    print(f"{count} CPUs, {len(summaries)} snapshots, {span/1e6:.6f} s, CRC OK")
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("pmsg", type=Path)
+    cli.add_argument("--cpus", required=True, type=int, choices=(2, 4, 8))
+    args = cli.parse_args()
+    try:
+        verify(args.pmsg.read_bytes(), args.cpus)
+    except (ValueError, KeyError) as exc:
+        cli.error(str(exc))
