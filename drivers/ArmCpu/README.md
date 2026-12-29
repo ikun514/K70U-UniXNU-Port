@@ -9,3 +9,7 @@ Build and interface details: [documentation](https://unixnu.com/reference/compon
 For the 24B156 dual-core experiment, `rothko-regboot=1` initializes the IOCPU before registration. This kernel invokes processor_boot during registration. The flag avoids resetting CPU state and starting a redundant helper afterwards.
 
 24B156 双核实验由内核在注册时完成首次启动。启用 `rothko-regboot=1` 时驱动提前设置编号和初始状态，注册返回后保留真实阶段。[启动记录与判读](../../docs/linux-build.md#f46e-副核首次启动)。
+
+For the 24B156 DEVELOPMENT trace build, run `python3 scripts/check-secondary-objects.py TREE` from the device repository. This checks the compiled PoC loops, barriers, SGI writes and virtual counter read. Separate instructions with newlines in Darwin arm64 inline assembly. A semicolon starts a comment.
+
+在设备仓库执行 `python3 scripts/check-secondary-objects.py TREE`，TREE 指向本次 24B156 DEVELOPMENT 跟踪构建的 tree 目录。脚本检查缓存维护、屏障、中断发送及虚拟计数器读取。Darwin arm64 内联汇编请用换行分隔指令，分号会开始注释。
