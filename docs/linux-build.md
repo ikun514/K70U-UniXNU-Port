@@ -595,3 +595,20 @@ F46z 使用默认 128 MiB，F46aa 选择 256 MiB。F46ab 使用 `--ram-var-mib 1
 在 F46ai 的 300 秒配置下将 `--lab-g3` 换成 `--lab-g4-x2`。先按原流程验证 G3 Rate A x1，再读取 PA_CONNECTEDRXDATALANES 与 PA_CONNECTEDTXDATALANES，分别记作 CRX 和 CTX。两端连接通道均为 2 且主机及对端接收档位支持 G4 时才请求 G4 Rate A x2。任一方向只连通一条通道时记录 G4SKIP 并沿用 G3。保持时钟、供电、终端和 Rate A 不变。
 
 属性编号见 [Linux UniPro 定义](https://github.com/torvalds/linux/blob/master/include/ufs/unipro.h)。G4 的 PA_INITIAL_ADAPT 取值和使用条件参照 [UFS 核心](https://github.com/torvalds/linux/blob/master/drivers/ufs/core/ufshcd.c)与 [MediaTek 主机驱动](https://github.com/torvalds/linux/blob/master/drivers/ufs/host/ufs-mediatek.c)。仅在模式切换完成并回读收发档位、通道数、终端和速率系列匹配后记录 G4GOOD。切换或回读失败记录 G4FAIL，停止本次尝试。用策略吞吐量和 81 个分卷头的首末间隔评估实际收益。
+
+### ACM 日志和 ECM 双向调试
+
+在 F46aj 构建参数上增加 `--lab-ecm`。保持 `--lab-transport-probe --lab-acm --live-acm` 和 CPU 显示路径。默认配置不开放截屏。组合设备用 [pid.codes 共享测试 ID](https://pid.codes/1209/0002/)，仅限内部实验，禁止随产品分发。接口 0/1 保留 ACM，接口 2/3 使用 CDC-ECM。通过 [Microsoft OS 描述符](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/automatic-installation-of-winusb) 为 ECM 指定 WinUSB。客户端从控制接口获取关联的数据接口，选择备用设置 1，使用 EP4 OUT 和 IN。
+
+Windows 只需 Python 标准库。将手机接到可信主机，按需运行以下命令。单次命令与 watch 共用接口，同一时间只开一个客户端。ACM 监视器可另开终端并行运行。
+
+```powershell
+python scripts/entry/usb_debug.py ping --wait 120
+python scripts/entry/usb_debug.py status
+python scripts/entry/usb_debug.py screen --output "$env:TEMP/k70u.png"
+python scripts/entry/usb_debug.py watch --wait 120 --seconds 300 --output "$env:TEMP"
+```
+
+watch 每 4 秒查询一次，提供输出目录时尝试在第 1、4、20、36 帧后各保存一张。status 返回设备启动毫秒数、最近一次成功取样的帧号以及最近上报的 Data 驻留块数、ACTIVE 续期序号、FTSCAN 报告数和轮询次数。截屏使用提交成功且仍由调用方持有的 BGRA 表面，横纵各隔一个像素取样，冻结一份 RGB565 副本后传输，主机转为 610 × 1356 PNG。图像用于检查提交内容，不能证明面板物理显示。窗口结束会断开 USB。
+
+协议使用以太类型 0x88B5 与 K70D 标记。60 字节请求只有 ping、status、screen 三种操作。返回帧携带请求编号、提交序号、偏移、有效长度、总长度和设备毫秒数。客户端只保存完整且同序号的帧。此通道没有登录鉴权，接入的主机可读屏。只连接受信任的主机，截图保存在仓库外。这里尚无 IP 网络、SSH、通用内存读写或命令解释器。

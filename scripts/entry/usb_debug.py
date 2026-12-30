@@ -1,0 +1,216 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+"""K70U opt-in lab ECM diagnostics. Windows, Python stdlib only."""
+import argparse
+import ctypes as ct
+from pathlib import Path
+import secrets
+import struct
+import sys
+import time
+import uuid
+import zlib
+
+GUID = "b41730db-1940-4906-91b9-3bcc0cd94eb7"
+DEVICE = bytes.fromhex("024b37305502")
+HOST = bytes.fromhex("024b37305501")
+MAGIC = b"\x88\xb5K70D"
+WIDTH, HEIGHT = 610, 1356
+SIZE = WIDTH * HEIGHT * 2
+OPS = {"ping": 1, "status": 2, "screen": 3}
+P, U, B = ct.c_void_p, ct.c_uint32, ct.c_ubyte
+
+
+def function(lib, name, result, *args):
+    f = getattr(lib, name)
+    f.restype, f.argtypes = result, args
+    return f
+
+
+def check(value):
+    if not value:
+        raise ct.WinError(ct.get_last_error())
+
+
+def paths():
+    cm = ct.WinDLL("cfgmgr32")
+    size = function(cm, "CM_Get_Device_Interface_List_SizeW", U, P, P, P, U)
+    listing = function(cm, "CM_Get_Device_Interface_ListW", U, P, P, P, U, U)
+    guid = uuid.UUID(GUID).bytes_le
+    n = U()
+    if size(ct.byref(n), guid, None, 0) or not n.value:
+        return []
+    buf = ct.create_unicode_buffer(n.value)
+    if listing(guid, None, buf, n, 0):
+        return []
+    return [s for s in buf[:].split("\0") if "vid_1209&pid_0002&mi_02#" in s.lower()]
+
+
+class Link:
+    def __init__(self, path):
+        k = ct.WinDLL("kernel32", use_last_error=True)
+        w = ct.WinDLL("winusb", use_last_error=True)
+        create = function(k, "CreateFileW", P, ct.c_wchar_p, U, U, P, U, U, P)
+        self.close_handle = function(k, "CloseHandle", ct.c_int, P)
+        init = function(w, "WinUsb_Initialize", ct.c_int, P, P)
+        self.free = function(w, "WinUsb_Free", ct.c_int, P)
+        associated = function(w, "WinUsb_GetAssociatedInterface", ct.c_int, P, B, P)
+        self.alt = function(w, "WinUsb_SetCurrentAlternateSetting", ct.c_int, P, B)
+        policy = function(w, "WinUsb_SetPipePolicy", ct.c_int, P, B, U, U, P)
+        self.read = function(w, "WinUsb_ReadPipe", ct.c_int, P, B, P, U, P, P)
+        self.write = function(w, "WinUsb_WritePipe", ct.c_int, P, B, P, U, P, P)
+        self.ctrl, self.data = P(), P()
+        self.file = create(path, 0xc0000000, 3, None, 3, 0x40000000, None)
+        check(self.file != P(-1).value)
+        try:
+            check(init(self.file, ct.byref(self.ctrl)))
+            check(associated(self.ctrl, 0, ct.byref(self.data)))
+            check(self.alt(self.data, 1))
+            timeout = U(3000)
+            for pipe in (4, 0x84):
+                check(policy(self.data, pipe, 3, 4, ct.byref(timeout)))
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self):
+        if self.data:
+            self.alt(self.data, 0)
+            self.free(self.data)
+        if self.ctrl:
+            self.free(self.ctrl)
+        self.close_handle(self.file)
+
+    def send(self, frame):
+        n = U()
+        check(self.write(self.data, 4, frame, len(frame), ct.byref(n), None))
+        if n.value != len(frame):
+            raise OSError("short ECM write")
+
+    def receive(self):
+        n = U()
+        buf = ct.create_string_buffer(512)
+        check(self.read(self.data, 0x84, buf, len(buf), ct.byref(n), None))
+        return buf.raw[:n.value]
+
+
+def connect(wait):
+    end = time.monotonic() + wait
+    error = "K70U ECM interface unavailable"
+    while True:
+        found = paths()
+        if len(found) > 1:
+            raise OSError("multiple K70U ECM interfaces")
+        if found:
+            try:
+                return Link(found[0])
+            except OSError as exc:
+                error = str(exc)
+        if time.monotonic() >= end:
+            raise OSError(error)
+        time.sleep(.25)
+
+
+def command(link, op):
+    token = secrets.randbits(32)
+    link.send((DEVICE + HOST + MAGIC + struct.pack("<BxI", op, token)).ljust(60, b"\0"))
+    data = bytearray()
+    first = None
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline:
+        p = link.receive()
+        if len(p) not in (60, 508) or p[:18] != HOST + DEVICE + MAGIC:
+            raise ValueError("invalid Ethernet reply")
+        code, error, cookie, seq, pos, n, total, ms = struct.unpack_from("<BB6I", p, 18)
+        if cookie != token:
+            continue
+        if code != op:
+            raise ValueError("wrong reply opcode")
+        if error == 1:
+            raise BlockingIOError("no committed preview available yet")
+        if error:
+            raise OSError("capture allocation unavailable")
+        if op != OPS["screen"]:
+            if len(p) != 60 or total or pos or n:
+                raise ValueError("invalid status")
+            return seq, ms, struct.unpack_from("<4I", p, 44)
+        if first is None:
+            first = seq, ms
+        if (len(p) != 508 or (seq, ms) != first or not seq or pos != len(data)
+                or total != SIZE or n != min(464, SIZE - pos)):
+            raise ValueError("inconsistent screenshot")
+        data.extend(p[44:44+n])
+        if len(data) == SIZE:
+            return seq, ms, data
+    raise TimeoutError("ECM command expired")
+
+
+
+def png(data):
+    def chunk(name, payload):
+        return (struct.pack(">I", len(payload)) + name + payload
+                + struct.pack(">I", zlib.crc32(name + payload)))
+
+    rgb = bytearray()
+    for row in range(HEIGHT):
+        rgb.append(0)
+        for (px,) in struct.iter_unpack("<H", data[row*WIDTH*2:(row+1)*WIDTH*2]):
+            r, g, b = px >> 11, (px >> 5) & 63, px & 31
+            rgb.extend(((r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2)))
+    header = struct.pack(">IIBBBBB", WIDTH, HEIGHT, 8, 2, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+            + chunk(b"IDAT", zlib.compress(rgb)) + chunk(b"IEND", b""))
+
+
+def execute(link, name, output=None):
+    start = time.monotonic()
+    seq, ms, payload = command(link, OPS[name])
+    elapsed = (time.monotonic()-start)*1000
+    detail = ""
+    if name == "status":
+        detail = " pages={} active={} reports={} polls={}".format(*payload)
+    if name == "screen":
+        output.write_bytes(png(payload))
+        detail = f" bytes={len(payload)} png={output.name}"
+    print(f"{name} uptime_ms={ms} frame={seq} rtt_ms={elapsed:.1f}{detail}", flush=True)
+    return seq
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=[*OPS, "watch"])
+    parser.add_argument("--wait", type=float, default=0, help="seconds to wait for enumeration")
+    parser.add_argument("--output", type=Path, help="PNG file, or existing directory for watch")
+    parser.add_argument("--seconds", type=float, default=300, help="watch duration after open")
+    args = parser.parse_args()
+    if sys.platform != "win32":
+        parser.error("WinUSB requires Windows")
+    if args.command == "screen" and not args.output:
+        parser.error("screen needs --output FILE.png")
+    if args.command == "watch" and args.output and not args.output.is_dir():
+        parser.error("watch needs an existing directory for captures")
+    link = connect(args.wait)
+    try:
+        if args.command != "watch":
+            execute(link, args.command, args.output)
+            return
+        execute(link, "ping")
+        until = time.monotonic() + args.seconds
+        targets = [1, 4, 20, 36]
+        while time.monotonic() < until:
+            seq = execute(link, "status")
+            if args.output and targets and seq >= targets[0]:
+                try:
+                    frame = execute(link, "screen", args.output / f"preview-{seq}.png")
+                    targets = [t for t in targets if t > frame]
+                except BlockingIOError:
+                    pass
+            time.sleep(4)
+    finally:
+        link.close()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError) as exc:
+        sys.exit(f"ECM: {exc}")

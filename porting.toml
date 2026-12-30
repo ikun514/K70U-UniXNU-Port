@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "The Windows lab client and composite settings are documented in docs/linux-build.md.",
   "Optional --lab-ecm requires live ACM and CPU display submission.",
   "Add an opt-in --lab-g4-x2 transition after G3. Preserve G3 for a single connected lane.",
   "Allow --ram-var-mib 1024 for a larger volatile Data volume. Keep the default unchanged.",
@@ -1699,6 +1700,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "scripts/entry/usb_debug.py uses WinUSB on the ECM interface. Check cookie, frame, offsets and length before producing a PNG.",
   "Opt-in ACM plus ECM composite with fixed ping, status and RGB565 preview requests. Decode EAL ERQ ETX EBD EFB on exit.",
   "Allow Windows COM enumeration to catch up with removal on ACM disposal. Rethrow errors on a port that remains present.",
   "Distinguish decreasing counters from a flat final pair without changing the strict SMP acceptance criteria.",
