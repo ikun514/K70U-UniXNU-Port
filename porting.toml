@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "In the 24B156 owner profile --lab-low-log keeps the Data mount, public state ABI, cache watchdog, timed snapshots, CPU handoff and spawn layout. RT overrides are limited to the two N12 scanout buffers. 0045 separates timed operation from per-process diagnostics.",
   "0044 matches the kernel copy of the Dropbear image name during exec as well as spawn. It leaves executable selection and permissions unchanged.",
   "The optional --lab-backlight path needs the CPU compositor, a timed boot and USB ECM.",
   "The timed iPhone build stages a single RothkoRamMedia archive for the storage, display and HID sources. --lab-keys adds a second HID device. 0044 is gated on the owner SSH experiment.",

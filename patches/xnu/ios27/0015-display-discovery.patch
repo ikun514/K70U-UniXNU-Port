@@ -26,7 +26,7 @@ diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
 @@ -1543,4 +1543,8 @@
  	}
  
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#if DEVELOPMENT && defined(ROTHKO_24B156)
 +	extern void rothko_display_trap(uint64_t, uint64_t, uint64_t);
 +	rothko_display_trap(get_saved_state_pc(state), get_saved_state_lr(state), esr);
 +#endif

@@ -1,16 +1,17 @@
 diff --git a/osfmk/arm/pmap/pmap.c b/osfmk/arm/pmap/pmap.c
 --- a/osfmk/arm/pmap/pmap.c
 +++ b/osfmk/arm/pmap/pmap.c
-@@ -6107,6 +6107,13 @@
+@@ -6107,6 +6107,14 @@
  	case VM_WIMG_RT:
  		if (is_dram_addr(pa)) {
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
-+			// A CPU renderer can make unaligned vector stores to RT RAM.
-+			// Use the normal non-cacheable index already used by WCOMB.
-+			// Preserve the non-DRAM path and the common NX/PXN bits.
-+			pte = ARM_PTE_ATTRINDX(CACHE_ATTRINDX_WRITECOMB);
-+#else
  			pte = ARM_PTE_ATTRINDX(CACHE_ATTRINDX_RT);
++#if DEVELOPMENT && defined(ROTHKO_24B156) && defined(ROTHKO_N12)
++			// Only the two inherited N12 scanout buffers can alias
++			// the WCOMB mappings. Leave ordinary RT DRAM untouched.
++			if ((pa >= 0xfd91f000ULL && pa < 0xfe608400ULL) ||
++			    (pa >= 0xfe612000ULL && pa < 0xff2b1180ULL)) {
++				pte = ARM_PTE_ATTRINDX(CACHE_ATTRINDX_WRITECOMB);
++			}
 +#endif
  		} else {
  #if HAS_FEAT_XS

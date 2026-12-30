@@ -90,7 +90,7 @@ def release_reference(core, args, jobs):
     print(f"RELEASE comparison kernel for offline prelink: {ref}")
 
 
-def enable_appos_media(core, trace=False, wake=False, audit=False, trust=False, boot_frame=False, lab_ssh=False):
+def enable_appos_media(core, trace=False, wake=False, audit=False, trust=False, boot_frame=False, lab_ssh=False, low_log=False):
     """Compile the optional provider after the bootstrap pass has produced IOKit flags."""
     script = core / "scripts/build-xnu-4k-baseline.sh"
     source = script.read_text()
@@ -103,7 +103,11 @@ def enable_appos_media(core, trace=False, wake=False, audit=False, trust=False, 
     if audit or trust:
         source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_AUDIT_ONLY=1"')
     if trust:
-        source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_OWNER_TRUST=1 -DROTHKO_CACHE_TRACE=1 -DROTHKO_USER_VA43=1"')
+        source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_OWNER_TRUST=1 -DROTHKO_24B156=1 -DROTHKO_USER_VA43=1"')
+        if not low_log:
+            source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_CACHE_TRACE=1"')
+        if boot_frame:
+            source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_N12=1"')
     if lab_ssh:
         source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_SSH_ADDON=1"')
     if boot_frame:
@@ -154,6 +158,13 @@ def refresh_inputs(staged, work):
     for name in ("core", "soc", "phone", "trace-media", "out"):
         target = work / name
         require(target.is_dir() and not target.is_symlink(), f"Bad build directory: {target}")
+    # The XNU makefiles can reuse objects across CFLAG changes. Refuse a
+    # mixed build when switching diagnostic profiles in an existing tree.
+    hook = Path("core/scripts/build-xnu-4k-baseline.sh")
+    for flag in ("ROTHKO_24B156", "ROTHKO_N12", "ROTHKO_CACHE_TRACE"):
+        token = "-D" + flag + "=1"
+        require((token in (staged / hook).read_text()) == (token in (work / hook).read_text()),
+                f"{flag} changed, use a separate work directory")
     for name in ("core", "soc"):
         require(git(staged / name, "rev-parse", "HEAD") == git(work / name, "rev-parse", "HEAD"),
                 "Source pin changed, use a new work directory")
@@ -169,7 +180,10 @@ def refresh_inputs(staged, work):
     os.environ["ROTHKO_MEDIA_BUILDER"] = str(work / "trace-media" / "build.py")
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False, lab_transport_probe=False, lab_acm=False, live_acm=False, lab_g3=False, small_reads=False, ram_var_mib=128, lab_g4_x2=False, lab_ecm=False, lab_ip=False, lab_varstore=False, lab_meters=False, lab_gpueb=False, lab_gpu_id=False, lab_csf=None, lab_as0=False, lab_mcu=False, lab_compute=False, lab_gpu_hold=False, lab_display_ab=False, lab_ssh=None, lab_keys=False, lab_backlight=False):
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False, lab_transport_probe=False, lab_acm=False, live_acm=False, lab_g3=False, small_reads=False, ram_var_mib=128, lab_g4_x2=False, lab_ecm=False, lab_ip=False, lab_varstore=False, lab_meters=False, lab_gpueb=False, lab_gpu_id=False, lab_csf=None, lab_as0=False, lab_mcu=False, lab_compute=False, lab_gpu_hold=False, lab_display_ab=False, lab_ssh=None, lab_keys=False, lab_backlight=False, lab_low_log=False):
+    if lab_low_log:
+        require(matching == "trust" and fast_reset and graphics_seconds and cpu_compositor,
+                "--lab-low-log needs the timed 24B156 owner CPU display")
     if lab_backlight:
         require(cpu_compositor and lab_ecm and fast_reset, "--lab-backlight requires timed N12 display and USB ECM")
     if lab_keys:
@@ -296,6 +310,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
         if fast_reset:
             with (builder.parent / "UfsConfig.h").open("a", encoding="ascii") as flags:
                 flags.write("#define ROTHKO_FAST_RESET 1\n")
+                if lab_low_log:
+                    flags.write("#define ROTHKO_LOW_LOG 1\n")
                 if lab_backlight:
                     flags.write("#define ROTHKO_LAB_BACKLIGHT 1\n")
                 if lab_display_ab:
@@ -387,7 +403,7 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
         if mobile_display:
             stage_mobile(builder.parent, deps / "diting", revision, cpu_compositor)
         os.environ["ROTHKO_MEDIA_BUILDER"] = str(builder)
-        enable_appos_media(core, trace, matching in ("wake", "trust"), matching == "audit", matching == "trust", boot_frame, bool(lab_ssh))
+        enable_appos_media(core, trace, matching in ("wake", "trust"), matching == "audit", matching == "trust", boot_frame, bool(lab_ssh), lab_low_log)
     if matching in ("audit", "trust"):
         require(crypto in ("source", "prelinked") and anchor and g1 and probe_io, "invalid audit input")
         trust_val = "y" if matching == "trust" else "n"
@@ -450,6 +466,11 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
         require(any("rothkoStartRamMedia" in name for name in names) and
                 any("RothkoRamMedia16doAsyncReadWrite" in name for name in names),
                 "Missing read-only memory transport in linked kernel")
+        if lab_low_log:
+            needed = {"_rothkoSecondaryHandoff", "_rothkoReadFailure", "_rothkoServiceSnapshot",
+                      "_rothkoCacheRead", "_rothkoEventReturn"}
+            require(needed.issubset(names) and "_rothko_display_wait" not in names
+                    and "_rothko_thread_sample" not in names, "mixed low-log objects")
         if trace:
             require("_rothkoTrace35" in names and b"ROOTAUTH_RO_ALLOW" not in image.read_bytes(),
                     "Unexpected diagnostic kernel")
@@ -495,6 +516,8 @@ if __name__ == "__main__":
     parser.add_argument("--small-reads", action="store_true",
                         help="F44 G3 live lab, 64 MiB untrusted SystemOS small-read transport cache")
     parser.add_argument("--lab-backlight", action="store_true", help="N12 DCS brightness presets via USB")
+    parser.add_argument("--lab-low-log", action="store_true",
+                        help="omit detailed cache and process probes, keep Data, progress, SMP and timed reset")
     parser.add_argument("--lab-keys", action="store_true", help="MT6363 and GPIO196/KPCOL0 buttons on report 2")
     parser.add_argument("--lab-ssh", type=Path, help="private 24B156 USB owner addon from kits/rothko/ssh/package.py")
     parser.add_argument("--lab-display-ab", action="store_true", help="alternate mirror and direct copies, time stages and verify both buffers")
@@ -562,4 +585,4 @@ if __name__ == "__main__":
     probe = args.probe_media or args.sync_os or args.sample_os or args.trace_wake or args.audit_media or args.trust_media
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
           args.appos_media, args.trace_boot, args.verified_media or args.g1_media or probe,
-          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe, args.focal_start, args.focal_hid, args.lab_transport_probe, args.lab_acm, args.live_acm, args.lab_g3, args.small_reads, args.ram_var_mib, args.lab_g4_x2, args.lab_ecm, args.lab_ip, args.lab_varstore, args.lab_meters, args.lab_gpueb, args.lab_gpu_id, args.lab_csf, args.lab_as0, args.lab_mcu, args.lab_compute, args.lab_gpu_hold, args.lab_display_ab, args.lab_ssh, args.lab_keys, args.lab_backlight)
+          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe, args.focal_start, args.focal_hid, args.lab_transport_probe, args.lab_acm, args.live_acm, args.lab_g3, args.small_reads, args.ram_var_mib, args.lab_g4_x2, args.lab_ecm, args.lab_ip, args.lab_varstore, args.lab_meters, args.lab_gpueb, args.lab_gpu_id, args.lab_csf, args.lab_as0, args.lab_mcu, args.lab_compute, args.lab_gpu_hold, args.lab_display_ab, args.lab_ssh, args.lab_keys, args.lab_backlight, args.lab_low_log)

@@ -3,7 +3,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 +++ b/bsd/kern/kern_exec.c
 @@ -8318,3 +8318,165 @@
   */
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#if DEVELOPMENT && defined(ROTHKO_24B156)
 +#include <pexpert/device_tree.h>
 +extern int rothkoVarDevice(char *, size_t, dev_t *);
 +extern unsigned rothkoVarSeed(void *, unsigned);
@@ -170,7 +170,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 @@ -8400,4 +8394,15 @@
  		rothkoPmsgStage("DYLD_FLAGS_8", NULL);
  	}
-+#if defined(ROTHKO_CACHE_TRACE)
++#if defined(ROTHKO_24B156)
 +	if (rothkoVarSeed(NULL, 0)) {
 +		extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
 +		uint64_t tcr;

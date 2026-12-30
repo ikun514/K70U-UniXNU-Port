@@ -8,7 +8,7 @@ diff --git a/osfmk/arm/pmap/pmap.c b/osfmk/arm/pmap/pmap.c
  }
 -
 +
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#if DEVELOPMENT && defined(ROTHKO_24B156)
 +/* Only called on a successful AT after an alignment fault. Return class
 + * bits and default physical cache policy, never an address or a PTE. */
 +unsigned rothkoPagePolicy(uint64_t);

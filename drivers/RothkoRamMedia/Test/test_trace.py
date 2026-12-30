@@ -709,6 +709,20 @@ def run(compiler):
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         data = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
         lines = list(DECODE(data))
+        source.write_text("#define ROTHKO_LOW_LOG 1\n#define ROTHKO_MOBILE_DISPLAY 1\n"
+                          + HOST + log + RENDER + sample + MAIN)
+        subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
+        quiet = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
+        reduced = list(DECODE(quiet))
+        assert len(quiet) < len(data)
+        for name in ("CALL", "FAULT"):
+            assert not any(line.startswith(name + " #129 ") for line in reduced)
+            assert any(line.startswith(name + " #8192 ") for line in reduced)
+        for name in ("RELOAD", "ACTIVE", "RAMVAR", "UFSERR", "SMPCORE"):
+            assert [line for line in lines if line.startswith(name + " ")] == [
+                line for line in reduced if line.startswith(name + " ")]
+        assert not any("unmatched" in line or "without logged reply" in line for line in reduced)
+        print(f"Low log fixture {len(quiet)} vs {len(data)} bytes")
         assert lines.count("AKSSTATE event=3 selector=7 result=0") == 48
         assert lines.count("MKICK subscribed=1 pending=0 powered=1") == 48
         assert "MREFRESH event=3 value=64 detail=60" in lines

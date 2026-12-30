@@ -18,7 +18,9 @@ static unsigned current(unsigned &counter)
 }
 
 // Reserve pmsg space for late client stacks in extended samples.
-#if defined(ROTHKO_LIVE_ACM) && ROTHKO_GRAPHICS_SECONDS > 110
+#if defined(ROTHKO_LOW_LOG)
+constexpr unsigned denseCalls = 16;
+#elif defined(ROTHKO_LIVE_ACM) && ROTHKO_GRAPHICS_SECONDS > 110
 constexpr unsigned denseCalls = 512;
 #elif defined(ROTHKO_GRAPHICS_SECONDS) && ROTHKO_GRAPHICS_SECONDS > 110
 constexpr unsigned denseCalls = ROTHKO_GRAPHICS_SECONDS > 300 ? 512 :
@@ -124,7 +126,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     if (same(kind, "FAULT")) {
         ticket = next(faults);
 #if ROTHKO_UFS_TRACE
-        if (ticket > 512 && !milestone(ticket)) return 0;
+        if (ticket > (denseCalls < 512 ? denseCalls : 512) && !milestone(ticket)) return 0;
 #else
         if (ticket > 32 && ticket != 128 && ticket != 512 && ticket != 2048) return 0;
 #endif
@@ -335,7 +337,8 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "SSHLOAD")) {
         static unsigned mounts;
         if (next(mounts) > 6) return 0;
-    } else if (same(kind, "SSHSTART") || same(kind, "SSHIMAGE") || same(kind, "SSHEXIT") || same(kind, "SSHLOOK")) {
+    } else if (same(kind, "SSHSTART") || same(kind, "SSHIMAGE") || same(kind, "SSHEXIT") || same(kind, "SSHLOOK") ||
+               same(kind, "SSHPOL")) {
         static unsigned jobs;
         if (next(jobs) > 96) return 0;
 #endif

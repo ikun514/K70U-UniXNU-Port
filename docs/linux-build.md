@@ -378,6 +378,12 @@ F46ah 在稀疏卷的 CPU 合成测试中允许 SystemOS 成功读取进度参�
 
 EFIRUN 是扩展前最大段起点、长度、各候选中最大的对齐后容量。EFISPAN 是选择的基址和跨度。EFIHOLE 是排除范围。核对 MEMORY 的 max_bytes 与扣除空洞后的字节数相等，并以此判断是否达到 2 GiB。再对照 LSFOOT、LSHIWAT、LSEXIT、SpringBoard 接收栈、MCTX 归属及 MSWAP / MCOMMIT。
 
+### 24B156 定时低日志配置
+
+在原有的 --trust-media、--ram-var、--fast-reset、--graphics-seconds、--boot-frame、--mobile-display、--cpu-compositor 配置上加 --lab-low-log，首次构建使用单独的新工作目录并去掉 --incremental。以后仅在同一配置目录内复用目标文件。封装脚本会拒绝跨 ROTHKO_24B156、ROTHKO_N12、ROTHKO_CACHE_TRACE 配置复用缓存。保留 DEVELOPMENT 与 ROTHKO_BOOT_TRACE，关闭 ROTHKO_CACHE_TRACE，媒体端设置 ROTHKO_LOW_LOG。原配置默认保留详细诊断。
+
+0019 的 24B156 spawn 属性、0010 的 Data 挂载、0012 的只读状态接口、0028 与 0036 的副核交接和 0035 的 I/O 错误入口由 ROTHKO_24B156 控制。0033 和 0042 还需 ROTHKO_N12。0045 保留定时回退、看门狗进度、进程存活和终端故障，省去逐进程调用、接收栈和线程扫描。首 16 次 PID 1 调用与缺页后按里程碑配对。仍检查 81 个缓存头和进度续期。LIVE 的线程数未知，缺失的诊断项不能解释成事件数为零。
+
 ### 持久化增量编译
 
 首次构建仍使用新工作目录。后续在同一台专用 Linux 主机上复用相同的 deps、工具链、公开锚点和工作目录。单次只运行一个构建，源码同步限于已提交的文件。保留 core、soc、diting、独立的 Silicium-Rothko 工作树和两套构建目录。签名密钥只在本机使用。示例沿用 F46a 配置。
@@ -523,7 +529,7 @@ FTBUS 记录时钟选择和门控，FTPINS 为 SPI 功能号、复位和中断�
 
 ### F46o 显示进程对齐故障对照
 
-0033 在 DEVELOPMENT 且启用 ROTHKO_CACHE_TRACE 时，仅对 VM_WIMG_RT 且 is_dram_addr 成立的映射选用已有的 CACHE_ATTRINDX_WRITECOMB。使用普通非缓存内存，可供 CPU 合成器做非对齐向量写。保留非 DRAM 分支、外设类型与原有 NX/PXN。F46n 只有故障地址和指令，尚不能证明该地址属于 RT 映射。
+0033 在 DEVELOPMENT 的 ROTHKO_24B156 和 ROTHKO_N12 配置中，只对位于 N12 主层或第二层的 DRAM 页将 VM_WIMG_RT 映射到 CACHE_ATTRINDX_WRITECOMB，其他 RT 页保留原策略。使用普通非缓存内存，可供 CPU 合成器做非对齐向量写。保留非 DRAM 分支、外设类型与原有 NX/PXN。F46n 只有故障地址和指令，尚不能证明该地址属于 RT 映射。
 
 SpringBoard 或 backboardd 遇到 EL0 数据对齐中止时，APPATTR 只记录 S1E0R 翻译的属性字节或失败状态。attr=256 时看 fsc，成功时 attr 为十进制，例如 68 对应 0x44。此采样不读取目标内容，不记录物理地址，也不改变异常投递。FTHEAD、FTGRID 单独限额共 40 条。对照时核对首笔 FTSEND、后续 MCOMMIT 和现场反馈，不能以 handleReport 成功代替界面验证。
 
@@ -535,7 +541,7 @@ SpringBoard 或 backboardd 遇到 EL0 数据对齐中止时，APPATTR 只记录 
 
 ### F46q 失败现场
 
-保留 F46p 配置及 9838ebd。主机运行 python drivers/RothkoRamMedia/Test/test_utp.py clang++ 和 python drivers/RothkoRamMedia/Test/test_trace.py clang++。前者截取实际轮询代码并注入截止时序，后者回放限额、旧十六进制字段及新记录。0035 仅在 DEVELOPMENT 和 ROTHKO_CACHE_TRACE 下记录失败。不在正常路径查询 PID、空闲页或时间，不读取文件名、密钥、缓冲内容或物理页号。
+保留 F46p 配置及 9838ebd。主机运行 python drivers/RothkoRamMedia/Test/test_utp.py clang++ 和 python drivers/RothkoRamMedia/Test/test_trace.py clang++。前者截取实际轮询代码并注入截止时序，后者回放限额、旧十六进制字段及新记录。0035 在 DEVELOPMENT 和 ROTHKO_24B156 下记录失败。不在正常路径查询 PID、空闲页或时间，不读取文件名、密钥、缓冲内容或物理页号。
 
 - UFSERR、VRERR、BIOERR、VMERR 按类各限 32 条。us32 是启动微秒低 32 位，pid 是当前执行者，available_pages 是 memorystatus_available_pages 快照。存储块按逻辑卷或 policy 起点计，每块 4096 字节。VMERR 只记录虚拟页号、保护位、缺页类型和返回码。异步工作线程 PID 不一定等于应用 PID，不能据最近一次块读取伪造归属。
 - UFSERR 阶段 1 为前置检查（错误 1 越界、2 未就绪、3 DMA 已停），2 为 UTP，3 为 OCS，4 为 UPIU 头，5 为 sense/response/status，6 为残量。UTPEND 是已过原截止时间的最终门铃、OCS 和迟到微秒。UTPREG 为失败时 IS、HCS、UTRLRSR。
@@ -545,7 +551,7 @@ SpringBoard 或 backboardd 遇到 EL0 数据对齐中止时，APPATTR 只记录 
 
 在 F46q 构建参数中改用 `--fast-reset --graphics-seconds 80`，打包阶段给 fileset_volume.py 增加 `--dual-core`。核对最终配置含 `cpus=2 sheng-smp=1 armcpu-self-ipi=1 rothko-regboot=1`。保留 0028 的阶段标记和 0035 的失败采样。
 
-0036 只在 DEVELOPMENT、ROTHKO_CACHE_TRACE 且关闭 SPTM 的副核启动路径执行。反汇编 cpu.o，确认调用 PE_cpu_start_internal 前有以下操作。
+0036 只在 DEVELOPMENT、ROTHKO_24B156 且关闭 SPTM 的副核启动路径执行。反汇编 cpu.o，确认调用 PE_cpu_start_internal 前有以下操作。
 
 - 按 CTR_EL0.DminLine 逐行 dc cvac，覆盖 cpu_ttep 变量本身和 BOOTSTRAP_TABLE_SIZE 指定的启动页表。24B156 原生 4 KiB 配置为 34 页。
 - 对 128 字节独占的 rothkoSecondaryHandoff 执行 dc civac，最后 dsb sy 和 isb。
@@ -913,7 +919,7 @@ python -B kits/rothko/ssh/build_shell.py --archive "$MKSH_ARCHIVE" --config "$MA
 
 开启 --lab-display-ab 和 ECM 后，使用 usb_debug.py present 读取当前已完成的前 48 份分段计时。设备只返回固定序号的计数，不读取帧缓冲。把输出保存在本地 WinUSB 记录里，用 usb_summary.py ACM文件 WinUSB文件 --display-ab 汇总。仅在该实验模式下使用此参数，按到达帧的路径统计相邻非黑帧的间隔，排除校验帧和漏采间隔，单列第 25 帧起的直写结果。
 
-0042 在 24B156 的 DEVELOPMENT 跟踪构建中匹配 N12 主层的物理起点、尺寸、深度、零偏移、行距和映射长度。它在 initialize_screen 的原始映射处请求 VM_WIMG_WCOMB，复用控制台虚拟地址。第二层继续走 ml_io_map_wcomb。驱动不为同一物理主层建立不同属性的别名。
+0042 在 24B156 的 DEVELOPMENT N12 构建中匹配 N12 主层的物理起点、尺寸、深度、零偏移、行距和映射长度。它在 initialize_screen 的原始映射处请求 VM_WIMG_WCOMB，复用控制台虚拟地址。第二层继续走 ml_io_map_wcomb。驱动不为同一物理主层建立不同属性的别名。
 
 开启 --lab-display-ab 后，FBATTR 在画启动标志前各查一次两层起始页。console=1 表示沿用控制台映射。primary 和 packed 是 AT S1E1R 返回的 PAR_EL1.Attr 十进制数值，256 表示翻译失败。这里不记录地址。window_summary.py 按实际 MCPY 标志归类相邻成功非黑提交，排除到达帧执行 MREAD 的间隔，直写从第 25 帧起单列 steady。中位数四舍五入到微秒。pulse=5 仅表示发出启动脉冲后轮询至上限仍忙，不能由此推断物理刷新率。
 
@@ -928,7 +934,7 @@ python kits/rothko/ssh/package.py --server "$SERVER" --shell "$SHELL_BIN" \
 
 在启用 --lab-ip、--lab-varstore 和 --fast-reset 的定时实验中，内核构建和 fileset_volume.py 都需传同一份 --lab-ssh "$USB_PACKAGE"。工具检查原有任务集、服务参数和签名页，向实验信任缓存追加独立模块。原始三个模块和系统卷保持不变。0043 将六个文件放在 Data 的 ngpu 下，创建四个只读联合挂载。从 F46bl 开始，须用新版 package.py 重新打包，Program 和首参数均为 /usr/libexec/dropbear。原服务端、shell 和客户端公钥可以复用。服务使用 mobile 身份、USB 专用地址和端口 2222，禁用密码、root 登录和转发。主机密钥保留在 Data 的 db/rothko-ssh/keys。首次连接需独立核对设备主机公钥，连接时保持严格校验。切换 WinUSB 客户端前先释放原会话。
 
-SSHLOAD 第 2 步的 detail 为本次写入文件数，复用现有文件时可以为零。F46bl 起第 3–6 步依次检查 /bin、/usr/libexec、LaunchDaemons 和 xpc。第 4 步要求原有 launchd_cache_loader 与新增 dropbear 同时可见，失败时不发布新任务缓存。SSHLOOK 的 1、2、3 分别表示 PID 1 查找服务、日志和任务缓存。SSHSTART 记录 posix_spawn 返回时到达的阶段，1 为匹配路径，2 为取得子进程，3 为尝试激活映像，4 为映像激活返回零。结合 error、SSHEXIT 和实际 SSH 握手判断登录结果。不会记录用户参数或密钥。
+SSHLOAD 第 2 步的 detail 为本次写入文件数，复用现有文件时可以为零。F46bl 起第 3–6 步依次检查 /bin、/usr/libexec、LaunchDaemons 和 xpc。第 4 步要求原有 launchd_cache_loader 与新增 dropbear 同时可见，失败时不发布新任务缓存。SSHLOOK 的 1、2、3 分别表示 PID 1 查找服务、日志和任务缓存。SSHSTART 记录 posix_spawn 返回时到达的阶段，1 为匹配路径，2 为取得子进程，3 为尝试激活映像，4 为映像激活返回零。从 0045 所在版本起，5 为进入 process_signature，6 为该函数返回零。SSHPOL 只记录 PID、已有的 MAC 返回值及代码签名标志。结合 error、SSHEXIT 和实际 SSH 握手判断登录结果。不会记录用户参数或密钥。
 
 ### N12 实体键
 

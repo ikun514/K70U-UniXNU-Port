@@ -1,29 +1,29 @@
 diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 --- a/bsd/kern/kern_exec.c
 +++ b/bsd/kern/kern_exec.c
-@@ -2997,4 +2997,7 @@
- #if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
+@@ -2998,4 +2998,7 @@
  	unsigned rothko_job = 0;
-+#if defined(ROTHKO_SSH_ADDON)
+ #endif
++#if DEVELOPMENT && defined(ROTHKO_SSH_ADDON)
 +	unsigned usb_image = 0;
 +#endif
- #endif
 
+ 	/*
 @@ -3022,4 +3025,10 @@
  	extern unsigned rothkoJobId(const char *);
  	rothko_job = rothkoJobId(excpath);
-+#if defined(ROTHKO_SSH_ADDON)
++#endif
++#if DEVELOPMENT && defined(ROTHKO_SSH_ADDON)
 +	/* xpcproxy may exec the owner job itself. Only match fixed names
 +	 * from exec_save_path, without printing the path or arguments. */
 +	if (!strcmp(excpath, "/usr/libexec/dropbear"))
 +		usb_image = 1;
-+#endif
  #endif
 
 @@ -3059,4 +3068,7 @@
  	}
 
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE) && defined(ROTHKO_SSH_ADDON)
++#if DEVELOPMENT && defined(ROTHKO_SSH_ADDON)
 +	if (usb_image) usb_image = 2;
 +#endif
  	error = exec_check_permissions(imgp);
@@ -31,7 +31,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 @@ -3070,4 +3082,7 @@
  	}
 
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE) && defined(ROTHKO_SSH_ADDON)
++#if DEVELOPMENT && defined(ROTHKO_SSH_ADDON)
 +	if (usb_image) usb_image = 3;
 +#endif
  	error = vn_rdwr(UIO_READ, imgp->ip_vp, imgp->ip_vdata, PAGE_SIZE, 0,
@@ -39,7 +39,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 @@ -3090,4 +3105,7 @@
  	error = -1;
  	for (i = 0; error == -1 && execsw[i].ex_imgact != NULL; i++) {
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE) && defined(ROTHKO_SSH_ADDON)
++#if DEVELOPMENT && defined(ROTHKO_SSH_ADDON)
 +		if (usb_image) usb_image = 4;
 +#endif
  		error = (*execsw[i].ex_imgact)(imgp);
@@ -47,7 +47,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 @@ -3167,4 +3185,8 @@
 
  bad_notrans:
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE) && defined(ROTHKO_SSH_ADDON)
++#if DEVELOPMENT && defined(ROTHKO_SSH_ADDON)
 +	if (usb_image)
 +		rothkoTrace35("SSHIMAGE", usb_image, (unsigned)error, proc_getpid(p));
 +#endif
@@ -56,7 +56,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 @@ -4409,4 +4431,15 @@
  	uint8_t crash_behavior = 0;
  	uint64_t crash_behavior_deadline = 0;
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE) && defined(ROTHKO_SSH_ADDON)
++#if DEVELOPMENT && defined(ROTHKO_SSH_ADDON)
 +	/* Diagnostic only. Never use the sample for path selection or policy. */
 +	unsigned usb_step = 0, usb_child = 0;
 +	if (proc_getpid(p) == 1 || !strncmp(p->p_comm, "xpcproxy", sizeof(p->p_comm))) {
@@ -72,7 +72,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 @@ -4924,4 +4957,10 @@
  	}
  	assert(p != NULL);
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE) && defined(ROTHKO_SSH_ADDON)
++#if DEVELOPMENT && defined(ROTHKO_SSH_ADDON)
 +	if (usb_step) {
 +		usb_child = (unsigned)proc_getpid(p);
 +		usb_step = 2;
@@ -83,19 +83,34 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 @@ -5135,5 +5174,11 @@
  	 * as 0 and pretends the call succeeded.
  	 */
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE) && defined(ROTHKO_SSH_ADDON)
++#if DEVELOPMENT && defined(ROTHKO_SSH_ADDON)
 +	if (usb_step) usb_step = 3;
 +#endif
  	error = exec_activate_image(imgp);
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE) && defined(ROTHKO_SSH_ADDON)
++#if DEVELOPMENT && defined(ROTHKO_SSH_ADDON)
 +	if (usb_step && !error) usb_step = 4;
 +#endif
  #if defined(HAS_APPLE_PAC)
  	const uint8_t disable_user_jop = imgp->ip_flags & IMGPF_NOJOP ? TRUE : FALSE;
-@@ -5770,4 +5815,7 @@
+@@ -5626,5 +5671,14 @@
+ 	 */
+ 	if (error == 0) {
++#if DEVELOPMENT && defined(ROTHKO_SSH_ADDON)
++		if (usb_step) {
++			usb_step = 5;
++			rothkoTrace35("SSHPOL", usb_child, (unsigned)imgp->ip_mac_return, imgp->ip_csflags);
++		}
++#endif
+ 		error = process_signature(p, imgp);
++#if DEVELOPMENT && defined(ROTHKO_SSH_ADDON)
++		if (usb_step && !error) usb_step = 6;
++#endif
+
+ 		/*
+@@ -5770,4 +5824,7 @@
  	}
 
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE) && defined(ROTHKO_SSH_ADDON)
++#if DEVELOPMENT && defined(ROTHKO_SSH_ADDON)
 +	if (usb_step) rothkoTrace35("SSHSTART", usb_step, (unsigned)error, usb_child);
 +#endif
  	/* Return to both the parent and the child? */

@@ -5,7 +5,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
  			 * This is a bit fragile: <rdar://problem/16427422>
  			 */
  
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#if DEVELOPMENT && defined(ROTHKO_24B156)
 +			/* arm64 24B156 supplies a 0x100-byte spawnattr. The limit fields
 +			 * moved by eight bytes. Keep the original prefix, including the
 +			 * native security flags, and never import extension pointers. */

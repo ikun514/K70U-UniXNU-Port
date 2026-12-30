@@ -27,7 +27,7 @@ diff --git a/osfmk/vm/vm_fault.c b/osfmk/vm/vm_fault.c
  	}
 -
 +
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#if DEVELOPMENT && defined(ROTHKO_24B156)
 +	if (__improbable(kr == KERN_MEMORY_ERROR)) {
 +		extern void rothkoReadFailure(const char *, unsigned, uint64_t, unsigned, unsigned);
 +		/* This is a virtual page, never a guessed disk block. */

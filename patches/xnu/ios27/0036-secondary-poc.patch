@@ -5,7 +5,7 @@ diff --git a/osfmk/arm64/cpu.c b/osfmk/arm64/cpu.c
  #endif
 -
 +
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE) && !CONFIG_SPTM
++#if DEVELOPMENT && defined(ROTHKO_24B156) && !CONFIG_SPTM
 +/* The secondary accesses these objects before joining the coherent domain.
 + * A coherent-I/O flush_dcache() can be only a barrier on this build. */
 +static void
@@ -47,7 +47,7 @@ diff --git a/osfmk/arm64/cpu.c b/osfmk/arm64/cpu.c
  #endif /* CONFIG_SPTM */
 -
 +
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE) && !CONFIG_SPTM
++#if DEVELOPMENT && defined(ROTHKO_24B156) && !CONFIG_SPTM
 +		rothko_secondary_poc(cpu);
 +#endif
  		PE_cpu_start_internal(cpu_data_ptr->cpu_id, (vm_offset_t)NULL, (vm_offset_t)NULL);

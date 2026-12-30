@@ -28,7 +28,7 @@ diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
 @@ -1924,4 +1924,9 @@
  	codes[0] = EXC_ARM_DA_ALIGN;
  	codes[1] = get_saved_state_pc(ss);
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#if DEVELOPMENT && defined(ROTHKO_24B156)
 +	extern void rothko_display_fault(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 +	rothko_display_fault(get_saved_state_pc(ss), get_saved_state_lr(ss),
 +	    0, codes[1], codes[0]);
@@ -38,7 +38,7 @@ diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
 @@ -1949,4 +1954,9 @@
  	codes[0] = EXC_ARM_SP_ALIGN;
  	codes[1] = get_saved_state_sp(ss);
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#if DEVELOPMENT && defined(ROTHKO_24B156)
 +	extern void rothko_display_fault(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 +	rothko_display_fault(get_saved_state_pc(ss), get_saved_state_lr(ss),
 +	    0, codes[1], codes[0]);
@@ -48,7 +48,7 @@ diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
 @@ -2292,4 +2302,9 @@
  
  	codes[1] = fault_addr;
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#if DEVELOPMENT && defined(ROTHKO_24B156)
 +	extern void rothko_display_fault(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 +	rothko_display_fault(get_saved_state_pc(state), get_saved_state_lr(state),
 +	    esr, codes[1], codes[0]);

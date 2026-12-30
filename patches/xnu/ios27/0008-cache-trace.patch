@@ -4,7 +4,7 @@ diff --git a/bsd/kern/sys_generic.c b/bsd/kern/sys_generic.c
 @@ -341,4 +341,15 @@
  
  	error = fp_readv(&context, fp, uio, flags, retval);
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#if DEVELOPMENT && defined(ROTHKO_24B156)
 +	/* A held fileproc identifies the actual vnode, even for a relative open. */
 +	if ((flags & FOF_OFFSET) && proc_getpid(p) == 1 && fp->f_type == DTYPE_VNODE) {
 +		extern void rothkoCacheRead(const char *, unsigned, unsigned long long);
@@ -82,7 +82,7 @@ diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
 @@ -1648,5 +1648,11 @@
  		rothkoTrace35("REASON", (unsigned)rv, exit_reason ? exit_reason->osr_namespace : 0,
  		    exit_reason ? exit_reason->osr_code : 0);
-+#if defined(ROTHKO_CACHE_TRACE)
++#if defined(ROTHKO_CACHE_TRACE) || defined(ROTHKO_SSH_ADDON)
 +	} else if (proc_getpid(p) > 1 && !proc_is_shadow(p)) {
 +		uint64_t cause = exit_reason ? ((uint64_t)exit_reason->osr_namespace << 32) |
 +		    (uint32_t)exit_reason->osr_code : 0;

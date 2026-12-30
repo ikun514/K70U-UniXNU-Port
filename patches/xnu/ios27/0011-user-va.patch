@@ -161,7 +161,7 @@ diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
  	arm_saved_state64_t *state = saved_state64(ss);
  
  	os_atomic_cmpxchg(&original_faulting_state, NULL, state, seq_cst);
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#if DEVELOPMENT && defined(ROTHKO_24B156)
 +	if (ss_valid) {
 +		extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
 +		rothkoTrace35("KSTATE", VM_KERNEL_UNSLIDE(state->pc), VM_KERNEL_UNSLIDE(state->lr), state->esr);

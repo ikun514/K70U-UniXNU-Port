@@ -1,0 +1,86 @@
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -61,5 +61,5 @@
+ #endif  /* CONFIG_DTRACE */
+
+-#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#if DEVELOPMENT && defined(ROTHKO_24B156)
+ #include <kern/thread_call.h>
+ extern unsigned rothkoWindow(void);
+@@ -147,4 +147,5 @@
+ }
+
++#if defined(ROTHKO_CACHE_TRACE)
+ /* 24B156 backboardd only. Require an exact return chain and slide,
+  * then the corresponding display vtable. Never emit object addresses. */
+@@ -368,4 +369,6 @@
+ }
+
++#endif
++
+ static unsigned last_launchd_call;
+ static thread_call_t graphics_timer;
+@@ -382,4 +385,9 @@
+ 	unsigned pid = (unsigned)proc_pid(p), role = rothko_role(p);
+ 	scan->processes++;
++#if !defined(ROTHKO_CACHE_TRACE)
++	/* Keep liveness without walking user stacks or enumerating threads. */
++	if (role == 1 || role == 2 || role == 19 || role == 20)
++		rothkoTrace35("LIVE", (scan->phase << 8) | role, pid, UINT64_MAX);
++#else
+ 	if (!role || (role == 17 && ++scan->proxies > 3)) return PROC_RETURNED;
+ 	/* Space the extra service snapshots without displacing the late UI samples. */
+@@ -413,4 +421,5 @@
+ 		if (failure) rothkoTrace35("APPERROR", pid, failure >> 32, (unsigned)failure);
+ 	}
++#endif
+ 	return PROC_RETURNED;
+ }
+@@ -583,6 +592,7 @@
+ #if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
+ 	unsigned r35_call = pid == 1 ? rothkoTrace35("CALL", code, 0, 0) : 0;
++#if defined(ROTHKO_24B156)
++	extern uint64_t rothkoLaunchdTime(void);
+ #if defined(ROTHKO_CACHE_TRACE)
+-	extern uint64_t rothkoLaunchdTime(void);
+ 	const uint64_t launchd_begin = r35_call ? rothkoLaunchdTime() : 0;
+ 	if (r35_call && (!(r35_call & 255) || r35_call == 1 || code == 328)) {
+@@ -592,4 +602,11 @@
+ 	}
+ 	if (r35_call && (code == 328 || code == 521)) rothko_signal_stack(r35_call, code);
++#else
++	if (r35_call == 1) {
++		extern uint64_t max_mem;
++		extern uint32_t memorystatus_available_pages;
++		rothkoTrace35("MEMORY", r35_call, max_mem, memorystatus_available_pages);
++	}
++#endif
+ 	if (r35_call) {
+ 		__atomic_store_n(&last_launchd_call, r35_call, __ATOMIC_RELAXED);
+@@ -600,4 +617,6 @@
+ 		}
+ 	}
++#endif
++#if defined(ROTHKO_CACHE_TRACE)
+ 	extern void rothkoLsEvent(unsigned, unsigned, unsigned, unsigned, unsigned);
+ 	bool ls_call = proc->p_comm[0] == 'l' && !strncmp(proc->p_comm, "lsd", sizeof(proc->p_comm)) && rothkoWindow();
+@@ -655,5 +674,5 @@
+ #if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
+ 	if (r35_call) rothkoTrace35("RETURN", r35_call, code, (unsigned)error);
+-#if defined(ROTHKO_CACHE_TRACE)
++#if defined(ROTHKO_24B156)
+ 	if (error == ENOSPC) {
+ 		static unsigned no_space;
+@@ -663,4 +682,5 @@
+ 		}
+ 	}
++#if defined(ROTHKO_CACHE_TRACE)
+ 	if (launchd_begin) {
+ 		const uint64_t elapsed = rothkoLaunchdTime() - launchd_begin;
+@@ -678,4 +698,5 @@
+ 		if (error) __atomic_store_n(&entry->failure, result, __ATOMIC_RELAXED);
+ 	}
++#endif
+ 	if (r35_call && code == 244 && !error) {
+ 		extern void rothkoSpawnProgress(unsigned);

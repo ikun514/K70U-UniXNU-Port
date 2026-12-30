@@ -5,7 +5,7 @@ diff --git a/osfmk/console/video_console.c b/osfmk/console/video_console.c
  				} else {
  					newMapSize = (unsigned int) round_page(new_vinfo.v_height * new_vinfo.v_rowbytes);                      /* Remember size */
  				}
-+#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#if DEVELOPMENT && defined(ROTHKO_24B156) && defined(ROTHKO_N12)
 +				// Match the packed N12 layer at the first mapping. Do not
 +				// create a second alias of the console with different attributes.
 +				if (new_vinfo.v_physaddr == 0xfd91f000ULL && !boot_vinfo->v_offset &&
