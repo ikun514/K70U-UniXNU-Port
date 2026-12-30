@@ -384,6 +384,14 @@ F46bu、F46bw 和 F46bx 的板级匹配如下。保留 `--lab-dram-12g --cpus 8`
 | 6208 | aa80428 | 0x2f4000000 | 6144 |
 | 7744 | 23052cf | 0x32a000000 | 7680 |
 
+在已完成启动的 Android A 上，可用已信任的 UniXNU 检出目录执行只读核对。下例对应 F46bx。
+
+```sh
+python3 scripts/entry/check_android_banks.py "$CORE" --window-mib 7744
+```
+
+脚本先验证机型与槽位，再用现有 root 权限读取设备树与内存资源表，检查 mblock 空闲段和 rank、保留表、固定及动态池、两段 System RAM 及其中的嵌套保留区。输出只含汇总。此检查无法预测下次启动的 LK 分配，固件仍须对当次输入独立核验。
+
 镜像回读还将解包两个 FFS 驱动，检查协议 GUID 和标记。设备重回 Android A 后，用 `check_memory_window.py` 验证最终内存图与 XNU 首次读数，再用 `check_smp.py PMSG --cpus 8 --core-sample` 检查运行证据。对独立的 Data 复开检查可用 `check_varstore.py --after PREVIOUS_XID --diting DITING --validate-plists`。需要逐文件对比时加 `--compare PRIVATE_BASELINE`，对象或内容变化仍会返回失败。指纹只存在本机。
 
 对 12 GiB SMP 配置，可以在签名后使用固件独立构建时保存的 SHA-256 做回读。以下示例检查已封装的固件、稀疏 FAT、内存属性、空白 EFI 报告和核数。AVB 和设备端校验仍需分别执行。

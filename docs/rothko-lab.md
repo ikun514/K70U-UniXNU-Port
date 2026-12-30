@@ -1862,3 +1862,15 @@ F46bv 第 764 秒 ADB、第 779 秒 Android A Enforcing，boot_b 全量回读一
 再次只读核对 Android A 的 FDT、mblock 和 /proc/iomem。动态池的最高上界为 0x140000000，低端最后一项保留 [0x13d000000,0x140000000)，高端嵌套保留始于 0x32d310000。选择 [0x144000000,0x1be000000) 和 [0x1c2000000,0x32a000000)，保留两端余量，继续要求完整 mblock 覆盖、FDT 和 GCD 无冲突、最终单一 DRAMC 排除。[23052cf](https://github.com/ikun514/Silicium-Rothko/commit/23052cfd69f01968f11b223ed9d117e755cf2049) 使用独立协议标识，窗口 7744 MiB，目标净值 7680 MiB。打包、解包和运行期检查统一从 window_profiles.py 取参数。固件主机测试和 21 个入口脚本测试通过。
 
 Android policy4 公开的频率表中有 1000 MHz。以 39 个 26 MHz 单位申请该档，保留原准入、热保护、退票和时限。F46bw 的 47 票在 103.865 秒后已触发热保护，本轮比较较低档能否持续到预定退出。因同时更换内存窗口，启动时间与提交间隔不能单独归因于频率。
+
+### F46bx 7.5 GiB 实机通过与 39 票定时退出
+
+移植源 fc24a5e，Silicium-Rothko 23052cf，DarwinBoot e27fa7b 加该版补丁。继续使用 iOS 27.2.1 / 24B156，八核、G4 x2、2 GiB 持久 Data、低日志、USB SSH、G720 固定离屏任务、GPU 引用保留，图形窗口 120 秒。18 份 IIG 一致，严格预链接 0 缺失、0 存根、264 个绑定。RELEASE FD SHA-256 为 287d36d8f413f6c7667a2b3176825dc350b5a6f9ac9e7ce8b658c46d596ade08，K70U-F46bx/boot.lab.bin 为 76a78ff2ba81c3aab991f7eda508c87eb0a7d19c1d2ed695139bcc123980aa13。AVB、双 FFS、稀疏卷、ADT 和现场父链均通过，仅刷 boot_b。云机已确认 TERMINATED 留盘。
+
+- 新的 check_android_banks.py CORE --window-mib 7744 在 A 上核对 31 个 mblock、61 个保留节点（含 4 个动态池）与嵌套 iomem。B 上 W 阶段依次 P M F 1 2 G A D D E X。check_memory_window.py PMSG --window-mib 7744 通过，EFISPAN [0x145004000,0x329004000)，唯一排除 [0x1be000000,0x1c2000000)，MEMORY call=1，max_bytes=8053063680、available_pages=1886687。XNU 可用上限 7680 MiB。两段之间只有 DRAMC 空洞，外侧的动态池与嵌套保留区约束了连续窗口。没有全容量压力测试或 8 GiB 结论。
+- 严格八核检查通过，29 组，120.035744 秒，CRC 正确，八核 PACIA/AUTIA 全部通过。按 CPU 编号排序的 PMU 短样本为 1032.00、993.78、933.29、958.29、958.17、966.22、1031.88、1281.12 MHz。工作线程第 5.006 秒 CPU4–6 从 27 投到 39，第 155.004 秒 phase=9 正常退票，持续 149.998 秒。第 28.697 至 168.913 秒回读 1014000 kHz，第 177.951 秒已恢复 702000 kHz。VOTERAW 范围 15502–16823，16 路 USB 采样共 242 个有效值、30 个暂缺，25.592–41.588 °C。本轮起始温度低于 F46bw，不能单独归因于频率。工作线程的投票时段与图形窗口的起止不同，未覆盖整个 120 秒图形窗口。
+- 首次提交 134.534 秒，首个非黑帧 142.755 秒，首帧排空后 50 个采样的 pulse 均为 3。47 个连续间隔中位数 78.357 ms，44 个非黑完整 BUSY 周期间隔中位数 76.844 ms。DCS 0x51 按 1500、512、1500 依次完成，用时 0.091、0.098、0.100 ms，随后提交为 6.014、6.019、6.020 ms。Setup 存活至窗口结束。ACM 部分采样缺失，以有 CRC 的 pmsg 为准。
+- check_offscreen.py PMSG --power held 复核队列 2480、独立同步 1、192 个像素和 24 个保护值，导出图与 bt、bu、bw 一致。复位、AS0、MCU 状态与 bw 相同，GPUEB 两个引用仍各为 1。主机 test_gpueb.cpp 在普通、MCU 和 MCU 加保留三种构建下通过。命令 7 超时后迟到、错误命令号、负返回值或激活计数未清零均未继续发送命令 6。此测试只确认主机状态机行为。
+- SSH exit=0，ECM 截屏两次无丢包。ACTIVE 12 次，最大间隔 11.342330 秒。GPT LBA 1 一次已恢复的 UFSERR 0x60102，未见后续存储或应用错误。第 341 秒 ADB，第 356 秒 Android A Enforcing，boot_b 完整回读一致。Data marker、NXSB、UUID、13 个有效检查点，xid 6936 → 7055。严格比较全局偏好和 SpringBoard 偏好两份对象与内容变化，另外三项未变。四份偏好可解析。以回到 A 后的新指纹做第二次独立复读，五项均一致。
+
+后续保留 F46bx 作为大内存基线。先在同样的冷机条件下复测并做内存压力验证。GPU 仍需在可观测 GPUEB 内部停点的条件下核对命令 7、DVM 和电源应答，未归还时不声称运行时关电。NativeMetal 先比对固定 960 字节候选，再接 IOSurface。人工项目集中验收面板实际刷新与亮度、音量及电源键按下和松开、触屏滑动与坐标。没有更改 SSH 策略。

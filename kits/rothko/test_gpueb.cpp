@@ -138,7 +138,47 @@ static void trial(bool isolated, bool activate, bool hold = false) {
     assert(!bus.pending && bus.count == (activate ? 4u : 2u) && !bus.shared[7] && !bus.shared[11]);
 }
 
+#if defined(ROTHKO_LAB_MCU)
+// Reproduce the F46bc boundary in the mailbox model. A missing, late,
+// mismatched or inconsistent IDLE response must never result in POWER_OFF.
+static void idleFailure(unsigned test) {
+    using Trial = Rothko::GpuIdTrial;
+    TrialBus bus{};
+    Rothko::BoardMeters meters{};
+    Trial probe{};
+    bus.shared[0xc8/4] = 1;
+    bus.shared[7] = bus.shared[11] = 1;
+    bus.count = 2;
+    probe.state = Trial::deactivate;
+    probe.activeResult = 1;
+    probe.power.phase = G::Phase::completed;
+    probe.power.cookie = 42;
+    probe.step(bus, meters, 500000);
+    assert(probe.state == Trial::waitIdle && bus.pending && bus.count == 3);
+    if (test == 0) bus.pending = 0;
+    if (test == 1) bus.ram[0xe6c/4] = 6;
+    if (test == 2) bus.ram[0xe78/4] = ~0u;
+    if (test == 3) bus.shared[11] = 1;
+    probe.step(bus, meters, 599999);
+    if (test == 0) {
+        assert(probe.state == Trial::waitIdle);
+        probe.step(bus, meters, 600000);
+        assert(probe.state == Trial::noReply);
+        bus.pending = 2;
+    } else {
+        assert(probe.state == Trial::badReply);
+    }
+    for (unsigned i = 1; i <= 3; ++i)
+        probe.step(bus, meters, 600000 + i*500000);
+    assert(bus.count == 3 && bus.shared[7] == 1 && probe.offResult == ~0u);
+    if (!test) assert(bus.pending && probe.state == Trial::noReply);
+}
+#endif
+
 int main() {
+#if defined(ROTHKO_LAB_MCU)
+    for (unsigned i = 0; i < 4; ++i) idleFailure(i);
+#endif
     trial(false, false);
     trial(false, true);
     trial(true, true);
