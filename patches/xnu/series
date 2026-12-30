@@ -37,3 +37,4 @@ ios27/0036-secondary-poc.patch
 ios27/0037-align-mapping.patch
 ios27/0038-launchd-latency.patch
 ios27/0039-panic-context.patch
+ios27/0040-activity-reply-and-handoff.patch

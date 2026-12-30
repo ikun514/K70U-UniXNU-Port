@@ -500,6 +500,7 @@ inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
 findings = [
+  "Invalidate only the local 128-byte handoff slot at the first cached phase after MMU activation. Keep the original reset affinity as evidence.",
   "Capture the waiting CPU and advisory owner at a fatal ticket timeout only. Backtrace the waiting thread.",
   "The compiled 24B156 CPU entry calculates the 128-byte target offset before the two CVAC loops and stores the initial phase after them. Check both operations in order.",
   "Use eight 128-byte handoff slots indexed by Aff1 and logical CPU. Flush only the target slot. Report requested secondaries and timer/SGI counters per core.",
@@ -645,6 +646,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Sample ENOSPC syscall returns by PID, code and time. Do not log paths or parameters.",
   "Compare 192 MiB volatile Data without the optional 64 MiB small-read cache to F46z and F46aa.",
   "Generate APFS capacity and volatile media size from one value. Compare 256 MiB with 128 MiB after F46z ENOSPC.",
   "Optional 64 MiB four-way SystemOS cache for 1 to 4 blocks below VerifiedPair. No speculative reads or digest exemptions. Fall back to physical reads if allocation fails.",
@@ -1331,6 +1333,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Add 0040 to the development cache trace after 0039.",
   "Apply 0039 after 0038 in the development cache trace. Keep panic handling and spin timeouts unchanged.",
   "Stage the G3 cache header across incremental builds. Only --small-reads enables its code and allocation.",
   "Allow an intermediate 192 MiB --ram-var-mib and exercise its final logical block.",
@@ -1649,6 +1652,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "Record liveactivitiesd receive sequence and first-thread frames. Sample chronod and liveactivitiesd every 20 s. Trace ENOSPC counts without pathnames.",
   "F46ae delivered the final live WINDOW before USB removal. Allow Windows to lose the COM device during disposal.",
   "0039 takes one bounded kernel backtrace on ticket lock timeout or negative vnode use count. Report the failing CPU and advisory owner CPU or vnode tag and type. Never stream raw kernel data.",
   "Summarize CRC, elapsed window, sampled nonblack frames, Setup PIDs and HID bounds independently in window_summary.py.",

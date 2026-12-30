@@ -16,7 +16,7 @@ SERVICES = (
 )
 ROLES = ("unknown", "SpringBoard", "backboardd", "WindowServer", "mobileactivationd",
          "securityd", "keybagd", "runningboardd", "watchdogd", "trustd", "notifyd",
-         "logd", "coreauthd", "usermanagerd", "configd", "launchservicesd", "mediaserverd", "xpcproxy", "applekeystored", "lsd", "Setup")
+         "logd", "coreauthd", "usermanagerd", "configd", "launchservicesd", "mediaserverd", "xpcproxy", "applekeystored", "lsd", "Setup", "liveactivitiesd", "chronod")
 IO_CLASSES = (
         "other", "IOService", "IOFramebuffer", "IOMobileFramebuffer",
         "IOMobileFramebufferService", "IOMobileFramebufferAP", "IOMobileFramebufferLegacy",
@@ -79,6 +79,9 @@ FIELDS = {
     "LSTRAP": "pid pc esr",
     "BLKCALL": "lr shape sample", "BLKDONE": "sample copied reserved",
     "SETWAIT": "pid seconds receive trap options frames error",
+    "ACTWAIT": "pid seconds receive trap options frames error",
+    "ACTFRAME": "receive index pc",
+    "NOSPACE": "pid syscall count us",
     "SETFRAME": "receive index pc",
     "LSWAIT": "pid seconds receive trap options frames error",
     "LSRECV": "receive index pc",
@@ -383,7 +386,9 @@ def decode(log):
                      "usr", "library", "other", "relative", "system-catalog", "lsd-dir", "csstore")
             if group < len(roots):
                 label += " " + roots[group]
-        if kind in ("MSBWAIT", "LSWAIT", "SETWAIT"):
+        if kind == "NOSPACE":
+            words = [words[0] >> 32, words[0] & 0xffffffff, words[1], words[2]]
+        if kind in ("MSBWAIT", "LSWAIT", "SETWAIT", "ACTWAIT"):
             stamp, seq, meta = words
             words = [stamp >> 32, stamp & 0xffffffff, seq, (meta >> 16) & 65535,
                      (meta >> 8) & 255, meta & 255, meta >> 32]

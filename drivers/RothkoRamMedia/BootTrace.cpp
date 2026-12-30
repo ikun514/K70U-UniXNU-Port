@@ -201,6 +201,12 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         c = ticket;
     } else if (same(kind, "BLKDONE")) {
         if (!a || a > 24) return 0;
+    } else if (same(kind, "NOSPACE")) {
+        static unsigned full;
+        if (next(full) > 40) return 0;
+    } else if (same(kind, "ACTWAIT") || same(kind, "ACTFRAME")) {
+        static unsigned waits, frames;
+        if (same(kind, "ACTWAIT") ? next(waits) > 16 : next(frames) > 384) return 0;
     } else if (same(kind, "SETWAIT") || same(kind, "SETFRAME")) {
         static unsigned waits, frames;
         if (same(kind, "SETWAIT") ? next(waits) > 32 : next(frames) > 384) return 0;

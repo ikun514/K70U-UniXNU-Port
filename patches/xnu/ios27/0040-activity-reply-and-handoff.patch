@@ -1,0 +1,103 @@
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -85,7 +85,8 @@
+ 		"SpringBoard", "backboardd", "WindowServer", "mobileactivation",
+ 		"securityd", "keybagd", "runningboardd", "watchdogd", "trustd",
+ 		"notifyd", "logd", "coreauthd", "usermanagerd", "configd",
+-		"launchservicesd", "mediaserverd", "xpcproxy", "applekeystored", "lsd", "Setup"
++		"launchservicesd", "mediaserverd", "xpcproxy", "applekeystored", "lsd", "Setup",
++		"liveactivitiesd", "chronod"
+ 	};
+ 	for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
+ 		if (p->p_comm[0] == names[i][0] &&
+@@ -294,7 +295,7 @@
+ 	unsigned busy, calls, reported;
+ 	struct rothko_receive_sample last;
+ };
+-static struct rothko_receiver sb_wait, ls_wait, setup_wait;
++static struct rothko_receiver sb_wait, ls_wait, setup_wait, act_wait;
+ 
+ void rothko_sb_receive(unsigned, unsigned);
+ void
+@@ -306,6 +307,7 @@
+ 	if (tid == __atomic_load_n(&sb_wait.tid, __ATOMIC_ACQUIRE)) r = &sb_wait;
+ 	else if (tid == __atomic_load_n(&ls_wait.tid, __ATOMIC_ACQUIRE)) r = &ls_wait;
+ 	else if (tid == __atomic_load_n(&setup_wait.tid, __ATOMIC_ACQUIRE)) r = &setup_wait;
++	else if (tid == __atomic_load_n(&act_wait.tid, __ATOMIC_ACQUIRE)) r = &act_wait;
+ 	else return;
+ 	if (!tid || !rothkoWindow() || __atomic_load_n(&r->calls, __ATOMIC_RELAXED) >= 65536) return;
+ 	/* Walk outside the guard. A replacement Setup can register during the walk. */
+@@ -336,12 +338,12 @@
+ 	struct rothko_receive_sample last = r->last;
+ 	__atomic_store_n(&r->busy, 0, __ATOMIC_RELEASE);
+ 	if (!last.seq || last.tid != first) return;
+-	rothkoTrace35(r == &setup_wait ? "SETWAIT" : r == &ls_wait ? "LSWAIT" : "MSBWAIT", ((uint64_t)pid << 32) | phase, last.seq,
++	rothkoTrace35(r == &act_wait ? "ACTWAIT" : r == &setup_wait ? "SETWAIT" : r == &ls_wait ? "LSWAIT" : "MSBWAIT", ((uint64_t)pid << 32) | phase, last.seq,
+ 	    ((uint64_t)last.error << 32) | (last.trap << 16) | (last.options << 8) | last.count);
+ 	if (last.seq == r->reported) return;
+ 	r->reported = last.seq;
+ 	for (unsigned i = 0; i < last.count && i < 24; i++)
+-		rothkoTrace35(r == &setup_wait ? "SETFRAME" : r == &ls_wait ? "LSRECV" : "MSBFRAME", last.seq, i, last.frames[i]);
++		rothkoTrace35(r == &act_wait ? "ACTFRAME" : r == &setup_wait ? "SETFRAME" : r == &ls_wait ? "LSRECV" : "MSBFRAME", last.seq, i, last.frames[i]);
+ }
+ 
+ struct rothko_activity {
+@@ -380,12 +382,14 @@
+ 	unsigned pid = (unsigned)proc_pid(p), role = rothko_role(p);
+ 	scan->processes++;
+ 	if (!role || (role == 17 && ++scan->proxies > 3)) return PROC_RETURNED;
++	/* Space the extra service snapshots without displacing the late UI samples. */
++	if (role >= 21 && scan->phase != rothkoWindow() && scan->phase % 20 != 12) return PROC_RETURNED;
+ 	extern uint64_t rothko_thread_sample(task_t, uint64_t *);
+ 	uint64_t first = 0;
+ 	uint64_t threads = rothko_thread_sample(proc_task(p), &first);
+ 	rothkoTrace35("LIVE", (scan->phase << 8) | role, pid, threads);
+-	if (role == 1 || role == 19 || role == 20)
+-		rothko_receive_report(role == 20 ? &setup_wait : role == 1 ? &sb_wait : &ls_wait, pid, scan->phase, first, threads);
++	if (role == 1 || role == 19 || role == 20 || role == 21)
++		rothko_receive_report(role == 21 ? &act_wait : role == 20 ? &setup_wait : role == 1 ? &sb_wait : &ls_wait, pid, scan->phase, first, threads);
+ #if CONFIG_MEMORYSTATUS
+ 	if (role == 19) {
+ 		rothkoTrace35("LSFOOT", ((uint64_t)pid << 32) | scan->phase,
+@@ -630,9 +634,9 @@
+ 			for (unsigned i = 0; i < depth && i < 16; i++)
+ 				rothkoTrace35("LSWPC", key, i, pcs[i]);
+ 		}
+-		if ((role == 1 || role == 19 || role == 20) && n == 1 && rothkoWindow()) {
+-			struct rothko_receiver *r = role == 20 ? &setup_wait : role == 1 ? &sb_wait : &ls_wait;
+-			if (r == &setup_wait) {
++		if ((role == 1 || role == 19 || role == 20 || role == 21) && n == 1 && rothkoWindow()) {
++			struct rothko_receiver *r = role == 21 ? &act_wait : role == 20 ? &setup_wait : role == 1 ? &sb_wait : &ls_wait;
++			if (r == &setup_wait || r == &act_wait) {
+ 				/* Rebind after a watchdog relaunch. Keep sequence numbers unique
+ 				 * across PIDs because SETFRAME carries only the sequence. */
+ 				__atomic_store_n(&r->tid, thread_tid(current_thread()), __ATOMIC_RELEASE);
+@@ -651,6 +655,13 @@
+ #if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE)
+ 	if (r35_call) rothkoTrace35("RETURN", r35_call, code, (unsigned)error);
+ #if defined(ROTHKO_CACHE_TRACE)
++	if (error == ENOSPC) {
++		static unsigned no_space;
++		unsigned seq = __atomic_add_fetch(&no_space, 1u, __ATOMIC_RELAXED);
++		if (seq <= 12 || !(seq & (seq - 1))) {
++			rothkoTrace35("NOSPACE", ((uint64_t)(unsigned)pid << 32) | code, seq, rothkoLaunchdTime());
++		}
++	}
+ 	if (launchd_begin) {
+ 		const uint64_t elapsed = rothkoLaunchdTime() - launchd_begin;
+ 		if (elapsed >= 250000) {
+diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -1074,6 +1074,10 @@
+ 	mrs	x10, mpidr_el1
+ 	ubfx	x10, x10, #8, #3
+ 	add	x9, x9, x10, lsl #7
++	// Drop any stale copy before the first cached phase write. Affinity
++	// was written with the MMU off. This slot belongs only to this CPU.
++	dc	ivac, x9
++	dsb	sy
+ 	mov	w10, #8
+ 	str	w10, [x9]
+ 	dsb	sy
