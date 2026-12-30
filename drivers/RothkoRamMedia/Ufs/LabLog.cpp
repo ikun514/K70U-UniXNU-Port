@@ -3,6 +3,58 @@
 #include <mach/mach_types.h>
 #include <stdint.h>
 #include "LabLog.h"
+#if defined(ROTHKO_LAB_CSF)
+#include <IOKit/IOLib.h>
+#include <IOKit/IOBufferMemoryDescriptor.h>
+#include <kern/task.h>
+#include "CsfArena.h"
+
+namespace {
+const uint8_t csfBlob[] = {
+#include "CsfBytes.inc"
+};
+static_assert(sizeof(csfBlob) == 303104, "unexpected K70U firmware size");
+unsigned csfResult[4]{};
+
+// Run once in the USB worker after returning both GPUEB references.
+// Test CPU-side staging into wired pages only. No cache, GPU or MCU operations.
+void stageCsf()
+{
+    RothkoCsf::Arena arena{};
+    unsigned offset = 0, length = 0;
+    csfResult[0] = 1;
+    if (!arena.plan(csfBlob, sizeof(csfBlob)) || arena.tables() != 10 ||
+        arena.bytes() != 786432 || !arena.sharedRange(offset, length) || length != 49152) return;
+    csfResult[1] = arena.bytes();
+    csfResult[2] = offset;
+    csfResult[3] = length;
+    csfResult[0] = 2;
+    auto *mem = IOBufferMemoryDescriptor::inTaskWithOptions(kernel_task,
+        static_cast<IOOptionBits>(kIODirectionInOut) |
+        static_cast<IOOptionBits>(kIOMemoryPhysicallyContiguous), arena.bytes(), 16384);
+    if (!mem) return;
+    IOByteCount span = 0;
+    const uint64_t pa = mem->getPhysicalSegment(0, &span);
+    auto *cpu = static_cast<uint8_t *>(mem->getBytesNoCopy());
+    csfResult[0] = 3;
+    // Match the host replay AttrIndx. The tables are never installed.
+    if (arena.stage(cpu, pa, span, [](const RothkoCsf::Segment &) { return 0x14u; })) {
+        csfResult[0] = 4;
+        RothkoCsf::Tables tables{reinterpret_cast<RothkoCsf::Tables::Page *>(cpu),
+            arena.tables(), arena.tables(), pa, 180};
+        unsigned verified = 0;
+        for (; verified < length; verified += RothkoCsf::pageSize) {
+            const auto desc = tables.lookup(0x04000000 + verified);
+            if ((desc & RothkoCsf::Tables::pageMask) != pa + offset + verified ||
+                !(desc & RothkoCsf::Tables::xn) || (desc & RothkoCsf::Tables::ro)) break;
+        }
+        if (verified == length) csfResult[0] = 5;
+        __builtin_memset(cpu, 0, arena.bytes());
+    }
+    mem->release();
+}
+}
+#endif
 
 extern "C" vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
 
@@ -485,6 +537,10 @@ static void answer(Ecm &e, uint8_t *image)
             Ecm::store(e.reply+56, resetReady() ? 1 : 0);
 #if defined(ROTHKO_LAB_GPUEB)
 #if defined(ROTHKO_LAB_GPU_ID)
+#if defined(ROTHKO_LAB_CSF)
+        } else if (e.command == 46) {
+            __builtin_memcpy(e.reply+44, csfResult, 16);
+#endif
         } else if (e.command == 44 || e.command == 45) {
             __builtin_memcpy(e.reply+44, e.command == 44 ? gpuTrial.as0 : gpuTrial.smmu, 16);
         } else if (e.command == 42 || e.command == 43) {
@@ -557,6 +613,10 @@ static void ecmWorker(void *, wait_result_t)
 #if defined(ROTHKO_LAB_GPU_ID)
         if (start-begin >= 60000000 && gpuBus.attempted)
             gpuTrial.step(gpuBus, meters, start);
+#if defined(ROTHKO_LAB_CSF)
+        if (!csfResult[0] && gpuTrial.state == Rothko::GpuIdTrial::finished && gpuTrial.as0[3] == 2)
+            stageCsf();
+#endif
 #endif
 #endif
         for (unsigned i = 0; i < 160 && rothkoTraceUsec()-start < 1500; ++i) {

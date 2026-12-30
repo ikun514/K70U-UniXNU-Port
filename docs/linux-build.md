@@ -806,3 +806,11 @@ F46av 在同一激活窗口内检查 MMU_FEATURES、AS_PRESENT 的第 0 位、CS
 将 Android 当前生效的二进制 FDT 通过标准输入传给 `python scripts/entry/key_inventory.py CORE`，CORE 指向 UniXNU 源码目录。脚本检查 SPMI 控制器、SID、Linux 键值、GPIO 控制器和键盘矩阵。不要在会转换二进制编码的终端中转存 FDT。
 
 实机的 mtk-pmic-keys 能力位包含 116 和 114，对应 MT6363 的 power 和 home。K70U 的 home 是音量减。gpio_keys 和 mtk-kpd 均声明 115，分别来自低有效的 GPIO196（去抖 32 ms）和键盘矩阵槽 0。这两路只应产生一份音量加事件。启动时 GPIO196 的 mode=1，不能直接把 DIN 低电平解释为按下。尚未在 24B156 验证实体键的按下和松开。
+
+### CSF 内存装载与定时器采样
+
+--lab-csf PRIVATE/mali_csffw.bin 依赖 --lab-gpu-id，使用本机 CSF 0.3。构建目录、目标文件、内核与镜像含有机内固件，均应留在私有环境，不能提交。未启用此选项的构建不需要固件。
+
+在电源试验结束且 AS0 快照未发现页表后，USB 工作线程分配一块连续内存。只在 CPU 上生成页表和装载普通页，复查 12 个共享页的地址及读写和禁止执行属性，再清零并归还内存。不会安装页表或启动 MCU。csfstage 返回阶段、分配字节数、共享区相对偏移和长度。阶段 0 表示未执行，1 表示布局未匹配，2 表示分配失败，3 表示连续范围或装载检查失败，4 表示共享映射核对失败，5 表示检查通过。
+
+--lab-meters 首次采集多核快照后，SMPTICK 记录各核最近一次处理 IPI 后的 CNTV_CTL_EL0 低三位及 CNTV_TVAL_EL0 有符号剩余计数。按 CPU 和 sgi 判断采样是否更新。禁用时不解释剩余值。快照仅描述采样瞬间，不能证明两次 IPI 之间的状态。check_smp.py 继续严格检查末两组计数。

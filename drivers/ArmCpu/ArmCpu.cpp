@@ -32,6 +32,8 @@ volatile uint32_t armcpu_mmio_ipi_sent[8], armcpu_mmio_ipi_misses;
 // 3 GICD_TYPER, 4 IGRPMODR0, 5 ICC_PMR_EL1, 6 ICC_IGRPEN1_EL1, 7 ICC_SRE_EL1.
 volatile uint32_t armcpu_gic_boot[8];
 volatile uint32_t armcpu_core_timer[8], armcpu_core_sgi[8];   // per logical core: architectural timer interrupts and SGI 0 taken
+volatile uint64_t armcpu_core_tick[8];
+volatile uint32_t armcpu_sample_tick;
 static bool gSpiIpi = false;                // boot-arg armcpu-spi-ipi=1: IPIs are software-pended SPIs 1008+core routed to that core (ICC_SGI1R_EL1 generates nothing on this board)
 static bool gSelfIpi = false;               // boot-arg armcpu-self-ipi=1: every core sends itself SGI 0 from initCPU
 static bool gMmioIpi = false;
@@ -736,6 +738,18 @@ void ArmCpu::interrupt (void)
       } else {
         panic ("ArmCpu: unexpected architectural IRQ %llu", id);
       }
+    }
+    // Snapshot the local virtual timer after a real IPI. No timer writes,
+    // extra IPIs or synthetic ticks. A single store pairs this with the IPI.
+    if (__atomic_load_n (&armcpu_sample_tick, __ATOMIC_RELAXED) &&
+        ((id & 0xffffff) == 0 || (gSpiIpi && (id & 0xffffff) >= kIpiSpiBase &&
+          (id & 0xffffff) < kIpiSpiBase + 8))) {
+      const unsigned cpu = logicalId & 7;
+      uint64_t ctl, tval;
+      __asm__ volatile ("mrs %0, cntv_ctl_el0\n mrs %1, cntv_tval_el0" : "=r" (ctl), "=r" (tval));
+      const uint64_t sample = (uint64_t (armcpu_core_sgi[cpu]) << 35) |
+                              ((ctl & 7) << 32) | uint32_t (tval);
+      __atomic_store_n (&armcpu_core_tick[cpu], sample, __ATOMIC_RELAXED);
     }
     armcpu_irq_phase=6;
     __asm__ volatile ("msr icc_eoir1_el1, %0\n isb" :: "r" (id) : "memory");

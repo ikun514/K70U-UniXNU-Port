@@ -385,6 +385,10 @@ IOReturn RothkoRamMedia::doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 blo
 extern "C" {
 extern volatile uint32_t armcpu_smp_step[8], armcpu_smp_fail[8], armcpu_smp_seen_mpidr[8];
 extern volatile uint32_t armcpu_core_sgi[8], armcpu_smp_conduit;
+#if defined(ROTHKO_LAB_METERS)
+extern volatile uint64_t armcpu_core_tick[8];
+extern volatile uint32_t armcpu_sample_tick;
+#endif
 #if defined(ROTHKO_BOOT_FRAME)
 extern volatile uint32_t armcpu_smp_call[8], rothkoSecondaryHandoff[8][32];
 #endif
@@ -544,12 +548,19 @@ extern "C" void rothkoServiceSnapshot(unsigned call)
 #endif
     const unsigned wanted = armcpu_smp_requested;
     if (!wanted || wanted >= 8) return;
+#if defined(ROTHKO_LAB_METERS)
+    __atomic_store_n(&armcpu_sample_tick, 1u, __ATOMIC_RELAXED);
+#endif
     for (unsigned i = 0; i <= wanted; ++i) {
         const uint64_t meta = (uint64_t(call) << 32) | (uint64_t(wanted + 1) << 24) |
             (i << 16) | ((armcpu_smp_step[i] & 255) << 8) | (armcpu_smp_fail[i] & 255);
         rothkoTrace35("SMPCORE", meta,
                       __atomic_load_n(&armcpu_core_timer[i], __ATOMIC_RELAXED),
                       __atomic_load_n(&armcpu_core_sgi[i], __ATOMIC_RELAXED));
+#if defined(ROTHKO_LAB_METERS)
+        const auto tick = __atomic_load_n(&armcpu_core_tick[i], __ATOMIC_RELAXED);
+        if (tick >> 35) rothkoTrace35("SMPTICK", meta, tick, 0);
+#endif
 #if defined(ROTHKO_BOOT_FRAME)
         if (!i) continue;
         const unsigned issued = __atomic_load_n(&armcpu_smp_call[i], __ATOMIC_ACQUIRE);

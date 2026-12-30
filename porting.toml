@@ -1338,7 +1338,7 @@ status = "implemented"
 components = []
 paths = ["kits/rothko/CsfArena.h", "kits/rothko/CsfTables.h", "kits/rothko/BoardMeters.h", "kits/rothko/Gpueb.h", "kits/rothko/test_gpueb.cpp", "scripts/entry/gpueb_inventory.py", "kits/rothko/CsfLayout.h", "kits/rothko/test_csf.cpp", "scripts/entry/csf_inventory.py", "scripts/legacy/boot_logo.*", "drivers/NativeMobileDisplay/**", "dts/rothko.dts"]
 inputs = ["Immortalis-G720 resources and memory ownership"]
-configuration = ["Lab-only GPUEB power and identity diagnostics. Display composition still uses the CPU."]
+configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Display composition still uses the CPU."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
   "The host GPUEB transport test checks the eight-word status request and the K70U receive offset. Optional --lab-gpueb initializes status in the first 16 KiB of GPUEB_SHARED. --lab-gpu-id pairs firmware power and optional runtime-active requests around one guarded identity sample.",
@@ -1775,6 +1775,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "SMPTICK records the local timer state at the latest IPI for each core.",
   "The WinUSB client supports a bounded read timeout for interleaving synchronous USB reads and writes.",
   "csf_inventory.py reports CSF section spans from private input without exporting firmware contents.",
   "Separate VST provisioning mode and cumulative VRD/VWR blocks from the MTU3 stream.",

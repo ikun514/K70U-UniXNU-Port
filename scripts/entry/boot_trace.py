@@ -151,7 +151,7 @@ FIELDS = {
     "REGISTRY": "call providers loaded",
     "SLOT": "remaining priority_a priority_b",
     "SIGNAL": "call syscall error", "FRAME": "call index pc",
-    "SMPCORE": "meta timer sgi", "SMPHAND": "state ids result",
+    "SMPTICK": "meta tick reserved", "SMPCORE": "meta timer sgi", "SMPHAND": "state ids result",
     "SMPRESET": "call phase affinity",
     "SMPSTEP": "step failure psci_u32", "SMPIRQ": "mpidr timer sgi",
     "SMPBOOT": "conduit timer sgi",
@@ -289,6 +289,14 @@ def decode(log):
             meta, start, elapsed = words
             yield (f"PIDSLOW call={meta >> 32} syscall={meta & 0xffffffff} "
                    f"begin_us={start} elapsed_us={elapsed} end_us={start+elapsed}")
+            continue
+        if kind == "SMPTICK":
+            meta, tick, _ = words
+            ctl = (tick >> 32) & 7
+            tval = (tick & 0x7fffffff) - (tick & 0x80000000)
+            remaining = str(tval) if ctl & 1 else "unknown"
+            yield (f"SMPTICK call={meta >> 32} cpu={meta >> 16 & 255} sgi={tick >> 35} "
+                   f"ctl={ctl} remaining_ticks={remaining}")
             continue
         if kind == "SMPCORE":
             meta, timer, sgi = words

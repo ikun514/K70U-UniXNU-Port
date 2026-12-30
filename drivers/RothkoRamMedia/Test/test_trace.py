@@ -527,6 +527,7 @@ int main() {
     rothkoTrace35("SMALLIO", 8192, 4096, 10000);
     rothkoTrace35("PIDSLOW", (77ULL << 32) | 375, 300000, 500000);
     rothkoTrace35("PIDRET", 77, 0, 1);
+    rothkoTrace35("SMPTICK", (91ULL << 32) | 0x08070700, (13ULL << 35) | (5ULL << 32) | 0xfffffff0ULL, 0);
     rothkoTrace35("SMPCORE", (91ULL << 32) | 0x08070700, 112, 13);
     rothkoTrace35("SMPHAND", 0x70219, (0x700ULL << 32) | 0x700, 1ULL << 32);
     rothkoTrace35("LSFOOT", (119ULL << 32) | 62, 12345678, (16ULL << 32) | 10);
@@ -850,6 +851,7 @@ def run(compiler):
             assert "SMALLIO requests=8192 hits=4096 blocks=10000" in ls
             assert "PIDSLOW call=77 syscall=375 begin_us=300000 elapsed_us=500000 end_us=800000" in ls
             assert "PIDRET call=77 error=0 count=1" in ls
+            assert "SMPTICK call=91 cpu=7 sgi=13 ctl=5 remaining_ticks=-16" in ls
             assert "SMPCORE call=91 cpus=8 cpu=7 step=7 failure=0 timer=112 sgi=13" in ls
             assert "SMPHAND cpu=7 call=2 phase=25 affinity=0x700 mpidr=0x700 conduit=1 psci_u32=0" in ls
             assert "LSFOOT pid=119 seconds=62 footprint=12345678 limit_mb=16 priority=10" in ls

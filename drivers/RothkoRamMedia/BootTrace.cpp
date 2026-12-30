@@ -255,6 +255,10 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "CPUS")) {
         static unsigned summaries;
         if (next(summaries) > 72) return 0;
+    } else if (same(kind, "SMPTICK")) {
+        static unsigned ticks[8];
+        const unsigned cpu = (a >> 16) & 255;
+        if (cpu >= 8 || next(ticks[cpu]) > 72) return 0;
     } else if (same(kind, "SMPCORE") || same(kind, "SMPHAND")) {
         static unsigned snapshots[8], transitions[8];
         const unsigned cpu = (a >> 16) & 255;

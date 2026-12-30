@@ -58,6 +58,7 @@ def summary(acm, ecm):
         ("ioerrors", "ufserr vrerr bioerr nospace"), ("firstio", "volume block stage error"),
         ("setupwait", "pid sample_s receive error"), ("status", "frame active reports polls"),
         ("gpueb", "gpr13_present tx_bit rx_bit stable"),
+        ("csfstage", "stage allocation shared_offset shared_bytes"),
         ("gpuas0", "sampled table_set as_status transcfg fault"),
         ("gpusmmu", "idr0 cr0 cr0ack gbpa"),
         ("gpupresent", "shaders tilers l2 coherency"),
