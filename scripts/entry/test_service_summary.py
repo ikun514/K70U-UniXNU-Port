@@ -1,0 +1,35 @@
+"""Replay service diagnostics with no owner package or device identifiers."""
+import unittest
+
+from window_summary import summary
+
+
+def replay(*rows):
+    raw = b"K70U-F44:UFSIN!\n"
+    for name, a, b, c in rows:
+        raw += f"[S]{name}: 0x0 {a:#x} {b:#x} {c:#x}\n".encode()
+    return "\n".join(summary(raw))
+
+
+class ServiceSummary(unittest.TestCase):
+    def test_launch_constraint(self):
+        text = replay(("SSHLOAD", 3, 0, 5), ("SSHLOAD", 4, 1, 5),
+                      ("SSHIMAGE", 4, 0, 22), ("SSHPOL", 22, 0, 2),
+                      ("SSHSTART", 5, 1, 22), ("SSHEXIT", 22, 9, 0x300000004))
+        self.assertIn("mount_steps=[3] starts=1 exits=1", text)
+        self.assertIn("SSHPOL mac_error=0 csflags=0x2 samples=1", text)
+        self.assertIn("CODESIGNING/LAUNCH_CONSTRAINT_VIOLATION samples=1", text)
+
+    def test_other_namespace(self):
+        text = replay(("SSHSTART", 3, 1, 12), ("SSHEXIT", 12, 9, 0x100000004))
+        self.assertNotIn("LAUNCH_CONSTRAINT", text)
+
+    def test_accepted_key_edges(self):
+        text = replay(("KEYSEND", 4, 1, 1), ("KEYSEND", 0, 0, 2),
+                      ("KEYSEND", 4, 0, 3), ("KEYSEND", 12, 0, 4),
+                      ("KEYSEND", 8, 0, 5), ("KEYSEND", 0, 1, 6))
+        self.assertIn("power=0 up=1 down=0 held=0x8 errors=2", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

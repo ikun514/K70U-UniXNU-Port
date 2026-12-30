@@ -1,6 +1,6 @@
 """Summarize observed graphics, Setup and input milestones in a retained F44 trace."""
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import median
 
@@ -26,11 +26,42 @@ def present_summary(rows, checked):
                 stats.append(f"{stage}_ms={median(times)/1000:.3f}")
         yield f"Present legacy={legacy} samples={len(both)} " + " ".join(stats)
 
+def service_summary(rows):
+    if rows["SSHLOAD"] or rows["SSHSTART"]:
+        mounts = sorted({int(r["step"]) for r in rows["SSHLOAD"]
+                         if r["error"] == "0" and r["detail"] == "5"
+                         and 3 <= int(r["step"]) <= 6})
+        yield f"SSH mount_steps={mounts} starts={len(rows['SSHSTART'])} exits={len(rows['SSHEXIT'])}"
+        for tag, fields in (("SSHIMAGE", ("step", "error")), ("SSHPOL", ("mac_error", "csflags")),
+                            ("SSHSTART", ("step", "error")), ("SSHEXIT", ("status", "namespace", "reason32"))):
+            counts = Counter(tuple(r[k] for k in fields) for r in rows[tag])
+            for values, count in sorted(counts.items()):
+                detail = " ".join(f"{k}={v}" for k, v in zip(fields, values))
+                if tag == "SSHEXIT" and values[1:] == ("3", "4"):
+                    detail += " CODESIGNING/LAUNCH_CONSTRAINT_VIOLATION"
+                yield f"{tag} {detail} samples={count}"
+    if rows["KEYHID"] or rows["KEYSEND"]:
+        held = errors = 0
+        pairs = dict(power=0, up=0, down=0)
+        for r in rows["KEYSEND"]:
+            if int(r["error"]):
+                errors += 1
+                continue
+            mask = int(r["mask"])
+            for name, bit in (("power", 2), ("up", 4), ("down", 8)):
+                if held & bit and not mask & bit:
+                    pairs[name] += 1
+            held = mask
+        yield ("KEYSEND accepted_pairs " + " ".join(f"{k}={v}" for k, v in pairs.items())
+               + f" held={held:#x} errors={errors}")
+
+
 def summary(data):
     if len(START.findall(data)) != 1:
         raise ValueError("expected one boot")
     tags = "K70PAN K70DAT KSTATE APPFAULT APPTRAP VMERR VRERR BIOERR UFSERR UTPEND".split()
     wanted = set(tags + "RESET WINDOW ACTIVE VARPAGES VARSTORE VARMNT RAMVAR MTU3 NOSPACE MCOMMIT MREAD MCPY MTAIL FBATTR APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
+    wanted.update("SSHLOAD SSHSTART SSHIMAGE SSHPOL SSHEXIT KEYHID KEYSEND".split())
     rows = defaultdict(list)
     for line in decode(data):
         tag, _, rest = line.partition(" ")
@@ -40,6 +71,7 @@ def summary(data):
 
     reset = rows["RESET"]
     yield "CRC " + ("ok" if reset else "missing")
+    yield from service_summary(rows)
     store = {k: int(v) for r in rows["VARSTORE"] for k, v in r.items()}
     if store:
         phase = {1: "provision", 2: "reopen"}.get(store.get("VST"), "unknown")
