@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46bh](#f46bh-usb-登录服务部署与默认显示路径)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46bi](#f46bi-首次派生进程前的诊断探针故障)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1656,3 +1656,11 @@ e5c5a1c，K70U-F46bg/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - SSHLOAD 第 2 步写入 6 个文件，第 3–5 步的三个联合挂载均返回 0，检查到 stage=5。第 101、121、149、179、195 秒对 USB 端口 2222 的连接都收到 TCP 重置，未进入 SSH 握手。重启后确认 Data 上服务端、shell、任务缓存、签名及授权文件存在，服务日志为空，未见 PID 文件或 Ed25519 主机密钥。此前进程跟踪未覆盖该可执行文件路径，无法据此判断执行失败的阶段。
 - 窗口从第 87.529 秒开始，持续 120.042250 秒。CRC、八核 29 组 timer 与 SGI 快照通过，ACTIVE 最大间隔 12.035635 秒。G720 固定计算写回正确，sync=1。第 145.942 秒首帧，49 次非黑提交采样，前 48 帧的 47 个间隔中位数 128.381 毫秒，无 MREAD。USB 最终帧号 204，截屏 2 次，未见坏包、丢包。Setup PID 303 自窗口第 55.211 秒存活至结束，无 watchdog，FTHID result=15。
 - 策略读取 695.05 MiB/s。LBA 1 一次 UFSERR 0x60102，KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 为零，未见 NOSPACE。335 秒恢复 ADB，350 秒 Android A 就绪，Enforcing，boot_b 回读匹配。Data 13 个有效检查点，事务号 4611 → 4870，全局偏好变化，其余四份一致，四份偏好均可解析。
+
+### F46bi 首次派生进程前的诊断探针故障
+
+2d6c039，K70U-F46bi/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 c7e84b047ea1edec18caaa1475626c4a8ec45ad8495fa9fe4777130466bc6cc7。仅刷 boot_b。八核、G4 x2、2 GiB 持久 Data、--lab-compute、--lab-gpu-hold、--lab-ssh、--lab-keys。目标窗口 120 秒，未进入窗口。
+
+- 读取策略 692.89 MiB/s，LBA 1 一次 UFSERR 0x60102。G720 CSF 3.6 握手成功，extract=168，写回 0x4b37305543534631，sync=1。SSHLOAD 第 2 步复用全部六个文件，随后三处挂载成功。第 83.900 秒 USB 故障计数仍为零。最后一条 KEVENT 为第 84.188 秒的 call=857，随后 KSTATE、K70PAN，保留日志 CRC 正确。
+- 从本轮离线产物还原 fileset 的 com.apple.kernel，PC 对应 _copyinstr + 0x38。入口将第四参数 x3 保存在 x19，故障指令 str xzr, [x19]，ESR=0x96000045。0044 新增的服务路径采样把长度输出指针传成 NULL。a3890e2 改传局部 size_t 并匹配实际长度，147 份补丁重放通过，待复测。此轮没有验证按键、显示或 SSH 登录。
+- ADB 第 210 秒恢复，Android A 第 226 秒就绪，Enforcing，boot_b 回读一致。Data 13 个有效检查点，事务号 4870 → 4871，五份基线文件均一致。

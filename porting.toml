@@ -1973,6 +1973,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "2d6c039d9092a8444744742da8ce2437ea2a0b96", result = "K70U-F46bi/boot.lab.bin. CRC OK. G720 compute succeeded before the first spawn. Kernel panic at copyinstr + 0x38 from the new USB service path probe. No graphics window."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "087f70eb9bca3ba30ec3f83c073e6a3c24d500fa", result = "K70U-F46bh/boot.lab.bin. G720 compute and eight CPU snapshot checks passed. 47 direct nonblack submission intervals, median 128.381 ms, no MREAD."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "e5c5a1c1a58ed485c100a0ed2ed9e6e4e6030ee3", result = "K70U-F46bg/boot.lab.bin. 120.041728 s CRC OK. All 96 presentation timing rows matched over USB and retained trace. Setup PID 294 alive at reset. One UFSERR on LBA 1."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "d06e71057fceefa63e38ce4d43ee4471be94f28b", result = "K70U-F46bf/boot.lab.bin. Matched 48 presentation timings. Median primary plus secondary copy and pixel count 699.229 ms with mirror and 156.427 ms direct. Four matching readbacks. 120 s CRC and 29 eight-core snapshots passed."},
