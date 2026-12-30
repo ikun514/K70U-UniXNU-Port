@@ -839,6 +839,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "a8dff7ef274a1938e58b25ec129ea0643d276cda", result = "K70U-F46bc/boot.lab.bin. Android A in 560 s, xid 3815 to 3856. Five matching baseline files."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "ce6a50891a54d4d9781627239649d9f4eb70aa51", result = "K70U-F46ba/boot.lab.bin. Android A in 560 s, 13 checkpoints, xid 3694 to 3757, five matching baseline files."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "bc6acf411bfeaf4a81caf3af04e58050f9a6f094", result = "K70U-F46az/boot.lab.bin. Android A readback verified 13 checkpoints, xid 3624 to 3694 and five matching settings objects."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "4ecd871e257bcf7191e867e9e5db3bd17c84e95a", result = "K70U-F46ay/boot.lab.bin. Data transaction advanced to 3624 and five baseline objects and contents matched."},
@@ -1358,6 +1359,7 @@ completion = ["Verify a rendered frame with independent completion evidence."]
 limits = ["F46ax confirms AS0 binding and restoration. GPU reads of the staged memory, CSF execution and hardware rendering remain unverified."]
 next_action = ["Check MCU startup, PING response, halt and L2 shutdown on the staged CSF allocation."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "a8dff7ef274a1938e58b25ec129ea0643d276cda", result = "K70U-F46bc/boot.lab.bin. Repeated the 168-byte store with expected value and sync 1. System I/O progressed after GPU reset. No observed idle reply before power off."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "126b6b310579616d962b551fface208aa0e49723", result = "K70U-F46bb/boot.lab.bin. First Valhall STORE.i64 on CSF 3.6. Extract 168, group terminated, result 0x4b37305543534631, independent sync 1, verified phase 6."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "ce6a50891a54d4d9781627239649d9f4eb70aa51", result = "K70U-F46ba/boot.lab.bin. First CSF 3.6 handshake, PING acknowledged, HALT and disable confirmed. Flags 15, AS0 restored, L2 off. No job yet."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "bc6acf411bfeaf4a81caf3af04e58050f9a6f094", result = "K70U-F46az/boot.lab.bin. MCU_STATUS reached 1. MMU raw bit 16 prematurely aborted handshake. AS0 restored at phase 7, L2 off, no PING."},
