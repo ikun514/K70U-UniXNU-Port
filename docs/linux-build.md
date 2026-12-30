@@ -364,6 +364,8 @@ VARPAGES 报告采样时已安装的页数和逻辑块数。字节成本还包�
 
 `VARPAGES` 的 resident 乘以 4096 是已安装的块所占字节数，另计 1 MiB 指针表及分配器开销。释放文件后块仍可保留，不能据此直接推算 APFS 空闲空间。ACM 上三个数字依次是调用序号、已安装块数、启动毫秒数。内存分配失败记录为 BIOERR 的卷 4、阶段 5。
 
+F46ah 在稀疏卷的 CPU 合成测试中允许 SystemOS 成功读取进度参与早期续期。分卷 81 之后的前 60 秒内，PID 1 达 4096 次调用后，SystemOS 从第 32768 次请求起每完成 16384 次可触发检查。与 launchd 共享原来的 10 秒最小间隔、总次数和截止时间。每次实际由读取触发的 ACTIVE 附带同序号的 IOFEED，记录请求数和时间。定时采样本身不续期。实时 ACM 为 VARPAGES 留出隔次 CPUS 的发送机会，pmsg 仍保留每组。
+
 ### F46a 跨空洞窗口
 
 `966c370` 的 RELEASE 不含 RothkoHighMemDxe。MemoryMapLib 静态表中 24 段 Conv 合计约 1373 MiB，最大 Free 03a 为 [0x48a00000, 0x66f00000)，485 MiB。原 DarwinBoot `e27fa7b` 的 AllocateWindow 合并相邻常规段，然后从向上对齐 32 MiB 的起点加内核偏移。剩余长度不够就跳过，不调用 AllocatePages。若 GetMap 成功且没有候选，返回 EFI_OUT_OF_RESOURCES。F45q 的 768 MiB 和 F45r 的 512 MiB 都超过静态上限。两次旧启动没有记录 GetMemoryMap 或 EFI 状态码。

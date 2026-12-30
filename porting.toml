@@ -650,6 +650,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Allow completed SystemOS read milestones to cover the early launchd logging wait on the 512 MiB compositor. Initial 60 s after cache part 81 only.",
   "Use F45t demand allocation for 512 MiB RAM Data. Host tests cover seed, holes, failed allocation before copy and final block. Compare VARPAGES with NOSPACE and SpringBoard startup.",
   "Sample ENOSPC syscall returns by PID, code and time. Do not log paths or parameters.",
   "Compare 192 MiB volatile Data without the optional 64 MiB small-read cache to F46z and F46aa.",
@@ -1323,7 +1324,8 @@ paths = ["drivers/MtkCpuFreq/**", "dts/rothko.dts"]
 inputs = ["Battery gauge, charger, thermal and CPU clocks"]
 configuration = ["Old fixed frequency requests are disabled."]
 procedure = ["Map power domains and sensor interfaces before enabling policy."]
-findings = ["Old fixed frequency requests are disabled."]
+findings = [
+  "Keep the MTK watchdog mode and length. Early sparse Data boots share the original renewal counter, deadline and minimum 10 s interval between I/O and launchd.","Old fixed frequency requests are disabled."]
 completion = ["Verify telemetry, thermal response and resume separately."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
 next_action = ["Map power domains and sensor interfaces before enabling policy."]
@@ -1661,6 +1663,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "Alternate live CPU slots to leave TX space for VARPAGES. Preserve both pmsg samples. IOFEED identifies ACTIVE renewals caused by SystemOS progress.",
   "VARPAGES reports installed 4 KiB blocks and logical capacity in pmsg, with the call and installed count also sent over ACM. Maximum 72 samples.",
   "Record liveactivitiesd receive sequence and first-thread frames. Sample chronod and liveactivitiesd every 20 s. Trace ENOSPC counts without pathnames.",
   "F46ae delivered the final live WINDOW before USB removal. Allow Windows to lose the COM device during disposal.",

@@ -564,7 +564,20 @@ int main() {
 #if ROTHKO_GRAPHICS_SECONDS > 300
         before = page[1];
 #endif
+#if defined(ROTHKO_SPARSE_VAR)
+        if (i == 1 || i == 6) {
+            calls = 15782;
+            const auto start = page[1];
+            rothkoTrace35("SYSIO", i == 1 ? 81920 : 229376, 1500000, 38000000);
+            assert(regs[2] == (i == 1 ? 0x1971 : 0));
+            fwrite(reinterpret_cast<unsigned char *>(page+3)+start, 1, page[1]-start, stdout);
+            regs[2] = 0;
+        }
+#endif
         rothkoEventReturn(i + 1, 1);
+#if defined(ROTHKO_SPARSE_VAR)
+        if (i == 1) { assert(!regs[2]); continue; }
+#endif
         assert(regs[2] == (i < cap ? 0x1971 : 0));
 #if ROTHKO_GRAPHICS_SECONDS > 300
         assert((page[1] > before) == (i < cap));
@@ -783,12 +796,17 @@ def run(compiler):
         assert subprocess.check_output([exe]).replace(b"\r\n", b"\n") == pilot
         for seconds in (55, 80, 110, 210, 300, 301, 420):
             cpu = "#define ROTHKO_CPU_COMPOSITOR 1\n" if seconds >= 80 else ""
+            if seconds == 300:
+                cpu += "#define ROTHKO_SPARSE_VAR 1\n"
             source.write_text(cpu + f"#define ROTHKO_FAST_RESET 1\n#define ROTHKO_GRAPHICS_SECONDS {seconds}\n"
                               "#define ROTHKO_MOBILE_DISPLAY 1\n" + HOST + log + LONG_WINDOW)
             subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
             lsdata = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
             assert b"private-name" not in lsdata
             ls = list(DECODE(lsdata))
+            if seconds == 300:
+                assert sum(l.startswith("IOFEED ") for l in ls) == 1
+                assert any(l.startswith("IOFEED reload=2 requests=81920 ") for l in ls)
             assert "SPAWNLIM pid=118 bytes=256 crashes=7 throttle=1 soft=128 hard=256" in ls
             assert "APPSTART role=lsd pid=118 syscall=372" in ls
             assert "LSEXIT pid=118 namespace=2 code=4294967305" in ls

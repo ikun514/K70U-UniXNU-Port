@@ -489,7 +489,7 @@ static void rothkoCacheProgress(unsigned part)
     __atomic_store_n(&watchdogBusy, 0u, __ATOMIC_RELEASE);
 }
 
-static void rothkoEventProgress(unsigned call)
+static void rothkoEventProgress(unsigned call, unsigned sysRequests = 0)
 {
 #if defined(ROTHKO_FAST_RESET)
     if (frozen()) return;
@@ -498,8 +498,9 @@ static void rothkoEventProgress(unsigned call)
     static uint64_t last;
     if (__atomic_exchange_n(&watchdogBusy, 1u, __ATOMIC_ACQUIRE)) return;
     const uint64_t now = rothkoTraceUsec();
-    // The longer mobile sample still requires actual launchd progress.
-    // Keep the original hardware timeout and stop feeding on stalled IPC.
+    // PID 1 can wait for the logging service while SystemOS is still
+    // being read. Share the launchd budget with completed reads during
+    // initial startup only. Keep the hardware timeout and final deadline.
 #if defined(ROTHKO_FAST_RESET) && defined(ROTHKO_MOBILE_DISPLAY) && ROTHKO_GRAPHICS_SECONDS > 30
 #if defined(ROTHKO_CPU_COMPOSITOR) && ROTHKO_GRAPHICS_SECONDS > 55
     constexpr unsigned budget = ROTHKO_GRAPHICS_SECONDS > 300 ? (ROTHKO_GRAPHICS_SECONDS + 9) / 10 :
@@ -513,7 +514,8 @@ static void rothkoEventProgress(unsigned call)
 #else
     const unsigned cap = 3;
 #endif
-    if (cacheWdt && finalHeader && now - finalHeader <= (cap * 10000000ULL + 15000000ULL) && reloads < cap &&
+    const bool progress = !sysRequests || (cap > 3 && now - finalHeader <= 60000000ULL);
+    if (progress && cacheWdt && finalHeader && now - finalHeader <= (cap * 10000000ULL + 15000000ULL) && reloads < cap &&
         now - (last ? last : finalHeader) >= 10000000) {
         const uint32_t mode = cacheWdt[0], length = cacheWdt[1];
         if ((mode & 1) && mode != 0xffffffffU && (length & 0xffe0) && length != 0xffffffffU) {
@@ -521,6 +523,7 @@ static void rothkoEventProgress(unsigned call)
             __asm__ volatile("dsb sy" ::: "memory");
             last = now;
             rothkoTrace35("ACTIVE", ++reloads, call, now);
+            if (sysRequests) rothkoTrace35("IOFEED", reloads, sysRequests, now);
         }
     }
     __atomic_store_n(&watchdogBusy, 0u, __ATOMIC_RELEASE);

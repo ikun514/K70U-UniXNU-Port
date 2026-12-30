@@ -117,7 +117,18 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "SIGADD") || same(kind, "SIGDONE")) {
         static unsigned steps;
         if (next(steps) > 512) return 0;
+    } else if (same(kind, "IOFEED")) {
+        static unsigned ioReloads;
+        if (next(ioReloads) > 6) return 0;
     } else if (same(kind, "WDT") || same(kind, "RELOAD") || same(kind, "SYSIO")) {
+#if defined(ROTHKO_SPARSE_VAR) && defined(ROTHKO_CPU_COMPOSITOR) && defined(ROTHKO_FAST_RESET)
+        // SYSIO counts successful requests under the SystemOS device lock.
+        // A timer tick or a repeated census alone cannot renew the watchdog.
+        if (same(kind, "SYSIO") && a >= 32768 && !(a % 16384)) {
+            const unsigned call = current(calls);
+            if (call >= 4096) rothkoEventProgress(call, unsigned(a));
+        }
+#endif
         static unsigned samples;
         if (next(samples) > 192) return 0;
     } else if (same(kind, "CACHE")) {
@@ -365,7 +376,14 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     rothkoPmsgStage(kind, line);
 #if defined(ROTHKO_LIVE_ACM)
     // No raw pmsg, pointer fields, names or data supplied by applications.
-    if (same(kind, "RELOAD") || same(kind, "ACTIVE") || same(kind, "CPUS") ||
+    bool sendCpus = same(kind, "CPUS");
+#if defined(ROTHKO_SPARSE_VAR)
+    // One TX FIFO. Leave alternate snapshots free for the adjacent
+    // VARPAGES packet without polling or waiting for a host transfer.
+    static unsigned cpuPackets;
+    if (sendCpus) sendCpus = next(cpuPackets) & 1u;
+#endif
+    if (same(kind, "RELOAD") || same(kind, "ACTIVE") || sendCpus ||
         same(kind, "MCOMMIT") || same(kind, "FTHID") || same(kind, "FTSEND") ||
         same(kind, "SYSIO") || same(kind, "VARPAGES"))
         liveEvent(kind, unsigned(a), unsigned(b));

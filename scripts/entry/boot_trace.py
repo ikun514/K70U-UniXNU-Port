@@ -169,6 +169,7 @@ FIELDS = {
     "FCNTL": "call command us", "SIGREAD": "call bytes us", "SIGADD": "call bytes us",
     "SIGDONE": "call error us", "WDT": "mode length us", "RELOAD": "part mode us",
     "EXEC": "pid job error", "SPAWN": "pid job error", "CHILD": "pid status cause",
+    "IOFEED": "reload requests us",
     "KEVENT": "call count us", "ACTIVE": "reload call us",
     "KLOCK": "cpu owner_cpu current_ticket", "KVNODE": "cpu tag type",
     "KFRAME": "cpu index pc",
