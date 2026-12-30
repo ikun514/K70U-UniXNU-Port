@@ -1644,6 +1644,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "F46ae delivered the final live WINDOW before USB removal. Allow Windows to lose the COM device during disposal.",
   "0039 takes one bounded kernel backtrace on ticket lock timeout or negative vnode use count. Report the failing CPU and advisory owner CPU or vnode tag and type. Never stream raw kernel data.",
   "Summarize CRC, elapsed window, sampled nonblack frames, Setup PIDs and HID bounds independently in window_summary.py.",
   "Verify 80, 240 or 300 s SMP windows. Retain 72 per-CPU snapshots and sample every 128th late presentation through frame 16384.",

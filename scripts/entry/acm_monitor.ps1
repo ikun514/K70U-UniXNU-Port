@@ -39,7 +39,13 @@ while($watch.Elapsed.TotalSeconds -lt $Timeout) {
             } catch [System.TimeoutException] {continue}
         }
     } catch { Write-Output "ACM disconnected or unavailable $($watch.Elapsed.TotalSeconds)" }
-    finally { $port.Dispose() }
+    finally {
+        # Windows can remove the USB device while Close is clearing DTR.
+        try { $port.Dispose() }
+        catch [System.IO.IOException] {
+            if ($name -in [System.IO.Ports.SerialPort]::GetPortNames()) { throw }
+        }
+    }
     break
 }
 Write-Output 'Listener ended'
