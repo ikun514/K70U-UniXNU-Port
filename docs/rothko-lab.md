@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46as](#f46as-gpueb-配对上电和释放)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46at](#f46at-运行时激活后读取-g720-身份)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1518,3 +1518,12 @@ e384ee6，K70U-F46as/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - ACM 窗口 87.853–207.891 秒，持续 120.038 秒，12 次 ACTIVE，最大间隔 11.170 秒。八核各有 10 组有效样本，step=7、fail=0，最后两组 timer 和 SGI 均增长。无 pmsg CRC。ACM 结束后 Windows 返回移除码 433，监听正常退出。
 - 第 142.920 秒首次非黑提交，33 次非黑，连续提交间隔中位数 791.5 毫秒。五次 MREAD 一致，三次截图耗时 378–424 毫秒，FTHID result=15。Setup PID 289 在窗口第 117 秒 receive=784。第 205.323 秒仅见 GPT LBA 1 的 UFSERR 0x60102 一次，KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、NOSPACE 均为 0。LVTS 有效 8 路为 36.730–37.974°C，另 8 路无效。
 - 第 762 秒 ADB 恢复，第 778 秒 Android A 就绪，boot_b 全量回读匹配。13 个有效检查点，最新事务号从 2566 升至 2814，五个基线文件均在，四个完全一致，全局偏好对象和内容更新，四份偏好字典均可解析。
+
+### F46at 运行时激活后读取 G720 身份
+
+ee481c0，K70U-F46at/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 44d9d61e77a837527a5abb1d487188ad1ed214d5e93b26dfc365fca9455e4e23。仅刷 boot_b。八核、G4 x2、2 GiB 持久 Data、120 秒。首轮 ring=0、armed=5，启用 --lab-gpueb 和 --lab-gpu-id。未实触。
+
+- 上电后新增 GPUEB 命令 7，申请运行时激活，至少等待 5 毫秒后采样。第 82.601 秒首次查询到 **GPU_ID=0xc8700008**。采样时 MFG1_PWR_CON=0xc001660d、SLP_PROT_EN_STA=0xfe10ff90，EMI0/1=0，沿用 F46as 的 0xef006f 保护掩码，检查通过。激活时 active_count=1、dvfs=0x100，GPU/STACK 共享频率均为 260000 kHz。GPU_ID 来自直接 MMIO。shader、tiler、L2 的 READY 均为 0，固件共享状态 shader_present=0x7700bb。尚未启动 CSF 或提交硬件绘制。
+- 命令 6 和 7 均收到申请 1、归还 0 的应答，先退出激活再释放电源，active_count 和 power_count 均归零。第 90.623 秒 MFG1 恢复 0x3312，SLP_PROT_EN_STA 恢复 0xfeffff90。没有直接改写时钟、调压或清除保护位。16 路 LVTS 全部有效，32.111–35.154°C。
+- 窗口 120.038005 秒，CRC 及八核 29 组快照通过。13 次 ACTIVE，最大间隔 10.092428 秒。Setup PID 300 从窗口第 53.069 秒存活到 120 秒，无退出或 watchdog。距窗口开始 57.618 秒首个非黑提交，33 次均有非黑像素和 pulse，普通提交间隔中位数 802.067 毫秒。五次 MREAD 一致，FTHID result=15，三次截图，网络无丢包和坏包。仍由 CPU 合成。
+- 策略读取 691.94 MiB/s。仅第 21.238 秒一次 GPT LBA 1 的 UFSERR 0x60102。KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND、NOSPACE 均为 0。Data 重开，读 51857 块、写 61345 块。第 335 秒 ADB 恢复，第 350 秒 Android A 就绪，Enforcing，boot_b 全量回读一致。最新检查点从 2814 升至 2963，四个基线文件相同，全局偏好更新，四份偏好均可解析。
