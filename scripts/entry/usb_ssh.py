@@ -29,7 +29,10 @@ def signed(n):
 class Stream:
     """Single fixed TCP peer on a private USB cable, bounded in-order queues."""
 
-    def __init__(self, send, write):
+    def __init__(self, send, write, remote_port=22):
+        if remote_port not in (22, 2222):
+            raise ValueError("expected the standard or unprivileged lab SSH port")
+        self.remote_port = remote_port
         self.send, self.write = send, write
         self.port = 49152 + secrets.randbelow(16384)
         self.seq = secrets.randbits(32)
@@ -44,7 +47,7 @@ class Stream:
 
     def packet(self, seq, flags, data):
         options = struct.pack("!BBH", 2, 4, MSS) if flags & SYN else b""
-        header = struct.pack("!HHIIBBHHH", self.port, 22, seq & MASK,
+        header = struct.pack("!HHIIBBHHH", self.port, self.remote_port, seq & MASK,
                              (self.rcv or 0) & MASK, (5 + len(options)//4) << 4,
                              flags, 16384, 0, 0)
         segment = header + options + data
@@ -90,7 +93,7 @@ class Stream:
             return
         src, dst, seq, ack, off, flags, win = struct.unpack_from("!HHIIBBH", seg)
         start = (off >> 4)*4
-        if (src, dst) != (22, self.port) or not 20 <= start <= len(seg):
+        if (src, dst) != (self.remote_port, self.port) or not 20 <= start <= len(seg):
             return
         if flags & RST:
             if ((self.rcv is None and flags & ACK and ack == (self.seq & MASK)) or
@@ -130,7 +133,7 @@ class Stream:
             self.finish()
 
 
-def pump(link):
+def pump(link, port=22):
     incoming = Queue(maxsize=8)
 
     def read_input():
@@ -146,7 +149,7 @@ def pump(link):
 
     exchange(link, arp(), None)
     link.read_timeout(8)
-    stream = Stream(link.send, output)
+    stream = Stream(link.send, output, port)
     Thread(target=read_input, daemon=True).start()
     buf = None
     while not stream.closed or stream.pending:
@@ -174,6 +177,8 @@ def pump(link):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wait", type=float, default=0)
+    parser.add_argument("--port", type=int, choices=(22, 2222), default=22,
+                        help="use 2222 for the unprivileged mobile service")
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("requires Windows WinUSB")
@@ -182,7 +187,7 @@ def main():
         msvcrt.setmode(stream.fileno(), os.O_BINARY)
     link = connect(args.wait)
     try:
-        pump(link)
+        pump(link, args.port)
     finally:
         link.close()
 

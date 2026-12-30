@@ -882,6 +882,29 @@ c++ -std=c++17 -Wall -Wextra -Werror kits/rothko/test_csf_submit.cpp -o /tmp/tes
 
 可选的 --lab-gpu-hold 仅用于 --lab-compute 和限时快速复位。MCU 运行后仍执行 HALT、禁用、缓存清理、AS0 恢复和 GPU 软复位。暂时保留 GPUEB 电源和激活引用直到整机复位，跳过已观测到中断的退出激活命令。MCUSTEP 48、gpupower state=12 表示保留，两份归还结果仍为 0xffffffff。功耗可能增加，不能计作正常关电。未启用时沿用配对归还路径。
 
+
+### mobile 的登录 shell
+
+24B156 的 mobile 账户使用 /bin/sh，原始 /bin 只有 df 和 ps。用 [Debian 发布的 mksh R59c 源码包](https://deb.debian.org/debian/pool/main/m/mksh/mksh_59c.orig.tar.gz) 单独构建。先在仓库外解压，在 mksh 目录内用与 Dropbear 相同的 ZIG 和 SDK 变量运行 Darwin 配置探测。
+
+```sh
+export PATH=/usr/bin:$PATH
+export TARGET_OS=Darwin TARGET_OSREV=26
+export CC="$ZIG cc -target aarch64-ios -isystem $(dirname "$ZIG")/lib/libc/include/any-macos-any -isysroot $SDK"
+export CFLAGS="-Os" CPPFLAGS="-DMKSH_SMALL -DMKSH_ASSUME_UTF8"
+export LDFLAGS="-L$SDK/usr/lib"
+sh Build.sh -r -M
+```
+
+在仓库根目录使用生成的 Makefrag.inc、原始 tar.gz、sh 可执行文件路径和新输出目录。两个脚本均需使用自己生成的可信配置。
+
+```sh
+python -B kits/rothko/ssh/build_shell.py --archive "$MKSH_ARCHIVE" --config "$MAKEFRAG" \
+  --zig "$ZIG" --lld "$LLD" --sdk "$SDK" --output "$SHELL_OUT" --sh "$SH"
+```
+
+产物为 mksh/sh。WinUSB 传输保留端口 22，增加 --port 2222 供无特权服务使用。端口选项只选择同一 USB 对端。服务端和 shell 均需另行通过设备端验收。
+
 ### 显示双缓冲分段计时
 
 正常连续提交直接从仍由调用方持有的只读 IOSurface 复制到两个缓冲区，分别使用 4992 和 4880 字节行距。两次复制都成功才计数和提交。非黑像素从源图按实际行距统计。默认不做全屏 MREAD。启动标志仍单独绘制并校验一次。

@@ -19,11 +19,11 @@ class Session(unittest.TestCase):
             self.s = tcp.Stream(self.wire.append, self.output.extend)
         self.peer = 0xfffffffa
 
-    def send(self, flags, payload=b"", *, ack=None, seq=None, win=8192):
+    def send(self, flags, payload=b"", *, ack=None, seq=None, win=8192, src=22):
         seq = self.peer if seq is None else seq
         ack = self.s.seq if ack is None else ack
         opt = b"\x02\x04\x04\xb0" if flags & tcp.SYN else b""
-        hdr = struct.pack("!HHIIBBHHH", 22, self.s.port, seq & tcp.MASK,
+        hdr = struct.pack("!HHIIBBHHH", src, self.s.port, seq & tcp.MASK,
                           ack & tcp.MASK, (5+len(opt)//4) << 4, flags, win, 0, 0)
         seg = hdr + opt + payload
         check = net.checksum(tcp.pseudo(net.PEER, net.LOCAL, len(seg)) + seg)
@@ -67,6 +67,16 @@ class Session(unittest.TestCase):
         self.peer += 1
         self.send(tcp.ACK)
         self.assertFalse(self.s.pending)
+
+    def test_mobile_port(self):
+        self.s = tcp.Stream(self.wire.append, self.output.extend, 2222)
+        self.assertEqual(struct.unpack_from("!H", self.wire[-1], 36)[0], 2222)
+        self.send(tcp.RST | tcp.ACK)
+        self.assertIsNone(self.s.rcv)
+        self.send(tcp.SYN | tcp.ACK, src=2222)
+        self.peer += 1
+        self.send(tcp.ACK, b"SSH-2.0-test\r\n", src=2222)
+        self.assertEqual(self.output, b"SSH-2.0-test\r\n")
 
     def test_peer_not_listening(self):
         with self.assertRaises(ConnectionRefusedError):
