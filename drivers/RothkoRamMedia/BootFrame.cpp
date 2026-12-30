@@ -12,6 +12,9 @@
 #if defined(ROTHKO_LAB_ECM)
 extern "C" void rothkoPreview(const void *, uint64_t, unsigned);
 #endif
+#if defined(ROTHKO_DISPLAY_AB)
+extern "C" uint64_t rothkoLaunchdTime();
+#endif
 #define ROTHKO_SCANOUT 1
 #endif
 
@@ -262,12 +265,39 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
         return false;
     }
     unsigned state = 0, ink = 0;
-    if (firmwareHandoff(live) && native_legacy_copy_pixels(primaryPixels, bytes, pitch,
-            source, length, stride, width, height)) {
+#if defined(ROTHKO_DISPLAY_AB)
+    static uint64_t previous;
+    const bool legacy = sequence < 24 && !(sequence & 1);
+    const auto entry = rothkoLaunchdTime();
+    const uint64_t gap = previous ? entry - previous : 0;
+    uint64_t start = 0, first = 0, secondDone = 0, counted = 0, checked = 0, submitted = 0;
+#endif
+    bool copied = firmwareHandoff(live);
+#if defined(ROTHKO_DISPLAY_AB)
+    start = rothkoLaunchdTime();
+#endif
+    if (copied) copied = native_legacy_copy_pixels(primaryPixels, bytes, pitch,
+                                                  source, length, stride, width, height);
+    if (copied) {
+#if defined(ROTHKO_DISPLAY_AB)
         live.barrier();
-        ink = mirror(primaryPixels, packedPixels);
+        first = rothkoLaunchdTime();
+        if (legacy) ink = mirror(primaryPixels, packedPixels);
+        else
+#endif
+            copied = native_legacy_copy_pixels(packedPixels, secondBytes, packed,
+                                                source, length, stride, width, height);
         live.barrier();
-        if (sequence < 3 || (sequence < 256 && !(sequence % 16))) {
+    }
+    if (copied) {
+#if defined(ROTHKO_DISPLAY_AB)
+        secondDone = rothkoLaunchdTime();
+        if (!legacy)
+#endif
+            ink = sourceInk(source, stride);
+#if defined(ROTHKO_DISPLAY_AB)
+        counted = rothkoLaunchdTime();
+        if (sequence < 2 || sequence == 16 || sequence == 17) {
             unsigned different = 0, readback = 0;
             unsigned x0 = width, y0 = height, x1 = 0, y1 = 0, bottom = 0;
             for (unsigned y = 0; y < height; ++y) {
@@ -288,7 +318,12 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
             if (readback) rothkoTrace35("MBOX", sequence + 1,
                 (uint64_t(x0) << 48) | (uint64_t(y0) << 32) | (x1 << 16) | y1, bottom);
         }
+        checked = rothkoLaunchdTime();
+#endif
         state = submit(live, true, true);
+#if defined(ROTHKO_DISPLAY_AB)
+        submitted = rothkoLaunchdTime();
+#endif
     }
     rothkoTrace35("MCOMMIT", ++sequence, ink, state);
     if (state) {
@@ -299,6 +334,17 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
         rothkoPreview(source, stride, sequence);
 #endif
     }
+#if defined(ROTHKO_DISPLAY_AB)
+    if (state && sequence <= 48) {
+        const auto finish = rothkoLaunchdTime();
+        const uint64_t key = (uint64_t(sequence) << 1) | legacy;
+        rothkoTrace35("MCPY", key, ((first-start) << 32) | (secondDone-first),
+                      ((counted-secondDone) << 32) | (submitted-checked));
+        // Tail includes MCOMMIT tracing and the optional USB preview.
+        rothkoTrace35("MTAIL", key, (gap << 32) | (checked-counted), finish-submitted);
+    }
+    previous = rothkoLaunchdTime();
+#endif
     __atomic_store_n(&copying, 0u, __ATOMIC_RELEASE);
     return state != 0;
 }

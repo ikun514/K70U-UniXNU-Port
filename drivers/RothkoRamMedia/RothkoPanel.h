@@ -94,6 +94,23 @@ inline unsigned render(volatile uint32_t *pixels, const unsigned char (&picture)
     return ink;
 }
 
+// Count RGB only, skipping source row padding. Both copy operations
+// validate the mapped surface before this pass. The source can be unaligned.
+inline unsigned sourceInk(const void *source, uint64_t stride)
+{
+    unsigned ink = 0;
+    const auto *row = static_cast<const uint8_t *>(source);
+    for (unsigned y = 0; y < height; ++y) {
+        const auto *line = row + y * stride;
+        for (unsigned x = 0; x < width; ++x) {
+            uint32_t pixel;
+            __builtin_memcpy(&pixel, line + 4 * x, sizeof(pixel));
+            ink += (pixel & 0xffffff) != 0;
+        }
+    }
+    return ink;
+}
+
 inline unsigned mirror(const volatile uint32_t *src, volatile uint32_t *dst)
 {
     unsigned ink = 0;

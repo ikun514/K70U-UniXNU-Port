@@ -167,6 +167,8 @@ int main() {
     rothkoTrace35("MBOX", 1, (400ULL<<48)|(2600ULL<<32)|(820<<16)|2670, 7200);
     rothkoTrace35("FTID", 0, 54, 131);
     rothkoTrace35("MQUEUE", 1, 1, 0);
+    rothkoTrace35("MCPY", 3, (100ULL<<32)|400, 50);
+    rothkoTrace35("MTAIL", 3, 820, 4);
     rothkoTrace35("MREAD", 1, 200, 0);
     rothkoTrace35("MCOMMIT", 1, 200, 5);
     rothkoTrace35("APPMAP", 65, 0x0c0804ff00bb44ffULL, 0x307);
@@ -754,6 +756,8 @@ def run(compiler):
         assert "MBOX sequence=1 left=400 top=2600 right=820 bottom=2670 last128=7200" in lines
         assert "FTID status=0 high=54 low=131" in lines
         assert "MQUEUE layers=1 validated=1 full=0" in lines
+        assert "MCPY sequence=1 legacy=1 primary_us=100 second_us=400 ink_us=0 submit_us=50" in lines
+        assert "MTAIL sequence=1 legacy=1 gap_us=0 check_us=820 tail_us=4" in lines
         assert "MREAD sequence=1 nonblack=200 different=0" in lines
         assert "MCOMMIT sequence=1 nonblack=200 pulse=5 us32=1234" in lines
         assert "APPMAP pid=65 mair=0x0c0804ff00bb44ff dram=1 managed=1 page_wimg=0x7" in lines

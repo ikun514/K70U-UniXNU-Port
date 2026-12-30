@@ -314,6 +314,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "FTID") || same(kind, "MBOX") || same(kind, "MREAD")) {
         static unsigned observations;
         if (next(observations) > 48) return 0;
+    } else if (same(kind, "MCPY") || same(kind, "MTAIL")) {
+        static unsigned presentation;
+        if (next(presentation) > 96) return 0;
     } else if (same(kind, "MQUEUE")) {
         static unsigned queued;
         if (next(queued) > 56) return 0;

@@ -112,6 +112,8 @@ FIELDS = {
     "FTSEND": "event result presented", "FTSCAN": "polls reads reports",
     "FTVOLT": "status vio va", "FTSTART": "step a b",
     "FTPOWER": "io analog directions", "FTID": "status high low",
+    "MCPY": "sequence legacy primary_us second_us ink_us submit_us",
+    "MTAIL": "sequence legacy gap_us check_us tail_us",
     "MBOX": "sequence left top right bottom last128",
     "MQUEUE": "layers validated full", "MREAD": "sequence nonblack different",
     "MAIR": "mair reserved0 reserved1", "APPMAP": "pid mair policy",
@@ -351,6 +353,10 @@ def decode(log):
         if kind == "MPOWER":
             sample, packed, flags = words
             words = [sample >> 1, sample & 1, *(packed >> n & 255 for n in range(0, 64, 8)), flags]
+        if kind in ("MCPY", "MTAIL"):
+            key, a, b = words
+            words = [key >> 1, key & 1, a >> 32, a & 0xffffffff]
+            words.extend([b >> 32, b & 0xffffffff] if kind == "MCPY" else [b])
         if kind == "MBOX":
             seq, box, bottom = words
             words = [seq, *(box >> n & 65535 for n in (48, 32, 16, 0)), bottom]

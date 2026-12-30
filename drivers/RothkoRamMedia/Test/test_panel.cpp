@@ -132,6 +132,13 @@ int main()
             assert(frame[1 + y * pitch / 4 + x] == 0);
     static uint32_t copy[width * height + 2];
     assert(mirror(frame + 1, copy + 1) == 18);
+    assert(sourceInk(frame + 1, pitch) == 18);
+    assert(sourceInk(copy + 1, packed) == 18);
+    static uint8_t rows[bytes+1];
+    memset(rows, 255, sizeof(rows));
+    for (unsigned y = 0; y < height; ++y)
+        memcpy(rows + 1 + y * pitch, copy + 1 + y * width, packed);
+    assert(sourceInk(rows + 1, pitch) == 18);
     assert(copy[0] == 0 && copy[width * height + 1] == 0);
     for (unsigned y = 0; y < height; ++y)
         assert(!memcmp(copy + 1 + y * width, frame + 1 + y * (pitch / 4), packed));
