@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46al 重启](#f46al-重启后的检查点)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46al 重开验收](#f46al-持久-data-重开与-usb-tcp)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1436,3 +1436,13 @@ ccddbef，K70U-F46al/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 ccddbef，K70U-F46al/boot.lab.bin。回读确认 boot_b 与首次建卷的签名镜像一致，复用原槽，未刷写。ADB 于第 635 秒恢复，Android A 在第 647 秒就绪。未观察到 ACM 或 ECM，回 A 时没有 pmsg，console 中没有 K70U 或 XNU 标记。无法确认最远启动阶段和复位原因。
 
 `python scripts/entry/check_varstore.py --after 1176` 只读核对标记、容器头和 UUID，通过校验的检查点仍有 13 个，最大事务号从 1176 升至 1295。说明有新事务落盘。本轮缺少 VST、挂载和用户进程记录，尚未证明具体设置保留。
+
+### F46al 持久 Data 重开与 USB TCP
+
+ccddbef，K70U-F46al/boot.lab.bin。复用首次建卷时的 boot_b，未刷写，未实触。启动前回读签名镜像散列匹配。G4 x2，策略读取 691.69 MiB/s。第 514 秒 ADB 恢复，第 529 秒 Android A 就绪，Enforcing。
+
+- VST=2，VARMNT error=0，RAMVAR stage=8 error=0 dirs=197。容量 2048 MiB，VRD=44127，VWR=78642，均为累计 4 KiB 块数。未见 NOSPACE。回 A 后运行 `python scripts/entry/check_varstore.py --after 1295`，标记、容器与 UUID 一致，13 个有效检查点，最大事务号升至 1497。**确认跨重启重开原卷并继续读写**。尚未逐项确认用户修改的设置。
+- 窗口从启动第 87.716 秒开始，持续 300.097440 秒。65 组八核快照与 CRC 通过，30 次 ACTIVE，最大间隔 11.408 秒。Setup PID 294 在窗口第 51.909 秒启动，最后一次观测在 297 秒，未见退出或 watchdog。FTHID result=15。
+- 首次非黑提交在启动第 144.001 秒，首次建卷时为 247.196 秒。33 次非黑提交，5 次 MREAD 一致，普通提交间隔中位数 781.615 毫秒。第 32 帧截图显示状态栏、底部横条和信息按钮，主体黑底。没有全屏交互证据。
+- 启动第 22.272 秒收到 ping。4 次 ARP 和 12 次 ICMP 均成功，3 次截图耗时 382–418 毫秒，NDR=0，EBD=0。首屏后通过 `usb_ssh.py` 的 TCP 连接逻辑访问设备端 SSH，收到校验及确认号匹配的 RST。TCP 请求已经到达设备，当时没有可登录的 SSH 服务。
+- KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 均为 0。仍有一次 GPT LBA 1 的 UFSERR 0x60102。
