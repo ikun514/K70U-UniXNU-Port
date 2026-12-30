@@ -916,3 +916,22 @@ python -B kits/rothko/ssh/build_shell.py --archive "$MKSH_ARCHIVE" --config "$MA
 0042 在 24B156 的 DEVELOPMENT 跟踪构建中匹配 N12 主层的物理起点、尺寸、深度、零偏移、行距和映射长度。它在 initialize_screen 的原始映射处请求 VM_WIMG_WCOMB，复用控制台虚拟地址。第二层继续走 ml_io_map_wcomb。驱动不为同一物理主层建立不同属性的别名。
 
 开启 --lab-display-ab 后，FBATTR 在画启动标志前各查一次两层起始页。console=1 表示沿用控制台映射。primary 和 packed 是 AT S1E1R 返回的 PAR_EL1.Attr 十进制数值，256 表示翻译失败。这里不记录地址。window_summary.py 按实际 MCPY 标志归类相邻成功非黑提交，排除到达帧执行 MREAD 的间隔，直写从第 25 帧起单列 steady。中位数四舍五入到微秒。pulse=5 仅表示发出启动脉冲后轮询至上限仍忙，不能由此推断物理刷新率。
+
+### 24B156 USB 登录服务实验
+
+在仓库外生成专用 Ed25519 客户端密钥。下面的打包命令只读取公钥。原始缓存取自本机 24B156 的 /System/Library/xpc/launchd.plist，输出目录也放在仓库外。
+
+```sh
+python kits/rothko/ssh/package.py --server "$SERVER" --shell "$SHELL_BIN" \
+  --public-key "$CLIENT_PUB" --cache "$LAUNCHD_CACHE" --output "$USB_PACKAGE"
+```
+
+在启用 --lab-ip、--lab-varstore 和 --fast-reset 的定时实验中，内核构建和 fileset_volume.py 都需传同一份 --lab-ssh "$USB_PACKAGE"。工具检查原有任务集、服务参数和签名页，向实验信任缓存追加独立模块。原始三个模块和系统卷保持不变。0043 将六个文件放在 Data 的 ngpu 下，创建三个只读联合挂载。服务使用 mobile 身份、USB 专用地址和端口 2222，禁用密码、root 登录和转发。主机密钥保留在 Data 的 db/rothko-ssh/keys。首次连接需独立核对设备主机公钥，连接时保持严格校验。切换 WinUSB 客户端前先释放原会话。
+
+SSHLOAD 第 2 步的 detail 为本次写入文件数，复用现有文件时可以为零。第 3–5 步检查 /bin、LaunchDaemons 和 xpc。SSHLOOK 的 1、2、3 分别表示 PID 1 查找服务、日志和任务缓存。SSHSTART 记录 posix_spawn 返回时到达的阶段，1 为匹配路径，2 为取得子进程，3 为尝试激活映像，4 为映像激活返回零。结合 error、SSHEXIT 和实际 SSH 握手判断登录结果。不会记录用户参数或密钥。
+
+### N12 实体键
+
+定时 FT3683 HID 构建可选 --lab-keys。电源和音量减读取 MT6363 SID 4 的 PSC 状态，只确认这两键的四种边沿。音量加根据 GPIO196 复用模式选一路，模式 1 读取已使能的 KPCOL0，模式 0 仅在输入方向读取 GPIO。首次观察到松开后才启用音量加，五个一致样本覆盖至少四个 8 毫秒轮询间隔。独立 HID 设备的 Consumer 报告 2 使用掩码 2、4、8 分别代表电源、音量加、音量减，无按键时为零。
+
+KEYHID 第 3 步记录设备启动，第 4 步记录绑定，第 5 步记录 PSC 设置结果。KEYSCAN 的 volume_state 为 0 时不可用、1 为松开、2 为按下。KEYSEND 记录上报掩码和返回码。用 kits/rothko/test_keys.cpp 检查边沿合并、去重与去抖，实机还需核对每次按下和松开的事件对。
