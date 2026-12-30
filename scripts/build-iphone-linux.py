@@ -169,7 +169,7 @@ def refresh_inputs(staged, work):
 
 def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False, lab_transport_probe=False, lab_acm=False, live_acm=False, lab_g3=False, small_reads=False, ram_var_mib=128, lab_g4_x2=False, lab_ecm=False, lab_ip=False, lab_varstore=False, lab_meters=False, lab_gpueb=False, lab_gpu_id=False, lab_csf=None, lab_as0=False, lab_mcu=False, lab_compute=False, lab_gpu_hold=False, lab_display_ab=False):
     if lab_display_ab:
-        require(fast_reset and cpu_compositor and trace, "--lab-display-ab needs a timed compositor trace")
+        require(fast_reset and cpu_compositor, "--lab-display-ab needs the timed CPU compositor")
     if lab_gpu_hold:
         require(lab_compute and fast_reset and graphics_seconds,
                 "--lab-gpu-hold requires --lab-compute and a timed fast reset")
