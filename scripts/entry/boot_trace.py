@@ -210,9 +210,11 @@ def decode(log):
     if tag in (b"F37", b"F38", b"F39", b"F40", b"F41", b"F42", b"F43", b"F44"):
         for key, raw in re.findall(tag + rb":(PRE|REJ|BAD|GOT|PMC|ERR|TMO|HSG|PSG|LRX|LTX|CRX|CTX|UCL|SCB)([0-9a-f]{8})\n", log):
             yield f"link {key.decode()}={int(raw, 16):#x}"
-        usb = rb":(UPW|UCK|UXC|UFC|UID|USI|UC0|UC2|US1|US2|UP2|UDC|UPM|UCT|UCF|UTX|URX|UEP|UMC|UD0|UD1|UA1|UA2|UAP|UCS|URS|USQ|UST|UAC|USN|EAL|ERQ|ETX|EBD|EFB|NIP|NIN|NOU|NDR|VST|VWR|VRD|VFL|URQ|UEN|UET)([0-9a-f]{8})\n"
+        usb = rb":(UPW|UCK|UXC|UFC|UID|USI|UC0|UC2|US1|US2|UP2|UDC|UPM|UCT|UCF|UTX|URX|UEP|UMC|UD0|UD1|UA1|UA2|UAP|UCS|URS|USQ|UST|UAC|USN|EAL|ERQ|ETX|EBD|EFB|NIP|NIN|NOU|NDR|URQ|UEN|UET)([0-9a-f]{8})\n"
         for key, raw in re.findall(tag + usb, log):
             yield f"MTU3 {key.decode()}={int(raw, 16):#010x}"
+        for key, raw in re.findall(tag + rb":(VST|VWR|VRD|VFL)([0-9a-f]{8})\n", log):
+            yield f"VARSTORE {key.decode()}={int(raw, 16)}"
         timings = tag + rb":BLK([0-9a-f]{8})\n" + tag + rb":USE([0-9a-f]{8})\n"
         end = None
         for blocks, usecs in re.findall(timings, log):

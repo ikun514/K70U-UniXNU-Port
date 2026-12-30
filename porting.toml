@@ -193,6 +193,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The F46al host decodes storage counters separately from USB. The device retains the F44 boot layout.",
   "Keep existing F44 payload and policy. Add trace decode for USB IPv4 and fixed Data store counters.",
   "F46ak uses the composite lab USB ID for live ACM plus ECM. The Windows monitor matched the ACM port and captured all 307 messages sent before DTR dropped.",
   "The completion handshake runs on the final timed tick for up to 120 ms with no WDT renewal. Continue CRC reset without a host.",
@@ -670,6 +671,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Fixed sdc93 APFS at [17409,19457) MiB with a separate 4 KiB provisioning record at 17408 MiB.",
   "Build the network sibling with BSD types and keep the UFS engine on its existing ABI. Opt-in 2 GiB APFS varstore inside sdc93. Provision only a zero extent, verify each seed page then publish a marker. Bounds checked FUA writes, no raw LU or unmap. Host CDB tests cover all 524288 start blocks.",
   "Check both connected lane counts, host and peer gear limits before G4 Rate A x2. Host tests cover promotion, single-lane retention and stale readback.",
   "Test the 1024 MiB sparse container through its final block. Keep on-device UFS providers read-only.",
@@ -1327,6 +1329,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "WinUSB ipcheck sends ARP and ICMP with 32, 900 and 1472 byte payloads to kue0. Console is a local diagnostic client.",
   "Use the BSD kpi_interface compile record for the new kue0 XNU Ethernet path. It multiplexes ARP and IPv4 alongside the private screenshot and status frames.","No radio service selected.", "Lab ECM offers private Ethernet diagnostics only. No network stack or shell."]
 evidence = [
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "00a6b38589540ea9aadfead37e74548db7af4a08", result = "K70U-F46ak/boot.lab.bin. WinUSB on the ECM IAD handled 81 requests including four full previews and multiple reopens. ERQ 81 ETX 14341 EBD 0 EFB 4. No IP stack or SSH."},
@@ -1713,6 +1716,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "Separate VST provisioning mode and cumulative VRD/VWR blocks from the MTU3 stream.",
   "Decode NIP NIN NOU NDR VST VRD VWR and VFL in the lab transport record.",
   "Use a high-resolution host counter for ECM timings and distinguish repeated captures by timestamp and actual frame number.",
   "scripts/entry/usb_debug.py uses WinUSB on the ECM interface. Check cookie, frame, offsets and length before producing a PNG.",

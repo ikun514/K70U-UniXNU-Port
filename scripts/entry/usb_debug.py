@@ -289,7 +289,6 @@ def main():
                     execute(link, "screen", Path(words[1]))
                 else:
                     print("Use ping, status, screen FILE.png, ipcheck or quit")
-            return
         if args.command != "watch":
             execute(link, args.command, args.output)
             return

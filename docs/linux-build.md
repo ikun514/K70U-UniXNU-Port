@@ -614,3 +614,26 @@ watch 每 4 秒查询一次，提供输出目录时尝试在第 1、4、20、36 
 协议使用以太类型 0x88B5 与 K70D 标记。60 字节请求只有 ping、status、screen 三种操作。返回帧携带请求编号、提交序号、偏移、有效长度、总长度和设备毫秒数。客户端只保存完整且同序号的帧。此通道没有登录鉴权，接入的主机可读屏。只连接受信任的主机，截图保存在仓库外。这里尚无 IP 网络、SSH、通用内存读写或命令解释器。
 
 在有 C++17 编译器的主机上可运行 `python drivers/RothkoRamMedia/Test/test_usb_debug.py clang++`。该测试通过标准输入输出连接实际 C++ 报文生成器和 Python 客户端，检查请求、状态、整帧和 PNG。端点与 USB 描述符测试另见 `drivers/RothkoRamMedia/Test/ecm.cpp`。
+
+### XNU USB IPv4 和持久 Data
+
+在 F46ak 的组合设备上增加 `--lab-ip`。BSD 以太网接口 kue0 与截图共享 EP4，队列上限为 31 帧，MTU 为 1500。设备和主机选择由各自测试 MAC 派生的链路本地地址。主机客户端直接处理测试帧，Windows 不会因此新增系统网卡或默认路由。只把设备连接到受信任的调试主机。
+
+```powershell
+python scripts/entry/usb_debug.py ipcheck --wait 120
+python scripts/entry/usb_debug.py console
+```
+
+ipcheck 要求收到对应 ARP 响应，再验证 32、900、1472 字节 ICMP 回显的数据和校验和。console 复用同一 USB 会话，可输入 ping、status、screen FILE.png、ipcheck 或 quit。ping 仍是原来的诊断报文。console 没有 shell 权限。SSH 需要设备端的受信任用户态服务与主机 TCP 接入，不能把回显成功当成 SSH 登录。
+
+只有在指定实验机上将 F46ak 的 `--ram-var-mib 1024` 改为 `--ram-var-mib 2048 --lab-varstore` 才启用持久写入。沿用原启动认证、八核、G4 x2 及 300 秒窗口。系统卷到 16121 MiB，策略包从 16128 MiB 开始，以下偏移均相对 sdc93。
+
+| 范围 | 用途 |
+| --- | --- |
+| 17408 MiB 开始的一个 4 KiB 块 | 初始化标记，应用层不可寻址 |
+| 标记之后至 17409 MiB | 未用间隔 |
+| [17409, 19457) MiB | 2 GiB APFS Data，524288 个 4 KiB 块 |
+
+首次引导检查标记和整个卷区均为空，按编译时生成的空卷逐页写入和回读，最后写入标记。若标记缺失且卷区已有内容，驱动拒绝自动重建。重开时验证标记、NXSB、容器 UUID 和容量，挂载路径核对卷 UUID 以及介质父对象。0041 在目录已存在时检查类型和挂载点，保留已有目录属性与 DarwinDirectory 记录。每次 WRITE(10) 都带 FUA，批次最多 32 块，失败后停止该次引导的后续卷传输。未启用格式化、UNMAP 或通用 LU 写入。
+
+用 boot_trace.py 查看 VARSTORE。VST=1 为首次建卷，VST=2 为重开，VRD、VWR 是累计读写块数，包含首次初始化，VFL 为打开失败。status 的 pages 只统计易失卷驻留页，在此模式下为零。验收需要跨重启观察 VST=2、VARMNT 成功、RAMVAR 完成及用户进程恢复。定时复位可能丢失尚在文件系统缓存中的修改。
