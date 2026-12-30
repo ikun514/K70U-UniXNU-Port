@@ -96,6 +96,9 @@ def main():
     assert "store_confirmed=True" in observed[0] and "release_confirmed=False" in observed[1]
     assert "incomplete" in next(csf_summary(job[:5]))
     assert "store_confirmed=False" in next(csf_summary(job[:5] + [(60, 0, 3)] + job[6:]))
+    gradient = job[:1] + [(55, 2480, 1)] + job[2:7] + [(62, 4095, 3), (63, 4095, 3)]
+    assert "gradient_confirmed=True" in list(csf_summary(gradient))[1]
+    assert "gradient_confirmed=False" in list(csf_summary(gradient[:-1]))[1]
     frames = [(i, 1, t) for i, t in ((1, 10), (2, 2000), (3, 2789), (4, 3039),
                                       (16, 9000), (17, 10600), (18, 11500), (24, 14000), (25, 14240))]
     assert list(display_intervals(frames)) == [

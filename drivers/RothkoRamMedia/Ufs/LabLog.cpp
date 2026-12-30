@@ -27,6 +27,12 @@ extern "C" int native_ram_block_gpu_addon(const uint8_t **data, uint64_t *size)
 #include "CsfInterface.h"
 #if defined(ROTHKO_LAB_COMPUTE)
 #include "CsfSubmit.h"
+extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
+#if defined(ROTHKO_LAB_OFFSCREEN)
+constexpr bool withGradient = true;
+#else
+constexpr bool withGradient = false;
+#endif
 #endif
 #endif
 #endif
@@ -96,7 +102,7 @@ void stageCsf()
                 !(desc & RothkoCsf::Tables::xn) || (desc & RothkoCsf::Tables::ro)) break;
         }
 #if defined(ROTHKO_LAB_COMPUTE)
-        if (verified == length && !csfJob.prepare(arena, cpu)) verified = 0;
+        if (verified == length && !csfJob.prepare(arena, cpu, withGradient)) verified = 0;
 #endif
         if (verified == length) {
             csfResult[0] = 5;
@@ -359,6 +365,18 @@ struct McuBus {
         mcuMark(59, unsigned(csfSubmit.value >> 32));
         mcuMark(60, csfSubmit.count);
         mcuMark(61, csfSubmit.phase);
+#if defined(ROTHKO_LAB_OFFSCREEN)
+        mcuMark(62, csfSubmit.rows);
+        mcuMark(63, csfSubmit.guards);
+        rothkoTrace35("GQUEUE", csfSubmit.extract, csfSubmit.terminated, csfSubmit.phase);
+        rothkoTrace35("GRESULT", csfSubmit.value, csfSubmit.count, csfSubmit.guards);
+        // Record only the fixed, validated target after HALT and cache clean.
+        if (csfSubmit.phase == RothkoCsf::Submit::completed) {
+            using C = RothkoCsf::Compute;
+            for (unsigned i = 0; i < C::height*C::pairs; i += 2)
+                rothkoTrace35("GPIXEL", i, csfSubmit.pixels[i], csfSubmit.pixels[i+1]);
+        }
+#endif
 #endif
         return true;
     }

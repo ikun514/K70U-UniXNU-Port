@@ -11,8 +11,25 @@ struct Compute {
     static constexpr uint32_t shader = 0x08021000;
     static constexpr uint64_t expected = 0x4b37305543534631ULL;
     unsigned groupOff = 0, ringOff = 0, resultOff = 0, shaderOff = 0;
+    // One 64-bit store per two BGRA8 pixels. Each row has an 8-byte
+    // guard on either side. Keep the old marker and sync on their own line.
+    static constexpr unsigned width = 16, height = 12, pairs = width/2;
+    static constexpr unsigned stride = width*4+16, image = 0x208;
+    static constexpr unsigned basicBytes = 168, imageBytes = basicBytes+8+height*pairs*24;
+    static constexpr uint64_t guard = 0x5a96c33c6996a55aULL;
+    static constexpr unsigned offset(unsigned y, unsigned pair) {
+        return image + y*stride + pair*8;
+    }
+    static constexpr uint32_t pixel(unsigned x, unsigned y) {
+        return 0xff000000u | (x*16 << 16) | (y*20 << 8) | (240-y*16);
+    }
+    static_assert(image+height*stride <= 4096 && 0x200+height*pairs*32 <= 4096 &&
+                  imageBytes < 65536, "fixed gradient fits the existing mappings");
+    bool offscreen = false;
     unsigned insert = 0;
-    bool prepare(const Arena &a, uint8_t *cpu) {
+    bool prepare(const Arena &a, uint8_t *cpu, bool gradient = false) {
+        insert = 0;
+        offscreen = gradient;
         if (!cpu || (uintptr_t(cpu) & 7) || !a.resolve(group, 65536, groupOff) ||
             !a.resolve(ring, 65536, ringOff) || !a.resolve(result, 4096, resultOff) ||
             !a.resolve(shader, 4096, shaderOff)) return false;
@@ -45,12 +62,37 @@ struct Compute {
         for (unsigned r = 32; r < 40; ++r) emit(2, r, r >= 37 ? 1 : 0);
         emit(4, 0, (4 << 16) | 1);
         emit(3, 0, 8 << 16); // wait for endpoint
+        if (offscreen) {
+            // Second program, same register footprint. Mesa Valhall encoding:
+            // combine column and row uniforms, advance red by 16 for pixel 2.
+            for (unsigned r = 0; r < 4; ++r) code[8+r] = code[r];
+            code[12] = 0x00a0c20000000302ULL; // IADD.u32 r2, r2, r3
+            code[13] = 0x0110c30010000002ULL; // IADD_IMM.i32 r3, r2, #0x100000
+            for (unsigned r = 0; r < 3; ++r) code[14+r] = code[4+r];
+            code[0x120/8] = code[0x100/8];
+            code[0x128/8] = shader + 64;
+            emit(1, 16, shader + 0x120);
+            for (unsigned y = 0; y < height; ++y) {
+                out[(offset(y,0)-8)/8] = guard;
+                out[offset(y,pairs)/8] = guard;
+                for (unsigned p = 0; p < pairs; ++p) {
+                    unsigned dst = offset(y,p);
+                    if (out[dst/8]) return false;
+                    unsigned u = 0x200 + (y*pairs+p)*32;
+                    code[u/8] = result + dst;
+                    code[u/8+1] = (uint64_t(pixel(0,y)) << 32) | (p << 21);
+                    emit(2, 8, shader + u);
+                    emit(4, 0, (4 << 16) | 1);
+                    emit(3, 0, 8 << 16);
+                }
+            }
+        }
         emit(28, 0, (2ULL << 32) | 3);
         emit(1, 0, result + 0x108);
         emit(1, 2, 1);
         emit(37, 0, 2ULL << 32); // completion counter, independent of shader store
         insert = n*8;
-        return insert == 168;
+        return insert == (offscreen ? imageBytes : basicBytes);
     }
 };
 } // namespace RothkoCsf

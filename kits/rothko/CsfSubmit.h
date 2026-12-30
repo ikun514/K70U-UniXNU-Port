@@ -13,6 +13,8 @@ struct Submit {
     unsigned phase = none, extract = 0, seen = 0, count = 0;
     uint64_t value = 0;
     bool terminated = false;
+    unsigned rows = 0, guards = 0;
+    uint64_t pixels[Compute::height * Compute::pairs]{};
     template<class Bus>
     static bool wait(Bus &b, unsigned off, uint32_t mask, uint32_t want) {
         for (unsigned i = 0; i < 5000; ++i) {
@@ -34,7 +36,7 @@ struct Submit {
         phase = layout;
         constexpr unsigned va = 0x04000000;
         const auto cores = b.cores();
-        if (b.load(0) != 0x03060000 || job.insert != 168 || cores != 0x7700bb ||
+        if (b.load(0) != 0x03060000 || job.insert != (job.offscreen ? Compute::imageBytes : Compute::basicBytes) || cores != 0x7700bb ||
             b.load(0x1004) != va+gi || b.load(0x1008) != va+go ||
             b.load(0x100c) != 0x6c00 || b.load(0x1010) != 0x6c00 ||
             b.load(0x1040) != 0x7107f ||
@@ -103,8 +105,26 @@ struct Submit {
         value = b.read64(job.resultOff+0x100);
         const uint64_t sync = b.read64(job.resultOff+0x108);
         count = unsigned(sync);
-        if (phase == extracted && terminated && sync == 1 && value == Compute::expected)
-            phase = completed;
+        if (phase != extracted || !terminated || sync != 1 || value != Compute::expected) return;
+        if (job.offscreen) {
+            using C = Compute;
+            rows = guards = 0;
+            for (unsigned y = 0; y < C::height; ++y) {
+                const unsigned row = job.resultOff+C::offset(y,0);
+                if (b.read64(row-8) == C::guard &&
+                    b.read64(row+C::width*4) == C::guard) guards |= 1u << y;
+                bool match = true;
+                for (unsigned p = 0; p < C::pairs; ++p) {
+                    const auto pair = b.read64(row+p*8);
+                    pixels[y*C::pairs+p] = pair;
+                    if (uint32_t(pair) != C::pixel(2*p,y) ||
+                        uint32_t(pair >> 32) != C::pixel(2*p+1,y)) match = false;
+                }
+                if (match) rows |= 1u << y;
+            }
+            if (rows != (1u << C::height)-1 || guards != rows) return;
+        }
+        phase = completed;
     }
 };
 } // namespace RothkoCsf

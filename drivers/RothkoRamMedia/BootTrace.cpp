@@ -345,6 +345,12 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned jobs;
         if (next(jobs) > 96) return 0;
 #endif
+    } else if (same(kind, "GQUEUE") || same(kind, "GRESULT") || same(kind, "GPIXEL")) {
+        static unsigned gpuRecords;
+        if (next(gpuRecords) > 50) return 0;
+    } else if (same(kind, "DSIPATH") || same(kind, "DSIGATE") || same(kind, "DSIPULSE")) {
+        static unsigned lightSamples;
+        if (next(lightSamples) > 112) return 0;
     } else if (same(kind, "DSILIGHT") || same(kind, "DSIWAIT")) {
         static unsigned lights;
         if (next(lights) > 32) return 0;
