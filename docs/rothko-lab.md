@@ -1828,3 +1828,9 @@ F46bs 的 RELEASE FD SHA-256 为 87fa29f3fcf756f0fb4d19ba30fa5287371902477376657
 - W 阶段依次 P M F 1 2 G A D D E X。check_memory_window.py PMSG --window-mib 4160 通过，实测 [0x16d004000,0x271004000)，仅排除 [0x1be000000,0x1c2000000)，XNU 首次 max_bytes=4294967296，available_pages=982916。未做全容量压力测试。
 - 120.033254 秒，CRC、八核各 29 组和逐核 PAC 通过。CPU4 的票值仍因 phase=4 回退，八核短样本 1004.77、958.29、1003.07、966.92、674.94、675.18、687.92、1277.71 MHz。LVTS 六轮 96 个读数中 84 个有效，32.373–43.981 °C。首帧 133.879 秒，47 个连续间隔中位数 83.966 ms。仅取相邻提交均为状态 3 的 22 个间隔，中位数 77.211 ms。三次 DCS 均完成，6.131、0.091、0.094 ms。
 - G720 192 像素和 24 个保护值再次通过，sync=1，逐行回读导出的图与 F46bt 一致。SSH 登录退出码 0，ECM 两次截屏，无丢包，Setup 存活到 120 秒。早期 LBA 1 一次 0x60102，未见后续存储或应用错误。335 秒 ADB，350 秒 A 就绪，Enforcing，boot_b 回读一致。Data marker、NXSB、UUID 和偏好解析通过，13 个有效检查点，xid 6385 → 6535。严格指纹比较仍只有 .GlobalPreferences.plist 对象及内容变化。
+
+### F46bw 逐通道 LVTS 新鲜度与 GPU 停机前观测
+
+[厂商实现](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/thermal/mediatek/soc_temp_lvts.c#L145-L177) 读取 MSR 的[低 16 位](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/thermal/mediatek/soc_temp_lvts.h)，零值无效。实验仍要求连续九轮全通道有效才能投票，每次读数都检查原始值 15000–18000。运行中若转换后 VALID 暂时消失，仅允许同一通道最后一次有效读数距今不足一秒，每路有效计数须在两秒内变化。任意通道超限就撤回自己的票。VOTERAW 给出累计原始计数范围和短暂等待转换的样本数。主机 18 条路径通过。
+
+为区分 MCU 关闭、AS0 恢复、复位和 GPUEB 释放，新增 GRESET、GASEND、GQUIET 和 GREF 保留记录，仍保持两个引用。GREF 取共享区的电源与激活计数，阶段 48 代表保留。此前 F46bc 在命令 7 后没有得到回复，不能把本轮复位完成当成电源释放。

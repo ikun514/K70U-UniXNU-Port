@@ -268,9 +268,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "CPUS")) {
         static unsigned summaries;
         if (next(summaries) > 72) return 0;
-    } else if (same(kind, "CPUVOTE") || same(kind, "VOTELVT")) {
+    } else if (same(kind, "CPUVOTE") || same(kind, "VOTELVT") || same(kind, "VOTERAW")) {
         static unsigned votes;
-        if (next(votes) > 8) return 0;
+        if (next(votes) > 12) return 0;
     } else if (same(kind, "CORECHECK")) {
         static unsigned checks;
         if (a >= 8 || next(checks) > 8) return 0;
@@ -348,6 +348,10 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned jobs;
         if (next(jobs) > 96) return 0;
 #endif
+    } else if (same(kind, "GRESET") || same(kind, "GASEND") ||
+               same(kind, "GQUIET") || same(kind, "GREF")) {
+        static unsigned powerRecords;
+        if (next(powerRecords) > 16) return 0;
     } else if (same(kind, "GQUEUE") || same(kind, "GRESULT") || same(kind, "GPIXEL")) {
         static unsigned gpuRecords;
         if (next(gpuRecords) > 50) return 0;

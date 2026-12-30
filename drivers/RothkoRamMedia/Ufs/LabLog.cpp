@@ -366,6 +366,10 @@ struct McuBus {
         mcuMark(43, gpu[0x20/4]);
         mcuMark(44, gpu[0x34/4]);
         mcuMark(45, meters.asPage[RothkoCsf::As0::cfg/4]);
+        // Snapshot under both references. No GPU MMIO after an idle request.
+        rothkoTrace35("GRESET", gpu[0x20/4], gpu[0x34/4], meters.asPage[0]);
+        rothkoTrace35("GASEND", meters.asPage[RothkoCsf::As0::cfg/4],
+                      meters.asPage[RothkoCsf::As0::status/4], status());
     }
     bool run() {
         mcuMark(5, gpu[0x20/4]);
@@ -449,6 +453,7 @@ struct GpuStatusBus {
         mcuMark(19, asTrial.phase);
         mcu.powerOff();
         mcuMark(20, mcuSteps);
+        rothkoTrace35("GQUIET", mcuSteps, asTrial.phase, asTrial.pinned);
         // Give GPUEB a separate scheduling interval after the last GPU access.
         IOSleep(5);
         mcuMark(46);
@@ -980,6 +985,7 @@ static void ecmWorker(void *, wait_result_t)
                 const unsigned v = bus.ready() ? bus.read(4) : 0;
                 rothkoTrace35("CPUVOTE", trial.phase, mode, v <= 132 ? v : 255);
                 rothkoTrace35("VOTELVT", (start-begin)/1000, trial.retries, trial.fault);
+                rothkoTrace35("VOTERAW", trial.low, trial.high, trial.grace);
                 lastPhase = trial.phase;
             }
         }
@@ -1000,6 +1006,8 @@ static void ecmWorker(void *, wait_result_t)
                 const unsigned step = gpuTrial.state == Rothko::GpuIdTrial::held ?
                                       48 : 30 + unsigned(gpuTrial.state);
                 mcuMark(step, gpuTrial.power.result);
+                if (gpuBus.shared)
+                    rothkoTrace35("GREF", step, gpuBus.shared[0x1c/4], gpuBus.shared[0x2c/4]);
                 if (gpuTrial.state == Rothko::GpuIdTrial::waitIdle) {
                     // Sample the mailbox from the always-on GPUEB side only.
                     // Never dereference the GPU after the idle request.

@@ -7,9 +7,9 @@ namespace Rothko {
 // Only use the vendor FDVFS interface if already selected and populated.
 struct CpuStep {
     static constexpr unsigned vote = (1200000 + 25999) / 26000;
-    uint64_t next = 0, changed = 0;
+    uint64_t next = 0, changed[16]{}, valid[16]{};
     unsigned prior[3]{}, samples[16]{}, warm = 0, phase = 0;
-    unsigned retries = 0, fault = 0;
+    unsigned retries = 0, fault = 0, grace = 0, low = 18000, high = 15000;
     bool active = false, done = false;
 
     template<class Bus> void stop(Bus &bus, unsigned why) {
@@ -49,18 +49,33 @@ struct CpuStep {
                     if (v < 15000 || v > 18000) break;
                 }
             }
-            if (v < 65536+15000 || v > 65536+18000) {
+            // The MT6989 driver converts MSR[15:0]. Check it even while
+            // VALID is low. Require recent VALID independently per sensor,
+            // and all 16 asserted during admission. Never retain a hot vote.
+            const unsigned raw = v & 65535;
+            const bool ready = (v & 65536) != 0;
+            if (raw < 15000 || raw > 18000 ||
+                (!ready && (!active || !valid[j] || us - valid[j] >= 1000000))) {
                 fault = ((j+1) << 17) | v;
                 if (active || us > 30000000) return stop(bus, 4);
                 warm = 0;
                 return;
             }
-            fresh |= v != samples[j];
-            samples[j] = v;
+            if (ready) valid[j] = us;
+            else ++grace;
+            if (raw < low) low = raw;
+            if (raw > high) high = raw;
+            if (ready && raw != samples[j]) {
+                fresh = true;
+                changed[j] = us;
+                samples[j] = raw;
+            }
+            if (us - changed[j] >= 2000000) {
+                fault = ((j+1) << 17) | v;
+                return stop(bus, 5);
+            }
         }
         fault = 0;
-        if (fresh) changed = us;
-        if (us - changed >= 2000000) return stop(bus, 5);
         if (active) {
             for (unsigned i = 4; i <= 6; ++i)
                 if (bus.read(i) != vote) return stop(bus, 8);
