@@ -724,6 +724,19 @@ c++ -std=c++17 -Wall -Wextra -Werror kits/rothko/test_lvts.cpp -o test-lvts
 
 Android 输入能力位同时将音量加映射到 GPIO 键和 KPD 的第 0 位。设备树 GPIO 196 低电平有效。PMIC 提供电源与音量减。接入 HID 时需避免重复上报音量加。
 
+### Android A 的双功放配置和面板识别
+
+本机 `panel_info` 返回 `n12_36_02_0b_dsc_cmd`。设备树中另一块 N12 42 面板未被选中。显示控制器为 DSI0，基址 0x1420a000。亮度通道是 `mediatek,disp-leds` 的 lcd-backlight，led-mode=4，逻辑和硬件上限均为 16383。音量加可走 GPIO196。MT6363 位于 SPMI 0x1cc04000 的 SID 4，power 子节点对应 Linux 键值 116，home 为 114，即音量减。参考 [MT6363 寄存器表](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/include/linux/mfd/mt6363/registers.h) 和 [PMIC 按键驱动](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/input/keyboard/mtk-pmic-keys.c)。此型号有独立的松开中断，尚未校验 XNU 中的按下与松开配对。
+
+`python scripts/entry/aw_acf.py PRIVATE/aw882xx_acf.bin` 只在内存中检查配置，亦可将文件名替换为 `-` 读取二进制标准输入。布局及分段 CRC8 参考 [AW 数据结构](https://github.com/torvalds/linux/blob/master/sound/soc/codecs/aw88395/aw88395_data_type.h) 和 [AW 校验逻辑](https://github.com/torvalds/linux/blob/master/sound/soc/codecs/aw88395/aw88395_lib.c)。使用机内配置回放得到 ACF 版本 1，共 3368 字节，10 段全部通过 CRC8。索引 0 和 1 各有 4 个带头寄存器配置和 1 个监测段。描述符使用默认设备匹配方式，物理地址来自本机设备树。
+
+| I²C0 地址 | 声道索引 | 驱动公布的 Re 允许范围 | Android 监测 |
+| --- | --- | --- | --- |
+| 0x34 | 0 | 5000–7500 mΩ | 开启 |
+| 0x35 | 1 | 6000–8000 mΩ | 开启 |
+
+两路 `monitor` 均为 1，但启动日志同时报告两路 DC 保护关闭。当前 XNU 未驱动功放、未切换 GPIO106 或写入 ACF。上述范围是校准约束，不能代替实测阻抗。输出前仍需核实每路阻抗、DC 保护、DSP 监控、温度和限幅行为。
+
 ### WinUSB 上的 OpenSSH 传输测试
 
 `python drivers/RothkoRamMedia/Test/test_usb_ssh.py` 在本地模拟 USB 对端，检查握手、重传、重复包、窗口、序号回绕和连接终止。`scripts/entry/usb_ssh.py` 是独占 WinUSB 数据接口的实验性 OpenSSH ProxyCommand，只连接本机实验链路的固定 SSH 端口。其小型 TCP 客户端用于短距离直连，按序接收，最多四个在途分段，无窗口扩展，不提供路由。认证、主机密钥验证和加密由本机 OpenSSH 负责，客户端不接受密钥内容或密码参数。

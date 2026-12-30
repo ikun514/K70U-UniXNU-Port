@@ -1382,11 +1382,12 @@ next_action = ["Identify the modem transport and service boundary."]
 id = "audio"
 status = "planned"
 components = []
-paths = ["dts/rothko.dts", "proprietary-files.txt"]
+paths = ["dts/rothko.dts", "proprietary-files.txt", "scripts/entry/aw_acf.py", "drivers/RothkoRamMedia/Test/test_aw_acf.py"]
 inputs = ["Board codec, DSP and speaker routing"]
 configuration = ["No audio driver selected."]
 procedure = ["Trace the playback path and required power sequencing."]
 findings = [
+  "Private AW ACF v1 contains 10 CRC-checked sections, including two monitor sections. Both Android monitors enabled. Android reports DC protection disabled. No XNU amplifier output.",
   "MT6989 plus MT6681 and two AW882xx smart amplifiers on the Android device. Preserve board-specific ACF, monitor, temperature, excursion and current protections before enabling output.","No audio driver selected."]
 completion = ["Demonstrate controlled output and stream teardown."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
@@ -1394,7 +1395,7 @@ next_action = ["Trace the playback path and required power sequencing."]
 
 [[area]]
 id = "power"
-status = "host-verified"
+status = "device-verified"
 components = ["MtkCpuFreq"]
 paths = ["drivers/MtkCpuFreq/**", "dts/rothko.dts", "kits/rothko/Lvts.h", "kits/rothko/test_lvts.cpp", "kits/rothko/BoardMeters.h", "kits/rothko/test_meters.cpp"]
 inputs = ["Battery gauge, charger, thermal and CPU clocks"]
@@ -1407,8 +1408,8 @@ findings = [
   "Android has three mtk-cpufreq-hw policy domains (0, 4, 7) and four MT6989 LVTS windows. MT6991 offsets and raw calibration do not transfer.",
   "Keep the MTK watchdog mode and length. Early sparse Data boots share the original renewal counter, deadline and minimum 10 s interval between I/O and launchd.","Old fixed frequency requests are disabled."]
 completion = ["Verify telemetry, thermal response and resume separately."]
-limits = ["No iOS 27.2.1 device evidence for this area."]
-next_action = ["Verify MCU controller power and live measurement validity before applying a thermal policy."]
+limits = ["Read-only MCU and CPU firmware telemetry. No verified frequency control, thermal governor or resume."]
+next_action = ["Measure effective clocks independently from firmware votes. Verify sensor freshness and firmware policy before frequency changes."]
 evidence = [
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ec4ccd0b061763b0c0bdb5aceb8337b2d0afc912", result = "K70U-F46an/boot.lab.bin. Read three CPU LUT heads and 16 valid MCU LVTS channels via USB. Host conversion using local trims gave 34.813 to 37.576 degrees C. No clock or trip writes."},
   {kind = "host", reference = "docs/linux-build.md", revision = "ae96289ded96aa8b54185e9fcf0530a6f77521ac", command = "c++ -std=c++17 kits/rothko/test_lvts.cpp -o test-lvts && ./test-lvts", result = "Checked MT6989 channel routing, calibration mode and measurement conversion. All 32 calibration coefficients also matched a local Android replay."},
