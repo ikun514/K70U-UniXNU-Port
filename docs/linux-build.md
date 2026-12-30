@@ -376,6 +376,15 @@ F46ah 在稀疏卷的 CPU 合成测试中允许 SystemOS 成功读取进度参�
 
 F46bn 的可选扩容配置使用独立固件仓库 k70u-ios27 分支 ae66897，按该版 README 在干净的 DarwinBoot 上应用板级补丁并构建 RELEASE。打包指定 `--window-mib 2816 --lab-dram-12g` 和 `SILICIUM_UEFI-ae66897-release.fd`。回退后运行 `python scripts/entry/check_memory_window.py PMSG --window-mib 2816`，同时检查 EFI 排除区与 XNU 上限。旧版 2560 MiB 沿用 e759131。两个版本各自仅接受对应的固定跨度。
 
+F46bu 和 F46bw 的板级匹配如下。保留 `--lab-dram-12g --cpus 8`、布局和签名校验。切换配置必须使用匹配版本的 DarwinBoot 补丁，重新生成独立的 RELEASE 输出，避免旧的 RothkoRamDiskDxe 残留。将打包、镜像回读和现场检查三个步骤的 `--window-mib` 设为同一值。
+
+| 窗口 MiB | Silicium-Rothko 版本 | 第二段末地址（不含） | 扣除 DRAMC 后目标 MiB |
+|---|---|---|---|
+| 4160 | 13bc5be | 0x274000000 | 4096 |
+| 6208 | aa80428 | 0x2f4000000 | 6144 |
+
+镜像回读还将解包两个 FFS 驱动，检查协议 GUID 和标记。设备重回 Android A 后，用 `check_memory_window.py` 验证最终内存图与 XNU 首次读数，再用 `check_smp.py PMSG --cpus 8 --core-sample` 检查运行证据。对独立的 Data 复开检查可用 `check_varstore.py --after PREVIOUS_XID --diting DITING --validate-plists`。需要逐文件对比时加 `--compare PRIVATE_BASELINE`，对象或内容变化仍会返回失败。指纹只存在本机。
+
 对 12 GiB SMP 配置，可以在签名后使用固件独立构建时保存的 SHA-256 做回读。以下示例检查已封装的固件、稀疏 FAT、内存属性、空白 EFI 报告和核数。AVB 和设备端校验仍需分别执行。
 
 ```sh
@@ -916,6 +925,13 @@ IADD_IMM.i32 r3, r2, #0x100000
 python scripts/entry/test_offscreen.py
 python scripts/entry/check_offscreen.py PMSG --png gradient.png
 ```
+
+[rothko_gradient.metal](../scripts/entry/fixtures/rothko_gradient.metal) 是后续 NativeMetal AIR → NIR → Mesa Valhall 的最小计算对照。只使用 buffer(0)、二维全局线程号、整数运算和双像素存储。先在主机上对齐以下约定，再考虑连接 IOSurface。
+
+1. 在独立的 960 字节缓冲区中把每行 80 字节的有效载荷清零，在行内偏移 0 和 72 写小端 64 位保护字 `0x5a96c33c6996a55a`。从缓冲区首字节绑定，基址按 8 字节对齐。板上固定任务的对应起点是结果页偏移 0x200。
+2. 对入口 `rothko_gradient` 分派 8 × 12 × 1 个线程。检查 NIR 中的全局调用编号、无符号位运算、目标偏移 `80*y+8+8*x` 和两个连续 32 位分量。每个线程写两个像素，右侧像素的红色分量增加 16。目标后端负责实际 Valhall 描述符、寄存器和 CSF 编码。
+3. 等待队列完成、同步和缓存交接，再导出完整 960 字节。运行 `python scripts/entry/check_offscreen.py PMSG --compare-bgra CANDIDATE`，与一次完整的板上回读逐行比较。主机生成的候选只能验证布局与数学结果，不能证明 Metal 编译或执行。
+4. F46bw 起可同时指定 `--power held` 或 `--power released`。后者还要求空闲和关电的应答后计数均归零。对接 IOSurface 前需独立验证资源寿命、实际行距、访问权限、同步和失败回退。当前命令通道不接受外部着色器、地址或缓冲区。
 
 启用 `--lab-backlight` 时，`window_summary.py` 给出亮度命令前、返回后及下一次送帧后的 DSIPATH 和 DSIGATE 快照。MT6989 命令模式看 DBG6 低 16 位。0x8 表示等待 RDMA 提供帧数据。DSIPULSE 覆盖整个 submit 调用，包含寄存器检查和轮询，650000 ticks 只限制其中的轮询时间。电源、时钟门控和互斥器读数均为采样值。
 

@@ -1842,3 +1842,7 @@ F46bs 的 RELEASE FD SHA-256 为 87fa29f3fcf756f0fb4d19ba30fa5287371902477376657
 - 第 28.695 秒 CPU4 的 PERF_STATE 为 1222000 kHz，第 64.773 秒恢复 702000 kHz。只能证明请求生效。SSH exit=0。WinUSB 截取第 3、147 帧，后续第 331 帧。1500 和 512 两档上一次命令的回读均为 result=5，INTSTA=0xb5016。第 200 秒 AS0 phase=7、pinned=0、faults=0，CSF 3.6 phase=7、flags=0xf，Setup 在第 112 秒仍有样本。
 - F46ba、bb、bc 的旧日志重新按 MGS、MGV 配对，三次都停在 41。bb 和 bc 此前的步骤 43、44、45 依次为 0x100、0、1，步骤 20 为 0x3f。bd、bf 有相同的四项结果，随后进入 48，保留引用。依照 [gpufreq_v2.c](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/mediatek/gpufreq/v2/gpufreq_v2.c)，启用 GPUEB 时 active_sleep 由固件处理。AP 路径中 DVM、时钟和电源操作的先后顺序无法证明固件内的停点。
 - check_offscreen.py PMSG --power held 要求图像校验通过、复位中断 0x100、GPU 和 MMU 无待处理状态、AS0 和 MCU 复原，最后引用为 1/1。--power released 要求观察到 40、41、32、33、34 的状态和对应计数，验证 1/1 → 1/0 → 0/0。当前只有合成数据覆盖后者。window_summary.py 增加逐阶段投票、转换失败通道、首次排空和相邻非黑帧 pulse=3 的间隔。check_varstore.py --diting DITING --validate-plists 可独立解析设置字典，--compare 仍严格检查对象和内容，不豁免全局偏好变化。
+
+F46bv 第 764 秒 ADB、第 779 秒 Android A Enforcing，boot_b 全量回读一致，仅有 console-ramoops，无 pmsg。Data 13 个有效检查点，xid 6535 → 6784，四份偏好可解析，仅全局偏好的对象及内容变化。
+
+[2412052f](https://github.com/ikun514/Silicium-Rothko/commit/2412052fd5dd1071a0a4e4bad9ab04235b79f3ee) 新增固件主机测试，以真实 PublishBanks 验证完整发布顺序和 14 条拒绝路径。仅变更测试与说明。移植仓库新增 [Metal 对照任务](../scripts/entry/fixtures/rothko_gradient.metal) 与 960 字节逐行对照入口，见 [Linux 构建说明](linux-build.md#G720-离屏渐变与回读)。用 C++ 模拟线程号与向量类型，覆盖 16×16 超出有效区的分派，结果与 F46bu 实际回读和保护字一致。本机未用 Metal 编译器生成 AIR。

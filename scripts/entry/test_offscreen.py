@@ -2,7 +2,7 @@
 import unittest
 import zlib
 
-from check_offscreen import readback, png, check_power
+from check_offscreen import readback, png, check_power, compare_buffer
 
 
 def capture(rows):
@@ -38,6 +38,22 @@ class Gradient(unittest.TestCase):
         raw = capture(rows)
         rgb = readback(raw)
         self.assertEqual(len(rgb), 576)
+        guard = bytes.fromhex("5aa596693cc3965a")
+        data = bytearray()
+        for y in range(12):
+            data.extend(guard)
+            for x in range(16):
+                data.extend((240-y*16, y*20, x*16, 255))
+            data.extend(guard)
+        compare_buffer(rgb, data)
+        for pos in (0, 7, 8, 11, 79, 80, 482, 951, 959):
+            bad = data.copy()
+            bad[pos] ^= 1
+            with self.assertRaises(ValueError):
+                compare_buffer(rgb, bad)
+        for bad in (data[:-8], data+guard):
+            with self.assertRaises(ValueError):
+                compare_buffer(rgb, bad)
         self.assertEqual(rgb[-3:], bytes([240, 220, 64]))
         self.assertTrue(png(rgb, 1).startswith(b"\x89PNG"))
         for i in (0, 1, 2, 24, 49):

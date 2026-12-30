@@ -44,6 +44,21 @@ def readback(raw):
     return bytes(image)
 
 
+def compare_buffer(rgb, data):
+    """Compare the completed 960-byte Metal buffer with observed CSF pixels."""
+    if len(data) != 12*80 or len(rgb) != 12*16*3:
+        raise ValueError("unexpected gradient buffer extent")
+    guard = struct.pack("<Q", 0x5a96c33c6996a55a)
+    for y in range(12):
+        row = data[y*80:(y+1)*80]
+        if row[:8] != guard or row[-8:] != guard:
+            raise ValueError(f"damaged guard on row {y}")
+        for x, (b, g, r, a) in enumerate(struct.iter_unpack("4B", row[8:-8])):
+            i = (y*16+x)*3
+            if a != 255 or rgb[i:i+3] != bytes((r, g, b)):
+                raise ValueError(f"candidate mismatch at ({x},{y})")
+
+
 def check_power(raw, expected):
     """Check a sealed F46bw or later capture after readback(raw)."""
     events = []
@@ -105,6 +120,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pmsg", type=Path)
     parser.add_argument("--power", choices=("held", "released"), help="also check F46bw reset and GPUEB counts")
+    parser.add_argument("--compare-bgra", type=Path, help="completed 12-row buffer with both guards")
     parser.add_argument("--png", type=Path)
     parser.add_argument("--scale", type=int, choices=(1, 8, 16, 32), default=1)
     args = parser.parse_args()
@@ -114,6 +130,11 @@ if __name__ == "__main__":
         if args.power:
             check_power(raw, args.power)
             print("GPU reset, AS0 and MCU verified, GPUEB references", args.power)
+        if args.compare_bgra:
+            if args.compare_bgra.stat().st_size != 960:
+                raise ValueError("expected a 960-byte buffer")
+            compare_buffer(rgb, args.compare_bgra.read_bytes())
+            print("Candidate matches all observed pixels and guards")
         if args.png:
             with args.png.open("xb") as out:
                 out.write(png(rgb, args.scale))
