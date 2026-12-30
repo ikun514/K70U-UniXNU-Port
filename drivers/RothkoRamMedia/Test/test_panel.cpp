@@ -10,9 +10,12 @@ struct Fake {
     unsigned bank[4][1024], layer[3][1024], writes[7], count, polls;
     unsigned mode, active, pulse, con, trigger;
     unsigned tickStep = 100;
+    unsigned fsm = 0;
     unsigned reg(unsigned b, unsigned off) { return bank[b][off / 4]; }
     unsigned ovl(unsigned j, unsigned off) { return layer[j][off / 4]; }
     unsigned dsi(unsigned off) {
+        if (off == 0x160) return fsm;
+        if (off == 0xd00) return 0x002c3909;
         if (off == 0) return trigger;
         if (off == 0x10) return con;
         if (off == 0x14) return mode;
@@ -88,7 +91,7 @@ struct Lamp : Fake {
     void start(unsigned value) {
         trigger = value;
         if (value && cmd == 0x00033902) {
-            assert(size == 0x8002 && !active);
+            assert(size == 0x8002 && !(active & (busy | 2)));
             packet = prev;
             if (!ignore) active = 2;
             ++triggered;
@@ -129,6 +132,24 @@ static void lights()
         assert(firmwareHandoff(panel, true));
         assert(submit(panel, true, true, true) && firmwareHandoff(panel));
     }
+    for (unsigned i = 0; i < 4; ++i) {
+        Lamp wait;
+        wait.active = 0x800a5014;
+        wait.fsm = i == 1 ? 0x800 : 0x01000008;
+        if (i == 2) wait.bank[1][0x20/4] = 1;
+        if (i == 3) wait.idleAfter = 3000;
+        bool drain = false;
+        const auto rc = setLight(wait, 148, hdr, flags, &drain);
+        assert(drain == (i == 0 || i == 3));
+        assert(wait.count == (drain ? 3u : 0u));
+        assert(rc == (i == 3 ? 5u : 3u));
+        assert(wait.triggered == (i == 3));
+    }
+    Lamp frame;
+    frame.active = 0x800a5014;
+    frame.fsm = 0x01000008;
+    assert(submit(frame, true, true) == 5);
+    assert(frame.polls*100 >= rdmaTicks && frame.polls*100 < rdmaTicks+300);
     Lamp timeout;
     timeout.ignore = true;
     assert(setLight(timeout, 149, hdr, flags) == 6 && !flags && timeout.triggered == 1);

@@ -110,6 +110,7 @@ FIELDS = {
     "GQUEUE": "extract terminated phase", "GRESULT": "marker sync guards",
     "GPIXEL": "pair first second",
     "DSIPATH": "stage start_status dbg6", "DSIGATE": "stage mutex_cg dis1",
+    "DSIDRAIN": "level armed dbg6",
     "DSIPULSE": "level state ticks",
     "DSILIGHT": "level result intsta", "DSIWAIT": "level result ticks",
     "CORECHECK": "cpu flags counters",

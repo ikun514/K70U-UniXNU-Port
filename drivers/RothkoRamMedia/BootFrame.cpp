@@ -372,9 +372,11 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
             unsigned header = 0, status = 0;
             live.lightSample(0);
             const auto lightStart = live.ticks();
-            unsigned rc = setLight(live, op, header, status);
+            bool drain = false;
+            unsigned rc = setLight(live, op, header, status, &drain);
             const auto lightTicks = live.ticks() - lightStart;
             live.lightSample(1);
+            rothkoTrace35("DSIDRAIN", lightLevel(op), drain, live.dsi(0x160));
             stopped = rc >= 3;
             __atomic_store_n(&lightHeader, header, __ATOMIC_RELAXED);
             __atomic_store_n(&lightStatus, status, __ATOMIC_RELAXED);

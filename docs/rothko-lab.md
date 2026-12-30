@@ -1779,3 +1779,9 @@ F46br 实机首轮使用 5fb62dc 打包、df5c7f6 的预链接内核，K70U-F46b
 ### F46bs 缩小单段映射并标记固件阶段
 
 [13bc5be](https://github.com/ikun514/Silicium-Rothko/commit/13bc5becdfd126116e6c8b503259f4237c560ade) 把第二段顶端收至 0x274000000，单段小于 4 GiB。窗口 4160 MiB、预期净值恰好 2^32 字节。保留 F46br 的排除校验。增加 W 阶段记录，P/M/F/1/2/G/A/D/E/X 分别定位发布入口、mblock、FDT、两段映射入口、发布完成、头部分配、排除验证、EBS 完成和入口跳转前。沿用已有 pmsg，仅在有效、未回绕、前缀不超过 4 KiB 且没有 F44 起点时追加，避免破坏上次 CRC。六项主机测试通过。
+
+### N12 送帧和背光探针
+
+F46bn 物理入口、交接、提交后和晚期的 DBG6/7 均为 0x01000008 / 1，DSI_START=1，INTSTA=0x800a5014，DISP1 互斥器 enable=0。按 [MT6989 mtk_dsi.c](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/drm/mediatek/mediatek_v2/mtk_dsi.c) 的命令状态解码，0x8 是 type-1 等待 RDMA 数据，等待 TE 为 0x800。历史 FRAME_DONE 和 TE 标志不能给当前帧定时。RothkoDisplayDxe 每次先启用三个互斥器再发 START 0→1，末尾保留 1。是否每帧都重新进入等待数据状态仍待验证。
+
+仅匹配原双层、命令头 0x002c3909、相同 INTSTA/DBG6 和 DISP1 互斥器已释放时，把送帧后对同一等待状态的观察缩到 16667 微秒，返回 5 仍为未证明完成。亮度实验在 START 置低后只补一次原有互斥器触发，用 DSIDRAIN 记录是否执行。等待 100 ms 上限不变，必须 BUSY 下降、寄存器与队列复核通过才允许 DCS。无 PHY、时钟或复位操作。主机 test_panel.cpp 覆盖等待数据、等待 TE、互斥器在用和延迟空闲，test_service_summary.py 八项通过。

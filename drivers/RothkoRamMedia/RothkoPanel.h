@@ -19,6 +19,7 @@ constexpr unsigned busy = 1U << 31;
 constexpr unsigned ticksPerUs = 13;
 constexpr unsigned handoffTicks = 50000 * ticksPerUs;
 constexpr unsigned submitTicks = 50000 * ticksPerUs;
+constexpr unsigned rdmaTicks = 16667 * ticksPerUs;
 constexpr unsigned idleTicks = 100000 * ticksPerUs;
 constexpr unsigned commandTicks = 20000 * ticksPerUs;
 
@@ -79,6 +80,14 @@ template<class Ports> bool firmwareHandoff(Ports &io, bool stopped = false)
            io.ovl(0, 0xe0) == 1 && ready(io, true, true);
 }
 
+// N12 inherited type-1 memory write, waiting on the upstream data path.
+// Old TE/FRAME_DONE bits are sticky. They cannot prove completion.
+template<class Ports> bool waitingData(Ports &io)
+{
+    return io.dsi(12) == 0x800a5014 && io.dsi(0x160) == 0x01000008 &&
+           io.dsi(0xd00) == 0x002c3909 && !io.reg(1, 0x20);
+}
+
 // N12 36 normal brightness range only. Do not enter peak HDR or panel-off.
 // One DCS transaction under the same lock as the next display submission.
 // MT6989 CMDQ0/1 are at 0xd00/0xd04, separate from VM command RAM.
@@ -87,7 +96,7 @@ constexpr unsigned lightLevel(unsigned op)
     return op == 147 ? 512 : op == 148 ? 1500 : op == 149 ? 3000 : 0;
 }
 
-template<class Ports> unsigned setLight(Ports &io, unsigned op, unsigned &header, unsigned &status)
+template<class Ports> unsigned setLight(Ports &io, unsigned op, unsigned &header, unsigned &status, bool *drain = nullptr)
 {
     const unsigned level = lightLevel(op);
     if (!level || !firmwareHandoff(io)) return 1;
@@ -98,6 +107,14 @@ template<class Ports> unsigned setLight(Ports &io, unsigned op, unsigned &header
     const unsigned size = io.dsi(0x60);
     io.start(0);
     io.barrier();
+    // START low alone did not retire the inherited type-1 command.
+    // Supply a single mutex trigger without immediately queuing another
+    // memory write. This never substitutes for BUSY falling before DCS.
+    if (drain && waitingData(io) && firmwareHandoff(io, true)) {
+        *drain = true;
+        for (unsigned b = 0; b < 3; ++b) io.enable(b);
+        io.barrier();
+    }
     // MT6989 mtk_dsi_poll_for_idle allows 100000 one-us polls. Bound
     // wall time as well, since MMIO and preemption add to each interval.
     const auto begin = io.ticks();
@@ -109,7 +126,8 @@ template<class Ports> unsigned setLight(Ports &io, unsigned op, unsigned &header
         for (unsigned spin = 0; io.ticks() - now < ticksPerUs; ++spin)
             if (spin == 1024) return 3; // stalled counter, never send DCS
     }
-    if (status & busy) return 3;
+    if ((status & busy) || !firmwareHandoff(io, true) || io.dsi(0xd00) != header ||
+        io.dsi(0xd04) != prev) return 3;
     // INTSTA is write-zero-to-clear. Consume only an old CMD_DONE.
     if (status & 2) io.dsiWrite(12, status & ~2u);
     io.barrier();
@@ -196,6 +214,7 @@ template<class Ports> unsigned submit(Ports &io, bool inheritedBusy = false, boo
     } else if (!ready(io, inheritedBusy)) return 0;
     bool initial = (io.dsi(12) & busy) != 0;
     if (initial && !inheritedBusy) return 0;
+    const bool dataWait = firmware && initial && waitingData(io);
     for (unsigned b = 0; b < 3; ++b) io.enable(b);
     io.barrier();
     io.start(0);
@@ -208,7 +227,13 @@ template<class Ports> unsigned submit(Ports &io, bool inheritedBusy = false, boo
         if (io.dsi(12) & busy) rise = true;
         else if (initial) return 4; // Observed a fall without a new rising edge.
         else if (rise) return 3;
-        if (!(i & 63) && io.ticks() - start >= submitTicks) break;
+        if (!(i & 63)) {
+            const auto elapsed = io.ticks() - start;
+            // Bound observation of the unchanged inherited wait to one
+            // 60 Hz period. Result 5 still explicitly means unconfirmed.
+            if (elapsed >= submitTicks ||
+                (dataWait && elapsed >= rdmaTicks && waitingData(io))) break;
+        }
     }
     if (initial) return 5; // No completion evidence. Never retry in this call.
     return rise ? 2 : 1;
