@@ -176,6 +176,8 @@ FIELDS = {
     "EFIRUN": "base bytes aligned_bytes", "EFISPAN": "base bytes measured",
     "EFIHOLE": "index base bytes",
     "MEMORY": "call max_bytes available_pages",
+    "RAMBEGIN": "target free_pages start_us", "RAMCHECK": "acquired written checked",
+    "RAMBANK": "first second min_free", "RAMEND": "fault free_pages elapsed_us",
     "SERVICES": "call checked present", "CPUS": "requested secondaries timers",
     "BIND": "owner readonly mount_device", "POLICY": "selected_device trust apple_autherr",
     "ROOT": "rootdev", "AUTH": "apfs_errno owner_authorized rootdev", "ACCEPT": "rootdev",

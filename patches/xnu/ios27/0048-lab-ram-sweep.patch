@@ -1,0 +1,118 @@
+diff --git a/osfmk/vm/vm_resident.c b/osfmk/vm/vm_resident.c
+--- a/osfmk/vm/vm_resident.c
++++ b/osfmk/vm/vm_resident.c
+@@ -8763,4 +8763,114 @@ vm_page_alloc_list(vm_size_t page_count, kma_flags_t flags, vm_page_t *list)
+ }
++
++#if DEVELOPMENT && defined(ROTHKO_24B156) && defined(ROTHKO_BOOT_TRACE)
++/* Called once by the timed lab worker. Only pages returned by XNU are
++ * mapped. Never walk physical ranges or borrow an existing mapping. */
++extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++void rothkoRamSweep(void);
++
++static uint64_t
++rothko_sweep_us(void)
++{
++	uint64_t ns;
++	absolutetime_to_nanoseconds(mach_absolute_time(), &ns);
++	return ns / 1000;
++}
++
++void
++rothkoRamSweep(void)
++{
++	enum { batch = 1024, target = 5 * 262144, reserve = 384 * 1024 };
++	vm_page_t pages = VM_PAGE_NULL;
++	unsigned acquired = 0, written = 0, checked = 0, first = 0, second = 0, fault = 0;
++	unsigned low = os_atomic_load(&vm_page_free_count, relaxed);
++	uint64_t start = rothko_sweep_us();
++
++	rothkoTrace35("RAMBEGIN", target, low, start);
++	if (max_mem != 7680ULL << 20 || PAGE_SIZE != 4096) {
++		fault = 1;
++		goto out;
++	}
++	while (acquired < target) {
++		unsigned count = os_atomic_load(&vm_page_free_count, relaxed);
++		low = MIN(count, low);
++		if (count < reserve + batch || rothko_sweep_us() - start >= 26000000) {
++			fault = 2;
++			goto out;
++		}
++		vm_page_t chunk = VM_PAGE_NULL;
++		if (vm_page_alloc_list(batch, KMA_NOPAGEWAIT, &chunk) != KERN_SUCCESS) {
++			fault = 3;
++			goto out;
++		}
++		while (chunk) {
++			vm_page_t m = chunk;
++			chunk = m->vmp_snext;
++			m->vmp_snext = pages;
++			pages = m;
++			acquired++;
++		}
++	}
++
++	/* Keep every page until the second traversal to expose aliasing.
++	 * Use the physical word address to distinguish every 64-bit slot. */
++	for (unsigned pass = 0; pass < 2; pass++) {
++		unsigned i = 0;
++		for (vm_page_t m = pages; m; m = m->vmp_snext, i++) {
++			if (!(i % batch)) {
++				unsigned count = os_atomic_load(&vm_page_free_count, relaxed);
++				low = MIN(count, low);
++				if (count < reserve || rothko_sweep_us() - start >= 26000000) {
++					fault = 4;
++					goto out;
++				}
++			}
++			ppnum_t pn = VM_PAGE_GET_PHYS_PAGE(m);
++			uint64_t pa = (uint64_t)pn << 12;
++			if (pa < 0x144000000ULL || pa >= 0x32a000000ULL ||
++			    (pa >= 0x1be000000ULL && pa < 0x1c2000000ULL) ||
++			    !pmap_valid_page(pn)) {
++				fault = 5;
++				goto out;
++			}
++			volatile uint64_t *words = (volatile uint64_t *)phystokv(pa);
++			uint64_t seed = (pa >> 3) * 0x9e3779b97f4a7c15ULL;
++			for (unsigned j = 0; j < 512; j++, seed += 0x9e3779b97f4a7c15ULL) {
++				uint64_t value = seed ^ 0xa55aa55a5aa55aa5ULL;
++				if (!pass) {
++					words[j] = value;
++				} else if (words[j] != value) {
++					fault = 6;
++					goto out;
++				} else {
++					words[j] = 0;
++				}
++			}
++			if (!pass) {
++				written++;
++			} else {
++				checked++;
++				if (pa < 0x1be000000ULL) {
++					first++;
++				} else {
++					second++;
++				}
++			}
++		}
++		if (i != target) {
++			fault = 7;
++			goto out;
++		}
++	}
++out:
++	rothkoTrace35("RAMCHECK", acquired, written, checked);
++	rothkoTrace35("RAMBANK", first, second, low);
++	if (pages) {
++		vm_page_free_list(pages, FALSE);
++	}
++	rothkoTrace35("RAMEND", fault, os_atomic_load(&vm_page_free_count, relaxed),
++	    rothko_sweep_us() - start);
++}
++#endif
+
+ void
+ vm_page_set_offset(vm_page_t page, vm_object_offset_t offset)

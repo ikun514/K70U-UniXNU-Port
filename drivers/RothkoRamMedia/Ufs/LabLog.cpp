@@ -950,6 +950,15 @@ static void answer(Ecm &e, uint8_t *image)
 
 // Service control requests independently of ACM DTR and boot trace frequency.
 // Freeze a second copy for the duration of a transfer. Never wait for the host.
+#if defined(ROTHKO_LAB_RAM_SWEEP)
+extern "C" void rothkoRamSweep(void);
+static void sweepWorker(void *, wait_result_t)
+{
+    rothkoRamSweep();
+    thread_terminate(current_thread());
+}
+#endif
+
 static void ecmWorker(void *, wait_result_t)
 {
 #if defined(ROTHKO_LAB_METERS)
@@ -970,11 +979,25 @@ static void ecmWorker(void *, wait_result_t)
     if (image) setPreview(reinterpret_cast<uint16_t *>(image + Ecm::bytes));
     const auto begin = rothkoTraceUsec();
     bool hello = false;
+#if defined(ROTHKO_LAB_RAM_SWEEP)
+    bool sweepStarted = false;
+#endif
 #if defined(ROTHKO_LAB_IP)
     rothkoHex32("NIP", rothkoNetStart());
 #endif
     while (__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) && !frozen()) {
         const auto start = rothkoTraceUsec();
+#if defined(ROTHKO_LAB_RAM_SWEEP)
+        if (!sweepStarted && start-begin >= 10000000 && start-begin < 15000000 && timedPilot()) {
+            sweepStarted = true;
+            thread_t worker;
+            if (kernel_thread_start(sweepWorker, nullptr, &worker) == KERN_SUCCESS) {
+                thread_deallocate(worker);
+            } else {
+                rothkoTrace35("RAMEND", 8, 0, 0);
+            }
+        }
+#endif
 #if defined(ROTHKO_LAB_CPU_STEP)
         if (!trial.done && start-begin >= 3000000 && start-begin >= trial.next) {
             bus.origin = begin;

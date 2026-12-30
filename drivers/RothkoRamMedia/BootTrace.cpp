@@ -271,6 +271,10 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "CPUVOTE") || same(kind, "VOTELVT") || same(kind, "VOTERAW")) {
         static unsigned votes;
         if (next(votes) > 12) return 0;
+    } else if (same(kind, "RAMBEGIN") || same(kind, "RAMCHECK") ||
+               same(kind, "RAMBANK") || same(kind, "RAMEND")) {
+        static unsigned sweepEvents;
+        if (next(sweepEvents) > 8) return 0;
     } else if (same(kind, "CORECHECK")) {
         static unsigned checks;
         if (a >= 8 || next(checks) > 8) return 0;
