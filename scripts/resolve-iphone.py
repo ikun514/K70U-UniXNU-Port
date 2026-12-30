@@ -58,6 +58,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0041-reopen-data.patch",
     "patches/xnu/ios27/0042-panel-wcomb.patch",
     "patches/xnu/ios27/0043-usb-owner-service.patch",
+    "patches/xnu/ios27/0044-usb-service-trace.patch",
 )
 
 

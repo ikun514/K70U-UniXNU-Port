@@ -12,6 +12,11 @@
 #include <libkern/OSKextLib.h>
 #include <mach/kmod.h>
 #include "FocalTechStream.h"
+#include "UfsConfig.h"
+#if defined(ROTHKO_LAB_KEYS)
+#include "BoardKeys.h"
+extern "C" vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
+#endif
 
 extern "C" {
 extern kmod_info_t g_kernel_kmod_info;
@@ -33,8 +38,21 @@ constexpr uint8_t digitizer[] = {
     0x05, 1, 0x26, 0xff, 0x7f, 0x75, 16, 0x95, 2, 0x09, 0x30, 0x09, 0x31, 0x81, 2,
     0xc0, 0x05, 0x0d, 0x09, 0x54, 0x25, 1, 0x75, 8, 0x95, 1, 0x81, 2, 0xc0
 };
+#if defined(ROTHKO_LAB_KEYS)
+// Keyboard application for BackBoard matching. Only report 2 is sent.
+// Bit 0 is padding. There is no Home button on N12.
+constexpr uint8_t keyboard[] = {
+    0x05,1,0x09,6,0xa1,1,0x85,1,
+    0x05,7,0x19,0xe0,0x29,0xe7,0x15,0,0x25,1,0x75,1,0x95,8,0x81,2,
+    0x75,8,0x95,1,0x81,3,0x19,0,0x29,0x65,0x25,0x65,0x95,6,0x81,0,
+    0x85,2,0x05,0x0c,0x15,0,0x25,1,0x75,1,0x95,1,0x81,3,
+    0x09,0x30,0x09,0xe9,0x09,0xea,0x95,3,0x81,2,
+    0x75,4,0x95,1,0x81,3,0xc0
+};
+#endif
 struct Bus {
     volatile uint32_t *regs;
+    uint16_t read16(unsigned off) const { return reinterpret_cast<volatile uint16_t *>(regs)[off / 2]; }
     uint32_t read(unsigned off) const { return regs[off / 4]; }
     void write(unsigned off, unsigned value) {
         regs[off / 4] = value;
@@ -72,6 +90,57 @@ class NativeHidInput : public IOHIDDevice {
     RothkoFT::Finger finger = {};
     unsigned polls = 0, reads = 0, reports = 0, errors = 0;
     unsigned bindings = 0, samples = 0;
+#if defined(ROTHKO_LAB_KEYS)
+    Bus pmic = {}, keypad = {};
+    RothkoKeys::State buttons = {};
+    bool keysReady = false;
+    unsigned keyFailures = 0;
+    uint8_t delivered = 0;
+    void sendKeys(uint8_t mask)
+    {
+        if (mask == delivered || !(bindings & 6)) return;
+        uint8_t report[2] = {2, mask};
+        auto *buf = IOBufferMemoryDescriptor::withBytes(report, sizeof(report), kIODirectionNone);
+        IOReturn rc = buf ? handleReport(buf, kIOHIDReportTypeInput, 0) : kIOReturnNoMemory;
+        if (buf) buf->release();
+        rothkoTrace35("KEYSEND", mask, rc, polls);
+        if (!rc) { delivered = mask; ++reports; }
+    }
+    void pollKeys()
+    {
+        if (!(polls % 500)) {
+            unsigned found = children(this, 4);
+            if (!polls || found != bindings) rothkoTrace35("KEYHID", 4, found, polls);
+            bindings = found;
+        }
+        ++polls;
+        if (!keysReady && keyFailures < 8) {
+            uint8_t old = 0, actual = 0, stale = 0;
+            keysReady = RothkoKeys::read(pmic, RothkoKeys::enable, old) &&
+                ((old & RothkoKeys::owned) == RothkoKeys::owned || RothkoKeys::write(pmic, RothkoKeys::enable, old | RothkoKeys::owned)) &&
+                RothkoKeys::read(pmic, RothkoKeys::enable, actual) && (actual & RothkoKeys::owned) == RothkoKeys::owned &&
+                RothkoKeys::read(pmic, RothkoKeys::status, stale) && RothkoKeys::write(pmic, RothkoKeys::status, stale);
+            rothkoTrace35("KEYHID", 5, keysReady, (old << 8) | actual);
+            if (!keysReady) ++keyFailures;
+        }
+        uint8_t edges = 0;
+        if (keysReady) {
+            if (!RothkoKeys::read(pmic, RothkoKeys::status, edges) || !RothkoKeys::write(pmic, RothkoKeys::status, edges)) {
+                edges = 0;
+                if (++keyFailures == 8) {
+                    keysReady = false;
+                    edges = 0x18; // Release held PMIC keys if sampling stops.
+                    rothkoTrace35("KEYHID", 6, keyFailures, polls);
+                }
+            } else keyFailures = 0;
+        }
+        const int volume = RothkoKeys::volumeUp(gpio, keypad);
+        if (polls == 1 || !(polls % 1000))
+            rothkoTrace35("KEYSCAN", polls, (gpio.read(0x480) >> 16) & 15, volume + 1);
+        buttons.sample(edges, volume, [this](uint8_t mask) { sendKeys(mask); });
+        sendKeys(buttons.held);
+    }
+#endif
     static uint64_t octets(const uint8_t *p)
     {
         uint64_t value = 0;
@@ -129,26 +198,48 @@ class NativeHidInput : public IOHIDDevice {
         auto *self = OSDynamicCast(NativeHidInput, owner);
         if (!self || self->isInactive()) return;
         if (!rothkoPresentationCount()) { timer->setTimeoutMS(250); return; }
+#if defined(ROTHKO_LAB_KEYS)
+        if (self->isKeyboard) {
+            self->pollKeys();
+            timer->setTimeoutMS(8);
+            return;
+        }
+#endif
         self->poll();
         if (self->errors >= 8) { rothkoTrace35("FTHID", 5, self->errors, self->reads); return; }
         timer->setTimeoutMS(8);
     }
 public:
     Bus spi = {}, gpio = {};
+    bool isKeyboard = false;
     IOWorkLoop *getWorkLoop() const override { return loop; }
-    OSString *newTransportString() const override { return OSString::withCString("SPI"); }
-    OSString *newProductString() const override { return OSString::withCString("Rothko FT3683"); }
+    OSString *newTransportString() const override { return OSString::withCString(isKeyboard ? "Built-In" : "SPI"); }
+    OSString *newProductString() const override { return OSString::withCString(isKeyboard ? "Rothko Buttons" : "Rothko FT3683"); }
     IOReturn newReportDescriptor(IOMemoryDescriptor **out) const override
     {
         if (!out) return kIOReturnBadArgument;
+#if defined(ROTHKO_LAB_KEYS)
+        if (isKeyboard) {
+            *out = IOBufferMemoryDescriptor::withBytes(keyboard, sizeof(keyboard), kIODirectionNone);
+            return *out ? kIOReturnSuccess : kIOReturnNoMemory;
+        }
+#endif
         *out = IOBufferMemoryDescriptor::withBytes(digitizer, sizeof(digitizer), kIODirectionNone);
         return *out ? kIOReturnSuccess : kIOReturnNoMemory;
     }
     bool start(IOService *provider) override
     {
+#if defined(ROTHKO_LAB_KEYS)
+        if (isKeyboard) {
+            pmic.regs = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x1cc04000, 4096));
+            keypad.regs = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x1c00e000, 4096));
+            if (!pmic.regs || !keypad.regs) return false;
+        }
+#endif
         loop = IOWorkLoop::workLoop();
         if (!loop || !setProperty("HIDDefaultBehavior", true) || !setProperty("Built-In", true) ||
-            !setProperty("DisplayIntegrated", true) || !setProperty("DigitizerCollectionDispatch", true) ||
+            (!isKeyboard && (!setProperty("DisplayIntegrated", true) ||
+                             !setProperty("DigitizerCollectionDispatch", true))) ||
             !IOHIDDevice::start(provider)) return false;
         source = IOTimerEventSource::timerEventSource(this, tick);
         if (!source || loop->addEventSource(source) != kIOReturnSuccess) {
@@ -190,15 +281,22 @@ void rothkoStartTouch(volatile uint32_t *spi, volatile uint32_t *gpio)
     auto rc = OSMetaClass::postModLoad(token);
     rothkoTrace35("FTHID", 2, rc, 0);
     if (rc != kOSReturnSuccess) return;
-    auto *dev = new NativeHidInput;
-    if (!dev) return;
-    dev->spi.regs = spi;
-    dev->gpio.regs = gpio;
-    bool attached = dev->init() && dev->attach(parent);
-    bool ready = attached && dev->start(parent);
-    rothkoTrace35("FTHID", 3, ready, attached);
-    if (!ready) {
-        if (attached) dev->detach(parent);
-        dev->release();
-    }
+    auto publish = [&](bool keys) {
+        auto *dev = new NativeHidInput;
+        if (!dev) return;
+        dev->isKeyboard = keys;
+        dev->spi.regs = spi;
+        dev->gpio.regs = gpio;
+        bool attached = dev->init() && dev->attach(parent);
+        bool ready = attached && dev->start(parent);
+        rothkoTrace35(keys ? "KEYHID" : "FTHID", 3, ready, attached);
+        if (!ready) {
+            if (attached) dev->detach(parent);
+            dev->release();
+        }
+    };
+    publish(false);
+#if defined(ROTHKO_LAB_KEYS)
+    publish(true);
+#endif
 }

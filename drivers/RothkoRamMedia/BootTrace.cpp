@@ -310,6 +310,12 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         // report counts just because down/up traces reached their limit.
         static unsigned scans;
         if (next(scans) > 21) return 0;
+#if defined(ROTHKO_LAB_KEYS)
+    } else if (same(kind, "KEYHID") || same(kind, "KEYSCAN") || same(kind, "KEYSEND")) {
+        static unsigned keys, scans, sent;
+        if (same(kind, "KEYHID") ? next(keys) > 24 :
+            same(kind, "KEYSCAN") ? next(scans) > 48 : next(sent) > 96) return 0;
+#endif
     } else if (same(kind, "FTHID") || same(kind, "FTRX") || same(kind, "FTSEND")) {
         static unsigned input;
         if (next(input) > 96) return 0;
@@ -322,6 +328,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "SSHLOAD")) {
         static unsigned mounts;
         if (next(mounts) > 5) return 0;
+    } else if (same(kind, "SSHSTART") || same(kind, "SSHEXIT") || same(kind, "SSHLOOK")) {
+        static unsigned jobs;
+        if (next(jobs) > 96) return 0;
 #endif
     } else if (same(kind, "MCPY") || same(kind, "MTAIL")) {
         static unsigned presentation;
@@ -409,7 +418,11 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 #if defined(ROTHKO_LIVE_ACM)
     // No raw pmsg, pointer fields, names or data supplied by applications.
 #if defined(ROTHKO_USB_SERVER)
-    if (same(kind, "SSHLOAD")) liveEvent(kind, unsigned(a), unsigned(b));
+    if (same(kind, "SSHLOAD") || same(kind, "SSHSTART") || same(kind, "SSHEXIT"))
+        liveEvent(kind, unsigned(a), unsigned(b));
+#endif
+#if defined(ROTHKO_LAB_KEYS)
+    if (same(kind, "KEYHID") || same(kind, "KEYSEND")) liveEvent(kind, unsigned(a), unsigned(b));
 #endif
     bool sendCpus = same(kind, "CPUS");
 #if defined(ROTHKO_SPARSE_VAR)
@@ -747,6 +760,12 @@ extern "C" void rothkoLookupClass(const char *path)
     if (!rest) rest = strip(path, "/");
     if (!rest) return;
     unsigned group = 0;
+#if defined(ROTHKO_USB_SERVER)
+    unsigned probe = same(rest, "var/ngpu/bin/dropbear") ? 1 :
+        same(rest, "var/db/rothko-ssh/keys/server.log") ? 2 :
+        same(rest, "System/Library/xpc/launchd.plist") ? 3 : 0;
+    if (probe) rothkoTrace35("SSHLOOK", probe, current(calls), rothkoTraceUsec());
+#endif
     if (under(rest, "var/db/com.apple.xpc.launchd")) group = 1;
     else if (under(rest, "var/log")) group = 2;
     else if (under(rest, "var/run")) group = 3;
