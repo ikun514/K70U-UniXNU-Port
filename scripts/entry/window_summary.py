@@ -2,6 +2,7 @@
 import argparse
 from collections import defaultdict
 from pathlib import Path
+from statistics import median
 
 from boot_trace import START, decode
 
@@ -61,6 +62,21 @@ def summary(data):
                f"at {elapsed(visible[0])}..{elapsed(visible[-1])}")
     reads = rows["MREAD"]
     yield f"MREAD samples={len(reads)} mismatched_samples={sum(int(r['different']) != 0 for r in reads)}"
+
+    # A trace may sample only every 128th commit after the first 48.
+    # Only compare consecutive successful commits, across a single timer wrap.
+    checked = {r["sequence"] for r in reads}
+    gaps = defaultdict(list)
+    for prev, cur in zip(commits, commits[1:]):
+        if (int(cur["sequence"]) != int(prev["sequence"]) + 1
+                or not int(prev["pulse"]) or not int(cur["pulse"])
+                or "us32" not in prev or "us32" not in cur):
+            continue
+        delta = (int(cur["us32"]) - int(prev["us32"])) & 0xffffffff
+        gaps[cur["sequence"] in checked].append(delta)
+    for has_read, samples in sorted(gaps.items()):
+        yield (f"Commit intervals readback_observed={has_read} samples={len(samples)} "
+               f"median_ms={median(samples)/1000:.3f}")
 
     starts = {r["pid"]: r for r in rows["APPSTART"] if r["role"] == "Setup"}
     live = {r["pid"]: r for r in rows["LIVE"] if r["role"] == "Setup"}

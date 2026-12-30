@@ -994,6 +994,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Compare median observed commit intervals before attributing visible lag to input. Intervals include producer wait and display work, not just copy time.",
   "Stream the MREAD sequence and mismatch count and retain sparse late MCOMMIT observations.",
   "F46s uses the MCOMMIT ticket as a microsecond stamp and separates successful submissions from nonblack ones.",
   "F46p transport failure preceded the five display client page faults. Their individual backing blocks were not sampled.",
@@ -1688,6 +1689,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "Summarize adjacent successful presentation intervals separately for frames with and without recorded readback. Exclude sequence gaps.",
   "Decode CRX and CTX connected lanes separately from active LRX and LTX. G4GOOD follows successful readback.",
   "Report peak VARPAGES and the largest observed NOSPACE count with first time since boot.",
   "Alternate live CPU slots to leave TX space for VARPAGES. Preserve both pmsg samples. IOFEED identifies ACTIVE renewals caused by SystemOS progress.",
