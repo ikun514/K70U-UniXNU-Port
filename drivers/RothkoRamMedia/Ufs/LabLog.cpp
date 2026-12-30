@@ -6,7 +6,9 @@
 #if defined(ROTHKO_USB_SERVER)
 extern "C" int native_ram_block_gpu_addon(const uint8_t **data, uint64_t *size)
 {
-    static const uint8_t ownerFiles[] = {
+    // Keep the compressed payload in a non-executable, resident section.
+    // Growing __TEXT forces the prelinker to relocate all native rodata.
+    static const uint8_t ownerFiles[] __attribute__((section("__DATA,__usb_owner"))) = {
 #include "UsbOwner.inc"
     };
     *data = ownerFiles;
