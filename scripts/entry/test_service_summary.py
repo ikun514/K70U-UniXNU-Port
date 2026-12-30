@@ -39,6 +39,16 @@ class ServiceSummary(unittest.TestCase):
         self.assertIn("transaction_ms=unknown", replay(light, wait, light))
         self.assertIn("transaction_ms=unknown", replay(light, ("DSIWAIT", 1500, 3, 10)))
 
+    def test_light_path(self):
+        events = [("DSILIGHT", 512, 3, 0x800a5014), ("DSIPULSE", 512, 5, 650000)]
+        for i in range(3):
+            events += [("DSIPATH", i, ((i != 1) << 32) | 0x800a5014, 0x01000008),
+                       ("DSIGATE", i, 0, 0xe2f12332)]
+        text = replay(*events)
+        self.assertIn("after start=0 intsta=0x800a5014 cmd=0x8", text)
+        self.assertIn("DSIPULSE state=5 submit_ms=50.000", text)
+        self.assertIn("DSIPATH incomplete", replay(*events[:-1]))
+
     def test_launch_constraint(self):
         text = replay(("SSHLOAD", 3, 0, 5), ("SSHLOAD", 4, 1, 5),
                       ("SSHIMAGE", 4, 0, 22), ("SSHPOL", 22, 0, 2),

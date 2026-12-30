@@ -33,12 +33,27 @@ def backlight_summary(rows):
     matched = bool(waits) and list(map(key, lights)) == list(map(key, waits))
     if waits and not matched:
         yield "DSIWAIT incomplete or inconsistent timing records"
+    paths, gates, pulses = rows["DSIPATH"], rows["DSIGATE"], rows["DSIPULSE"]
+    stages = ["0", "1", "2"] * len(lights)
+    complete = (bool(lights) and [r["level"] for r in pulses] == [r["level"] for r in lights]
+                and all([r["stage"] for r in group] == stages for group in (paths, gates)))
+    if (paths or gates or pulses) and not complete:
+        yield "DSIPATH incomplete or inconsistent samples"
     for i, light in enumerate(lights):
         level, rc = key(light)
         status = int(light["intsta"], 0)
         elapsed = f"{int(waits[i]['ticks'])/13000:.3f}" if matched else "unknown"
         yield (f"DSILIGHT level={level} result={rc} busy={status >> 31 & 1} "
                f"intsta={status:#x} transaction_ms={elapsed}")
+        if complete:
+            for j, phase in enumerate(("before", "after", "resubmit"), 3*i):
+                state = int(paths[j]["start_status"])
+                gate = int(gates[j]["mutex_cg"])
+                yield (f"DSIPATH {phase} start={state>>32} intsta={state&0xffffffff:#x} "
+                       f"cmd={int(paths[j]['dbg6'])&0xffff:#x} mutex={gate>>32} "
+                       f"cg={gate&0xffffffff:#x} dis1={int(gates[j]['dis1']):#x}")
+            yield (f"DSIPULSE state={pulses[i]['state']} "
+                   f"submit_ms={int(pulses[i]['ticks'])/13000:.3f}")
 
 
 def service_summary(rows):
@@ -76,7 +91,7 @@ def summary(data):
         raise ValueError("expected one boot")
     tags = "K70PAN K70DAT KSTATE APPFAULT APPTRAP VMERR VRERR BIOERR UFSERR UTPEND".split()
     wanted = set(tags + "RESET WINDOW ACTIVE VARPAGES VARSTORE VARMNT RAMVAR MTU3 NOSPACE MCOMMIT MREAD MCPY MTAIL FBATTR APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
-    wanted.update("SSHLOAD SSHSTART SSHIMAGE SSHPOL SSHEXIT KEYHID KEYSEND DSILIGHT DSIWAIT".split())
+    wanted.update("SSHLOAD SSHSTART SSHIMAGE SSHPOL SSHEXIT KEYHID KEYSEND DSILIGHT DSIWAIT DSIPATH DSIGATE DSIPULSE".split())
     rows = defaultdict(list)
     for line in decode(data):
         tag, _, rest = line.partition(" ")

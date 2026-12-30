@@ -118,6 +118,15 @@ struct Ports {
         static_assert(sizeof(values) == sizeof(rothkoDisplayHandoff), "handoff register count");
         dump(stage, values);
     }
+#if defined(ROTHKO_LAB_BACKLIGHT)
+    // Reuse the handoff mappings. Read only, no W0C acknowledgements.
+    void lightSample(unsigned stage) {
+        const unsigned start = dsi(0), status = dsi(12), fsm = dsi(0x160);
+        const unsigned mutex = reg(1,0x20), cg = disp[0x100/4], power = spm[0xe9c/4];
+        rothkoTrace35("DSIPATH", stage, (uint64_t(start) << 32) | status, fsm);
+        rothkoTrace35("DSIGATE", stage, (uint64_t(mutex) << 32) | cg, power);
+    }
+#endif
     // Record only public geometry and fixed address classes. No framebuffer
     // contents, unknown physical addresses or acknowledgement writes.
     void inspect() {
@@ -361,19 +370,28 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
 #if defined(ROTHKO_LAB_BACKLIGHT)
         if (const unsigned op = __atomic_load_n(&pendingLight, __ATOMIC_ACQUIRE)) {
             unsigned header = 0, status = 0;
+            live.lightSample(0);
             const auto lightStart = live.ticks();
             unsigned rc = setLight(live, op, header, status);
             const auto lightTicks = live.ticks() - lightStart;
+            live.lightSample(1);
             stopped = rc >= 3;
             __atomic_store_n(&lightHeader, header, __ATOMIC_RELAXED);
             __atomic_store_n(&lightStatus, status, __ATOMIC_RELAXED);
             __atomic_store_n(&lightDetail, (lightLevel(op) << 8) | rc, __ATOMIC_RELEASE);
             rothkoTrace35("DSILIGHT", lightLevel(op), rc, status);
             rothkoTrace35("DSIWAIT", lightLevel(op), rc, lightTicks);
+            const auto before = live.ticks();
+            state = submit(live, true, true, stopped);
+            const auto duration = live.ticks() - before;
+            live.lightSample(2);
+            rothkoTrace35("DSIPULSE", lightLevel(op), state, duration);
             __atomic_store_n(&pendingLight, 0u, __ATOMIC_RELEASE);
-        }
+        } else
 #endif
-        state = submit(live, true, true, stopped);
+        {
+            state = submit(live, true, true, stopped);
+        }
 #if defined(ROTHKO_DISPLAY_AB)
         submitted = rothkoLaunchdTime();
 #endif
