@@ -2,7 +2,7 @@
 import unittest
 import zlib
 
-from check_offscreen import readback, png
+from check_offscreen import readback, png, check_power
 
 
 def capture(rows):
@@ -13,6 +13,21 @@ def capture(rows):
 
 
 class Gradient(unittest.TestCase):
+    def test_reference_order(self):
+        prefix = [("GREF", 31, 0, 0), ("GREF", 38, 1, 0), ("GREF", 39, 1, 1),
+                  ("GQUEUE", 2480, 1, 6), ("GRESET", 256, 0, 0),
+                  ("GASEND", 1, 0, 0), ("GQUIET", 63, 7, 0)]
+        held = prefix + [("GREF", 48, 1, 1)]
+        released = prefix + [("GREF", 40, 1, 1), ("GREF", 41, 1, 1),
+                             ("GREF", 32, 1, 0), ("GREF", 33, 1, 0), ("GREF", 34, 0, 0)]
+        check_power(capture(held), "held")
+        check_power(capture(released), "released")
+        for rows in (held, released[:-3], released[:-1], released + held,
+                     released[:-1] + [("GREF", 34, 1, 0)],
+                     released[:5] + [("GASEND", 1, 0, 1)] + released[6:]):
+            with self.assertRaises(ValueError):
+                check_power(capture(rows), "released")
+
     def test_capture(self):
         rows = [("GQUEUE", 2480, 1, 6), ("GRESULT", 0x4b37305543534631, 1, 4095)]
         for y in range(12):

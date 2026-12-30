@@ -44,6 +44,50 @@ def readback(raw):
     return bytes(image)
 
 
+def check_power(raw, expected):
+    """Check a sealed F46bw or later capture after readback(raw)."""
+    events = []
+    for line in decode(raw):
+        name, _, rest = line.partition(" ")
+        if name not in ("GREF", "GRESET", "GASEND", "GQUIET", "GQUEUE"):
+            continue
+        row = tuple(int(item.split("=")[1], 0) for item in rest.split())
+        events.append((name, row))
+
+    # The first three samples include two asynchronous requests. Only
+    # require the count for a given transition after its acknowledgement.
+    def take(name):
+        if not events or events[0][0] != name:
+            raise ValueError(f"missing or out-of-order {name}")
+        return events.pop(0)[1]
+
+    def refs(step, power, active):
+        observed, p, a = take("GREF")
+        if (observed != step or p not in (0, 1) or a not in (0, 1) or a > p or
+                (power is not None and p != power) or (active is not None and a != active)):
+            raise ValueError(f"unexpected references at step {step}")
+
+    refs(31, None, 0)
+    refs(38, 1, None)
+    refs(39, 1, 1)
+    take("GQUEUE")
+    if (take("GRESET") != (0x100, 0, 0) or take("GASEND") != (1, 0, 0) or
+            take("GQUIET") != (63, 7, 0)):
+        raise ValueError("incomplete reset, AS0 restoration or MCU shutdown")
+    if expected == "held":
+        refs(48, 1, 1)
+    elif expected == "released":
+        refs(40, 1, 1)
+        refs(41, 1, None)
+        refs(32, 1, 0)
+        refs(33, None, 0)
+        refs(34, 0, 0)
+    else:
+        raise ValueError("unknown power expectation")
+    if events:
+        raise ValueError("extra GPU transitions")
+
+
 def png(rgb, scale):
     def chunk(kind, data):
         return (struct.pack(">I", len(data)) + kind + data
@@ -60,11 +104,16 @@ def png(rgb, scale):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pmsg", type=Path)
+    parser.add_argument("--power", choices=("held", "released"), help="also check F46bw reset and GPUEB counts")
     parser.add_argument("--png", type=Path)
     parser.add_argument("--scale", type=int, choices=(1, 8, 16, 32), default=1)
     args = parser.parse_args()
     try:
-        rgb = readback(args.pmsg.read_bytes())
+        raw = args.pmsg.read_bytes()
+        rgb = readback(raw)
+        if args.power:
+            check_power(raw, args.power)
+            print("GPU reset, AS0 and MCU verified, GPUEB references", args.power)
         if args.png:
             with args.png.open("xb") as out:
                 out.write(png(rgb, args.scale))

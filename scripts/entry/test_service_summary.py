@@ -14,6 +14,19 @@ def replay(*rows):
 
 
 class ServiceSummary(unittest.TestCase):
+    def test_vote_fault(self):
+        vote = ("CPUVOTE", 4, 3, 27)
+        text = replay(vote, ("VOTELVT", 10123, 2, (16 << 17) | 16000))
+        self.assertIn("worker_ms=10123 retries=2 sensor=15 valid=0 raw=16000", text)
+        self.assertNotIn("sensor=", replay(vote, vote, ("VOTELVT", 1, 0, 123)))
+
+    def test_adjacent_cycles(self):
+        raw = b"K70U-F44:UFSIN!\n"
+        raw += b"[S]WINDOW: 0x1 0x78 0x1000 0x0\n"
+        for i, pulse, ink in [(1, 3, 0), (2, 3, 4), (3, 3, 2), (4, 5, 2), (6, 3, 2)]:
+            raw += f"[S]MCOMMIT: {i*20000:#x} {i:#x} {ink:#x} {pulse:#x}\n".encode()
+        self.assertIn("Nonblack BUSY cycles samples=1 median_ms=20.000", list(summary(raw)))
+
     def test_core_sample(self):
         def sample(flags):
             raw = b"K70U-F44:UFSIN!\n" + b"[S]CORECHECK: 0x0 0x7 0x%x 0x%x\n" % (

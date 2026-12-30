@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import plistlib
 from pathlib import Path
 import stat
 import struct
@@ -118,7 +119,17 @@ class DataImage:
         pass
 
 
-def fingerprints(diting, xid):
+def validate_preference(contents):
+    # Never print keys, values or parser errors containing private data.
+    try:
+        record = plistlib.loads(contents)
+    except Exception:
+        raise ValueError("unreadable settings plist") from None
+    if not isinstance(record, dict):
+        raise ValueError("expected a settings dictionary")
+
+
+def fingerprints(diting, xid, validate=False):
     pin = Path(__file__).resolve().parents[2] / "iphone-reference.toml"
     rev = tomllib.loads(pin.read_text(encoding="utf8"))["iphone_reference"]["revision"]
     code = subprocess.check_output(["git", "-C", diting, "show", rev + ":tools/apfs/apfs.py"])
@@ -142,9 +153,16 @@ def fingerprints(diting, xid):
         contents = node.contents()
         if len(contents) != node.size:
             raise ValueError("short settings read")
+        if validate and name.endswith(".plist"):
+            validate_preference(contents)
         found[name] = [entry[0], node.create_time, hashlib.sha256(contents).hexdigest()]
     if not found:
         raise ValueError("no settings records found")
+    if validate:
+        count = sum(name.endswith(".plist") for name in found)
+        if not count:
+            raise ValueError("no settings plists found")
+        print(f"Parsed {count} settings dictionaries")
     return found
 
 
@@ -166,12 +184,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--after", type=int, help="require a newer checkpoint than this xid")
     parser.add_argument("--diting", type=Path, help="pinned APFS reader repository")
+    parser.add_argument("--validate-plists", action="store_true",
+                        help="parse present settings dictionaries without printing any contents")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--save", type=Path, help="new private settings fingerprint file")
     mode.add_argument("--compare", type=Path, help="compare against private fingerprints")
     args = parser.parse_args()
-    if bool(args.diting) != bool(args.save or args.compare):
-        parser.error("use --diting with either --save or --compare")
+    if bool(args.diting) != bool(args.save or args.compare or args.validate_plists):
+        parser.error("use --diting with --save, --compare or --validate-plists")
     for name, want in (("ro.product.device", b"rothko"), ("ro.product.model", b"2407FRK8EC"),
                        ("ro.boot.slot_suffix", b"_a"), ("sys.boot_completed", b"1")):
         if adb("shell", "getprop", name).strip() != want:
@@ -185,12 +205,12 @@ def main():
     if args.after is not None and xid <= args.after:
         raise ValueError("checkpoint did not advance")
     if args.diting:
-        records = fingerprints(args.diting, xid)
+        records = fingerprints(args.diting, xid, args.validate_plists)
         if args.save:
             with args.save.open("x", encoding="utf8") as out:
                 json.dump(records, out)
             print(f"Saved {len(records)} local fingerprints")
-        else:
+        elif args.compare:
             compare(json.loads(args.compare.read_text(encoding="utf8")), records)
 
 

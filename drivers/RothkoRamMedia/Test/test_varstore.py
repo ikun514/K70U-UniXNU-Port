@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 """Synthetic APFS checkpoint rings for the read-only Android verifier."""
 from pathlib import Path
+import plistlib
 import struct
 import sys
 import unittest
@@ -26,6 +27,14 @@ def nx(xid, base=16, count=4, uuid=vs.UUID_BYTES):
 
 
 class CheckpointTests(unittest.TestCase):
+    def test_preference_structure(self):
+        for fmt in (plistlib.FMT_XML, plistlib.FMT_BINARY):
+            vs.validate_preference(plistlib.dumps({"flag": True}, fmt=fmt))
+            with self.assertRaises(ValueError):
+                vs.validate_preference(plistlib.dumps([True], fmt=fmt))
+        with self.assertRaisesRegex(ValueError, "^unreadable settings plist$"):
+            vs.validate_preference(b"bad settings")
+
     def setUp(self):
         self.pages = {(vs.FIRST - 256, 1): vs.MARKER,
                       (vs.FIRST, 1): nx(1),

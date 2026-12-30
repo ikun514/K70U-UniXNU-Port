@@ -91,6 +91,7 @@ def summary(data):
         raise ValueError("expected one boot")
     tags = "K70PAN K70DAT KSTATE APPFAULT APPTRAP VMERR VRERR BIOERR UFSERR UTPEND".split()
     wanted = set(tags + "RESET WINDOW ACTIVE VARPAGES VARSTORE VARMNT RAMVAR MTU3 NOSPACE MCOMMIT MREAD MCPY MTAIL FBATTR APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
+    wanted.update("CPUVOTE VOTELVT VOTERAW DSIDRAIN".split())
     wanted.update("SSHLOAD SSHSTART SSHIMAGE SSHPOL SSHEXIT KEYHID KEYSEND DSILIGHT DSIWAIT DSIPATH DSIGATE DSIPULSE".split())
     rows = defaultdict(list)
     attempts = defaultdict(list)
@@ -105,6 +106,20 @@ def summary(data):
 
     reset = rows["RESET"]
     yield "CRC " + ("ok" if reset else "missing")
+    for i, vote in enumerate(rows["CPUVOTE"]):
+        line = "CPUVOTE " + " ".join(f"{k}={v}" for k, v in vote.items())
+        if len(rows["VOTELVT"]) == len(rows["CPUVOTE"]):
+            sensor = rows["VOTELVT"][i]
+            line += f" worker_ms={sensor['worker_ms']} retries={sensor['retries']}"
+            fault = int(sensor["fault"])
+            if fault:
+                line += f" sensor={(fault >> 17)-1} valid={(fault >> 16)&1} raw={fault&65535}"
+        if len(rows["VOTERAW"]) == len(rows["CPUVOTE"]):
+            line += " " + " ".join(f"{k}={v}" for k, v in rows["VOTERAW"][i].items())
+        yield line
+    for drain in rows["DSIDRAIN"]:
+        yield (f"DSIDRAIN level={drain['level']} armed={drain['armed']} "
+               f"dbg6={int(drain['dbg6']):#x}")
     yield from service_summary(rows)
     if attempts:
         # Aggregate counts alone cannot establish that a policy sample and
@@ -179,6 +194,7 @@ def summary(data):
     modes = {r["sequence"]: r["legacy"] for r in rows["MCPY"]}
     by_mode = defaultdict(list)
     gaps = defaultdict(list)
+    cycles = []
     for prev, cur in zip(commits, commits[1:]):
         if (int(cur["sequence"]) != int(prev["sequence"]) + 1
                 or not int(prev["pulse"]) or not int(cur["pulse"])
@@ -187,6 +203,11 @@ def summary(data):
         delta = (int(cur["us32"]) - int(prev["us32"])) & 0xffffffff
         seq = cur["sequence"]
         gaps[seq in checked].append(delta)
+        # Require two adjacent nonblack submissions with both BUSY edges.
+        # This is a controller observation, not a panel scanout timestamp.
+        if (seq not in checked and prev["pulse"] == cur["pulse"] == "3" and
+                int(prev["nonblack"]) and int(cur["nonblack"])):
+            cycles.append(delta)
         if seq in modes and seq not in checked and int(prev["nonblack"]) and int(cur["nonblack"]):
             mode = "mirror" if modes[seq] == "1" else "direct" if int(seq) <= 24 else "steady"
             by_mode[mode].append(delta)
@@ -199,6 +220,9 @@ def summary(data):
         yield (f"Commit intervals readback_observed={has_read} samples={len(samples)} "
                f"median_ms={median(samples)/1000:.3f}")
 
+    if cycles:
+        yield (f"Nonblack BUSY cycles samples={len(cycles)} "
+               f"median_ms={median(cycles)/1000:.3f}")
     yield from present_summary(rows, checked)
 
     starts = {r["pid"]: r for r in rows["APPSTART"] if r["role"] == "Setup"}
