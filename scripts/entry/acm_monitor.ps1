@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
-# pid.codes 1209:0001 is shared, for private testing only. Never ship this ID.
+# pid.codes 1209:0001 and 1209:0002 are shared, for private testing only. Never ship this ID.
 # Start before reboot with only one test target. No data is written to the port.
 param([ValidateRange(1, 600)][int]$Timeout = 300)
 $ErrorActionPreference='Stop'
 $watch=[Diagnostics.Stopwatch]::StartNew()
 $before=[System.IO.Ports.SerialPort]::GetPortNames()
-$id = '^USB\\VID_1209&PID_0001[&\\]'
+$id = '^USB\\VID_1209&PID_000[12][&\\]'
 if (Get-CimInstance Win32_PnPEntity -Filter "PNPClass='Ports'" | Where-Object PNPDeviceID -Match $id) {
     throw 'Existing test ID on host'
 }

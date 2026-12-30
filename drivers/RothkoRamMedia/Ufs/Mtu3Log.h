@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 #pragma once
 #include "Mtu3Acm.h"
+#if defined(ROTHKO_LAB_ECM)
+#include "Mtu3Ecm.h"
+#endif
 
 namespace Rothko {
 // USB0, peripheral mode, PIO only. No DMA descriptors, host mode or USB IRQ.
@@ -9,6 +12,9 @@ template<class Bus>
 struct Mtu3Log {
     Bus bus;
     Acm acm{};
+#if defined(ROTHKO_LAB_ECM)
+    Ecm ecm{};
+#endif
     unsigned ctrl = 0, dev = 0, port = 0, phy[5]{};
     bool owned = false, connected = false;
     unsigned resets = 0, setups = 0, stalls = 0, packets = 0;
@@ -91,6 +97,13 @@ struct Mtu3Log {
             bus.note("UST", stalls);
             bus.note("UAC", acm.config | (acm.dtr ? 2 : 0));
             bus.note("USN", packets);
+#if defined(ROTHKO_LAB_ECM)
+            bus.note("EAL", acm.alt);
+            bus.note("ERQ", ecm.rx);
+            bus.note("ETX", ecm.tx);
+            bus.note("EBD", ecm.bad);
+            bus.note("EFB", ecm.captured);
+#endif
             update(pm, 0x41, 0);
             bus.delay(1000);
             update(0xc84, 3, 0);
@@ -103,7 +116,12 @@ struct Mtu3Log {
     }
 
     void endpoints() {
+#if defined(ROTHKO_LAB_ECM)
+        ecm.reset();
+        put(0x804, 0x1e0012);
+#else
         put(0x804, 0x60002);
+#endif
         put(0x804, 0);
         if (!acm.config) return;
         unsigned n = (read(0x800) & 7) == 3 ? 512 : 64;
@@ -111,6 +129,11 @@ struct Mtu3Log {
         put(0x110, n); put(0x114, 0); put(0x118, 0x90040);
         put(0x210, n); put(0x214, 0); put(0x218, 0x90020);
         put(0x120, 16); put(0x124, 16); put(0x128, 0x9090020);
+#if defined(ROTHKO_LAB_ECM)
+        put(0x130, 16); put(0x134, 16); put(0x138, 0x9090060);
+        put(0x140, n); put(0x144, 0); put(0x148, 0x90080);
+        put(0x240, n); put(0x244, 0); put(0x248, 0x90080);
+#endif
     }
     void reject(unsigned ack) {
         ++stalls;
@@ -136,6 +159,9 @@ struct Mtu3Log {
         if (events & 4) {
             ++resets;
             acm.reset();
+#if defined(ROTHKO_LAB_ECM)
+            ecm.reset();
+#endif
             update(0x800, 0x7f000000, 0);
             put(csr, 64);
         }
@@ -155,7 +181,8 @@ struct Mtu3Log {
             using A = Acm::Action;
             // pid.codes shared test ID. Non-unique, in-house lab only.
             // Never distribute, manufacture or sell devices using this ID.
-            switch (acm.setup(s, (read(0x800)&7) == 3, 0x1209, 0x0001)) {
+            const uint16_t pid = Acm::interfaces == 4 ? 0x0002 : 0x0001;
+            switch (acm.setup(s, (read(0x800)&7) == 3, 0x1209, pid)) {
             case A::send: put(csr, 64 | setup | in); controlIn(); return;
             case A::receiveCoding: put(csr, 64 | setup); return;
             case A::address: update(0x800, 0x7f000000, unsigned(s[2])<<24); break;
@@ -164,7 +191,15 @@ struct Mtu3Log {
                 put(0x804, 1u << ((s[4]&15) + ((s[4]&128) ? 16 : 0)));
                 put(0x804, 0);
                 break;
-            case A::status: break;
+            case A::status:
+#if defined(ROTHKO_LAB_ECM)
+                if (s[0] == 1 && s[1] == 11 && s[4] == 3) {
+                    put(0x804, 0x100010);
+                    put(0x804, 0);
+                    ecm.reset();
+                }
+#endif
+                break;
             default: reject(setup); return;
             }
             put(csr, 64 | setup | end);

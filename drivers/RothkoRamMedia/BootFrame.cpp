@@ -6,6 +6,12 @@
 #include "RothkoPanel.h"
 #if __has_include("RothkoSwap.h")
 #include "NativeLegacyRequest.h"
+#if __has_include("UfsConfig.h")
+#include "UfsConfig.h"
+#endif
+#if defined(ROTHKO_LAB_ECM)
+extern "C" void rothkoPreview(const void *, uint64_t, unsigned);
+#endif
 #define ROTHKO_SCANOUT 1
 #endif
 
@@ -285,7 +291,14 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
         state = submit(live, true, true);
     }
     rothkoTrace35("MCOMMIT", ++sequence, ink, state);
-    if (state) __atomic_store_n(&presented, sequence, __ATOMIC_RELEASE);
+    if (state) {
+        __atomic_store_n(&presented, sequence, __ATOMIC_RELEASE);
+#if defined(ROTHKO_LAB_ECM)
+        // The validated BGRA surface is still held here.
+        static_assert(width == 1220 && height == 2712, "preview geometry");
+        rothkoPreview(source, stride, sequence);
+#endif
+    }
     __atomic_store_n(&copying, 0u, __ATOMIC_RELEASE);
     return state != 0;
 }

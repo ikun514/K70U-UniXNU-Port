@@ -295,9 +295,10 @@ struct Mtu3Bus {
         *reg(off) = value;
         __asm__ volatile("dsb sy" ::: "memory");
     }
-    void receive(uint8_t *data, unsigned n) {
+    void receive(uint8_t *data, unsigned n) { receiveAt(0x300, data, n); }
+    void receiveAt(unsigned off, uint8_t *data, unsigned n) {
         for (unsigned i = 0; i < n; i += 4) {
-            const unsigned v = read(0x300);
+            const unsigned v = read(off);
             for (unsigned j = 0; j < 4 && i+j < n; ++j) data[i+j] = uint8_t(v >> (8*j));
         }
     }
@@ -322,20 +323,112 @@ struct Mtu3Bus {
 #if defined(ROTHKO_LIVE_ACM)
 static Rothko::Mtu3Log<Mtu3Bus> liveLog{};
 static unsigned liveReady, liveBusy;
+#if defined(ROTHKO_LAB_ECM)
+extern "C" kern_return_t kernel_thread_start(void (*)(void *, wait_result_t), void *, thread_t *);
+extern "C" void thread_deallocate(thread_t);
+extern "C" thread_t current_thread(void);
+extern "C" kern_return_t thread_terminate(thread_t);
+
+using Rothko::Ecm;
+static unsigned previewBusy, previewSeq, pages, reload, touches, polls;
+static uint16_t *preview;
+
+extern "C" void rothkoPreview(const void *source, uint64_t stride, unsigned seq)
+{
+    if (__atomic_exchange_n(&previewBusy, 1u, __ATOMIC_ACQUIRE)) return;
+    if (preview) {
+        Ecm::sample(preview, source, stride);
+        __atomic_store_n(&previewSeq, seq, __ATOMIC_RELEASE);
+    }
+    __atomic_store_n(&previewBusy, 0u, __ATOMIC_RELEASE);
+}
+
+static void setPreview(uint16_t *buffer)
+{
+    while (__atomic_exchange_n(&previewBusy, 1u, __ATOMIC_ACQUIRE)) IOSleep(1);
+    preview = buffer;
+    __atomic_store_n(&previewBusy, 0u, __ATOMIC_RELEASE);
+}
+
+static void answer(Ecm &e, uint8_t *image)
+{
+    unsigned seq = __atomic_load_n(&previewSeq, __ATOMIC_ACQUIRE);
+    const unsigned ms = unsigned(rothkoTraceUsec()/1000);
+    if (e.command == 3) {
+        if (!image || !seq || __atomic_exchange_n(&previewBusy, 1u, __ATOMIC_ACQUIRE)) {
+            e.response(image ? 1 : 2, ms, seq, 0);
+            return;
+        }
+        seq = __atomic_load_n(&previewSeq, __ATOMIC_RELAXED);
+        __builtin_memcpy(image, preview, Ecm::bytes);
+        __atomic_store_n(&previewBusy, 0u, __ATOMIC_RELEASE);
+        ++e.captured;
+        e.response(0, ms, seq, Ecm::bytes);
+    } else {
+        e.response(0, ms, seq, 0);
+        if (e.command == 2) {
+            Ecm::store(e.reply+44, pages);
+            Ecm::store(e.reply+48, reload);
+            Ecm::store(e.reply+52, touches);
+            Ecm::store(e.reply+56, polls);
+        }
+    }
+}
+
+// Service control requests independently of ACM DTR and boot trace frequency.
+// Freeze a second copy for the duration of a transfer. Never wait for the host.
+static void ecmWorker(void *, wait_result_t)
+{
+    auto *image = static_cast<uint8_t *>(IOMalloc(2 * Ecm::bytes));
+    if (image) setPreview(reinterpret_cast<uint16_t *>(image + Ecm::bytes));
+    const auto begin = rothkoTraceUsec();
+    bool hello = false;
+    while (__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) && !frozen()) {
+        const auto start = rothkoTraceUsec();
+        for (unsigned i = 0; i < 160 && rothkoTraceUsec()-start < 1500; ++i) {
+            if (__atomic_exchange_n(&liveBusy, 1u, __ATOMIC_ACQUIRE)) break;
+            bool more = false;
+            if (__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) && !frozen()) {
+                liveLog.poll();
+                if (!liveLog.acm.ready()) hello = false;
+                else if (!hello) hello = liveLog.progress(unsigned((start-begin)/1000));
+                auto &e = liveLog.ecm;
+                if (e.pump(liveLog, image)) answer(e, image);
+                more = e.command != 0;
+            }
+            __atomic_store_n(&liveBusy, 0u, __ATOMIC_RELEASE);
+            if (!more) break;
+            IODelay(5);
+        }
+        IOSleep(1);
+    }
+    setPreview(nullptr);
+    if (image) IOFree(image, 2 * Ecm::bytes);
+    thread_terminate(current_thread());
+}
+#endif
 static void liveEvent(const char *name, unsigned a, unsigned b)
 {
     if (!__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) ||
         __atomic_exchange_n(&liveBusy, 1u, __ATOMIC_ACQUIRE)) return;
     if (__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) && !frozen()) {
         liveLog.poll();
+#if defined(ROTHKO_LAB_ECM)
+        if (!__builtin_strcmp(name, "VARPAGES")) pages = b;
+        if (!__builtin_strcmp(name, "ACTIVE")) reload = a;
+        if (!__builtin_strcmp(name, "FTSCAN")) { polls = a; touches = b; }
+#endif
         liveLog.event(name, a, b, unsigned(rothkoTraceUsec()/1000));
     }
     __atomic_store_n(&liveBusy, 0u, __ATOMIC_RELEASE);
 }
 static void stopLive()
 {
-    if (!__atomic_exchange_n(&liveReady, 0u, __ATOMIC_ACQ_REL) ||
-        __atomic_exchange_n(&liveBusy, 1u, __ATOMIC_ACQUIRE)) return;
+    if (!__atomic_exchange_n(&liveReady, 0u, __ATOMIC_ACQ_REL)) return;
+    for (unsigned i = 0; __atomic_exchange_n(&liveBusy, 1u, __ATOMIC_ACQUIRE); ++i) {
+        if (i == 10) return;
+        IOSleep(1);
+    }
     // Timed thread-call only. A host that received the last line drops DTR.
     // Never let a missing host hold up the CRC or require a command channel.
     const uint64_t begin = rothkoTraceUsec();
@@ -354,6 +447,15 @@ static void stopLive()
 static void testAcm()
 {
     if (liveLog.attach()) {
+#if defined(ROTHKO_LAB_ECM)
+        thread_t worker;
+        __atomic_store_n(&liveReady, 1u, __ATOMIC_RELEASE);
+        if (kernel_thread_start(ecmWorker, nullptr, &worker) == KERN_SUCCESS) {
+            thread_deallocate(worker);
+            return;
+        }
+        __atomic_store_n(&liveReady, 0u, __ATOMIC_RELEASE);
+#else
         const uint64_t begin = rothkoTraceUsec();
         for (unsigned i = 0; i < 3000 && rothkoTraceUsec()-begin < 3000000 && !frozen(); ++i) {
             liveLog.poll();
@@ -363,6 +465,7 @@ static void testAcm()
             }
             IOSleep(1);
         }
+#endif
     }
     liveLog.close();
 }

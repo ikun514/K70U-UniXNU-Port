@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#pragma once
+#include <stdint.h>
+namespace Rothko {
+// Private EtherType 0x88b5. One request per short OUT transfer. The host
+// supplies a cookie, never a pointer, size, filename or register address.
+struct Ecm {
+    static constexpr unsigned width = 610, height = 1356;
+    static constexpr unsigned bytes = width * height * 2, header = 44, chunk = 464;
+    unsigned epoch = 0, notify = 0, rx = 0, tx = 0, bad = 0, captured = 0;
+    unsigned command = 0, token = 0, frame = 0, cursor = 0, total = 0;
+    unsigned len = 0, sent = 0;
+    bool drop = false;
+    uint8_t mac[6]{}, reply[header+chunk]{};
+    static unsigned word(const uint8_t *p) {
+        uint32_t v; __builtin_memcpy(&v, p, 4); return v;
+    }
+    static void store(uint8_t *p, unsigned v) { __builtin_memcpy(p, &v, 4); }
+    static void sample(uint16_t *dst, const void *source, uint64_t stride) {
+        auto *src = static_cast<const uint8_t *>(source);
+        for (unsigned y = 0; y < height; ++y) {
+            const auto *row = src + y * 2 * stride;
+            for (unsigned x = 0; x < width; ++x) {
+                unsigned p = word(row + 8 * x);
+                *dst++ = uint16_t(((p >> 8) & 0xf800) | ((p >> 5) & 0x7e0) | ((p >> 3) & 31));
+            }
+        }
+    }
+    void cancel() { len = sent = total = cursor = command = 0; }
+    void reset() { cancel(); epoch = notify = 0; drop = false; }
+    void request(const uint8_t *p, unsigned size) {
+        if (size != 60 || __builtin_memcmp(p, "\x02\x4b\x37\x30\x55\x02", 6) ||
+            (p[6] & 1) || __builtin_memcmp(p+12, "\x88\xb5K70D", 6) ||
+            p[18] < 1 || p[18] > 3 || p[19]) { ++bad; return; }
+        ++rx;
+        cancel();
+        command = p[18];
+        token = word(p+20);
+        __builtin_memcpy(mac, p+6, sizeof(mac));
+    }
+    void response(unsigned status, unsigned now, unsigned seq, unsigned size) {
+        frame = seq;
+        total = size;
+        __builtin_memset(reply, 0, sizeof(reply));
+        __builtin_memcpy(reply, mac, 6);
+        __builtin_memcpy(reply+6, "\x02\x4b\x37\x30\x55\x02\x88\xb5K70D", 12);
+        reply[18] = uint8_t(command);
+        reply[19] = uint8_t(status);
+        store(reply+20, token);
+        store(reply+24, frame);
+        store(reply+36, total);
+        store(reply+40, now);
+        if (!size) len = 60;
+    }
+    void next(const uint8_t *image) {
+        if (!total || cursor >= total || len) return;
+        const unsigned n = total - cursor < chunk ? total - cursor : chunk;
+        store(reply+28, cursor);
+        store(reply+32, n);
+        __builtin_memcpy(reply+header, image+cursor, n);
+        cursor += n;
+        len = header + chunk;
+    }
+    template<class Controller>
+    bool pump(Controller &c, const uint8_t *image) {
+        if (!c.acm.config || !c.acm.alt) { reset(); return false; }
+        if (epoch != c.acm.change) {
+            reset();
+            epoch = c.acm.change;
+            notify = 2;
+        }
+        const unsigned mps = (c.read(0x800)&7) == 3 ? 512 : 64;
+        if (notify && !(c.read(0x130) & 0x2010000)) {
+            uint8_t msg[16] = {0xa1,0x2a,0,0,2,0,8,0};
+            if (notify == 2) {
+                store(msg+8, mps == 512 ? 480000000 : 12000000);
+                store(msg+12, word(msg+8));
+            } else { msg[1] = 0; msg[2] = 1; msg[6] = 0; }
+            c.bus.send(0x330, msg, notify == 2 ? 16 : 8);
+            c.update(0x130, 1u<<22, 1u<<16);
+            --notify;
+        }
+        const unsigned csr = c.read(0x240);
+        if (csr & (1u<<16)) {
+            const unsigned n = (c.read(0x24c)>>16)&0x7ff;
+            uint8_t packet[60];
+            if (n == sizeof(packet) && !drop) {
+                c.bus.receiveAt(0x340, packet, n);
+                request(packet, n);
+            } else {
+                for (unsigned i = 0; i < n && i < mps; i += 4) (void)c.read(0x340);
+                ++bad;
+            }
+            drop = n >= mps;
+            c.put(0x240, (csr & ~(1u<<22)) | (1u<<16));
+        }
+        if (!command) return false;
+        if (!total && !len) return true; // worker prepares the response
+        if (c.read(0x140) & 0x2010000) return false;
+        next(image);
+        const unsigned n = len - sent > mps ? mps : len - sent;
+        c.bus.send(0x340, reply+sent, n);
+        c.update(0x140, 1u<<22, 1u<<16);
+        sent += n;
+        if (sent == len) {
+            ++tx;
+            len = sent = 0;
+            if (cursor == total) cancel();
+        }
+        return false;
+    }
+};
+} // namespace Rothko
