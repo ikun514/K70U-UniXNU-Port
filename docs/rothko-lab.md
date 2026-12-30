@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46aw](#f46aw-xnu-连续内存装载-csf)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46ax](#f46ax-as0-绑定与恢复)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1564,3 +1564,12 @@ ee481c0，K70U-F46at/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - 保留日志 320567 字节，CRC 正确，窗口 120.041545 秒。12 次 ACTIVE，最大间隔 10.256544 秒。严格 SMP 检查通过，八核共 29 组。CPU6 最后两段 timer 分别增加 187、204，SGI 增加 23、44。末段各核在最新 IPI 后的 CNTV_CTL_EL0 均为 1，CPU6 剩余 463299573 ticks。此前多次接近 2³¹，说明可能存在很长的定时器间隔。F46au 和 F46av 缺少相应采样，不能追溯判定原因。
 - Setup PID 293 在窗口第 51.800161 秒启动，至 120 秒未退出，watchdog 为 0。33 次非黑提交均有 pulse，窗口第 56.205685 至 84.824963 秒，普通间隔中位 783.499 毫秒。5 次 MREAD 全部一致。FTHID result=15，FTSCAN 累计上报 21 条，采到 3 对按下和抬起，无上报错误。没有人工操作确认，不能排除误触。
 - 策略读取 689.86 MiB/s。仅第 21.278 秒出现一次 GPT LBA 1 的 UFSERR 0x60102，之后挂载成功。KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND、NOSPACE 均为 0。Data 重开，读 50140 块、写 65435 块。约 351 秒确认 Android A 就绪，Enforcing，boot_b 全量回读匹配。13 个有效检查点，最新事务号 3271 → 3427。五个基线文件均在，四个完全一致，全局偏好更新，四份偏好均可解析。
+
+### F46ax AS0 绑定与恢复
+
+9c0e6e8，K70U-F46ax/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 7ce09a85821bdf12a25213fcd790a9ea721b4af8f8bcbd6347449455137bd654。仅刷 boot_b。八核、G4 x2、2 GiB 持久 Data、120 秒，--lab-gpu-id、--lab-csf、--lab-as0。ring=0、armed=5。未实触。
+
+- 首次在 XNU 内将机内 CSF 页表交给 G720 AS0。连续分配 768 KiB，按段选取 WB 或 NC 属性，逐行 DC CVAC 后执行 DSB SY。开机第 82.861 秒 as0trial 返回 phase=7、checks=0xf、transcfg=0x420001c6、faults=0、pinned=0。两次 UPDATE 均完成，页表基址、属性及转换模式读回匹配，恢复原值后释放内存。MCU 未启动，尚无设备读取页表的证据。两个引用归零，第 90.881 秒 MFG1 恢复 0x3312。
+- CRC 正确，窗口 120.040706 秒，12 次 ACTIVE，最大间隔 10.517659 秒。八核 29 组，**严格 SMP 检查未通过**。CPU6 最后两组 timer 均为 58607，但 SGI 从 104962 增至 104972。两个匹配 IPI 的 CNTV_CTL_EL0 均为 1，剩余计数 383571882 → 343925708，差 39646174，按 13 MHz 约 3.05 秒。两次采样均未到期，符合长定时器等待，不能据此判定停核。
+- Setup PID 277 在窗口第 46.901948 秒启动，至 120 秒未退出，无 watchdog。33 次非黑提交均有 pulse，窗口第 51.649453 至 80.691615 秒，普通间隔中位 784.476 毫秒。5 次 MREAD 一致。ARP 3/3、ICMP 9/9，三次截图，第 32 帧为黑底、状态栏、底部横条和信息按钮。FTHID result=15。LVTS 有效 12 路为 32.732–35.859°C，另四路无效。
+- 策略读取 690.36 MiB/s。第 21.247 秒一次 GPT LBA 1 的 UFSERR 0x60102，之后挂载正常。KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND、NOSPACE 均为 0。Data 读 49560 块，写 56146 块。第 335 秒 ADB 恢复，350 秒 Android A 就绪，Enforcing，boot_b 全量回读匹配。13 个检查点，最新事务号 3427 → 3548。四个文件字节未变，SpringBoard 偏好对象已替换，全局偏好内容更新，四份偏好均可解析。
