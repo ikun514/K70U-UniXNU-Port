@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46ah](#f46ah-八核-300-秒完整窗口全屏非黑帧与-512-mib-触顶)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46ai](#f46ai-八核-1024-mib-稀疏-data-验收)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1365,3 +1365,14 @@ SystemOS 仍在读，最后 SYSIO 为 147456 次、1576739 块、忙时 42.09042
 - **关键遗留问题：512 MiB 稀疏 Data 仍于 240.222 秒触顶。** `VARPAGES` 从启动时的 `29` 页涨至 `127,723` 页（`239.446s`），最终停在 `128,385 / 131,072` 块（约 `501.5 / 512 MiB`，`VARFULL=0`）；随后 `NOSPACE` 自 `240.222285s` 起累计达到 `65,536+` 次（首条 `pid=181 syscall=486`，后续 `pid=130 / 110 / 40` 等）。下一轮需扩大稀疏易失 Data 上限（如 `1024 MiB`）或推进限定区间的持久 Data 卷，并结合真人实触验证 UI 响应。
 
 机主确认本轮有实际触摸，画面变化能与操作对应。IOFEED 显示第 2、3 次 ACTIVE 分别由第 81920、147456 次成功 SystemOS 读取触发，随后恢复由 launchd 活动续期。
+
+### F46ai 八核 1024 MiB 稀疏 Data 验收
+
+cba9717，K70U-F46ai/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 92d8ee2a2c9bb9708c17570d8b8ad48492d8d792dc6e50e3060b3030cec1b840。仅刷 boot_b。沿用 F46ah 八核、G3 Rate A x1、实时 ACM、2560 MiB 物理窗口和 300 秒目标。ADB 第 527 秒回连，第 539 秒 Android A 就绪，Enforcing。单起点 429345 字节，remaining=5，CRC 正确，尾随 0。
+
+**RAMDIR2 确认 1024 MiB，197 个目录，完整窗口未观察到 NOSPACE。** 65 次采样的 VARPAGES 峰值为 234497/262144，已安装约 916.00 MiB，另有 2 MiB 指针表和分配器开销。该数不等于 APFS 占用量。F46ah 首次报错在启动第 240.222285 秒，记录至少 65536 次。本轮直到 398.256632 秒都没有该标记。该卷仍然易失，没有对 sdc93 做写入。
+
+- WINDOW 98.150632..398.256632 秒，共 300.106000 秒。ACM 实收 352 包，含结束标记。30 次 ACTIVE，最大间隔 12.273845 秒。第 2、3 次由 SystemOS 读进度触发。策略读取 329.42 MiB/s，认证 177329 微秒。分卷 81/81，首末间隔 63.151597 秒。
+- check_smp.py 的 8 核检查通过，共 65 组快照。K70PAN、K70DAT、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 均为零。一次 UFSERR 为已知 GPT LBA 1 的 0x60102。
+- Setup PID 409 于窗口第 148.589711 秒启动，存活至第 300 秒，receive 从 452 到 867，未见退出或 0x8badf00d。SpringBoard PID 30、backboardd PID 65、lsd PID 121 均存活至结束。首个非黑帧在窗口第 154.420531 秒，距启动 252.571163 秒。33 条 MCOMMIT 均非黑、pulse=5，最后到窗口第 183.213188 秒。第 1、2、3、17、33 帧 MREAD 均 different=0。未见 F46ah 实触后的全屏非黑帧。
+- FTHID step=4 result=15，FTSCAN 10000/9946/0。22 条 FTRX 均 status=6，13 个矩阵采样峰值 5..12，按下阈值 300。无 FTSEND，本轮缺少可对应到真人操作的触点证据。
