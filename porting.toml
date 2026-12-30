@@ -1278,12 +1278,12 @@ evidence = [
 id = "input"
 status = "device-verified"
 components = ["NativeHidInput", "GoodixBerlin9916K"]
-paths = ["drivers/NativeHidInput/**", "kits/rothko/InputProbe.cpp", "kits/rothko/GoodixConfig.h", "kits/rothko/FocalTechReport.h", "kits/rothko/test_focaltech.cpp", "kits/rothko/FocalTechSPI.h", "kits/rothko/test_focal_spi.cpp", "kits/rothko/FocalTechStream.h", "kits/rothko/test_focal_stream.cpp", "drivers/RothkoRamMedia/RothkoTouch.cpp"]
+paths = ["scripts/entry/key_inventory.py", "drivers/NativeHidInput/**", "kits/rothko/InputProbe.cpp", "kits/rothko/GoodixConfig.h", "kits/rothko/FocalTechReport.h", "kits/rothko/test_focaltech.cpp", "kits/rothko/FocalTechSPI.h", "kits/rothko/test_focal_spi.cpp", "kits/rothko/FocalTechStream.h", "kits/rothko/test_focal_stream.cpp", "drivers/RothkoRamMedia/RothkoTouch.cpp"]
 inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Optional --focal-probe --focal-start --focal-hid on N12 36. Only submit after IOHID binding and a valid SPI frame."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
-  "Android binds mtk-kpd at 0x1c00e000 and mtk-pmic-keys. Per-key routing needs verification.",
+  "Live Android FDT and input capability bits agree. MT6363 SID4 maps power to 116 and home to volume down (114). GPIO196 active low and keypad slot 0 both advertise volume up (115). XNU key edges still need verification.",
   "Host replay of 136 F46n pairs changed three X values (mean absolute error 11.9 to 8.0 pixels for those three). No changed Y samples. Map only the outer tenth of a cell to reach HID endpoints. Physical edge verification pending.",
   "The operator confirmed visible response to real touch on F46ah with 486 or more reports.",
   "Stream event and return code plus cumulative FTSCAN successes without coordinates.",

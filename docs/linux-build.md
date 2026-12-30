@@ -800,3 +800,9 @@ console 中的 gpupower、gpuid、gpuisolation 查询保存的试验结果，不
 F46au 只在同次激活期间取得匹配的 GPU_ID 后，保存两组只读寄存器。gpupresent 返回 shader、tiler、L2 的 PRESENT 低位和支持的一致性协议。gpummu 返回 MMU_FEATURES、VA/PA 位数、AS_PRESENT、CSF_ID 和 MCU_STATUS。主机查询只读取缓存的结果，即使电源已经归还也可使用。未建立 GPU 页表、未启动 MCU，不能据此断定 SMMU 允许访问任何物理地址。寄存器定义可对照 [Linux Panthor](https://codebrowser.dev/linux/linux/drivers/gpu/drm/panthor/panthor_regs.h.html)。
 
 F46av 在同一激活窗口内检查 MMU_FEATURES、AS_PRESENT 的第 0 位、CSF_ID 和 MCU_STATUS。匹配后保存 AS0 与 MFG SMMU 的只读快照。gpuas0 的 sampled 为 1 才表示已读，table_set 仅表示表基址寄存器有非零位，不暴露地址。gpusmmu 返回 IDR0、CR0、CR0ACK、GBPA。先用 gpueb_inventory.py 核对本机设备树中 Mali 与 mfg_smmu 的范围。快照不能证明 DMA 可达性。查询不改页表、隔离或故障状态。
+
+### K70U 实体键映射
+
+将 Android 当前生效的二进制 FDT 通过标准输入传给 `python scripts/entry/key_inventory.py CORE`，CORE 指向 UniXNU 源码目录。脚本检查 SPMI 控制器、SID、Linux 键值、GPIO 控制器和键盘矩阵。不要在会转换二进制编码的终端中转存 FDT。
+
+实机的 mtk-pmic-keys 能力位包含 116 和 114，对应 MT6363 的 power 和 home。K70U 的 home 是音量减。gpio_keys 和 mtk-kpd 均声明 115，分别来自低有效的 GPIO196（去抖 32 ms）和键盘矩阵槽 0。这两路只应产生一份音量加事件。启动时 GPIO196 的 mode=1，不能直接把 DIN 低电平解释为按下。尚未在 24B156 验证实体键的按下和松开。
