@@ -356,10 +356,12 @@ def main():
     parser.add_argument("--health", action="store_true",
                         help="include F46ap UFS gear, window, display and failure counters in watch")
     parser.add_argument("--smp", action="store_true", help="include F46aq per-core timers and SGIs in watch")
+    parser.add_argument("--sample", action="append", choices=sorted(OPS.keys() - {"screen", "status", "ping"}),
+                        help="add a read-only command to each watch cycle, repeatable")
     args = parser.parse_args()
     cal = calibration(args.lvts_cal.read_text(encoding="utf-8-sig", errors="replace")) if args.lvts_cal else None
-    if (args.processes or args.health or args.smp) and args.command != "watch":
-        parser.error("--processes, --health and --smp require watch")
+    if (args.processes or args.health or args.smp or args.sample) and args.command != "watch":
+        parser.error("--processes, --health, --smp and --sample require watch")
     if sys.platform != "win32":
         parser.error("WinUSB requires Windows")
     if args.command == "screen" and (not args.output or args.output.suffix.lower() != ".png"):
@@ -409,11 +411,14 @@ def main():
             snapshots.extend(f"core{i}" for i in range(8))
         if args.processes:
             snapshots.extend(("spring", "backboard", "lsd", "setup", "setupwait"))
+        snapshots = list(dict.fromkeys(snapshots + (args.sample or [])))
         while time.monotonic() < until:
             seq = execute(link, "status")
             for name in snapshots:
                 try:
-                    execute(link, name)
+                    execute(link, name, cal=cal)
+                except MeterUnavailable:
+                    print(f"{name} unavailable", flush=True)
                 except BlockingIOError:
                     continue
             if args.output and targets and seq >= targets[0]:

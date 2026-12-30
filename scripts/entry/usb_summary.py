@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+"""Summarize a matching ACM and WinUSB watch capture when pmsg is unavailable."""
+import argparse
+from collections import defaultdict
+from pathlib import Path
+import re
+from statistics import median
+
+EVENT = re.compile(r"(?:[0-9.,]+ )?K70U ([A-Z]+) ([0-9]{10}) ([0-9]{10}) ([0-9]{10})")
+VALUE = re.compile(r"([a-z0-9_]+)=(0x[0-9a-f]+|[0-9]+)(?: |$)")
+
+
+def summary(acm, ecm):
+    events = defaultdict(list)
+    for line in acm:
+        match = EVENT.fullmatch(line.strip())
+        if match:
+            tag, a, b, ms = match.groups()
+            events[tag].append((int(a), int(b), int(ms)))
+    watch = defaultdict(list)
+    for line in ecm:
+        tag, _, fields = line.partition(" ")
+        if not fields.startswith("uptime_ms="):
+            continue
+        row = {k: int(v, 0) for k, v in VALUE.findall(fields)}
+        if "uptime_ms" not in row:
+            continue
+        if watch[tag] and row["uptime_ms"] < watch[tag][-1]["uptime_ms"]:
+            raise ValueError(f"{tag} uptime went backwards")
+        watch[tag].append(row)
+    if not events or not watch.get("status"):
+        raise ValueError("expected one ACM capture and one watch capture")
+    yield "USB observations only, no pmsg CRC or per-frame pulse"
+    windows = events["WINDOW"]
+    if [a for a, _, _ in windows] == [0, 1] and windows[1][2] > windows[0][2]:
+        start, end = windows[0][2], windows[1][2]
+        yield f"WINDOW start_ms={start} end_ms={end} elapsed_ms={end-start}"
+    elif len(windows) > 1:
+        raise ValueError("ambiguous window markers")
+    else:
+        yield "WINDOW incomplete"
+    active = events["ACTIVE"]
+    if len(active) >= 2:
+        gaps = [y[2]-x[2] for x,y in zip(active, active[1:])]
+        yield f"ACTIVE observed={len(active)} max_observed_gap_ms={max(gaps)}"
+    frames = events["MCOMMIT"]
+    ink = [(i,ms) for i,n,ms in frames if n]
+    if ink:
+        delta = [t-s for (i,s),(j,t) in zip(ink, ink[1:]) if j == i+1 and t >= s]
+        yield (f"MCOMMIT observed={len(frames)} nonblack={len(ink)} first_seq={ink[0][0]} "
+               f"first_ms={ink[0][1]} last_seq={ink[-1][0]} last_ms={ink[-1][1]} "
+               f"consecutive_median_ms={median(delta) if delta else 'unknown'}")
+    reads = events["MREAD"]
+    yield f"MREAD observed={len(reads)} mismatches={sum(b != 0 for _,b,_ in reads)}"
+    for tag, keys in (
+        ("boot", "tries ring armed wdt_ready"), ("progress", "gear timed mread mismatches"),
+        ("data", "vst stage error dirs"), ("faults", "kstate appfault apptrap vmerr"),
+        ("ioerrors", "ufserr vrerr bioerr nospace"), ("firstio", "volume block stage error"),
+        ("setupwait", "pid sample_s receive error"), ("status", "frame active reports polls"),
+        ("gpueb", "gpr13_present tx_bit rx_bit stable"),
+    ):
+        if watch[tag]:
+            row = watch[tag][-1]
+            def field(key):
+                value = row[key]
+                return hex(value) if tag == "firstio" and key in ("block", "error") else str(value)
+            fields = " ".join(f"{key}={field(key)}" for key in keys.split() if key in row)
+            yield f"{tag} samples={len(watch[tag])} last_ms={row['uptime_ms']} {fields or 'pending'}"
+    for cpu in range(8):
+        tag = f"core{cpu}"
+        if not watch[tag]:
+            continue
+        rows = []
+        for row in watch[tag]:
+            if "sample" not in row:
+                continue
+            if rows and row["sample"] == rows[-1]["sample"]:
+                continue
+            rows.append(row)
+        if any(b["sample"] < a["sample"] for a,b in zip(rows, rows[1:])):
+            raise ValueError(f"{tag} sample number decreased")
+        if len(rows) < 2:
+            yield f"{tag} insufficient samples"
+            continue
+        count = rows[-1]["cores"]
+        ready = all(r["cores"] == count and cpu < count and r["step"] == 7 and not r["fail"]
+                    for r in rows)
+        latest = []
+        for key in ("timer", "sgi"):
+            diffs = [b[key]-a[key] for a,b in zip(rows, rows[1:])]
+            if min(diffs) < 0:
+                raise ValueError(f"{tag} {key} decreased")
+            latest.append(f"{key}_delta={diffs[-1]}")
+        yield f"{tag} samples={len(rows)} ready={ready} " + " ".join(latest)
+
+
+def read(path):
+    data = path.read_bytes()
+    encoding = "utf-16" if data.startswith((b"\\xff\\xfe", b"\\xfe\\xff")) else "utf-8-sig"
+    return data.decode(encoding, errors="replace").splitlines()
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("acm", type=Path)
+    cli.add_argument("watch", type=Path)
+    args = cli.parse_args()
+    try:
+        for message in summary(read(args.acm), read(args.watch)):
+            print(message)
+    except (ValueError, KeyError, OSError) as exc:
+        cli.error(str(exc))

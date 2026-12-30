@@ -10,6 +10,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/entry"))
 import usb_debug as debug
+from usb_summary import summary
 
 SOURCE = r"""
 #include "Mtu3Ecm.h"
@@ -80,6 +81,16 @@ class Loopback:
 
 
 def main():
+    acm = ["0.25 K70U WINDOW 0000000000 0000000000 0000000010",
+           "120.25 K70U WINDOW 0000000001 0000000000 0000120010"]
+    watch = ["status uptime_ms=100 frame=1",
+             "core0 uptime_ms=120 sample=4 cores=2 step=7 fail=0 timer=100 sgi=45",
+             "core0 uptime_ms=121 sample=5 cores=2 step=7 fail=0 timer=111 sgi=46",
+             "core0 uptime_ms=122 sample=5 cores=2 step=7 fail=0 timer=111 sgi=46"]
+    lines = list(summary(acm, watch))
+    assert "elapsed_ms=120000" in lines[1]
+    assert "samples=2 ready=True timer_delta=11 sgi_delta=1" in lines[-1]
+    assert "WINDOW incomplete" in list(summary(acm[:1], watch))
     rows = ["10315000.lvts: [lvts_cal] num_tc:g_golden_temp0:61 1:61 2:60 3:60"]
     for tc in range(4):
         for lane in range(4):

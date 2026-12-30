@@ -767,3 +767,16 @@ gpueb 仅在 MFG0 上电、退出隔离且未关钟时，检查 GPUEB GPR13 是�
     ./test-gpueb
 
 K70U 的收、发缓冲相对 SRAM 页分别为 0xe68、0xd90，GPR13 位于 0xd50。[参考消息结构](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/mediatek/gpufreq/v2/include/gpufreq_ipi.h)中，状态区基址从第 16 字节开始，长度位于偏移 24。只使用 0x7fe70000 起的 16 KiB。MT6991 示例的 GPR13 与接收缓冲偏移不同。当前设备端仅执行只读查询。
+
+### 无 pmsg 时的窗口复盘
+
+分别在两个 PowerShell 终端启动 ACM 和 WinUSB 监听，输出放在仓库之外。以下命令用于 F46aq 及更新的实验镜像。仅在启用板级查询的镜像上使用 --sample gpueb。
+
+    ./scripts/entry/acm_monitor.ps1 -Timeout 510 | Tee-Object "$env:TEMP/k70u-acm.txt"
+    python -B -u scripts/entry/usb_debug.py watch --wait 145 --seconds 400 --processes --health --smp --sample firstio --sample gpueb | Tee-Object "$env:TEMP/k70u-watch.txt"
+
+窗口结束后用同一轮的两个文件汇总。
+
+    python -B scripts/entry/usb_summary.py "$env:TEMP/k70u-acm.txt" "$env:TEMP/k70u-watch.txt"
+
+每一项标出最后一次采样时间或已观测数量。末段增量取同一核心最后两个不同采样号之差。ACM 的 MCOMMIT 携带非黑像素数，没有 pulse 字段，缺包时首条记录也可能晚于实际首帧。USB 复盘不验证 pmsg CRC。
