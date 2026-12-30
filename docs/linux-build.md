@@ -677,6 +677,8 @@ F46al 之后新增 6 条只读 `console` 命令，需要包含新回包逻辑的
 
 `kits/rothko/CsfLayout.h` 从 CSF 0.3 记录按页复制普通段，短页尾部补零。记录的 VA 为 GPU 地址，不能作为 CPU 物理地址使用。受保护的地址范围保留且不复制。工具没有加载固件到设备，不分配硬件页表。
 
+同一测试还用 CsfTables.h 在主机内存构造四级、4 KiB 页的地址转换表，使用 F46au 的 48 位 VA 和 40 位 PA 上限。模拟基址高于 4 GiB，便于发现地址截断。普通页逐一检查起止地址、读写和执行权限、有效载荷与补零区域，受保护范围保持空洞。AttrIndx 只用于测试。实际地址、AS_MEMATTR、SMMU 及缓存维护仍需在设备端确认。
+
 ```sh
 c++ -std=c++17 -Wall -Wextra -Werror kits/rothko/test_csf.cpp -o test-csf
 ./test-csf stdin < PRIVATE/mali_csffw.bin

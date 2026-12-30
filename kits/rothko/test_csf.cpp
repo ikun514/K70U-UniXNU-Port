@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-#include "CsfLayout.h"
+#include "CsfTables.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -10,6 +10,47 @@
 using namespace RothkoCsf;
 static uint8_t input[1024*1024];
 static uint8_t page[pageSize];
+static Tables::Page pool[32];
+static uint8_t backing[4096][pageSize];
+
+// Use synthetic addresses above 4 GiB and a test AttrIndx. Neither is a
+// choice of device allocation, AS_MEMATTR, or SMMU configuration.
+static void walk(const Layout &layout, const uint8_t *blob, unsigned size) {
+    auto attributes = [](const Segment &) { return 0x14u; };
+    Tables tables{pool, 32, 0, 0x180000000ULL, 0};
+    assert(tables.build(layout, attributes));
+    const unsigned capacity = tables.used;
+    tables.capacity = capacity;
+    assert(tables.build(layout, attributes));
+    assert(tables.populate(layout, blob, size, [](unsigned index) {
+        assert(index < 4096);
+        return &backing[index];
+    }));
+    unsigned pageIndex = 0;
+    for (unsigned i = 0; i < layout.count; ++i) {
+        const auto &s = layout.segments[i];
+        for (unsigned j = 0; j < s.pages(); ++j) {
+            const uint64_t va = uint64_t(s.start) + j*pageSize;
+            const auto desc = tables.lookup(va);
+            if (s.secure()) { assert(!desc); continue; }
+            assert((desc & Tables::pageMask) == tables.base + (capacity+pageIndex)*pageSize);
+            const unsigned dataIndex = unsigned(((desc & Tables::pageMask)-tables.base)/pageSize)-capacity;
+            assert(layout.stage(blob, size, i, j, page));
+            assert(!memcmp(page, backing[dataIndex], pageSize));
+            assert(bool(desc & Tables::ro) == !(s.flags & 2));
+            assert(bool(desc & Tables::xn) == !(s.flags & 4));
+            assert(tables.lookup(va + pageSize-1) == desc);
+            ++pageIndex;
+        }
+    }
+    assert(pageIndex == layout.pages && !tables.lookup(1ULL << 48));
+    printf("table_pages=%u mapped=%u excluded=%u total_bytes=%u\n",
+           capacity, pageIndex, layout.protectedPages, (capacity+pageIndex)*pageSize);
+    --tables.capacity;
+    assert(!tables.build(layout, attributes) && !tables.lookup(0x800000));
+    tables.base = Tables::limit - pageSize;
+    assert(!tables.build(layout, attributes));
+}
 int main(int argc, char **)
 {
     Layout l{};
@@ -21,6 +62,7 @@ int main(int argc, char **)
     };
     const auto *bytes = reinterpret_cast<const uint8_t *>(image);
     assert(l.parse(bytes, sizeof(image)) && l.pages == 44 && l.protectedPages == 1);
+    walk(l, bytes, sizeof(image));
     assert(l.stage(bytes, sizeof(image), 0, 0, page));
     assert(!memcmp(page, image+23, 4) && !page[4]);
     assert(l.stage(bytes, sizeof(image), 0, 1, page) && !page[0]);
@@ -33,6 +75,7 @@ int main(int argc, char **)
 #endif
     const size_t size = fread(input, 1, sizeof(input), stdin);
     if (size == sizeof(input) || ferror(stdin) || !l.parse(input, size)) return 1;
+    walk(l, input, unsigned(size));
     unsigned staged = 0;
     for (unsigned i = 0; i < l.count; ++i) {
         const auto &s = l.segments[i];
