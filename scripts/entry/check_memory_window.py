@@ -32,7 +32,8 @@ def check(raw, window_mib=2560):
     start, size = span["base"], span["bytes"]
     end = start + size
     require(span["measured"] == 1 and size == window_mib * MIB and
-            start % 4096 == 0 and FLOOR <= start < GAP < RESUME < end <= LIMIT,
+            start % 4096 == 0 and FLOOR <= start <= FLOOR + 32 * MIB and
+            start < GAP < RESUME < end <= LIMIT,
             "unexpected placement or window size")
     require(events["EFIHOLE"] == [dict(index=0, base=GAP, bytes=RESUME-GAP)],
             "unexpected firmware exclusion list")

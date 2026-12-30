@@ -386,6 +386,8 @@ EFIRUN 是扩展前最大段起点、长度、各候选中最大的对齐后容�
 
 0019 的 24B156 spawn 属性、0010 的 Data 挂载、0012 的只读状态接口、0028 与 0036 的副核交接和 0035 的 I/O 错误入口由 ROTHKO_24B156 控制。0033 和 0042 还需 ROTHKO_N12。0045 保留定时回退、看门狗进度、进程存活和终端故障，省去逐进程调用、接收栈和线程扫描。首 16 次 PID 1 调用与缺页后按里程碑配对。仍检查 81 个缓存头和进度续期。LIVE 的线程数未知，缺失的诊断项不能解释成事件数为零。
 
+用 `--lab-meters --lab-core-sample` 在计时回退配置中采样。首次请求后每核在一个真实 IPI 中做一次固定值 PACIA/AUTIA 往返，CORECHECK 只报告值是否变化和是否恢复。PMU 未启用、分频、排除 EL1 或计数无效时 sample_mhz 为 unknown。有效值按短循环的 PMCCNTR_EL0 增量乘 CNTFRQ_EL0 再除以 CNTVCT_EL0 增量换算，表示采样期间的估值。采样不会开启计数器或写入频率。用 `python scripts/entry/boot_trace.py PMSG` 查看 CORECHECK 和 DSIWAIT，后者含 setLight 整段耗时（13 ticks/µs）。`--lab-backlight` 在 BUSY 未清时禁止提交 DCS，常规 submit 仍保留独立的 50 ms 上限。
+
 ### 持久化增量编译
 
 首次构建仍使用新工作目录。后续在同一台专用 Linux 主机上复用相同的 deps、工具链、公开锚点和工作目录。单次只运行一个构建，源码同步限于已提交的文件。保留 core、soc、diting、独立的 Silicium-Rothko 工作树和两套构建目录。签名密钥只在本机使用。示例沿用 F46a 配置。

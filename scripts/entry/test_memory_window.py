@@ -38,6 +38,7 @@ class MemoryWindow(unittest.TestCase):
 
     def test_bad_map(self):
         for raw in [BOOT + SPAN, BOOT + HOLE, BOOT.replace(HOLE, b""),
+                    BOOT.replace(b"0x16d", b"0x16f"),  # within the banks, beyond BLOCK_SIZE
                     BOOT.replace(b"0x16d", b"0x19d"), BOOT.replace(b"4000 ", b"4001 "),
                     BOOT.replace(b"0xa0000000", b"0xb0000000"),
                     BOOT.replace(b"0x1be", b"0x1bf"), BOOT.replace(SAMPLE, b""),
