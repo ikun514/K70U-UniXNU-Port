@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-#include "CsfTables.h"
+#include "CsfArena.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,6 +12,7 @@ static uint8_t input[1024*1024];
 static uint8_t page[pageSize];
 static Tables::Page pool[32];
 static uint8_t backing[4096][pageSize];
+alignas(pageSize) static uint8_t arena[1024*1024];
 
 // Use synthetic addresses above 4 GiB and a test AttrIndx. Neither is a
 // choice of device allocation, AS_MEMATTR, or SMMU configuration.
@@ -46,6 +47,20 @@ static void walk(const Layout &layout, const uint8_t *blob, unsigned size) {
     assert(pageIndex == layout.pages && !tables.lookup(1ULL << 48));
     printf("table_pages=%u mapped=%u excluded=%u total_bytes=%u\n",
            capacity, pageIndex, layout.protectedPages, (capacity+pageIndex)*pageSize);
+    Arena plan{};
+    assert(plan.plan(blob, size) && plan.tables() == capacity && plan.bytes() <= sizeof(arena));
+    assert(plan.bytes() % 16384 == 0 && plan.bytes() >= (capacity+pageIndex)*pageSize);
+    assert(!plan.stage(arena, tables.base, plan.bytes()-1, attributes));
+    memset(arena, 0x5a, plan.bytes());
+    assert(plan.stage(arena, tables.base, plan.bytes(), attributes));
+    unsigned offset, length;
+    assert(plan.sharedRange(offset, length));
+    assert((tables.lookup(0x04000000) & Tables::pageMask) == tables.base + offset);
+    assert(length == 12*pageSize && offset+length <= plan.bytes());
+    assert(!memcmp(arena, pool, capacity*pageSize));
+    assert(!memcmp(arena + capacity*pageSize, backing, pageIndex*pageSize));
+    for (unsigned n = (capacity+pageIndex)*pageSize; n < plan.bytes(); ++n) assert(!arena[n]);
+    printf("contiguous_bytes=%u xnu_pages=%u\n", plan.bytes(), plan.bytes()/16384);
     --tables.capacity;
     assert(!tables.build(layout, attributes) && !tables.lookup(0x800000));
     tables.base = Tables::limit - pageSize;
@@ -67,6 +82,12 @@ int main(int argc, char **)
     assert(!memcmp(page, image+23, 4) && !page[4]);
     assert(l.stage(bytes, sizeof(image), 0, 1, page) && !page[0]);
     assert(!l.stage(bytes, sizeof(image), 2, 0, page));
+    // Unsorted ordinary pages within one existing 2 MiB window.
+    image[18] = 3;
+    image[19] = 0x830000;
+    image[20] = 0x831000;
+    assert(l.parse(bytes, sizeof(image)));
+    walk(l, bytes, sizeof(image));
     image[19] = 0x810000;
     assert(!l.parse(bytes, sizeof(image)) && l.count == 0);
     if (argc == 1) return 0;

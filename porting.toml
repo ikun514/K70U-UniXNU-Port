@@ -1335,7 +1335,7 @@ evidence = [
 id = "gpu"
 status = "implemented"
 components = []
-paths = ["kits/rothko/CsfTables.h", "kits/rothko/BoardMeters.h", "kits/rothko/Gpueb.h", "kits/rothko/test_gpueb.cpp", "scripts/entry/gpueb_inventory.py", "kits/rothko/CsfLayout.h", "kits/rothko/test_csf.cpp", "scripts/entry/csf_inventory.py", "scripts/legacy/boot_logo.*", "drivers/NativeMobileDisplay/**", "dts/rothko.dts"]
+paths = ["kits/rothko/CsfArena.h", "kits/rothko/CsfTables.h", "kits/rothko/BoardMeters.h", "kits/rothko/Gpueb.h", "kits/rothko/test_gpueb.cpp", "scripts/entry/gpueb_inventory.py", "kits/rothko/CsfLayout.h", "kits/rothko/test_csf.cpp", "scripts/entry/csf_inventory.py", "scripts/legacy/boot_logo.*", "drivers/NativeMobileDisplay/**", "dts/rothko.dts"]
 inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Display composition still uses the CPU."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
@@ -1349,8 +1349,8 @@ findings = [
   "No AGXAccelerator, AGXDevice, IOGPU or IOAccelerator match across ten snapshots.",
   "The archived boot_logo helper draws through the inherited framebuffer. Its output does not establish GPU acceleration.", "F17 models bounded matching labels after TOPLST on 24 emulated sites. The F15 drivers and hardware policy remain unchanged.", "F16 host check passed 40 top-level publication and wait markers with the F15 kernel. No peripheral or storage changes.", "F15 host build with the 283db29 callback: 93503488-byte strict fileset, 37 emulated call sites, no change to display or storage.", "The b1720a controller observation adds no MMIO stores and submits no GPU commands. b17209 preserves display routing and uses no GPU work. Only the existing display mutex and DSI START can be written. d02 only changes the DRM handoff condition. No GPU work is submitted. d01 uses DRM dumb buffers without GPU command submission. b17208 boot_logo.c uses CPU stores to boot display RAM only. It does not start the GPU or use the compositor. No native GPU driver selected."]
 completion = ["Verify a rendered frame with independent completion evidence."]
-limits = ["F46au confirms identity, MMU capabilities and the shader mask. GPU address translation, CSF execution and hardware rendering remain unverified."]
-next_action = ["Check MFG SMMU state and AS0 ownership, then test CSF boot and queue completion with a controlled buffer."]
+limits = ["F46av confirms idle AS0 in unmapped mode with no table base set. GPU address translation, CSF execution and hardware rendering remain unverified."]
+next_action = ["Stage the ordinary CSF mappings in a kernel-owned allocation and verify bus visibility before MCU boot and queue completion."]
 evidence = [
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "64f9b93275867cff49ca3fde5e6420bb9255323a", result = "K70U-F46au/boot.lab.bin. Hardware PRESENT 0x7700bb matches GPUEB. MMU 0x2830, 48-bit VA, 40-bit PA, eight address spaces, CSF ID 0x04200412, MCU disabled."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ee481c0cba5114894ea08756c5b26aca33e8d144", result = "K70U-F46at/boot.lab.bin. Runtime activation and 5 ms settling allowed a guarded direct GPU_ID read of 0xc8700008. Firmware reports 260 MHz, on and active counts returned to zero. No GPU work submitted."},

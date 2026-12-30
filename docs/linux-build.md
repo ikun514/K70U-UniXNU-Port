@@ -684,7 +684,7 @@ c++ -std=c++17 -Wall -Wextra -Werror kits/rothko/test_csf.cpp -o test-csf
 ./test-csf stdin < PRIVATE/mali_csffw.bin
 ```
 
-用 Android A 机内固件经管道输入，实测 9 个映射。逐字节核对了 180 页，包括 12 个共享页。其余 64 个受保护页保持隔离。每次仅在主机内存中生成一个 4 KiB 暂存页。
+用 Android A 机内固件经管道输入，实测 9 个映射。逐字节核对了 180 页，包括 12 个共享页。其余 64 个受保护页保持隔离。CsfArena.h 统计页表需要的各级节点数，按 XNU 的 16 KiB 粒度一次性规划连续空间。测试把 4 KiB 暂存页逐页对照连续空间，并回查共享区的偏移、长度和末尾填充。
 
 设备树中 GPUEB_SHARED 位于 [0x7fe70000,0x7fff0000)，长度 1536 KiB，低于当前 DarwinBoot 窗口下限 0x16c000000。该资源供 GPUEB 使用，不能把固件接口的 GPU 虚拟地址直接映射到这段内存。还需确认固件保留范围和供电时序，再测试 GPU 初始化。
 
