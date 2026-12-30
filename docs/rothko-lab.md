@@ -1846,3 +1846,13 @@ F46bs 的 RELEASE FD SHA-256 为 87fa29f3fcf756f0fb4d19ba30fa5287371902477376657
 F46bv 第 764 秒 ADB、第 779 秒 Android A Enforcing，boot_b 全量回读一致，仅有 console-ramoops，无 pmsg。Data 13 个有效检查点，xid 6535 → 6784，四份偏好可解析，仅全局偏好的对象及内容变化。
 
 [2412052f](https://github.com/ikun514/Silicium-Rothko/commit/2412052fd5dd1071a0a4e4bad9ab04235b79f3ee) 新增固件主机测试，以真实 PublishBanks 验证完整发布顺序和 14 条拒绝路径。仅变更测试与说明。移植仓库新增 [Metal 对照任务](../scripts/entry/fixtures/rothko_gradient.metal) 与 960 字节逐行对照入口，见 [Linux 构建说明](linux-build.md#G720-离屏渐变与回读)。用 C++ 模拟线程号与向量类型，覆盖 16×16 超出有效区的分派，结果与 F46bu 实际回读和保护字一致。本机未用 Metal 编译器生成 AIR。
+
+### F46bw 6 GiB、CPU4–6 提频与首帧排空
+
+保持 24B156、8 核、G4 x2、2 GiB 持久 Data、USB SSH 和 GPU 引用保留。移植源 10f1e41，固件 aa80428，复用 F46bv 的干净 FD。18 份 IIG、严格预链接、AVB、FD、两驱动、ADT 和现场父链检查通过，仅刷 boot_b。K70U-F46bw/boot.lab.bin SHA-256 为 c48a46f8b8425fdb1bcb56bd4e84b7c1129953e7588e2b5b5a5ed33934477300。云机已停机留盘。
+
+- check_memory_window.py PMSG --window-mib 6208 通过。EFISPAN [0x16d004000,0x2f1004000)，仅排除 [0x1be000000,0x1c2000000)。MEMORY call=1，max_bytes=6442450944，available_pages=1498522。实测上限 6144 MiB，未做全容量写入。日志环正常，复位 CRC 通过。八核 29 组，120.033670 秒，PAC 全部通过。
+- FDVFS mode=3，工作线程第 5004 毫秒从 27 投到 47，第 108869 毫秒撤回，持续 103.865 秒。USB 第 28.855 至 127.969 秒十次请求回读均为 1222000 kHz。CPU0–7 短样本依次为 993.78、1032.00、1022.17、1032.00、1166.61、1247.41、1205.93、1277.71 MHz。CPU4–6 的低频与继承的 27 票请求一致，按厂商路径变更投票后实际周期计数升高。16 路实时采样共 243 个有效值、29 个暂缺，33.412–50.450 °C。退出信号为通道 3、VALID=1、原始计数 14999，确实越过实验下限 15000。第 140.747 秒恢复 702000 kHz。没有触碰电压和 PLL。
+- DSIDRAIN level=0 首次排空后 DBG6=0x01000001，前三次全黑提交和后续采样均为 pulse=3。首提交 128.910 秒，首非黑 133.584 秒。47 个连续间隔中位数 74.453 ms，其中 44 个两端均非黑且观察到完整 BUSY 升降沿的间隔中位数 72.606 ms。ACM 只收到 44 条提交，统计口径不同。1500、512、1500 的 DCS 耗时 0.097、0.100、0.109 ms，随后三次提交 6.014、6.019、6.024 ms。亮度实际效果待目视确认。
+- check_offscreen.py PMSG --power held 与主机候选对照均通过，192 像素、24 个保护值、sync=1，回读图与 bt、bu 一致。复位后 GPU_RAW=0x100，GPU_STATUS=MMU_RAW=0，AS0 配置 1、状态 0，MCU_STATUS=0，steps=63，AS0 已恢复，未固定分配。GREF 31、38、39、48，最终 power=active=1。命令 7 尚未恢复，不能认定已关电。
+- USB SSH exit=0，ECM 两次截屏无坏包或丢包。Setup 存活至 120 秒，ACTIVE 12 次。LBA 1 一次已恢复的 0x60102，无后续存储或应用错误。335 秒 ADB，350 秒 Android A Enforcing，完整 boot_b 回读一致。Data marker、NXSB、UUID 和四份设置字典通过。13 个有效检查点，xid 6784 → 6936，严格比较仅全局偏好对象和内容变化。

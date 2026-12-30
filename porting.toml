@@ -349,6 +349,7 @@ next_action = [
   "Validate new firmware regions against the live device tree, GCD and final EFI map before changing the two published ranges.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_memory_window.py PMSG --window-mib 6208", revision = "10f1e41de62337e82c80159b74783f02876d86e1", result = "K70U-F46bw/boot.lab.bin. Clean aa80428 FD. Single 64 MiB DRAMC hole. XNU max_bytes=6442450944 and available_pages=1498522 at call 1."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_memory_window.py PMSG --window-mib 4160", revision = "4a79dce88bd18a2151db0cab050edcbe6e25dc0c", result = "K70U-F46bu/boot.lab.bin. Clean 13bc5be FD. Single 64 MiB DRAMC exclusion. XNU max_bytes=4294967296, available_pages=982916, eight CPUs and Data reopen passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_memory_window.py PMSG --window-mib 2816", revision = "393710b99a4a34cae7347b7010fa070de511ff75", result = "K70U-F46bn/boot.lab.bin. RELEASE ae66897 selected 0x16d004000 through 0x21d004000 exclusive. One measured span, one exclusion, first attempt CRC and Android A return confirmed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ccddbef8e19cf83d7e9c72ddc39f664bfe9c838d", result = "K70U-F46al/boot.lab.bin. USB IP plus ECM and ACM active alongside the same boot authentication. Returned to Android A."},
@@ -554,6 +555,7 @@ next_action = [
   "Distinguish a pending deadline and an idle IPI target from a missed interrupt using per-core progress during a sustained workload.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample", revision = "10f1e41de62337e82c80159b74783f02876d86e1", result = "K70U-F46bw/boot.lab.bin. Eight PAC checks, 29 snapshots and CRC passed over 120.033670 s. CPU4-6 sampled 1166.61, 1247.41 and 1205.93 MHz."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample", revision = "393710b99a4a34cae7347b7010fa070de511ff75", result = "K70U-F46bn/boot.lab.bin. All eight PACIA/AUTIA round trips and 29 strict snapshots passed. First IPI samples estimated 680.09 to 1278.95 MHz. No clock control."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_smp.py PMSG --cpus 8", revision = "546f4e602f68042563594bf09748f262739ac106", result = "K70U-F46bm/boot.lab.bin. All 29 snapshots passed over 120.037943 seconds. CPU7 last timer and SGI deltas were 2099 and 42."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "e5c5a1c1a58ed485c100a0ed2ed9e6e4e6030ee3", result = "K70U-F46bg/boot.lab.bin. Eight CPUs reached step 7 in 29 snapshots. Strict SMP check failed on two equal final CPU7 timer counts. SGIs advanced by 17 with timer enabled and deadline pending."},
@@ -641,12 +643,13 @@ findings = [
 ]
 completion = ["Reconcile all CPU and DMA mappings without overlap."]
 limits = [
-  "The largest tested span is 4160 MiB, with 4096 MiB after the DRAMC exclusion. The 12 GiB ADT extent does not grant additional memory. A full pressure test remains open.",
+  "The largest tested span is 6208 MiB, with 6144 MiB after the DRAMC exclusion. The 12 GiB ADT extent does not grant additional memory. A full pressure test remains open.",
 ]
 next_action = [
   "Reconcile firmware reservations, usable extents and CPU and DMA mappings before expanding the handoff.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_memory_window.py PMSG --window-mib 6208", revision = "10f1e41de62337e82c80159b74783f02876d86e1", result = "K70U-F46bw/boot.lab.bin. Clean aa80428 FD. Single 64 MiB DRAMC hole. XNU max_bytes=6442450944 and available_pages=1498522 at call 1."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_memory_window.py PMSG --window-mib 2816", revision = "393710b99a4a34cae7347b7010fa070de511ff75", result = "K70U-F46bn/boot.lab.bin. The measured 2816 MiB window excluded 64 MiB at DRAMC. XNU max_bytes=2885681152 and available_pages=644219 at call 1."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. 231280 of 262144 blocks installed on sparse volatile Data, 903.44 MiB."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "cba9717d4c57e981eb89fb345b1772bbfaa96839", result = "K70U-F46ai/boot.lab.bin. Peak 234497 of 262144 installed blocks, about 916.00 MiB excluding index and allocator overhead."},
@@ -865,6 +868,7 @@ next_action = [
   "Characterize LBA 1 error 0x60102 and correlate future storage failures with page-ins.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 6784 --diting DITING --validate-plists", revision = "10f1e41de62337e82c80159b74783f02876d86e1", result = "K70U-F46bw/boot.lab.bin. 13 valid checkpoints, xid 6936. Four parsed preferences. Only global preferences changed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 5906", revision = "df5c7f6454f3da77b9d0a57bfc82d19e2650c90a", result = "K70U-F46bq/boot.lab.bin second trial. Data root persisted as 0:0 mode 0755, 12 valid checkpoints, xid 6260."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 5552", revision = "393710b99a4a34cae7347b7010fa070de511ff75", result = "K70U-F46bn/boot.lab.bin. Data reopened, 13 checkpoints, latest xid 5760. The early LBA 1 error recurred."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "e94c9f63b32d861b19d5a99e14afafd96e433a23", result = "K70U-F46bl/boot.lab.bin. Four union mounts and image activation passed. All twelve service exits had codesigning reason 4, launch constraint violation. Five USB resets, no login."},
@@ -1195,6 +1199,7 @@ next_action = [
   "Check visible brightness and compare frame intervals after draining the inherited transfer. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "10f1e41de62337e82c80159b74783f02876d86e1", result = "K70U-F46bw/boot.lab.bin. First-frame drain. 47 consecutive intervals at 74.453 ms median. Three successful DCS changes, subsequent submissions about 6 ms."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "4a79dce88bd18a2151db0cab050edcbe6e25dc0c", result = "K70U-F46bt/boot.lab.bin. N12 RDMA drain cleared BUSY. Fresh CMD_DONE at 1500, 512 and 1500. Median 90.018 ms for 47 consecutive intervals."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "393710b99a4a34cae7347b7010fa070de511ff75", result = "K70U-F46bn/boot.lab.bin. Three brightness operations aborted before DCS with BUSY still set after 100 ms. 47 consecutive intervals at 133.326 ms median. Three ECM captures."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "e5c5a1c1a58ed485c100a0ed2ed9e6e4e6030ee3", result = "K70U-F46bg/boot.lab.bin. Both starting pages measured Attr 0x44. Steady direct intervals fell from 240.811 to 133.616 ms across boots. Four matching readbacks. Pulse 5 does not prove panel completion."},
@@ -1425,6 +1430,7 @@ next_action = [
   "Repeat offscreen verification and validate resource ownership across completion fences. Isolate GPUEB idle and recovery before runtime power cycling.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_offscreen.py PMSG --power held", revision = "10f1e41de62337e82c80159b74783f02876d86e1", result = "K70U-F46bw/boot.lab.bin. All pixels and guards passed. Reset IRQ 0x100 with idle AS0 and MCU. GPUEB counts held at 1/1."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_offscreen.py PMSG", revision = "4a79dce88bd18a2151db0cab050edcbe6e25dc0c", result = "K70U-F46bt/boot.lab.bin. G720 fixed offscreen gradient. All 192 BGRA pixels and 24 row guards passed, extract 2480, sync 1. Power held."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "d06e71057fceefa63e38ce4d43ee4471be94f28b", result = "K70U-F46bf/boot.lab.bin. Fixed Valhall write and independent sync verified at 81.897 s. GPUEB references held until reset."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "639b1278396b0ca53dbb25f2ce1a0b95dc42ca57", result = "K70U-F46be/boot.lab.bin. CSF 3.6 fixed store, independent sync 1 and extract 168 confirmed before the CPU display comparison."},
@@ -1537,9 +1543,10 @@ findings = [
   "Android has three mtk-cpufreq-hw policy domains (0, 4, 7) and four MT6989 LVTS windows. MT6991 offsets and raw calibration do not transfer.",
   "Keep the MTK watchdog mode and length. Early sparse Data boots share the original renewal counter, deadline and minimum 10 s interval between I/O and launchd.","Old fixed frequency requests are disabled."]
 completion = ["Verify telemetry, thermal response and resume separately."]
-limits = ["F46an inherited requests of 1014000, 702000 and 1274000 kHz, state 3 per domain. F46bn PMU samples are short observations. No verified frequency control, thermal governor or resume."]
-next_action = ["Repeat per-core counter samples under sustained load and verify sensor freshness and firmware policy before frequency changes."]
+limits = ["F46an inherited requests of 1014000, 702000 and 1274000 kHz, state 3 per domain. F46bn PMU samples are short observations. F46bw verified a bounded CPU4-6 vote and thermal rollback. No production governor or resume."]
+next_action = ["Measure a lower CPU4-6 vote over the same workload with the same thermal limits."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "10f1e41de62337e82c80159b74783f02876d86e1", result = "K70U-F46bw/boot.lab.bin. FDVFS 27 to 47 for 103.865 s. LVTS sensor 3 valid at raw 14999 triggered rollback to 27. USB measured 33.412 to 50.450 C."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "4a79dce88bd18a2151db0cab050edcbe6e25dc0c", result = "K70U-F46bt/boot.lab.bin. All eight PAC checks passed. FDVFS mode 3. CPU4 vote 27 to 47, then restored on LVTS sample guard. Later PMU samples for cores 4 to 6 were 688 to 707 MHz."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py lvts0 --lvts-cal CAL", revision = "393710b99a4a34cae7347b7010fa070de511ff75", result = "K70U-F46bn/boot.lab.bin. LVTS groups 0 through 3 returned 16 valid readings at 171-184 s. Range 32.539 to 38.961 C."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ec4ccd0b061763b0c0bdb5aceb8337b2d0afc912", result = "K70U-F46an/boot.lab.bin. Read three CPU LUT heads and 16 valid MCU LVTS channels via USB. Host conversion using local trims gave 34.813 to 37.576 degrees C. No clock or trip writes."},
