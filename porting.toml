@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "0044 matches the kernel copy of the Dropbear image name during exec as well as spawn. It leaves executable selection and permissions unchanged.",
   "The optional --lab-backlight path needs the CPU compositor, a timed boot and USB ECM.",
   "The timed iPhone build stages a single RothkoRamMedia archive for the storage, display and HID sources. --lab-keys adds a second HID device. 0044 is gated on the owner SSH experiment.",
   "Add --lab-ip and --lab-varstore to the timed lab build. Both default off.",
@@ -195,6 +196,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "SSHIMAGE decodes image activation step, errno and PID.",
   "DSILIGHT now decodes the requested panel level, transaction result and DSI interrupt status.",
   "F46bi returned to Android A with a sealed panic trace before the display window. boot_trace.py decodes service launch and key events.",
   "The SSH host adapter adds no service, credentials or new trust material to the boot payload.",
@@ -688,6 +690,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The shared boot trace reserves space for SSHIMAGE in the existing owner-service quota.",
   "The shared media archive handles USB brightness requests in the presentation lock. Neither UFS transfers nor Data layout change.",
   "F46bi reopened Data at XID 4871. The combined media archive now skips the RGB count for dropped display records. Storage I/O and Data bounds are unchanged.",
   "F46ap allows the normal finite link and renewal budget with missing DBGC signature only on the verified first B attempt with matching watchdog state. Retained writes and CRC reset remain disabled in that case.",
@@ -1448,6 +1451,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "USB ACM now includes the owner service image activation result even when launched through a proxy.",
   "USB opcode 146 queries the N12 transaction. Opcodes 147 through 149 request fixed levels and are excluded from watch sampling.",
   "USB IPv4, diagnostic commands and screenshots work. F46bh returned five TCP resets on port 2222. F46bi failed in the launch probe.",
   "An OpenSSH ProxyCommand carries a single TCP stream over kue0. Synthetic handshake and data tests passed. The real device returned a TCP reset on the SSH endpoint. No device-side SSH login yet.",
@@ -1534,6 +1538,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The optional SSH patch preserves the original package and observes activation by xpcproxy.",
   "The timed builder stages the N12 panel extension under an explicit option. The default build retains the existing frame trigger.",
   "The iPhone Linux builder selects the lab archive and optional HID and USB owner inputs. F46bi passed strict prelink. The default package.sh path is still unavailable.",
   "Include 0041 to preserve existing Data directories and DarwinDirectory recordStore when reopening the same provider.",
@@ -1860,6 +1865,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "F46bj recorded 263 xpcproxy spawns. Trace the owner service at name lookup, permission checking, first read and image activation.",
   "The Windows ACM monitor now admits SSH and button events as well as DSILIGHT. The USB summary test decodes all three event groups.",
   "F46bi matched the faulting instruction to copyinstr + 0x38 in the SSH probe. a3890e2 supplied the length output. Patch replay passed, pending device verification.",
   "SMPTICK records the local timer state at the latest IPI for each core.",

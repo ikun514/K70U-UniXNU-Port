@@ -75,7 +75,7 @@ def summary(acm, ecm, display_ab=False):
         yield f"MCUSTEP step={step} value={value:#x} ms={ms}"
     yield from csf_summary(events["MCUSTEP"])
     for tag, first, second in (("SSHLOAD", "step", "error"), ("SSHSTART", "step", "error"),
-                               ("SSHEXIT", "pid", "status"), ("KEYHID", "step", "result"),
+                               ("SSHIMAGE", "step", "error"), ("SSHEXIT", "pid", "status"), ("KEYHID", "step", "result"),
                                ("KEYSEND", "mask", "error"), ("DSILIGHT", "level", "result")):
         for a, b, ms in events[tag]:
             yield f"{tag} {first}={a} {second}={b} ms={ms}"
