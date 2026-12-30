@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46af](#f46af-空间耗尽与重启卸载栈)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46ag](#f46ag-稀疏-data-实测与首次续期后停顿)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1337,4 +1337,16 @@ ACM 恢复。81 个分卷头到 86.421 秒。唯一 ACTIVE 为 96.493920 秒，W
 
 SpringBoard PID 30、433、450 三次 APPTRAP 在同一 PC 0x1bdee03f0，去掉共享缓存偏移 0x21f8000 后对应 BaseBoardUI +0x33f0，与 F46z 的 BSUIMappedImageCache.m 第 225 行创建目录失败断言一致。未见 Setup、MCOMMIT、MREAD、FTSEND。KSTATE、APPFAULT、VMERR、VRERR、BIOERR、UTPEND 均为零。早期 GPT 探测有一次已知的 UFSERR 0x60102。
 
-CPU6 最后出现 vnode_rele_ext 引用数为负的 panic，KVNODE tag=0、type=8。用同一构建的原生内核符号和首帧 rothkoFatalContext +0xe0 推算 0x3878000 位置差，16 帧中 15 帧可对齐到代码。调用顺序为 reboot → reboot_kernel → vfs_unmountall → vfs_iterate → unmount_callback → dounmount → 未解析帧 → vflush → vnode_reclaim_internal → vclean → vnode_update_identity → vnode_rele_internal。崩溃发生在重启卸载过程中。重启的触发原因仍未查明。
+CPU6 最后出现 vnode_rele_ext 引用数为负的 panic，KVNODE tag=0、type=8。用同一构建的原生内核符号和首帧 rothkoFatalContext +0xe0 推算 0x3878000 位置差，16 帧中 15 帧可对齐到代码。随后从 F46af 镜像提取 fileset，符号表中 rothkoFatalContext 地址分别为 0xfffffff007361490 与 0xfffffff00abd9490，确认位置差。第 6 帧 0xfffffff00aa18f20 位于 APFS 的 __TEXT_EXEC +0xa4f90。调用顺序为 reboot → reboot_kernel → vfs_unmountall → vfs_iterate → unmount_callback → dounmount → APFS → vflush → vnode_reclaim_internal → vclean → vnode_update_identity → vnode_rele_internal。崩溃发生在重启卸载过程中。重启的触发原因仍未查明。
+
+### F46ag 稀疏 Data 实测与首次续期后停顿
+
+c676430，K70U-F46ag/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 1e661415f58e0a0226bf194b5f8519325bb44d4fd3368ef90f87fab2b182b12d。仅刷 boot_b。八核、G3 Rate A x1、实时 ACM、300 秒目标、2560 MiB 窗口、无小块缓存。ADB 第 563 秒回连，第 573 秒 Android A 就绪，Enforcing。单起点 151942 字节，remaining=5，无 CRC 或结束标记。
+
+**512 MiB 容量生效，窗口第 2..22 秒只安装了 64 个 4 KiB 块。** RAMDIR2 为 197 个目录。VARPAGES 从 29 到 57、59、64，最后五次为 64/131072，数据块占 256 KiB，另计 1 MiB 指针表及分配器开销。最后 MEMORY 为 529414 个可用页。未见 NOSPACE 或 BIOERR。VARPAGES 与 CPUS 相邻发送，ACM 只收到 CPUS，页数来自 pmsg。
+
+7 个副核的 phase=25、PSCI=0、affinity 全部匹配，包括 CPU6。最后 5 组 CPUS 计时器位图均为 0xff，末组全核 step=7、failure=0。没有 CRC，严格 SMP 检查未通过。
+
+81 个分卷头收齐，末次 86.194 秒。WDT mode=125、length=51200。唯一 ACTIVE 在 96.213595 秒，WINDOW 从 96.885090 秒开始。PID 1 最后一次调用 #15794 为 107.056665 秒的 bsdthread_terminate 入口。SpringBoard PID 30 从第 7 到 22 秒停在 receive=24。去掉共享缓存偏移，13 个非零地址与 F46af 的同序号栈相同，包含 SBSystemAppMain → SBLogTelemetrySignposts → os_log_create → mach_make_memory_entry_64 → mach_msg2_trap。仅凭接收栈无法确定锁持有者。
+
+SystemOS 仍在读，最后 SYSIO 为 147456 次、1576739 块、忙时 42.090429 秒。该采样距 ACTIVE 约 23.017 秒。ACM 断开距 ACTIVE 约 49.22 秒，与硬件双阶段超时吻合，尚缺复位源。未见 Setup、帧提交、FTSEND、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、UTPEND。一次 UFSERR 为已知 GPT 0x60102。
