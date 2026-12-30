@@ -2,6 +2,8 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
+**[F46at 直接读取 G720 身份](docs/rothko-lab.md#f46at-运行时激活后读取-g720-身份)** 已在 XNU 内通过 GPUEB 申请电源和运行时激活，读取 GPU_ID 0xc8700008，随后归还两项引用。120 秒窗口 CRC 与八核 29 组采样通过。当前仍由 CPU 合成，未运行 CSF 任务或 Metal。可用[双路 USB 采样](docs/linux-build.md#无-pmsg-时的窗口复盘)在没有保留日志时检查进程、首条 UFS 错误和逐核计数。
+
 **[F46al USB IPv4 与持久 Data](docs/rothko-lab.md#f46al-usb-ipv4-与持久-data-首次建卷)** 用 WinUSB 接入 XNU 的 kue0，4 次 ARP 和 12 次 ICMP 回显通过，最大 IP 包 1500 字节。首次挂载 2 GiB APFS Data，300 秒窗口 CRC 正确。[重开验收](docs/rothko-lab.md#f46al-持久-data-重开与-usb-tcp)确认 VST=2、挂载成功并继续读写，首个非黑提交提前到第 144 秒。[交互控制台](docs/linux-build.md#xnu-usb-ipv4-和持久-data)支持状态和截图，SSH 仍缺设备端服务。
 
 **[F46ak USB 双向调试与截屏](docs/rothko-lab.md#f46ak-usb-双向调试与截屏)** 已在实机上通过 WinUSB 使用 CDC-ECM 的 ping、status 和 screen。启动第 22.7 秒收到首次应答。4 张 610 × 1356 截图均完整，每张传输约 0.36 至 0.38 秒。可在回到 Android 前核对显示提交和启动状态。只在可信主机使用，当前无登录鉴权或 SSH。[构建与客户端命令](docs/linux-build.md#acm-日志和-ecm-双向调试)
