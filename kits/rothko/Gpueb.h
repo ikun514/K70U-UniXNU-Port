@@ -5,7 +5,7 @@
 namespace Rothko {
 // MT6989 GPUFREQ channel 1. Offsets are relative to the 4 KiB SRAM and
 // doorbell pages. The optional identity trial pairs firmware power requests.
-// No voltage, clock, OPP or active-sleep commands.
+// No direct voltage, clock or OPP commands.
 struct Gpueb {
     static constexpr uintptr_t sram = 0x13c4f000, doorbell = 0x13c62000;
     static constexpr unsigned gpr13 = 0xd50, tx = 0xd90, rx = 0xe68;
@@ -37,10 +37,10 @@ struct Gpueb {
     }
 
     template<class Bus>
-    bool power(Bus &bus, uint64_t now, bool on) {
+    bool power(Bus &bus, uint64_t now, bool on, bool active = false) {
         if (phase != Phase::completed || !cookie || !bus.ready() ||
             ((bus.status(send) | bus.status(recv)) & mask)) return false;
-        submit(bus, now, 6, on ? 1u : 0u);
+        submit(bus, now, active ? 7 : 6, on ? 1u : 0u);
         return true;
     }
 
@@ -77,17 +77,18 @@ public:
 // Single diagnostic worker. At most one reference and one matching release.
 // Never submit another message on top of a pending or timed-out transaction.
 struct GpuIdTrial {
-    enum State : uint32_t { idle, waitOn, release, waitOff, finished, refused, noReply, badReply };
+    enum State : uint32_t { idle, waitOn, release, waitOff, finished, refused, noReply, badReply,
+                            waitActive, sample, deactivate, waitIdle };
     State state = idle;
-    uint32_t onResult = ~0u, offResult = ~0u;
-    unsigned id[4]{}, path[4]{};
+    uint32_t onResult = ~0u, offResult = ~0u, activeResult = ~0u, idleResult = ~0u;
+    unsigned id[4]{}, path[4]{}, clocks[4]{};
     uint64_t since = 0;
     Gpueb power{};
 
     template<class Bus, class Meters>
     void step(Bus &bus, const Meters &meters, uint64_t now) {
         using Phase = Gpueb::Phase;
-        if (state >= finished) return;
+        if (state >= finished && state <= badReply) return;
         if (state == idle) {
             if (bus.exchange.phase != Phase::completed || bus.exchange.result ||
                 !bus.ready() || bus.shared[0x1c/4] || bus.shared[0xc4/4] != 1 ||
@@ -99,30 +100,59 @@ struct GpuIdTrial {
             state = power.power(bus, now, true) ? waitOn : refused;
             return;
         }
-        if (state == waitOn || state == waitOff) {
+        if (state == waitOn || state == waitOff || state == waitActive || state == waitIdle) {
             const auto phase = power.poll(bus, now, 100000);
             if (phase == Phase::waiting) return;
             if (phase == Phase::timeout) { state = noReply; return; }
+            const bool ok = phase == Phase::completed && int32_t(power.result) >= 0;
+            since = now;
             if (state == waitOff) {
                 offResult = power.result;
-                state = phase == Phase::completed && int32_t(offResult) >= 0 ? finished : badReply;
+                state = ok && !bus.shared[0x1c/4] ? finished : badReply;
                 return;
             }
-            onResult = power.result;
-            if (phase != Phase::completed || int32_t(onResult) < 0) {
-                // Release only if the shared count confirms acquisition.
-                if (bus.shared[0x1c/4] != 1) { state = badReply; return; }
-                power.phase = Phase::completed;
+            if (state == waitIdle) {
+                idleResult = power.result;
+                if (!ok || bus.shared[0x2c/4]) { state = badReply; return; }
+                state = release;
+            } else if (state == waitActive) {
+                activeResult = power.result;
+                if (phase != Phase::completed) { state = badReply; return; }
+                if (ok && bus.shared[0x2c/4] == 1) state = sample;
+                else state = (ok || bus.shared[0x2c/4]) ? deactivate : release;
             } else {
-                // read(20) rechecks power, isolation and EMI immediately before ID.
-                if (meters.gpuPath(path) && !meters.read(20, id))
-                    for (unsigned &word : id) word = 0;
+                onResult = power.result;
+                if (!ok) {
+                    if (phase != Phase::completed || bus.shared[0x1c/4] != 1) {
+                        state = badReply;
+                        return;
+                    }
+                    state = release;
+                } else {
+                    if (bus.shared[0xc8/4] == 1 && bus.shared[0x1c/4] == 1 &&
+                        !bus.shared[0x2c/4] && power.power(bus, now, true, true)) {
+                        state = waitActive;
+                        return;
+                    }
+                    state = sample;
+                }
             }
-            since = now;
-            state = release;
         }
-        if (state == release) {
-            if (power.power(bus, now, false)) state = waitOff;
+        if (state == sample) {
+            // Give firmware a bounded settling interval, even if RPC stays blocked.
+            if (now - since < 5000) return;
+            clocks[0] = bus.shared[0x44/4];
+            clocks[1] = bus.shared[0x48/4];
+            clocks[2] = bus.shared[0xcc/4];
+            clocks[3] = bus.shared[0x2c/4];
+            if (meters.gpuPath(path) && !meters.read(20, id))
+                for (unsigned &word : id) word = 0;
+            since = now;
+            state = activeResult != ~0u ? deactivate : release;
+        }
+        if (state == deactivate || state == release) {
+            const bool active = state == deactivate;
+            if (power.power(bus, now, false, active)) state = active ? waitIdle : waitOff;
             else if (now-since >= 100000) state = noReply;
         }
     }

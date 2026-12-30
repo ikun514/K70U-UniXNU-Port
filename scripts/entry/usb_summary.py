@@ -58,6 +58,8 @@ def summary(acm, ecm):
         ("ioerrors", "ufserr vrerr bioerr nospace"), ("firstio", "volume block stage error"),
         ("setupwait", "pid sample_s receive error"), ("status", "frame active reports polls"),
         ("gpueb", "gpr13_present tx_bit rx_bit stable"),
+        ("gpuactive", "enabled active_result idle_result active_count"),
+        ("gpupeak", "gpu_khz stack_khz dvfs active_count"),
         ("gpupower", "state on_result off_result power_count"),
         ("gpuid", "gpu_id shaders tiler l2"),
         ("gpuisolation", "mfg1 sleep_protect emi0 emi1"),

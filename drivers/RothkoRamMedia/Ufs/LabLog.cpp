@@ -485,6 +485,13 @@ static void answer(Ecm &e, uint8_t *image)
             Ecm::store(e.reply+56, resetReady() ? 1 : 0);
 #if defined(ROTHKO_LAB_GPUEB)
 #if defined(ROTHKO_LAB_GPU_ID)
+        } else if (e.command == 40) {
+            Ecm::store(e.reply+44, gpuBus.shared ? gpuBus.shared[0xc8/4] : 0);
+            Ecm::store(e.reply+48, gpuTrial.activeResult);
+            Ecm::store(e.reply+52, gpuTrial.idleResult);
+            Ecm::store(e.reply+56, gpuBus.shared ? gpuBus.shared[0x2c/4] : 0);
+        } else if (e.command == 41) {
+            __builtin_memcpy(e.reply+44, gpuTrial.clocks, 16);
         } else if (e.command == 37) {
             Ecm::store(e.reply+44, unsigned(gpuTrial.state));
             Ecm::store(e.reply+48, gpuTrial.onResult);

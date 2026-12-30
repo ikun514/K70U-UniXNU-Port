@@ -792,3 +792,5 @@ F46ar 在 --lab-meters 上另加 --lab-gpueb。单独的 --lab-meters 保持只�
 --lab-gpu-id 依赖 --lab-gpueb。在 ECM 工作线程启动满 60 秒后，仅当初始化已应答、共享状态与本机一致、初始引用数为 0 且 MFG1 保持关断时，发一次命令 6 请求上电。收到成功应答后复查电源、RPC 和 EMI 隔离。通过检查时只读 GPU_ID，产品号匹配才读着色器、tiler 和 L2 掩码。无论身份检查是否通过，都会请求归还已取得的电源引用。不会修改 OPP、寄存器供电时序或发起 GPU 任务。如果应答超时，不在未完成的 IPI 上叠发请求，需核对共享计数和实际电源域状态。
 
 console 中的 gpupower、gpuid、gpuisolation 查询保存的试验结果，不触发请求。gpupower 的状态 0 至 7 依次为未开始、等待上电、待释放、等待释放、结束、前提不符、超时、应答异常。gpuisolation 返回采样时的 MFG1 和总线保护状态，gpupath 返回查询当时的状态。确认关电需要同时看到释放完成、power_count 归零和实时 MFG1 再次隔离。
+
+从 F46at 起，--lab-gpu-id 在共享状态允许 active-sleep、power_count 为 1 且 active_count 为 0 时，嵌套申请一次运行时激活。由 GPUEB 选取当前工作点。等待至少 5 ms 后再检查 RPC/EMI 和身份寄存器，随后先退出激活再归还电源引用。gpupower 状态 8 至 11 表示等待激活、等待采样、待退出激活、等待空闲。gpuactive 返回固件的激活开关、激活与空闲应答及当前 active_count。gpupeak 保存采样当时的 GPU/STACK 频率、DVFS 标志和 active_count，频率来自共享区，不是频率计测量。未发送的命令返回值保留为 0xffffffff。
