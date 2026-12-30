@@ -4,7 +4,7 @@ schema_version = 1
 name = "rothko"
 soc = "MT6989"
 os_profile = "ios-27.2.1-24B156"
-summary = "Redmi K70 Ultra, iPhone iOS 27.2.1 (24B156). F46bd verified a G720 compute store, eight CPUs, persistent Data and 34 nonblack CPU-composited frames over a 120 s window. GPUEB references held until reset."
+summary = "Redmi K70 Ultra, iPhone iOS 27.2.1 (24B156). F46bf verified a G720 compute store, eight CPUs and persistent Data over 120 s with GPUEB references held until reset. Direct CPU scanout cut the median interval from 770 to 247 ms in alternating frames."
 
 [[area]]
 id = "configuration"
@@ -839,6 +839,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "d06e71057fceefa63e38ce4d43ee4471be94f28b", result = "K70U-F46bf/boot.lab.bin. 13 valid checkpoints, xid 4249 to 4394, all four preferences parsed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "029647468b31da4752f01c0f366c81ab1e1c3bd4", result = "K70U-F46bd/boot.lab.bin. 13 checkpoints, xid 3856 to 4046. Global preferences changed, all four plists parse."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "a8dff7ef274a1938e58b25ec129ea0643d276cda", result = "K70U-F46bc/boot.lab.bin. Android A in 560 s, xid 3815 to 3856. Five matching baseline files."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "ce6a50891a54d4d9781627239649d9f4eb70aa51", result = "K70U-F46ba/boot.lab.bin. Android A in 560 s, 13 checkpoints, xid 3694 to 3757, five matching baseline files."},
@@ -1360,6 +1361,7 @@ completion = ["Verify a rendered frame with independent completion evidence."]
 limits = ["F46ax confirms AS0 binding and restoration. GPU reads of the staged memory, CSF execution and hardware rendering remain unverified."]
 next_action = ["Check MCU startup, PING response, halt and L2 shutdown on the staged CSF allocation."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "d06e71057fceefa63e38ce4d43ee4471be94f28b", result = "K70U-F46bf/boot.lab.bin. Fixed Valhall write and independent sync verified at 81.897 s. GPUEB references held until reset."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "639b1278396b0ca53dbb25f2ce1a0b95dc42ca57", result = "K70U-F46be/boot.lab.bin. CSF 3.6 fixed store, independent sync 1 and extract 168 confirmed before the CPU display comparison."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "029647468b31da4752f01c0f366c81ab1e1c3bd4", result = "K70U-F46bd/boot.lab.bin. CSF 3.6 compute verified before a complete 120 s UI window. GPUEB references held until reset. No normal idle confirmation."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "a8dff7ef274a1938e58b25ec129ea0643d276cda", result = "K70U-F46bc/boot.lab.bin. Repeated the 168-byte store with expected value and sync 1. System I/O progressed after GPU reset. No observed idle reply before power off."},
@@ -1967,6 +1969,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "d06e71057fceefa63e38ce4d43ee4471be94f28b", result = "K70U-F46bf/boot.lab.bin. Matched 48 presentation timings. Median primary plus secondary copy and pixel count 699.229 ms with mirror and 156.427 ms direct. Four matching readbacks. 120 s CRC and 29 eight-core snapshots passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "639b1278396b0ca53dbb25f2ce1a0b95dc42ca57", result = "K70U-F46be/boot.lab.bin. ACM and WinUSB window 120.037 s with no CRC. Four matching readbacks. Median intervals 789 ms mirror versus 251.5 ms direct, 10 each."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "029647468b31da4752f01c0f366c81ab1e1c3bd4", result = "K70U-F46bd/boot.lab.bin. Reset CRC OK, 29 snapshots on eight CPUs, 34 nonblack frames, 5 matching readbacks, Setup PID 311 live at end."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "126b6b310579616d962b551fface208aa0e49723", result = "K70U-F46bb/boot.lab.bin. MCUSTEP 61 confirmed the store. GPU soft reset acknowledged, last step 41 at 82.003 s. Power release unconfirmed."},
