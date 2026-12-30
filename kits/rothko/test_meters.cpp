@@ -62,7 +62,13 @@ int main()
     assert(!meters.read(20, v));
     infra[0x10c/4] = 0;
     assert(meters.read(20, v) && v[0] == 0xc8700000 && v[1] == 0x7700bb);
-    gpio[0x2c0/4] = 16;
+    // MT6989 direction and DIN use 32 pins per bank. GPIO196 is bank 6.
+    gpio[0x480/4] = 1 << 16;
+    gpio[0x60/4] = 16;
+    assert(meters.read(21, v) && v[0] == 1 && v[1] && !v[2]);
+    gpio[0x480/4] = 0;
+    gpio[0x60/4] = 0;
+    gpio[0x260/4] = 16;
     assert(meters.read(21, v) && !v[0] && !v[1] && v[2]);
     puts("MFG0/1, GPU isolation, GPIO196, CPU domains and MCU LVTS offsets OK");
 }

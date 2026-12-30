@@ -835,7 +835,7 @@ F46av 在同一激活窗口内检查 MMU_FEATURES、AS_PRESENT 的第 0 位、CS
 
 将 Android 当前生效的二进制 FDT 通过标准输入传给 `python scripts/entry/key_inventory.py CORE`，CORE 指向 UniXNU 源码目录。脚本检查 SPMI 控制器、SID、Linux 键值、GPIO 控制器和键盘矩阵。不要在会转换二进制编码的终端中转存 FDT。
 
-实机的 mtk-pmic-keys 能力位包含 116 和 114，对应 MT6363 的 power 和 home。K70U 的 home 是音量减。gpio_keys 和 mtk-kpd 均声明 115，分别来自低有效的 GPIO196（去抖 32 ms）和键盘矩阵槽 0。这两路只应产生一份音量加事件。启动时 GPIO196 的 mode=1，不能直接把 DIN 低电平解释为按下。尚未在 24B156 验证实体键的按下和松开。
+实机的 mtk-pmic-keys 能力位包含 116 和 114，对应 MT6363 的 power 和 home。K70U 的 home 是音量减。gpio_keys 和 mtk-kpd 均声明 115，分别来自低有效的 GPIO196（去抖 32 ms）和键盘矩阵槽 0。这两路只应产生一份音量加事件。启动时 GPIO196 的 mode=1，对应 [KPCOL0](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/pinctrl/mediatek/pinctrl-mtk-mt6989.h#L1638-L1641)。[MT6989 引脚表](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/pinctrl/mediatek/pinctrl-mt6989.c#L66-L83)中 DIR 和 DIN 每组 32 脚，GPIO196 使用 0x60 和 0x260 的 bit 4。F46ao 的 volup 查询误用了 0xc0 和 0x2c0，该次方向和电平读数作废。复用为 KPCOL0 时应从键盘矩阵槽 0 读取。尚未在 24B156 验证实体键的按下和松开。
 
 ### CSF 内存装载与定时器采样
 

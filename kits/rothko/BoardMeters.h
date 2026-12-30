@@ -102,8 +102,8 @@ struct BoardMeters {
         } else if (op == 21 && gpio) {
             // GPIO196 is volume up on this board. Preserve the boot pinmux.
             v[0] = (gpio[0x480/4] >> 16) & 15;
-            v[1] = (gpio[0xc0/4] >> 4) & 1;
-            v[2] = (gpio[0x2c0/4] >> 4) & 1;
+            v[1] = (gpio[0x60/4] >> 4) & 1;
+            v[2] = (gpio[0x260/4] >> 4) & 1;
             v[3] = 0;
         } else if (op == 25 && spm && sram && mbox) {
             if (!powered(spm[0xf04/4])) return false;
