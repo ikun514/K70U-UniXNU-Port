@@ -9,6 +9,11 @@ struct Interface {
     static constexpr unsigned input = 0x2000, output = 0x6000;
     static constexpr uint32_t ping = 1u << 8;
     static constexpr uint32_t halt = 1;
+    // CSF MMU_INT_RAWSTAT[31:16] is REQ_COMPLETE, one bit per AS.
+    // Keep the raw snapshot for diagnostics, including AS0 UPDATE completion.
+    static constexpr bool faulted(uint32_t gpu, uint32_t mmu) {
+        return (gpu & 3u) || (mmu & 0xffffu);
+    }
     enum : unsigned { noAttempt, badLayout, waiting, fatal, bootTimeout,
                       incompatible, pingTimeout, replied };
     unsigned phase = noAttempt, version = 0, flags = 0, status = 0;

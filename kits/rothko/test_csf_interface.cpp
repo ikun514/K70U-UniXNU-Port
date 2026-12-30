@@ -18,7 +18,9 @@ struct Mock {
     }
     void ready(unsigned version) { assert(version == 0x030a0000); }
     void delay() {}
-    bool fault() const { return scenario == 2; }
+    bool fault() const {
+        return F::faulted(0x700, scenario == 2 ? 0x10001 : 0x10000);
+    }
     unsigned status() const { return state; }
     void request(unsigned v) {
         ++bells;
@@ -28,6 +30,9 @@ struct Mock {
     }
 };
 int main() {
+    static_assert(!F::faulted(0x80700, 0xffff0000));
+    static_assert(F::faulted(1, 0) && F::faulted(2, 0));
+    static_assert(F::faulted(0, 0x8000));
     for (unsigned i = 0; i < 6; ++i) {
         Mock mock{i};
         F probe{};

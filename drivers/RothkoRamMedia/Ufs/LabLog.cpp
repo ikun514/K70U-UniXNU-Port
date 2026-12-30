@@ -203,7 +203,7 @@ struct McuBus {
     bool fault() {
         mcuIrq |= gpu[0x20/4];
         mmuIrq |= meters.asPage[0];
-        return (mcuIrq & 3) || mmuIrq;
+        return RothkoCsf::Interface::faulted(mcuIrq, mmuIrq);
     }
     static void ready(unsigned version) { mcuMark(9, version); }
     void control(unsigned value) {
@@ -249,14 +249,22 @@ struct McuBus {
     bool run() {
         mcuMark(5, gpu[0x20/4]);
         if (!flush()) return false;
-        mcuMark(6);
+        mcuMark(6, meters.asPage[0]);
         mcuSteps |= 4;
         const bool stopped = mcuTrial.boot(*this);
         fault();
         mcuEnd = status();
         mcuMark(14, (mcuTrial.phase << 16) | mcuTrial.flags);
         mcuMark(15, mmuIrq);
+        mcuMark(21, mcuIrq);
+        mcuMark(22, meters.asPage[RothkoCsf::As0::fault/4]);
+        if (mcuIrq & 3) mcuMark(23, gpu[0x3c/4]);
         if (!stopped || mcuEnd) return false;
+        if (mcuTrial.flags & RothkoCsf::Interface::ready) {
+            mcuMark(24, load(0x100c)); // CSG0 suspend size
+            mcuMark(25, load(0x1010)); // protected suspend size
+            mcuMark(26, load(0x1040)); // CS0 features
+        }
         mcuSteps |= 8;
         if (!flush()) return false;
         mcuSteps |= 16;
@@ -806,8 +814,16 @@ static void ecmWorker(void *, wait_result_t)
         if (gpuBus.exchange.phase == G::Phase::waiting)
             gpuBus.exchange.poll(gpuBus, start, 100000);
 #if defined(ROTHKO_LAB_GPU_ID)
-        if (start-begin >= 60000000 && gpuBus.attempted)
+        if (start-begin >= 60000000 && gpuBus.attempted) {
+#if defined(ROTHKO_LAB_MCU)
+            const auto prev = gpuTrial.state;
+#endif
             gpuTrial.step(gpuBus, meters, start);
+#if defined(ROTHKO_LAB_MCU)
+            if (prev != gpuTrial.state)
+                mcuMark(30 + unsigned(gpuTrial.state), gpuTrial.power.result);
+#endif
+        }
 #if defined(ROTHKO_LAB_AS0)
         if (!csfResult[0] && gpuBus.exchange.phase == G::Phase::completed &&
             gpuTrial.state == Rothko::GpuIdTrial::idle) stageCsf();
