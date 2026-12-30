@@ -10,7 +10,10 @@ int main()
     assert(!meters.read(10, v));
     uint32_t spm[1024]{}, cpu[1024]{}, mcu[1024]{};
     uint32_t rpc[1024]{}, infra[1024]{}, mali[1024]{}, gpio[1024]{};
+    uint32_t sram[1024]{}, mbox[1024]{};
     meters.map([&](uintptr_t p) {
+        if (p == 0x13c4f000) return sram;
+        if (p == 0x13c62000) return mbox;
         if (p == 0x13f91000) return rpc;
         if (p == 0x1002c000) return infra;
         if (p == 0x13000000) return mali;
@@ -39,8 +42,15 @@ int main()
     }
     assert(!meters.read(9, v) && !meters.read(18, v));
     spm[0xf04/4] = 0;
+    assert(!meters.read(25, v));
     assert(!meters.read(19, v) && !meters.read(20, v));
     spm[0xf04/4] = 0xc000000c;
+    assert(meters.read(25, v) && !v[0] && !v[1] && !v[2] && v[3]);
+    sram[0xd50/4] = 0x1234;
+    mbox[0] = 3;
+    mbox[0x78/4] = 4;
+    assert(meters.read(25, v) && v[0] == 1 && v[1] && !v[2] && v[3]);
+    assert(sram[0xd50/4] == 0x1234 && mbox[0] == 3 && mbox[0x78/4] == 4);
     assert(meters.read(19, v) && !meters.read(20, v));
     rpc[0x70/4] = 0xc000000c;
     mali[0] = 0xc8700000;

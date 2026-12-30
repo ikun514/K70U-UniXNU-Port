@@ -6,7 +6,7 @@ namespace Rothko {
 // MT6989 K70U. A USB query selects an entire fixed row. Never follow an
 // address supplied by a client. No changes to firmware power or clock state.
 struct BoardMeters {
-    const volatile uint32_t *spm, *cpu, *mcu, *rpc, *infra, *mali, *gpio;
+    const volatile uint32_t *spm, *cpu, *mcu, *rpc, *infra, *mali, *gpio, *sram, *mbox;
 
     template<typename Map>
     void map(Map io) {
@@ -17,6 +17,8 @@ struct BoardMeters {
         infra = io(0x1002c000);
         mali = io(0x13000000);
         gpio = io(0x10005000);
+        sram = io(0x13c4f000);
+        mbox = io(0x13c62000);
     }
     static bool powered(uint32_t word) {
         // Both acknowledgements and requests set, isolation and clock gate clear.
@@ -68,6 +70,15 @@ struct BoardMeters {
             v[1] = (gpio[0xc0/4] >> 4) & 1;
             v[2] = (gpio[0x2c0/4] >> 4) & 1;
             v[3] = 0;
+        } else if (op == 25 && spm && sram && mbox) {
+            if (!powered(spm[0xf04/4])) return false;
+            // GPUEB GPR13 is a one-shot handoff. Never clear or export its value.
+            // Read only the GPUFREQ bit on the send/receive status registers.
+            const uint32_t before = sram[0xd50/4];
+            v[0] = before != 0 && before != 0xffffffffu;
+            v[1] = (mbox[0] >> 1) & 1;
+            v[2] = (mbox[0x78/4] >> 1) & 1;
+            v[3] = before == sram[0xd50/4];
         } else return false;
         return true;
     }

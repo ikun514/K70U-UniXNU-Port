@@ -44,7 +44,10 @@ int main() {
             stats.census((27u << 8) | role, 50 + role, (8ULL << 48) | (7ULL << 32));
         stats.setup((70ULL << 32) | 27, 222, 3ULL << 32);
         stats.error(LabSamples::appFault);
-        stats.error(LabSamples::ufsError);
+        stats.ufsFailure(0x100000001ULL, (255ULL << 56) | (5ULL << 32) | 0x60102);
+        stats.ufsFailure(42, 1);
+        for (unsigned i = 0; i < 8; ++i)
+            stats.core((15ULL << 32) | (8 << 24) | (i << 16) | (3 << 8), 100+i, 200+i);
         stats.error(LabSamples::noSpace);
         stats.error(LabSamples::noSpace);
         stats.mode = 2;
@@ -108,10 +111,14 @@ def main():
         for op, row in enumerate([(27, pid, 8, 7) for pid in (51, 52, 69, 70)] +
                                  [(70, 27, 222, 3), (2, 8, 0, 197)], 4):
             assert debug.command(link, op) == (56, 1234, row)
-        for name, row in (("faults", (0, 1, 0, 0)), ("ioerrors", (1, 0, 0, 2)),
+        for name, row in (("faults", (0, 1, 0, 0)), ("ioerrors", (2, 0, 0, 2)),
+                          ("firstio", (1, 1, 0x60102, 0xff000005)),
                           ("progress", (4, 1, 5, 0))):
             assert debug.command(link, debug.OPS[name]) == (56, 1234, row)
-        print("ECM ping, status, complete frame, PNG and nine live snapshots OK")
+        for i in range(8):
+            row = (15, (8 << 24) | (i << 16) | (3 << 8), 100+i, 200+i)
+            assert debug.command(link, debug.OPS[f"core{i}"]) == (56, 1234, row)
+        print("ECM frames, PNG, boot health, first UFS error and eight core snapshots OK")
 
 
 if __name__ == "__main__":

@@ -96,7 +96,8 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     else if (kind[0] == 'A' && same(kind, "APPFAULT")) labSamples.error(S::appFault);
     else if (kind[0] == 'A' && same(kind, "APPTRAP")) labSamples.error(S::appTrap);
     else if (kind[0] == 'V' && same(kind, "VMERR")) labSamples.error(S::vmError);
-    else if (kind[0] == 'U' && same(kind, "UFSERR")) labSamples.error(S::ufsError);
+    else if (kind[0] == 'U' && same(kind, "UFSERR")) labSamples.ufsFailure(b, c);
+    else if (kind[0] == 'S' && same(kind, "SMPCORE")) labSamples.core(a, unsigned(b), unsigned(c));
     else if (kind[0] == 'V' && same(kind, "VRERR")) labSamples.error(S::verifyError);
     else if (kind[0] == 'B' && same(kind, "BIOERR")) labSamples.error(S::bioError);
     else if (kind[0] == 'N' && same(kind, "NOSPACE")) labSamples.error(S::noSpace);

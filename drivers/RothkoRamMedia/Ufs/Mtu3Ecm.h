@@ -25,7 +25,20 @@ struct LabSamples {
             access(v, true);
         }
     };
-    Row rows[6];
+    Row rows[6], cores[8];
+    unsigned firstIo[4], ioReady;
+    void ufsFailure(uint64_t block, uint64_t code) {
+        if (__atomic_add_fetch(&errors[ufsError], 1u, __ATOMIC_RELAXED) != 1) return;
+        firstIo[0] = unsigned(block);
+        firstIo[1] = unsigned(block >> 32);
+        firstIo[2] = unsigned(code);
+        firstIo[3] = unsigned(code >> 32);
+        __atomic_store_n(&ioReady, 1u, __ATOMIC_RELEASE);
+    }
+    void core(uint64_t stamp, unsigned timer, unsigned sgi) {
+        unsigned id = (stamp >> 16) & 255;
+        if (id < 8) cores[id].save(stamp >> 32, unsigned(stamp), timer, sgi);
+    }
     unsigned mode, gear, errors[8], readbacks, mismatches;
     enum Error { kstate, appFault, appTrap, vmError, ufsError, verifyError, bioError, noSpace };
     void error(Error index) {
@@ -54,6 +67,13 @@ struct LabSamples {
         rows[5].save(__atomic_load_n(&mode, __ATOMIC_ACQUIRE), stage, error, dirs);
     }
     bool read(unsigned op, unsigned *values) {
+        if (op == 26) {
+            if (__atomic_load_n(&ioReady, __ATOMIC_ACQUIRE))
+                __builtin_memcpy(values, firstIo, sizeof(firstIo));
+            else __builtin_memset(values, 0, sizeof(firstIo));
+            return true;
+        }
+        if (op >= 27 && op <= 34) return cores[op-27].access(values, false);
         if (op == 22 || op == 23) {
             for (unsigned i = 0; i < 4; ++i)
                 values[i] = __atomic_load_n(&errors[4*(op-22)+i], __ATOMIC_RELAXED);
@@ -66,11 +86,13 @@ struct LabSamples {
 // Private EtherType 0x88b5. One request per short OUT transfer. The host
 // supplies a cookie, never a pointer, size, filename or register address.
 struct Ecm {
-#if defined(ROTHKO_LAB_METERS)
-    static constexpr unsigned lastCommand = 21;
-#else
-    static constexpr unsigned lastCommand = 9;
+    static bool supported(unsigned op) {
+        if (!op || op > 34) return false;
+#if !defined(ROTHKO_LAB_METERS)
+        if ((op >= 10 && op <= 21 && op != 18) || op == 25) return false;
 #endif
+        return true;
+    }
     static constexpr unsigned width = 610, height = 1356;
     static constexpr unsigned bytes = width * height * 2, header = 44, chunk = 464;
     unsigned epoch = 0, notify = 0, rx = 0, tx = 0, bad = 0, captured = 0;
@@ -108,7 +130,7 @@ struct Ecm {
     void request(const uint8_t *p, unsigned size) {
         if (size != 60 || __builtin_memcmp(p, "\x02\x4b\x37\x30\x55\x02", 6) ||
             (p[6] & 1) || __builtin_memcmp(p+12, "\x88\xb5K70D", 6) ||
-            p[18] < 1 || (p[18] > lastCommand && p[18] != 18 && (p[18] < 22 || p[18] > 24)) || p[19]) { ++bad; return; }
+            !supported(p[18]) || p[19]) { ++bad; return; }
         ++rx;
         cancel();
         command = p[18];

@@ -21,7 +21,8 @@ OPS = {"ping": 1, "status": 2, "screen": 3, "spring": 4, "backboard": 5,
        "lsd": 6, "setup": 7, "setupwait": 8, "data": 9, "mfg": 10,
        "cpu0": 11, "cpu4": 12, "cpu7": 13, "lvts0": 14, "lvts1": 15, "lvts2": 16, "lvts3": 17, "boot": 18,
        "gpupath": 19, "gpu": 20, "volup": 21,
-       "faults": 22, "ioerrors": 23, "progress": 24}
+       "faults": 22, "ioerrors": 23, "progress": 24, "gpueb": 25, "firstio": 26,
+       **{f"core{i}": 27+i for i in range(8)}}
 P, U, B = ct.c_void_p, ct.c_uint32, ct.c_ubyte
 
 
@@ -310,6 +311,16 @@ def execute(link, name, output=None, cal=None):
         detail = " ufserr={} vrerr={} bioerr={} nospace={}".format(*payload)
     if name == "progress":
         detail = " gear={} timed={} mread={} mismatches={}".format(*payload)
+    if name == "firstio":
+        lo, hi, error, meta = payload
+        detail = (f" volume={meta >> 24} block={(hi << 32) | lo:#x}"
+                  f" stage={meta & 0xffffff} error={error:#x}") if any(payload) else " pending"
+    if name.startswith("core"):
+        call, meta, timer, sgi = payload
+        detail = (f" sample={call} cores={meta >> 24} step={(meta >> 8) & 255}"
+                  f" fail={meta & 255} timer={timer} sgi={sgi}") if meta else " pending"
+    if name == "gpueb":
+        detail = " gpr13_present={} tx_bit={} rx_bit={} stable={}".format(*payload)
     if name == "gpupath":
         detail = " mfg1={:#x} sleep_protect={:#x} emi0={} emi1={}".format(*payload)
     if name == "gpu":
@@ -344,10 +355,11 @@ def main():
     parser.add_argument("--processes", action="store_true", help="include F46an boot, Data and process samples in watch")
     parser.add_argument("--health", action="store_true",
                         help="include F46ap UFS gear, window, display and failure counters in watch")
+    parser.add_argument("--smp", action="store_true", help="include F46aq per-core timers and SGIs in watch")
     args = parser.parse_args()
     cal = calibration(args.lvts_cal.read_text(encoding="utf-8-sig", errors="replace")) if args.lvts_cal else None
-    if (args.processes or args.health) and args.command != "watch":
-        parser.error("--processes and --health require watch")
+    if (args.processes or args.health or args.smp) and args.command != "watch":
+        parser.error("--processes, --health and --smp require watch")
     if sys.platform != "win32":
         parser.error("WinUSB requires Windows")
     if args.command == "screen" and (not args.output or args.output.suffix.lower() != ".png"):
@@ -393,6 +405,8 @@ def main():
         snapshots = ["boot", "data"] if args.processes or args.health else []
         if args.health:
             snapshots.extend(("progress", "faults", "ioerrors"))
+        if args.smp:
+            snapshots.extend(f"core{i}" for i in range(8))
         if args.processes:
             snapshots.extend(("spring", "backboard", "lsd", "setup", "setupwait"))
         while time.monotonic() < until:

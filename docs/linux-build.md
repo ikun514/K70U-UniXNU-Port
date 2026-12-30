@@ -752,3 +752,11 @@ Android 输入能力位同时将音量加映射到 GPIO 键和 KPD 的第 0 位�
 ```powershell
 ssh -o "ProxyCommand=python -B scripts/entry/usb_ssh.py --wait 120" -o StrictHostKeyChecking=yes k70u-lab
 ```
+
+### GPUEB 与 USB 故障定位
+
+F46aq 的实验镜像增加三个查询。使用 console 的 firstio 查看首次 UFS 失败的卷号、64 位相对块号、阶段和错误码，卷号 255 表示原始 LBA。core0 到 core7 返回各核采样号、核数、step、fail、timer 和 SGI。watch 加 --smp 可连续采集。比较时以同一核心的不同采样号为准，八个独立请求可能跨过采样边界。
+
+gpueb 仅在 MFG0 上电、退出隔离且未关钟时，检查 GPUEB GPR13 是否有非空值、两次读取是否一致，以及 GPUFREQ 的收发状态位。不会输出或清除 GPR13 的内容，不发 IPI，不更改电源状态。即使存在交接值，也需单独验证固件是否应答。
+
+主机运行 python scripts/entry/gpueb_inventory.py CORE，从标准输入传入 Android A 的 /sys/firmware/fdt 原始字节。CORE 指向匹配版本的 UniXNU 仓库。只输出保留范围、表长及通道位置。按[同平台邮箱驱动](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/mediatek/gpueb/gpueb_ipi.c#L274-L298)的顺序计算发送和接收槽位。[GPUFREQ 初始化](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/mediatek/gpufreq/v2/gpufreq_v2.c#L1809-L1911)使用保留区开头的第一块作为共享状态。参考驱动在发送初始化消息前读取并清除 GPR13，需与 K70U 的实际固件核对后再接管。

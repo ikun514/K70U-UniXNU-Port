@@ -430,10 +430,10 @@ static void answer(Ecm &e, uint8_t *image)
             Ecm::store(e.reply+48, ringState);
             Ecm::store(e.reply+52, armedTries);
             Ecm::store(e.reply+56, resetReady() ? 1 : 0);
-        } else if (e.command == 22 || e.command == 23) {
+        } else if (e.command == 22 || e.command == 23 || e.command >= 26) {
             unsigned v[4];
-            labSamples.read(e.command, v);
-            __builtin_memcpy(e.reply+44, v, sizeof(v));
+            if (!labSamples.read(e.command, v)) e.response(3, ms, seq, 0);
+            else __builtin_memcpy(e.reply+44, v, sizeof(v));
         } else if (e.command == 24) {
             Ecm::store(e.reply+44, labSamples.gear);
             Ecm::store(e.reply+48, timedPilot() ? 1 : 0);
