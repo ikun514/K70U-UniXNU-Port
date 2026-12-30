@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build a K70U 120 MiB extended Image with a read-only DarwinBoot fileset volume."""
 import argparse
+from window_profiles import PROFILES
 import hashlib
 import json
 from pathlib import Path
@@ -81,8 +82,8 @@ def app_disk(manifest):
 
 
 SPAN_MIB = 2560
-SPAN_FD = "e759131"
-SPAN_FIRMWARE = {SPAN_MIB: SPAN_FD, 2816: "ae66897", 4160: "13bc5be", 6208: "aa80428"}
+SPAN_FD = PROFILES[SPAN_MIB].fd
+SPAN_FIRMWARE = {size: profile.fd for size, profile in PROFILES.items()}
 WINDOW_MIB = (384, 512, *SPAN_FIRMWARE)
 
 
@@ -129,7 +130,7 @@ def add_ram_layout(adt, layout, window_mib=None):
         if window_mib in SPAN_FIRMWARE:
             # Match owned_memory_excluded_ranges=3. Only DarwinBoot writes
             # physical exclusions, using the final ExitBootServices map.
-            extra.extend([("darwinboot-memory-floor", struct.pack("<Q", 0x16C000000)),
+            extra.extend([("darwinboot-memory-floor", struct.pack("<Q", PROFILES[window_mib].floor)),
                           ("darwinboot-memory-excluded", bytes(3 * 16)),
                           ("rothko-map", bytes(40))])
     chosen.update(extra)
@@ -149,7 +150,7 @@ def lab_dram_12g(adt, window_mib=SPAN_MIB):
     require(chosen.get("dram-base") == struct.pack("<Q", 0x40000000)
             and chosen.get("dram-size") == struct.pack("<Q", 0x1c0000000)
             and chosen.get("darwinboot-memory-size") == struct.pack("<Q", window_mib * MIB)
-            and chosen.get("darwinboot-memory-floor") == struct.pack("<Q", 0x16c000000)
+            and chosen.get("darwinboot-memory-floor") == struct.pack("<Q", PROFILES[window_mib].floor)
             and chosen.get("darwinboot-memory-excluded") == bytes(3 * 16),
             "expected a matching unmodified high-window handoff")
     key = struct.pack("<32sI", b"dram-size", 8)
@@ -264,7 +265,7 @@ def main():
     cli.add_argument("--lab-dram-12g", action="store_true",
                      help="use the measured 12 GiB DRAM extent for the F46 SMP lab window")
     cli.add_argument("--window-mib", type=int, choices=WINDOW_MIB,
-                     help="384/512 contiguous or 2560/2816/4160/6208 with the 12 GiB board span firmware")
+                     help="384/512 contiguous or 2560/2816/4160/6208/7744 with the 12 GiB board span firmware")
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--f44", action="store_true",
                       help="F44 owner-trusted media with PID 1 cache and syscall diagnostics")
@@ -342,7 +343,7 @@ def main():
     tag = next((t for t in TAGS[1:] if getattr(args, t.lower())), "F01")
     version = "966c370" if tag in SPARSE_TAGS else "3e0d77d"
     span = args.window_mib in SPAN_FIRMWARE
-    if args.window_mib in (2816, 4160, 6208):
+    if span and args.window_mib != SPAN_MIB:
         require(args.lab_dram_12g, f"{args.window_mib} MiB needs the full 12 GiB DRAM description")
     cores = 2 if args.dual_core else args.cpus
     if args.lab_dram_12g:

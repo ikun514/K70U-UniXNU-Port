@@ -1856,3 +1856,9 @@ F46bv 第 764 秒 ADB、第 779 秒 Android A Enforcing，boot_b 全量回读一
 - DSIDRAIN level=0 首次排空后 DBG6=0x01000001，前三次全黑提交和后续采样均为 pulse=3。首提交 128.910 秒，首非黑 133.584 秒。47 个连续间隔中位数 74.453 ms，其中 44 个两端均非黑且观察到完整 BUSY 升降沿的间隔中位数 72.606 ms。ACM 只收到 44 条提交，统计口径不同。1500、512、1500 的 DCS 耗时 0.097、0.100、0.109 ms，随后三次提交 6.014、6.019、6.024 ms。亮度实际效果待目视确认。
 - check_offscreen.py PMSG --power held 与主机候选对照均通过，192 像素、24 个保护值、sync=1，回读图与 bt、bu 一致。复位后 GPU_RAW=0x100，GPU_STATUS=MMU_RAW=0，AS0 配置 1、状态 0，MCU_STATUS=0，steps=63，AS0 已恢复，未固定分配。GREF 31、38、39、48，最终 power=active=1。命令 7 尚未恢复，不能认定已关电。
 - USB SSH exit=0，ECM 两次截屏无坏包或丢包。Setup 存活至 120 秒，ACTIVE 12 次。LBA 1 一次已恢复的 0x60102，无后续存储或应用错误。335 秒 ADB，350 秒 Android A Enforcing，完整 boot_b 回读一致。Data marker、NXSB、UUID 和四份设置字典通过。13 个有效检查点，xid 6784 → 6936，严格比较仅全局偏好对象和内容变化。
+
+### F46bx 高窗口与较低 CPU 工作点
+
+再次只读核对 Android A 的 FDT、mblock 和 /proc/iomem。动态池的最高上界为 0x140000000，低端最后一项保留 [0x13d000000,0x140000000)，高端嵌套保留始于 0x32d310000。选择 [0x144000000,0x1be000000) 和 [0x1c2000000,0x32a000000)，保留两端余量，继续要求完整 mblock 覆盖、FDT 和 GCD 无冲突、最终单一 DRAMC 排除。[23052cf](https://github.com/ikun514/Silicium-Rothko/commit/23052cfd69f01968f11b223ed9d117e755cf2049) 使用独立协议标识，窗口 7744 MiB，目标净值 7680 MiB。打包、解包和运行期检查统一从 window_profiles.py 取参数。固件主机测试和 21 个入口脚本测试通过。
+
+Android policy4 公开的频率表中有 1000 MHz。以 39 个 26 MHz 单位申请该档，保留原准入、热保护、退票和时限。F46bw 的 47 票在 103.865 秒后已触发热保护，本轮比较较低档能否持续到预定退出。因同时更换内存窗口，启动时间与提交间隔不能单独归因于频率。

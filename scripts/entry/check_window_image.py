@@ -13,6 +13,7 @@ import lz4.block
 from pyfatfs.PyFatFS import PyFatBytesIOFS
 
 from fileset_volume import BASE, MIB, ROOT, SPAN_FIRMWARE, require
+from window_profiles import PROFILES
 from sparse_fat import LOGICAL, PAGE, PREFIX, SLOT, START
 
 
@@ -45,7 +46,8 @@ def check_publishers(fd, window_mib):
     stream = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE, memlimit=64*MIB)
     fv = stream.decompress(fd[at+20:end], max_length=16*MIB)
     require(stream.eof and not stream.unused_data, "invalid firmware volume")
-    protocol = "373bb462" if window_mib == 4160 else "373bb461"
+    protocol = PROFILES[window_mib].protocol
+    require(protocol is not None, "no publisher check for this profile")
     interface = UUID(protocol + "-3c38-4179-a285-ab25d64abe50").bytes_le
     for name, guid, token in (
         ("RothkoRamDiskDxe", "27b5f6fd-07f9-4ed1-8738-57762e02c283", b"mblock_info"),
@@ -84,7 +86,7 @@ def check(image, window_mib, fd_sha256, cpus):
     require(pos == end, "trailing payload")
     require(sha256(raw[PAGE:PAGE+2*MIB]).hexdigest() == fd_sha256.lower(),
             "embedded firmware does not match the RELEASE build")
-    if window_mib in (4160, 6208):
+    if PROFILES[window_mib].protocol:
         check_publishers(raw[PAGE:PAGE+2*MIB], window_mib)
     with PyFatBytesIOFS(unpack_fat(memoryview(raw)[24*MIB:])) as fs:
         adt = fs.readbytes(BASE + "Payloads/kernel.macho.adt")
@@ -95,7 +97,7 @@ def check(image, window_mib, fd_sha256, cpus):
     read = runpy.run_path(str(ROOT / "scripts/check-iphone-adt.py"))["read_adt"]
     chosen = read(adt)["/device-tree/chosen"]
     for key, val in (("dram-base", 0x40000000), ("dram-size", 12 << 30),
-                     ("darwinboot-memory-floor", 0x16c000000),
+                     ("darwinboot-memory-floor", PROFILES[window_mib].floor),
                      ("darwinboot-memory-size", window_mib*MIB)):
         require(chosen[key] == struct.pack("<Q", val), key)
     require(chosen["darwinboot-memory-excluded"] == bytes(48)

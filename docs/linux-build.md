@@ -376,12 +376,13 @@ F46ah 在稀疏卷的 CPU 合成测试中允许 SystemOS 成功读取进度参�
 
 F46bn 的可选扩容配置使用独立固件仓库 k70u-ios27 分支 ae66897，按该版 README 在干净的 DarwinBoot 上应用板级补丁并构建 RELEASE。打包指定 `--window-mib 2816 --lab-dram-12g` 和 `SILICIUM_UEFI-ae66897-release.fd`。回退后运行 `python scripts/entry/check_memory_window.py PMSG --window-mib 2816`，同时检查 EFI 排除区与 XNU 上限。旧版 2560 MiB 沿用 e759131。两个版本各自仅接受对应的固定跨度。
 
-F46bu 和 F46bw 的板级匹配如下。保留 `--lab-dram-12g --cpus 8`、布局和签名校验。切换配置必须使用匹配版本的 DarwinBoot 补丁，重新生成独立的 RELEASE 输出，避免旧的 RothkoRamDiskDxe 残留。将打包、镜像回读和现场检查三个步骤的 `--window-mib` 设为同一值。
+F46bu、F46bw 和 F46bx 的板级匹配如下。保留 `--lab-dram-12g --cpus 8`、布局和签名校验。切换配置必须使用匹配版本的 DarwinBoot 补丁，重新生成独立的 RELEASE 输出，避免旧的 RothkoRamDiskDxe 残留。将打包、镜像回读和现场检查三个步骤的 `--window-mib` 设为同一值。
 
 | 窗口 MiB | Silicium-Rothko 版本 | 第二段末地址（不含） | 扣除 DRAMC 后目标 MiB |
 |---|---|---|---|
 | 4160 | 13bc5be | 0x274000000 | 4096 |
 | 6208 | aa80428 | 0x2f4000000 | 6144 |
+| 7744 | 23052cf | 0x32a000000 | 7680 |
 
 镜像回读还将解包两个 FFS 驱动，检查协议 GUID 和标记。设备重回 Android A 后，用 `check_memory_window.py` 验证最终内存图与 XNU 首次读数，再用 `check_smp.py PMSG --cpus 8 --core-sample` 检查运行证据。对独立的 Data 复开检查可用 `check_varstore.py --after PREVIOUS_XID --diting DITING --validate-plists`。需要逐文件对比时加 `--compare PRIVATE_BASELINE`，对象或内容变化仍会返回失败。指纹只存在本机。
 

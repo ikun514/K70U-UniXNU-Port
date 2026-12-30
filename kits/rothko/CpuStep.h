@@ -6,7 +6,8 @@ namespace Rothko {
 // Timed K70U lab only. Firmware owns voltage, PLL, domain enable and CCI.
 // Only use the vendor FDVFS interface if already selected and populated.
 struct CpuStep {
-    static constexpr unsigned vote = (1200000 + 25999) / 26000;
+    static constexpr unsigned targetMHz = 1000;
+    static constexpr unsigned vote = (targetMHz + 25) / 26;
     uint64_t next = 0, changed[16]{}, valid[16]{};
     unsigned prior[3]{}, samples[16]{}, warm = 0, phase = 0;
     unsigned retries = 0, fault = 0, grace = 0, low = 18000, high = 15000;
@@ -87,7 +88,7 @@ struct CpuStep {
         for (unsigned i = 0; i < 32; ++i) {
             unsigned mhz = mid[i] & 4095;
             if (!mhz || mhz >= last) break;
-            if (mhz == 1200) { found = true; break; }
+            if (mhz == targetMHz) { found = true; break; }
             last = mhz;
         }
         if (!found || mid[0x88/4] != 702000) return stop(bus, 6);

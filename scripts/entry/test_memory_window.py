@@ -48,6 +48,16 @@ class MemoryWindow(unittest.TestCase):
         with self.assertRaises(ValueError):
             check(seal(valid), 2816)
 
+    def test_seven_and_a_half_gib(self):
+        data = BOOT.replace(b"0x16d004000", b"0x145004000")
+        data = data.replace(b"0xa0000000", b"0x1e4000000").replace(b"0x9c000000", b"0x1e0000000")
+        self.assertIn("max=7680 MiB", check(seal(data), 7744))
+        for bad in (b"0x143fff000", b"0x146004000", b"0x16d004000"):
+            with self.assertRaises(ValueError):
+                check(seal(data.replace(b"0x145004000", bad)), 7744)
+        with self.assertRaises(ValueError):
+            check(seal(data.replace(b"0x1e0000000", b"0xe0000000")), 7744)
+
     def test_bad_envelope(self):
         for raw in [BOOT, seal(START + BOOT), seal(BOOT) + b"x",
                     seal(BOOT).replace(b"0x16d", b"0x16e")]:

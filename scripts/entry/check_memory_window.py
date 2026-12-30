@@ -3,18 +3,17 @@ import argparse
 from pathlib import Path
 
 import boot_trace
+from window_profiles import PROFILES
 from strict_fileset import require
 
 MIB = 1 << 20
-SPANS = {2560: 0x220000000, 2816: 0x220000000, 4160: 0x274000000, 6208: 0x2f4000000}
-
 # RothkoWindow.h exports two ranges. DarwinBoot leaves the DRAMC gap alone.
-FLOOR = 0x16c000000
 GAP, RESUME = 0x1be000000, 0x1c2000000
 
 
 def check(raw, window_mib=2560):
-    require(window_mib in SPANS, "unexpected high window")
+    require(window_mib in PROFILES, "unexpected high window")
+    profile = PROFILES[window_mib]
     require(len(list(boot_trace.START.finditer(raw))) == 1, "expected one boot")
     rows = iter(boot_trace.decode(raw))
     reset = next(rows)
@@ -32,8 +31,8 @@ def check(raw, window_mib=2560):
     start, size = span["base"], span["bytes"]
     end = start + size
     require(span["measured"] == 1 and size == window_mib * MIB and
-            start % 4096 == 0 and FLOOR <= start <= FLOOR + 32 * MIB and
-            start < GAP < RESUME < end <= SPANS[window_mib],
+            start % 4096 == 0 and profile.floor <= start <= profile.floor + 32 * MIB and
+            start < GAP < RESUME < end <= profile.limit,
             "unexpected placement or window size")
     require(events["EFIHOLE"] == [dict(index=0, base=GAP, bytes=RESUME-GAP)],
             "unexpected firmware exclusion list")
@@ -49,6 +48,6 @@ def check(raw, window_mib=2560):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pmsg", type=Path)
-    parser.add_argument("--window-mib", type=int, choices=SPANS, default=2560)
+    parser.add_argument("--window-mib", type=int, choices=PROFILES, default=2560)
     args = parser.parse_args()
     print(check(args.pmsg.read_bytes(), args.window_mib))

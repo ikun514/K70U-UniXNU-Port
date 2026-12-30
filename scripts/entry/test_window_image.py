@@ -27,7 +27,7 @@ def section(drivers):
 class PublisherTests(unittest.TestCase):
     def test_matched(self):
         from check_window_image import check_publishers
-        for size, version in ((4160, 62), (6208, 61)):
+        for size, version in ((4160, 62), (6208, 61), (7744, 63)):
             pair = driver(RAM, version, b"mblock_info") + driver(BOOT, version, b"rothko-map")
             check_publishers(section(pair), size)
 
