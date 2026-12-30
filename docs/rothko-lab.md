@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46av](#f46av-核对-as0-与-mfg-smmu)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46aw](#f46aw-xnu-连续内存装载-csf)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1554,3 +1554,13 @@ ee481c0，K70U-F46at/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 #### F46av 回 A 后的固件布局回放
 
 主机用 3ca2180 的 test_csf 经标准输入读取本机 CSF 0.3。页表 10 页、普通数据 180 页，按 XNU 16 KiB 粒度共需 48 页即 786432 字节。已逐页比对，12 页共享区的位置和末尾补零正确，64 页受保护范围均未映射。未启动 MCU 或执行 GPU 作业。
+
+### F46aw XNU 连续内存装载 CSF
+
+2d0676d，K70U-F46aw/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 9cf93bbdbe3b92623b1c927edbd860e5313fe1d6905c4a70b32aece86e56ac2f。仅刷 boot_b。八核、G4 x2、2 GiB 持久 Data、120 秒，--lab-gpueb、--lab-gpu-id 和 --lab-csf。ring=0、armed=5。固件取自本机 Android A，私有镜像解压后逐字节核对通过，仓库未收录固件。
+
+- 第 82.902 秒读到 csfstage=5。XNU 为本机固件成功分配 786432 字节连续内存。10 个页表页和 180 个普通页使用 778240 字节。共享段相对偏移 729088，长 49152 字节，12 个页的地址、可写和禁止执行属性检查通过，之后清零归还。64 个受保护页未映射。CPU 使用测试用 AttrIndx，未向 AS0 安装页表、启动 MCU 或执行 GPU 作业。
+- GPU_ID=0xc8700008、MMU_FEATURES=0x2830、CSF_ID=0x04200412。采样时 AS0 未映射，MFG SMMU 与 F46av 相同。active_count 和 power_count 均归零，第 90.922 秒 MFG1 恢复 0x3312。主机监听在启动约 111 秒时中断，第 183.902 秒恢复 WinUSB。回连后再次读到 csfstage=5。ARP 3/3，ICMP 9/9，ECM 无丢包或坏包。第 33 帧截图可见状态栏、底部横条与信息按钮，主体仍为黑底。
+- 保留日志 320567 字节，CRC 正确，窗口 120.041545 秒。12 次 ACTIVE，最大间隔 10.256544 秒。严格 SMP 检查通过，八核共 29 组。CPU6 最后两段 timer 分别增加 187、204，SGI 增加 23、44。末段各核在最新 IPI 后的 CNTV_CTL_EL0 均为 1，CPU6 剩余 463299573 ticks。此前多次接近 2³¹，说明可能存在很长的定时器间隔。F46au 和 F46av 缺少相应采样，不能追溯判定原因。
+- Setup PID 293 在窗口第 51.800161 秒启动，至 120 秒未退出，watchdog 为 0。33 次非黑提交均有 pulse，窗口第 56.205685 至 84.824963 秒，普通间隔中位 783.499 毫秒。5 次 MREAD 全部一致。FTHID result=15，FTSCAN 累计上报 21 条，采到 3 对按下和抬起，无上报错误。没有人工操作确认，不能排除误触。
+- 策略读取 689.86 MiB/s。仅第 21.278 秒出现一次 GPT LBA 1 的 UFSERR 0x60102，之后挂载成功。KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND、NOSPACE 均为 0。Data 重开，读 50140 块、写 65435 块。约 351 秒确认 Android A 就绪，Enforcing，boot_b 全量回读匹配。13 个有效检查点，最新事务号 3271 → 3427。五个基线文件均在，四个完全一致，全局偏好更新，四份偏好均可解析。
