@@ -17,6 +17,7 @@ struct Mock {
         return ack;
     }
     void ready(unsigned version) { assert(version == 0x030a0000); }
+    void onPing() { assert(scenario == 0 || scenario == 4); }
     void delay() {}
     bool fault() const {
         return F::faulted(0x700, scenario == 2 ? 0x10001 : 0x10000);

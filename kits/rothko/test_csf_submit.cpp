@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#include "CsfSubmit.h"
+#include <cassert>
+#include <cstdio>
+using S = RothkoCsf::Submit;
+using C = RothkoCsf::Compute;
+struct Model {
+    unsigned test;
+    unsigned page[0xc000/4]{};
+    unsigned bells = 0, pos = 0;
+    unsigned status() const { return 1; }
+    unsigned cores() const { return 0x7700bb; }
+    unsigned shaderReady() const { return 1; }
+    bool fault() const { return test == 2 && bells == 1; }
+    void delay() {}
+    unsigned load(unsigned off) const { assert(off < sizeof(page)); return page[off/4]; }
+    void put(unsigned off, unsigned val) {
+        assert(off < sizeof(page));
+        page[off/4] = val;
+    }
+    void insert(const C &job) { assert(bells == 2); pos = job.insert; }
+    uint64_t read64(unsigned off) const {
+        if (off == 0xf000) return test == 3 ? 0 : pos;
+        if (off == 0x10100) return test == 4 ? 0 : C::expected;
+        assert(off == 0x10108);
+        return test == 5 ? 0 : 1;
+    }
+    void ring() {
+        ++bells;
+        if (bells == 1) {
+            assert((load(S::in) & 0x1010e) == 0x10e);
+            put(S::out, load(S::in));
+            return;
+        }
+        assert((load(S::out+8) ^ load(S::in+8)) == 1);
+        put(S::out+8, load(S::in+8));
+        put(S::go+8, load(S::gi+8));
+        if (bells == 2) {
+            assert(load(S::si+0x10) == C::ring && load(S::si+0x38) == C::user+4096);
+            assert(load(S::gi+0x34) == 1 && load(S::gi+0x50) == 0);
+            put(S::go, load(S::gi));
+            put(S::so, 1);
+        } else if (bells == 3) {
+            assert(pos == 168);
+            if (test == 6) put(S::so, 1u << 30);
+        } else {
+            assert(bells == 4 && !(load(S::gi) & 7));
+            if (test != 7) put(S::go, 0);
+        }
+    }
+};
+int main() {
+    for (unsigned i = 0; i < 8; ++i) {
+        Model bus{i};
+        bus.put(0, 0x03060000);
+        bus.put(0x1040, 0x7107f);
+        bus.put(0x1004, 0x4003000);
+        bus.put(0x1008, 0x4007000);
+        bus.put(0x100c, i == 1 ? 0x8000 : 0x6c00);
+        bus.put(0x1010, 0x6c00);
+        bus.put(0x1014, 8);
+        bus.put(0x1018, 12);
+        bus.put(0x1044, 0x4003400);
+        bus.put(0x1048, 0x4007200);
+        bus.put(S::in, 256);
+        bus.put(S::out, 256);
+        C job{};
+        job.resultOff = 65536;
+        job.insert = 168;
+        S probe{};
+        probe.run(bus, job);
+        probe.verify(bus, job);
+        assert((probe.phase == S::completed) == (i == 0));
+        if (i == 1) assert(!bus.bells);
+        if (i == 2) assert(bus.bells == 1);
+        if (i >= 3) assert(bus.bells == 4);
+    }
+    puts("CSF fixed queue, extraction, independent store and sync checks passed");
+}

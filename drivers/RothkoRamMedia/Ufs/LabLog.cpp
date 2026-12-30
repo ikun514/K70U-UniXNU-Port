@@ -12,6 +12,9 @@
 #include "CsfAs0.h"
 #if defined(ROTHKO_LAB_MCU)
 #include "CsfInterface.h"
+#if defined(ROTHKO_LAB_COMPUTE)
+#include "CsfSubmit.h"
+#endif
 #endif
 #endif
 
@@ -21,6 +24,13 @@ const uint8_t csfBlob[] = {
 };
 static_assert(sizeof(csfBlob) == 303104, "unexpected K70U firmware size");
 unsigned csfResult[4]{};
+#if defined(ROTHKO_LAB_COMPUTE)
+RothkoCsf::Compute csfJob{};
+RothkoCsf::Submit csfSubmit{};
+constexpr bool withJob = true;
+#else
+constexpr bool withJob = false;
+#endif
 
 #if defined(ROTHKO_LAB_AS0)
 RothkoCsf::As0 asTrial{};
@@ -43,8 +53,8 @@ void stageCsf()
     RothkoCsf::Arena arena{};
     unsigned offset = 0, length = 0;
     csfResult[0] = 1;
-    if (!arena.plan(csfBlob, sizeof(csfBlob)) || arena.tables() != 10 ||
-        arena.bytes() != 786432 || !arena.sharedRange(offset, length) || length != 49152) return;
+    if (!arena.plan(csfBlob, sizeof(csfBlob), withJob) || arena.tables() != (withJob ? 11u : 10u) ||
+        arena.bytes() != (withJob ? 933888u : 786432u) || !arena.sharedRange(offset, length) || length != 49152) return;
     csfResult[1] = arena.bytes();
     csfResult[2] = offset;
     csfResult[3] = length;
@@ -65,13 +75,16 @@ void stageCsf()
     if (arena.stage(cpu, pa, span, attributes)) {
         csfResult[0] = 4;
         RothkoCsf::Tables tables{reinterpret_cast<RothkoCsf::Tables::Page *>(cpu),
-            arena.tables(), arena.tables(), pa, 180};
+            arena.tables(), arena.tables(), pa, withJob ? 214u : 180u};
         unsigned verified = 0;
         for (; verified < length; verified += RothkoCsf::pageSize) {
             const auto desc = tables.lookup(0x04000000 + verified);
             if ((desc & RothkoCsf::Tables::pageMask) != pa + offset + verified ||
                 !(desc & RothkoCsf::Tables::xn) || (desc & RothkoCsf::Tables::ro)) break;
         }
+#if defined(ROTHKO_LAB_COMPUTE)
+        if (verified == length && !csfJob.prepare(arena, cpu)) verified = 0;
+#endif
         if (verified == length) {
             csfResult[0] = 5;
 #if defined(ROTHKO_LAB_AS0)
@@ -219,13 +232,48 @@ struct McuBus {
         __asm__ volatile("dc ivac, %0\n dsb sy" :: "r"(src) : "memory");
         return *src;
     }
+    void ring() {
+        mcuDoorbell[0] = 1;
+        barrier();
+    }
+#if defined(ROTHKO_LAB_COMPUTE)
+    void put(unsigned off, uint32_t value) {
+        auto *p = reinterpret_cast<volatile uint32_t *>(base + off);
+        *p = value;
+        __asm__ volatile("dc cvac, %0\n dsb sy" :: "r"(p) : "memory");
+    }
+    unsigned cores() const { return gpu[0x100/4]; }
+    unsigned shaderReady() const { return gpu[0x140/4]; }
+    void insert(const RothkoCsf::Compute &job) {
+        auto *p = reinterpret_cast<volatile uint64_t *>(base - csfResult[2] + job.groupOff + 0xe000);
+        *p = job.insert;
+        __asm__ volatile("dc cvac, %0\n dsb sy" :: "r"(p) : "memory");
+    }
+    uint64_t read64(unsigned off) const {
+        const auto *p = reinterpret_cast<const volatile uint64_t *>(base - csfResult[2] + off);
+        __asm__ volatile("dc ivac, %0\n dsb sy" :: "r"(p) : "memory");
+        return *p;
+    }
+    void onPing() {
+        mcuMark(50);
+        csfSubmit.run(*this, csfJob);
+        mcuMark(51, csfSubmit.phase);
+        mcuMark(52, load(0x6000));
+        mcuMark(53, load(0x7000));
+        mcuMark(54, load(0x7200));
+        mcuMark(55, csfSubmit.extract);
+        mcuMark(56, csfSubmit.seen);
+        mcuMark(57, csfSubmit.terminated);
+    }
+#else
+    void onPing() {}
+#endif
     void request(unsigned value) {
         auto *req = reinterpret_cast<volatile uint32_t *>(base + RothkoCsf::Interface::input);
         *req = value;
         __asm__ volatile("dc cvac, %0\n dsb sy" :: "r"(req) : "memory");
         mcuMark(value & 1 ? 11 : 10, value);
-        mcuDoorbell[0] = 1;
-        barrier();
+        ring();
     }
     bool powerOn() {
         mcuMark(1);
@@ -241,10 +289,33 @@ struct McuBus {
     }
     void powerOff() {
         if (!(mcuSteps & 1) || status()) return;
+        // Firmware can leave the shader or tiler up after a last job.
+        // Drain both before removing the L2 they use.
+        mcuMark(27, gpu[0x34/4]);
+        if (!wait(0x200, 0x7700bb, 0) || !wait(0x210, 1, 0)) return;
+        const unsigned shader = gpu[0x140/4] & 0x7700bb;
+        const unsigned tiler = gpu[0x150/4] & 1;
+        mcuMark(28, shader | (tiler << 31));
+        if (shader) write(0x1c0, shader);
+        if (tiler) write(0x1d0, tiler);
+        if (!wait(0x140, 0x7700bb, 0) || !wait(0x150, 1, 0) ||
+            !wait(0x200, 0x7700bb, 0) || !wait(0x210, 1, 0)) return;
         mcuMark(17);
         write(0x1e0, 1);
         if (wait(0x160, 1, 0) && wait(0x220, 1, 0)) mcuSteps |= 32;
         mcuMark(18, mcuSteps);
+        if (mcuSteps != 63 || asTrial.phase != RothkoCsf::As0::completed || fault()) return;
+        // Exclusive first boot only. Restore reset state before switching
+        // GPUEB back to idle. Require a fresh RESET_COMPLETED indication.
+        mcuMark(42, gpu[0x34/4]);
+        constexpr unsigned reset = 1u << 8;
+        write(0x24, reset);
+        if (gpu[0x20/4] & reset) return;
+        write(0x30, 0x101);
+        if (!wait(0x20, reset, reset)) return;
+        mcuMark(43, gpu[0x20/4]);
+        mcuMark(44, gpu[0x34/4]);
+        mcuMark(45, meters.asPage[RothkoCsf::As0::cfg/4]);
     }
     bool run() {
         mcuMark(5, gpu[0x20/4]);
@@ -269,6 +340,13 @@ struct McuBus {
         if (!flush()) return false;
         mcuSteps |= 16;
         mcuMark(16);
+#if defined(ROTHKO_LAB_COMPUTE)
+        csfSubmit.verify(*this, csfJob);
+        mcuMark(58, unsigned(csfSubmit.value));
+        mcuMark(59, unsigned(csfSubmit.value >> 32));
+        mcuMark(60, csfSubmit.count);
+        mcuMark(61, csfSubmit.phase);
+#endif
         return true;
     }
 };
@@ -309,6 +387,9 @@ struct GpuStatusBus {
         mcuMark(19, asTrial.phase);
         mcu.powerOff();
         mcuMark(20, mcuSteps);
+        // Give GPUEB a separate scheduling interval after the last GPU access.
+        IOSleep(5);
+        mcuMark(46);
 #else
         asTrial.run(registers, csfRoot);
 #endif

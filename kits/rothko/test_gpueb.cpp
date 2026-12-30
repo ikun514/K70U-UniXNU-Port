@@ -95,8 +95,15 @@ static void trial(bool isolated, bool activate) {
     probe.step(bus, meters, 2);
     probe.step(bus, meters, 3);
     probe.step(bus, meters, 5010);
+#if defined(ROTHKO_LAB_MCU)
+    assert(!bus.pending);
+    probe.step(bus, meters, 305010);
+    probe.step(bus, meters, 305011);
+    probe.step(bus, meters, 305012);
+#else
     probe.step(bus, meters, 5011);
     probe.step(bus, meters, 5012);
+#endif
     assert(probe.clocks[3] == unsigned(activate));
     assert(probe.state == Rothko::GpuIdTrial::finished && probe.onResult == 1 && !probe.offResult);
     assert(probe.id[0] == (isolated ? 0 : mali[0]));
@@ -108,7 +115,7 @@ static void trial(bool isolated, bool activate) {
         assert(probe.as0[1] == 6 && probe.as0[3] == 3);
         assert(probe.smmu[0] == 0x80 && probe.smmu[3] == 0x100000);
     } else assert(!probe.present[0] && !probe.features[0] && !probe.as0[3]);
-    probe.step(bus, meters, 5013);
+    probe.step(bus, meters, 305013);
     assert(!bus.pending && bus.count == (activate ? 4u : 2u) && !bus.shared[7] && !bus.shared[11]);
 }
 

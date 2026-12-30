@@ -73,6 +73,7 @@ struct Interface {
             if ((bus.load(output) ^ ack) & ping) {
                 phase = replied;
                 flags |= echo;
+                bus.onPing();
                 return;
             }
             bus.delay();

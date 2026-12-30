@@ -161,6 +161,11 @@ struct GpuIdTrial {
             }
             since = now;
             state = activeResult != ~0u ? deactivate : release;
+#if defined(ROTHKO_LAB_MCU)
+            // The synchronous GPU trial can exceed the mailbox timeout.
+            // Submit on the next tick with a fresh timestamp.
+            return;
+#endif
         }
         if (state == deactivate || state == release) {
             const bool active = state == deactivate;
