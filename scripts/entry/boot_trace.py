@@ -188,6 +188,7 @@ FIELDS = {
     "VARVOL": "attempt observed matches", "VARMNT": "error flags reserved",
     "VARPATH": "mountpoint device store", "VMABI": "user_bits kernel_bits tg0",
     "SSHPOL": "pid mac_error csflags",
+    "SSHLCOK": "pid slot reserved",
     "SSHLOAD": "step error detail", "SSHLOOK": "file call us32",
     "SSHSTART": "step error pid", "SSHIMAGE": "step error pid", "SSHEXIT": "pid status cause",
     "SLIDE": "slide maximum files", "CONTEXT": "esr lr sp", "RAMVAR": "stage error dirs",

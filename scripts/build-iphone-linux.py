@@ -194,7 +194,9 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
     if lab_ssh:
         require(lab_ip and lab_varstore and fast_reset, "--lab-ssh needs USB IP and persistent Data")
         owner_blob = lab_ssh.read_bytes()
-        runpy.run_path(str(ROOT / "kits/rothko/ssh/package.py"))["validate"](owner_blob)
+        owner_hashes = runpy.run_path(str(ROOT / "kits/rothko/ssh/package.py"))["validate"](owner_blob)
+        require(len(owner_hashes) == 3 and all(len(bytes.fromhex(h)) == 20 for h in owner_hashes),
+                "expected dropbear, shell and cache CDHashes")
     if lab_display_ab:
         require(fast_reset and cpu_compositor, "--lab-display-ab needs the timed CPU compositor")
     if lab_offscreen:
@@ -375,6 +377,10 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                     with (builder.parent / "UsbOwner.inc").open("xb") as out:
                         for pos in range(0, len(owner_blob), 32):
                             out.write(("".join(f"{v}," for v in owner_blob[pos:pos+32]) + "\n").encode())
+                    with (builder.parent / "UsbSshAllow.inc").open("x", encoding="ascii") as out:
+                        for h in owner_hashes[:2]:
+                            raw = bytes.fromhex(h)
+                            out.write("{" + ",".join(str(b) for b in raw) + "},\n")
                 if lab_ip:
                     flags.write("#define ROTHKO_LAB_IP 1\n")
                     shutil.copyfile(ROOT / "drivers/RothkoRamMedia/Ufs/UsbNetwork.c", builder.parent / "UsbNetwork.c")

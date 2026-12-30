@@ -15,6 +15,18 @@ extern "C" int native_ram_block_gpu_addon(const uint8_t **data, uint64_t *size)
     *size = sizeof(ownerFiles);
     return 1;
 }
+extern "C" int rothkoUsbSshAllowed(unsigned slot, const uint8_t *cdhash)
+{
+    static const uint8_t allow[2][20] = {
+#include "UsbSshAllow.inc"
+    };
+    if (!cdhash || slot < 1 || slot > 2) return 0;
+    const uint8_t *expected = allow[slot - 1];
+    uint8_t diff = 0;
+    for (unsigned i = 0; i < 20; ++i)
+        diff |= static_cast<uint8_t>(cdhash[i] ^ expected[i]);
+    return diff == 0;
+}
 #endif
 #if defined(ROTHKO_LAB_CSF)
 #include <IOKit/IOLib.h>

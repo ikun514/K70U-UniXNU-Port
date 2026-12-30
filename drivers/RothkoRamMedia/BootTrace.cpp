@@ -341,7 +341,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned mounts;
         if (next(mounts) > 6) return 0;
     } else if (same(kind, "SSHSTART") || same(kind, "SSHIMAGE") || same(kind, "SSHEXIT") || same(kind, "SSHLOOK") ||
-               same(kind, "SSHPOL")) {
+               same(kind, "SSHPOL") || same(kind, "SSHLCOK")) {
         static unsigned jobs;
         if (next(jobs) > 96) return 0;
 #endif
@@ -441,7 +441,8 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 #if defined(ROTHKO_LIVE_ACM)
     // No raw pmsg, pointer fields, names or data supplied by applications.
 #if defined(ROTHKO_USB_SERVER)
-    if (same(kind, "SSHLOAD") || same(kind, "SSHSTART") || same(kind, "SSHIMAGE") || same(kind, "SSHEXIT"))
+    if (same(kind, "SSHLOAD") || same(kind, "SSHSTART") || same(kind, "SSHIMAGE") || same(kind, "SSHEXIT") ||
+        same(kind, "SSHLCOK"))
         liveEvent(kind, unsigned(a), unsigned(b));
 #endif
 #if defined(ROTHKO_LAB_KEYS)

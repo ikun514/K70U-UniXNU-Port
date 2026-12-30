@@ -1,0 +1,48 @@
+diff --git a/security/mac_process.c b/security/mac_process.c
+--- a/security/mac_process.c
++++ b/security/mac_process.c
+@@ -89,4 +89,7 @@
+ #include <os/log.h>
+ #include <kern/cs_blobs.h>
++#if defined(ROTHKO_SSH_ADDON)
++#include <sys/codesign.h>
++#endif
+ #include <sys/spawn.h>
+ #include <sys/spawn_internal.h>
+@@ -922,5 +925,36 @@
+ 	if (PE_parse_boot_argn("no-lc", &skip, sizeof(skip)) && skip != 0) {
+ 		return 0;
+ 	}
++#if defined(ROTHKO_SSH_ADDON)
++	/* Lab USB SSH opt-in only: keep code signing, trust cache, and all other
++	 * processes' launch constraints intact. Match both exact executable path
++	 * and the 20-byte CDHash pinned from the validated owner addon at build time. */
++	if (imgp != NULL && imgp->ip_vp != NULL && (imgp->ip_csflags & CS_VALID)) {
++		char ssh_path[64];
++		int ssh_len = (int)sizeof(ssh_path);
++		unsigned ssh_slot = 0;
++		if (vn_getpath(imgp->ip_vp, ssh_path, &ssh_len) == 0) {
++			if (!strcmp(ssh_path, "/usr/libexec/dropbear") ||
++			    !strcmp(ssh_path, "/private/var/ngpu/bin/dropbear")) {
++				ssh_slot = 1;
++			} else if (!strcmp(ssh_path, "/bin/sh") ||
++			    !strcmp(ssh_path, "/private/var/ngpu/shbin/sh")) {
++				ssh_slot = 2;
++			}
++		}
++		if (ssh_slot != 0) {
++			struct cs_blob *ssh_blob = csvnode_get_blob(imgp->ip_vp, (off_t)imgp->ip_arch_offset);
++			uint8_t ssh_cdlen = 0;
++			const uint8_t *ssh_cdhash = ssh_blob ? csblob_get_cdhash_with_length(ssh_blob, &ssh_cdlen) : NULL;
++			extern int rothkoUsbSshAllowed(unsigned slot, const uint8_t *cdhash);
++			extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++			if (ssh_cdhash != NULL && ssh_cdlen == CS_CDHASH_LEN &&
++			    rothkoUsbSshAllowed(ssh_slot, ssh_cdhash)) {
++				rothkoTrace35("SSHLCOK", proc_getpid(curp), ssh_slot, 0);
++				return 0;
++			}
++		}
++	}
++#endif
+ 	char *fatal_failure_desc = NULL;
+ 	size_t fatal_failure_desc_len = 0;
