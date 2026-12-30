@@ -1349,4 +1349,17 @@ c676430，K70U-F46ag/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 
 81 个分卷头收齐，末次 86.194 秒。WDT mode=125、length=51200。唯一 ACTIVE 在 96.213595 秒，WINDOW 从 96.885090 秒开始。PID 1 最后一次调用 #15794 为 107.056665 秒的 bsdthread_terminate 入口。SpringBoard PID 30 从第 7 到 22 秒停在 receive=24。去掉共享缓存偏移，13 个非零地址与 F46af 的同序号栈相同，包含 SBSystemAppMain → SBLogTelemetrySignposts → os_log_create → mach_make_memory_entry_64 → mach_msg2_trap。仅凭接收栈无法确定锁持有者。
 
+### F46ah 八核 300 秒完整窗口、全屏非黑帧与 512 MiB 触顶
+
+源码 581a275，K70U-F46ah/boot.lab.bin，24B156、e759131、--lab-dram-12g。八核、G3 Rate A x1、实时 ACM、300 秒目标、2560 MiB 窗口、512 MiB 按需稀疏易失 Data。离线载荷 49,885,184 字节（`0dd522ca...227f`），签名镜像 SHA-256 为 `15b7e53b0679ed4ca3671109851fcae42f85a061772c3029cf277acf1ef74ccb`。仅刷 boot_b。ADB 第 526 秒恢复，Android A 第 538 秒就绪，Enforcing。单起点 433,213 字节，remaining=5，CRC 正确，尾随 0。云机保持 TERMINATED（留盘）。
+
+**八核首次在 300 秒长窗零崩溃跑完，同时达成全屏非黑帧、Setup 存活、HID 用户客户端活跃与 8 核交接校验全通过。**
+
+- **窗口与看门狗**：`WINDOW target=300s observed=300.104990s`（97.319103..397.424093 秒，结束 `call=261733`，`processes=326`，`proxies=0`）。`ACTIVE` 30 次，`max_gap=12.582913s`，此前反复卡顿的约 21–22 秒间隔已消除。USB ACM 实收 418 包，含最终 `WINDOW state=1`。
+- **八核校验通过**：`python scripts/entry/check_smp.py PMSG --cpus 8` 通过（65 组快照，`timers=255`）。CPU1..7 的 `SMPHAND` 全部 `call=2 phase=25 conduit=1 psci_u32=0`，`affinity` 与 `mpidr` 低位 `0x100..0x700` 完全一致；全部 8 核均为 `step=7 failure=0`，定时器 `163,385..417,743`，SGI `225,339..274,712`。
+- **存储与稳定性**：G3 Rate A x1，策略读取 `329.79 MiB/s`（认证 `173,800 µs`），`ACCEPT`、`SYS_MOUNT_OK: /dev/disk4s1`、`DYLD_FLAGS_8`、`RAMVAR stage=8 error=0 dirs=197`、81/81 分卷正读。`K70PAN=0`、`K70DAT=0`、`KSTATE=0`、`APPFAULT=0`、`APPTRAP=0`、`VMERR=0`、`VRERR=0`、`BIOERR=0`、`UTPEND=0`、`VARFULL=0`；仅保留早期可恢复 GPT LBA 1 的 `UFSERR 0x60102`。
+- **显示与 Setup**：`MSWAP=29`、`MCOMMIT=27`（全部非黑、`pulse=5`，覆盖 `156.568254..181.399801s`）。4 次 `MREAD` 全部 `different=0`：第 1..3 帧 `7,687 / 7,203 / 10,339` 像素，第 17 帧全屏 `3,308,640` 像素（`MBOX 0..1219 × 0..2711`，`last128=156,160`）。`PANEL` 与 `MIRROR` 各 `51,849` 像素。`Setup` PID 420 自 `150.887411s` 存活至 `300s`（`observed_exits=0`、`watchdog=0`），`SETWAIT` 从 `receive=205` 推进至 `827`。`SpringBoard` PID 30、`backboardd` PID 65、`lsd` PID 121 均存活至 `300s`。
+- **触控**：`FTVOLT 0/12/13`、`FTSTART 3/8738/17` 与 `4/3/1`、`FTID 0/54/131`、`FTHID 1/208/1 → 2/0/0 → 3/1/1 → 4/15/0`（`client_seen=True`）。`reports_at_least=486`，`FTSEND` 采样 33 次按下、32 次抬起、0 错误（`FTSCAN` 最后 `10000/9587/486`）。
+- **关键遗留问题：512 MiB 稀疏 Data 仍于 240.222 秒触顶。** `VARPAGES` 从启动时的 `29` 页涨至 `127,723` 页（`239.446s`），最终停在 `128,385 / 131,072` 块（约 `501.5 / 512 MiB`，`VARFULL=0`）；随后 `NOSPACE` 自 `240.222285s` 起累计达到 `65,536+` 次（首条 `pid=181 syscall=486`，后续 `pid=130 / 110 / 40` 等）。下一轮需扩大稀疏易失 Data 上限（如 `1024 MiB`）或推进限定区间的持久 Data 卷，并结合真人实触验证 UI 响应。
+
 SystemOS 仍在读，最后 SYSIO 为 147456 次、1576739 块、忙时 42.090429 秒。该采样距 ACTIVE 约 23.017 秒。ACM 断开距 ACTIVE 约 49.22 秒，与硬件双阶段超时吻合，尚缺复位源。未见 Setup、帧提交、FTSEND、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、UTPEND。一次 UFSERR 为已知 GPT 0x60102。
