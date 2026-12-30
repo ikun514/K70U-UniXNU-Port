@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46aj](#f46aj-八核-g4-双通道与-1024-mib-data)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46aj 实触复测](#f46aj-实触复测与提交间隔)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1397,3 +1397,15 @@ d2e827c，K70U-F46aj/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - RAMDIR2 为 1024 MiB、197 个目录。VARPAGES 峰值 231280/262144。未见 NOSPACE、K70PAN、K70DAT、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR 或 UTPEND。唯一 UFSERR 为早期 GPT LBA 1 的 0x60102。
 - Setup PID 402 于窗口第 144.005411 秒启动，存活至第 300 秒，receive 从 394 增至 943。未见退出或 0x8badf00d。SpringBoard PID 30、backboardd PID 65、lsd PID 110 同时存活。第 149.527486..178.079728 秒有 33 条非黑 MCOMMIT，均为 pulse=5。第 1、2、3、17、33 帧 MREAD 均 different=0。未观察到全屏非黑帧。
 - FTHID step=4 result=15。FTSCAN 10000/9960/0。在 22 条 FTRX 样本中，第 1024 次读包未完成，status=255，后续矩阵读包恢复，其余 21 条为 status=6。12 组 FTGRID 峰值 5..10。没有 FTSEND。保留本轮 boot_b 供真人交互复验，需对照具体手势、画面和触点事件。
+
+### F46aj 实触复测与提交间隔
+
+d2e827c，K70U-F46aj/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 18511bc0e11cfbb6c17254655cff9a96dc11336296536da6bc665f2a70d4f42d。本次核对机内 boot_b 摘要后直接复用，没有刷写。沿用八核、G4 Rate A x2、1024 MiB 易失 Data、实时 ACM。ADB 第 518 秒恢复，Android A 第 530 秒就绪，Enforcing。单起点 439020 字节，remaining=5，CRC 正确，尾随 0。
+
+**机主确认画面能随操作响应，卡顿明显。** F46ah 已在 G3 与 512 MiB Data 上确认实触。本次补充扩容和双通道后的交互结果。FTHID step=4 result=15，FTSCAN 10000/9723/309，采样成功按下和抬起各 34 次，FTSEND 采样错误为 0。首个按下在启动第 244.481 秒，首次全屏非黑提交为第 5 帧，在第 246.012 秒。期间有多次输入，时间相邻无法单独确定单次点击延迟。
+
+- 首帧在启动第 240.806820 秒，距 WINDOW 起点 151.665385 秒。38 条 MCOMMIT 均非黑、pulse=5，其中 26 条为全屏 3308640 像素。第 1、2、3、17、33 帧双缓冲回读均 different=0。Setup PID 416 从窗口第 145.555412 秒存活至第 300 秒，receive 从 213 到 834，未见退出或 0x8badf00d。
+- 用 window_summary.py 对相邻成功提交分组。未记录回读的 33 个间隔中位数 823.694 毫秒，带回读的 4 个间隔中位数 1651.644 毫秒。F46aj 首轮分别为 786.687 和 1570.078 毫秒。FTSCAN 前 4000 轮约用 48.475 秒，平均约 12.1 毫秒一轮。提交间隔包含生产端等待，不能当作触摸延迟或纯复制耗时。BootFrame.cpp 每帧从主缓冲读回并复制到紧凑缓冲，采样帧还会逐像素比较两个缓冲。下一步宜分段计时，评估从同一份源像素直接写两份缓冲。
+- WINDOW 89.141435..389.245106 秒，共 300.103671 秒。30 次 ACTIVE，最大间隔 12.543681 秒。ACM 收到 435 包，含 WINDOW 结束。Windows 释放串口时报告设备已移除，随后调整主机脚本并用模拟端口回放验证。G4GOOD，连接与活动通道均为 2，策略读取 691.51 MiB/s，81 个分卷头间隔 54.915944 秒。VARPAGES 峰值 237978/262144，约 929.60 MiB，未见 NOSPACE。
+- **严格 SMP 检查未通过。** 65 组快照中 8 核均为 step=7、failure=0，7 个副核交接均匹配。CPU1 第 292、297、300 秒的 SGI 计数依次为 247652、247949、247949。末段定时器从 399935 到 400313。检查仍要求末两组有增长，现将持平和计数倒退分别报告。单凭这 3 秒没有新增 SGI 无法认定核心停止，也没有证据将其与此前卡顿关联。
+- K70PAN、K70DAT、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 均为 0。仅一次早期 GPT LBA 1 的 UFSERR 0x60102。

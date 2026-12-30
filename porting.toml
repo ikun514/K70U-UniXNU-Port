@@ -333,6 +333,7 @@ next_action = [
   "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. Reused the installed signed boot_b without reflashing. Android A ready at 530 s with Enforcing."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. Android A ready by 530 s with Enforcing. RESET remaining 5 and no trailing data."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "cba9717d4c57e981eb89fb345b1772bbfaa96839", result = "K70U-F46ai/boot.lab.bin. CRC OK and no trailer bytes. Android A ready at 539 s with Enforcing."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c6764300c58d3ae5b888b87e472d728b1673dc05", result = "K70U-F46ag/boot.lab.bin. Android A ready at 573 s. Enforcing."},
@@ -529,6 +530,7 @@ next_action = [
   "Trace CPU6 reset affinity across MMU activation and verify the 300 s handoff and interrupt counters.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. All seven handoffs matched. CPU1 SGI stayed at 247949 during 297..300 s while its timer advanced by 378. Strict final pair failed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. All eight cores passed 65 snapshots over 300.103669 s with CRC OK."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "cba9717d4c57e981eb89fb345b1772bbfaa96839", result = "K70U-F46ai/boot.lab.bin. 8 CPUs passed the strict check in 65 snapshots over 300.106000 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c6764300c58d3ae5b888b87e472d728b1673dc05", result = "K70U-F46ag/boot.lab.bin. All seven handoffs matched, final timer mask 0xff. Missing CRC prevented strict SMP acceptance."},
@@ -816,6 +818,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. G4 Rate A x2, 691.51 MiB/s policy read. Peak 929.60 MiB of sparse backing. No ENOSPC observed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. G4 Rate A x2 verified after G3. CRX CTX LRX LTX all 2. Policy 689.56 MiB/s. 81 parts over 54.457638 s. No ENOSPC observed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "cba9717d4c57e981eb89fb345b1772bbfaa96839", result = "K70U-F46ai/boot.lab.bin. 1024 MiB sparse volatile Data mounted with 197 directories. No NOSPACE observed. G3 x1 policy read 329.42 MiB/s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c6764300c58d3ae5b888b87e472d728b1673dc05", result = "K70U-F46ag/boot.lab.bin. 512 MiB sparse Data confirmed. 64 resident blocks throughout seconds 2 to 22. No ENOSPC or BIOERR."},
@@ -1111,6 +1114,7 @@ limits = [
 ]
 next_action = ["Correlate physical contact reports with frame commits and a visible menu or page change."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. 38 nonblack commits including 26 full-screen frames. Five matching readbacks. Median intervals 823.694 ms without observed readback and 1651.644 ms with it."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. Setup PID 402 lived from window 144.005411 through 300 s. First nonblack frame at boot 238.246304 s. 33 commits and 5 matching readbacks."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "cba9717d4c57e981eb89fb345b1772bbfaa96839", result = "K70U-F46ai/boot.lab.bin. 33 nonblack commits, 5 matching readbacks. Setup PID 409 alive from 148.589711 through 300 s without observed exit."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c6764300c58d3ae5b888b87e472d728b1673dc05", result = "K70U-F46ag/boot.lab.bin. SpringBoard PID 30 receive 24 in os_log_create at 7 to 22 s. No Setup or commit."},
@@ -1260,6 +1264,7 @@ completion = ["Verify UI hit targets and key wake across lock cycles."]
 limits = ["Single finger only. F46p includes a user client and physical reports during commits. No clear menu or page response. Edge gestures and wet-screen behavior remain unverified."]
 next_action = ["Test a physical tap on a visible button and an upward swipe during continuous commits. Check event service clients and dispatch if HID succeeds without a visible response."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. Operator confirmed response with obvious lag. FTSCAN 10000/9723/309. 34 down and 34 up samples without reported errors."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. FTHID result 15 and FTSCAN 10000/9960/0. Incomplete read at sample 1024, later matrix samples recovered. Interaction not established."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "cba9717d4c57e981eb89fb345b1772bbfaa96839", result = "K70U-F46ai/boot.lab.bin. FTHID step 4 result 15. FTSCAN 10000/9946/0 with no touch reports."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "6c35d4a4de6bc55b482a0bacd921bf0fd01be210", result = "K70U-F46af/boot.lab.bin. No presentation and no FTSEND."},
@@ -1690,6 +1695,7 @@ configuration = [
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
   "Allow Windows COM enumeration to catch up with removal on ACM disposal. Rethrow errors on a port that remains present.",
+  "Distinguish decreasing counters from a flat final pair without changing the strict SMP acceptance criteria.",
   "Summarize adjacent successful presentation intervals separately for frames with and without recorded readback. Exclude sequence gaps.",
   "Decode CRX and CTX connected lanes separately from active LRX and LTX. G4GOOD follows successful readback.",
   "Report peak VARPAGES and the largest observed NOSPACE count with first time since boot.",
@@ -1856,6 +1862,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. 300.103671 s with CRC OK and 435 ACM messages including the end marker. Windows reported device removal during disposal."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. 353 ACM messages including WINDOW end. ACTIVE max gap 12.490741 s. No panic or VM errors."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "cba9717d4c57e981eb89fb345b1772bbfaa96839", result = "K70U-F46ai/boot.lab.bin. 352 ACM packets including WINDOW end. ACTIVE max gap 12.273845 s. No panic, VM, verification or block I/O failures."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c6764300c58d3ae5b888b87e472d728b1673dc05", result = "K70U-F46ag/boot.lab.bin. Only one ACTIVE. SystemOS continued for 23.017 s after it. ACM loss at about 49.22 s. No CRC."},

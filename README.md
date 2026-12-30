@@ -2,9 +2,11 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
+**[F46aj 实触复测](docs/rothko-lab.md#f46aj-实触复测与提交间隔)** 在 1 GiB 易失 Data 和 G4 x2 下收到至少 309 条触控报告，采样 34 次按下和 34 次抬起。机主确认能响应，卡顿明显。38 帧中 26 帧全屏非黑，5 次回读一致。普通提交间隔中位数约 824 毫秒。CPU1 最后两次 SGI 计数持平，本次严格 SMP 检查未通过。
+
 **[F46aj 八核与 G4 双通道](docs/rothko-lab.md#f46aj-八核-g4-双通道与-1024-mib-data)** 在实机跑满 300 秒，策略读取 689.56 MiB/s，81 个分卷头间隔 54.46 秒。启动第 238.25 秒出现非黑帧。Setup 存活至窗口结束，33 条非黑提交、5 次双缓冲回读一致。八核和 CRC 校验通过。
 
-[F46ah](docs/rothko-lab.md#f46ah-八核-300-秒完整窗口全屏非黑帧与-512-mib-触顶) 记录到 486 条以上触控报告，机主确认画面随操作响应。512 MiB Data 出现至少 65536 次空间不足。[F46ai](docs/rothko-lab.md#f46ai-八核-1024-mib-稀疏-data-验收) 和 F46aj 扩至 1 GiB 后两轮均未观察到空间错误。Data 重启后清空，两轮触控客户端均已接通，扩容后的真人交互仍待验收。
+[F46ah](docs/rothko-lab.md#f46ah-八核-300-秒完整窗口全屏非黑帧与-512-mib-触顶) 记录到 486 条以上触控报告，机主确认画面随操作响应。512 MiB Data 出现至少 65536 次空间不足。[F46ai](docs/rothko-lab.md#f46ai-八核-1024-mib-稀疏-data-验收) 和 F46aj 扩至 1 GiB 后两轮均未观察到空间错误。Data 重启后清空，扩容后的真人交互结果见上方复测。
 
 **[F46ae 八核和 G3 首次跑满 300 秒](docs/rothko-lab.md#f46ae-八核长窗与-activitykit-等待)**，CRC 正确，实时 ACM 收齐 280 条消息。CPU6 的交接记录有一项异常，严格检查未通过。SpringBoard 等待 ActivityKit 同步调用，尚未出现 Setup 和首帧。八核 80 秒的完整交接结果见 [F46x](docs/rothko-lab.md#f46x-八核短窗与跨簇中断验收)。
 
