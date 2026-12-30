@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46ar](#f46ar-gpueb-共享状态握手)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46as](#f46as-gpueb-配对上电和释放)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1509,3 +1509,12 @@ ec4ccd0，K70U-F46an/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - 启动第 144.953 秒首个非黑提交，距窗口开始 57.095 秒。33 次提交均非黑且有 pulse，普通提交间隔中位数 778.519 毫秒。5 次 MREAD 全部一致。FTHID result=15。ECM 三次截图，网络无坏包和丢包。ACM 收到结束标记后 Windows 在释放串口时报告设备已移除。
 - 策略读取 692.31 MiB/s。第 21.250 秒一次 GPT LBA 1 的 UFSERR，stage=5、error=0x60102，与 firstio 一致。KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND、NOSPACE 均为 0。LVTS 12 个有效通道为 34.125–37.153°C。
 - Data 重开，读 42916 块、写 55679 块。第 335 秒 ADB 恢复，第 351 秒 Android A 就绪，Enforcing，boot_b 全量回读匹配。13 个检查点，最新事务号从 2440 升至 2566。四个基线文件完全一致，全局偏好对象及内容变更，四份偏好字典均可解析。
+
+### F46as GPUEB 配对上电和释放
+
+e384ee6，K70U-F46as/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 5596e8588018f7880d94cb2dfef64b9369f49e611738773b35f49553bb7512ff。仅刷 boot_b。八核、G4、2 GiB 持久 Data，120 秒。启用 --lab-gpueb 和 --lab-gpu-id，ring=2、armed=0，使用 USB 双路采样，未实触。
+
+- 第 82.795 秒 gpupower 为 state=4，上电应答 1、释放应答 0，power_count 回到 0。上电时 MFG1_PWR_CON=0xc001220d，SLP_PROT_EN_STA=0xfeffffff，EMI0/1=0。当前代码要求 RPC 掩码 0xef006f 对应位全清，未通过，因此没有执行 GPU_ID 读取，gpuid 全零。第 90.818、122.925、159.792 秒 MFG1 已恢复 0x3312，SLP_PROT_EN_STA=0xfeffff90。共享状态的 GPU 和 STACK 频率均为 26000 kHz。尚需核对 GPUEB 模式下的总线保护及运行时激活。
+- ACM 窗口 87.853–207.891 秒，持续 120.038 秒，12 次 ACTIVE，最大间隔 11.170 秒。八核各有 10 组有效样本，step=7、fail=0，最后两组 timer 和 SGI 均增长。无 pmsg CRC。ACM 结束后 Windows 返回移除码 433，监听正常退出。
+- 第 142.920 秒首次非黑提交，33 次非黑，连续提交间隔中位数 791.5 毫秒。五次 MREAD 一致，三次截图耗时 378–424 毫秒，FTHID result=15。Setup PID 289 在窗口第 117 秒 receive=784。第 205.323 秒仅见 GPT LBA 1 的 UFSERR 0x60102 一次，KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、NOSPACE 均为 0。LVTS 有效 8 路为 36.730–37.974°C，另 8 路无效。
+- 第 762 秒 ADB 恢复，第 778 秒 Android A 就绪，boot_b 全量回读匹配。13 个有效检查点，最新事务号从 2566 升至 2814，五个基线文件均在，四个完全一致，全局偏好对象和内容更新，四份偏好字典均可解析。
