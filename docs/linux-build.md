@@ -709,9 +709,11 @@ F46ao 的 `gpupath` 在 MFG0 两个请求和两个确认有效且未隔离、未
 F46an 可用下列命令每四秒观察进程及持久卷状态。进入 console 后可按需执行 `mfg`、`cpu0` 或 `lvts0` 等命令。不要同时运行两个占用 WinUSB 接口的客户端。
 
 ```powershell
-python scripts/entry/usb_debug.py watch --processes --wait 120
+python scripts/entry/usb_debug.py watch --processes --health --wait 120 --seconds 400
 python scripts/entry/usb_debug.py console --lvts-cal PRIVATE/lvts.txt
 ```
+
+从 F46ap 起，watch 加 --health 每四秒轮询 boot、data、progress、faults 和 ioerrors。与 --processes 一起使用时每轮只读一次公共项。旧版本请去掉 --health。console 遇到尚无提交帧或板级寄存器不可读时可继续输入下一条命令。
 
 可选的 `--lvts-cal` 读取本机 Android 驱动报告的 `10315000.lvts` 标定行，包含 `g_golden_temp` 和 16 个 MCU 通道的 `mt6989_update_coef_data`。只在本机私有目录保存这些行。输出的 mC 为主机按对应芯片系数换算的毫摄氏度。有效位为 0 或读数为 0 时显示 invalid。此功能不改变温控策略。
 

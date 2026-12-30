@@ -192,6 +192,10 @@ def ipcheck(link):
         print(f"ICMP echo ok payload={length} rtt_ms={elapsed:.2f}", flush=True)
 
 
+class MeterUnavailable(OSError):
+    """The board has gated this meter, but the USB transport is still usable."""
+
+
 def command(link, op):
     token = secrets.randbits(32)
     link.send((DEVICE + HOST + MAGIC + struct.pack("<BxI", op, token)).ljust(60, b"\0"))
@@ -213,7 +217,7 @@ def command(link, op):
         if error == 1:
             raise BlockingIOError("no committed preview available yet")
         if error == 4:
-            raise OSError("board meter unavailable")
+            raise MeterUnavailable("board meter unavailable")
         if error == 3:
             raise BlockingIOError("snapshot busy")
         if error:
@@ -338,10 +342,12 @@ def main():
     parser.add_argument("--seconds", type=float, default=300, help="watch duration after open")
     parser.add_argument("--lvts-cal", type=Path, help="local Android LVTS messages for this phone")
     parser.add_argument("--processes", action="store_true", help="include F46an boot, Data and process samples in watch")
+    parser.add_argument("--health", action="store_true",
+                        help="include F46ap UFS gear, window, display and failure counters in watch")
     args = parser.parse_args()
     cal = calibration(args.lvts_cal.read_text(encoding="utf-8-sig", errors="replace")) if args.lvts_cal else None
-    if args.processes and args.command != "watch":
-        parser.error("--processes requires watch")
+    if (args.processes or args.health) and args.command != "watch":
+        parser.error("--processes and --health require watch")
     if sys.platform != "win32":
         parser.error("WinUSB requires Windows")
     if args.command == "screen" and (not args.output or args.output.suffix.lower() != ".png"):
@@ -369,10 +375,13 @@ def main():
                 elif words[0] in OPS and words[0] != "screen" and len(words) == 1:
                     try:
                         execute(link, words[0], cal=cal)
-                    except BlockingIOError as exc:
+                    except (BlockingIOError, MeterUnavailable) as exc:
                         print(exc)
                 elif words[0] == "screen" and len(words) == 2 and words[1].lower().endswith(".png"):
-                    execute(link, "screen", Path(words[1]))
+                    try:
+                        execute(link, "screen", Path(words[1]))
+                    except BlockingIOError as exc:
+                        print(exc)
                 else:
                     print("Commands:", *OPS, "ipcheck quit (screen requires FILE.png)")
         if args.command != "watch":
@@ -381,14 +390,18 @@ def main():
         execute(link, "ping")
         until = time.monotonic() + args.seconds
         targets = [1, 4, 20, 36]
+        snapshots = ["boot", "data"] if args.processes or args.health else []
+        if args.health:
+            snapshots.extend(("progress", "faults", "ioerrors"))
+        if args.processes:
+            snapshots.extend(("spring", "backboard", "lsd", "setup", "setupwait"))
         while time.monotonic() < until:
             seq = execute(link, "status")
-            if args.processes:
-                for name in ("boot", "data", "spring", "backboard", "lsd", "setup", "setupwait"):
-                    try:
-                        execute(link, name)
-                    except BlockingIOError:
-                        continue
+            for name in snapshots:
+                try:
+                    execute(link, name)
+                except BlockingIOError:
+                    continue
             if args.output and targets and seq >= targets[0]:
                 try:
                     frame = execute(link, "screen", args.output)
