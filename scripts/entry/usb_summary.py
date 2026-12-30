@@ -61,7 +61,7 @@ def summary(acm, ecm):
         ("gpuactive", "enabled active_result idle_result active_count"),
         ("gpupeak", "gpu_khz stack_khz dvfs active_count"),
         ("gpupower", "state on_result off_result power_count"),
-        ("gpuid", "gpu_id shaders tiler l2"),
+        ("gpuid", "gpu_id shader_ready tiler_ready l2_ready"),
         ("gpuisolation", "mfg1 sleep_protect emi0 emi1"),
         ("gpustatus", "phase result_zero power_control shaders"),
         ("gpuclock", "power_count gpu_khz stack_khz dvfs"),
@@ -70,7 +70,14 @@ def summary(acm, ecm):
             row = watch[tag][-1]
             def field(key):
                 value = row[key]
-                return hex(value) if key in ("gpu_id", "shaders", "mfg1", "sleep_protect", "dvfs") or (tag == "firstio" and key in ("block", "error")) else str(value)
+                if (key in ("gpu_id", "shaders", "mfg1", "sleep_protect", "dvfs") or
+                        tag == "gpuid" or (tag == "firstio" and key in ("block", "error"))):
+                    return hex(value)
+                return str(value)
+            if tag == "gpuid":
+                for old, name in zip(("shaders", "tiler", "l2"), ("shader_ready", "tiler_ready", "l2_ready")):
+                    if old in row:
+                        row[name] = row[old]
             fields = " ".join(f"{key}={field(key)}" for key in keys.split() if key in row)
             yield f"{tag} samples={len(watch[tag])} last_ms={row['uptime_ms']} {fields or 'pending'}"
     for cpu in range(8):

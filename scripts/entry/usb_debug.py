@@ -335,7 +335,7 @@ def execute(link, name, output=None, cal=None):
     if name in ("gpupath", "gpuisolation"):
         detail = " mfg1={:#x} sleep_protect={:#x} emi0={} emi1={}".format(*payload)
     if name in ("gpu", "gpuid"):
-        detail = " gpu_id={:#x} shaders={:#x} tiler={:#x} l2={:#x}".format(*payload)
+        detail = " gpu_id={:#x} shader_ready={:#x} tiler_ready={:#x} l2_ready={:#x}".format(*payload)
     if name == "volup":
         detail = " mode={} direction={} level={}".format(*payload[:3])
     if name == "mfg":

@@ -62,6 +62,7 @@ struct BoardMeters {
             // Read identity first. Other status registers are G720 specific.
             v[0] = mali[0];
             if ((v[0] >> 16) != 0xc870) return false;
+            // READY masks, distinct from the GPUEB shader_present field.
             v[1] = mali[0x140/4];
             v[2] = mali[0x150/4];
             v[3] = mali[0x160/4];
