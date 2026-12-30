@@ -14,6 +14,13 @@ constexpr unsigned packed = width * 4, secondBytes = height * packed;
 static_assert(base + bytes <= second && second + secondBytes <= 0xfffff000,
               "both layers inside N12 reserved memory");
 constexpr unsigned busy = 1U << 31;
+// The inherited rothko physical counter runs at 13 MHz. These waits cover
+// distinct events. Never use the post-pulse deadline to qualify DCS writes.
+constexpr unsigned ticksPerUs = 13;
+constexpr unsigned handoffTicks = 50000 * ticksPerUs;
+constexpr unsigned submitTicks = 50000 * ticksPerUs;
+constexpr unsigned idleTicks = 100000 * ticksPerUs;
+constexpr unsigned commandTicks = 20000 * ticksPerUs;
 
 // On the N12 36 the inherited engine can keep INTSTA[31] high across
 // multiple working command frames. See Silicium-Rothko 966c370 PushFrame.
@@ -91,8 +98,17 @@ template<class Ports> unsigned setLight(Ports &io, unsigned op, unsigned &header
     const unsigned size = io.dsi(0x60);
     io.start(0);
     io.barrier();
-    auto until = io.ticks();
-    while (((status = io.dsi(12)) & busy) && io.ticks() - until < 260000) {}
+    // MT6989 mtk_dsi_poll_for_idle allows 100000 one-us polls. Bound
+    // wall time as well, since MMIO and preemption add to each interval.
+    const auto begin = io.ticks();
+    for (unsigned i = 0; i < 100000; ++i) {
+        status = io.dsi(12);
+        const auto now = io.ticks();
+        if (now - begin >= idleTicks) return 3;
+        if (!(status & busy)) break;
+        for (unsigned spin = 0; io.ticks() - now < ticksPerUs; ++spin)
+            if (spin == 1024) return 3; // stalled counter, never send DCS
+    }
     if (status & busy) return 3;
     // INTSTA is write-zero-to-clear. Consume only an old CMD_DONE.
     if (status & 2) io.dsiWrite(12, status & ~2u);
@@ -107,11 +123,11 @@ template<class Ports> unsigned setLight(Ports &io, unsigned op, unsigned &header
     io.barrier();
     io.start(0);
     io.barrier();
-    until = io.ticks();
+    const auto commandStart = io.ticks();
     do {
         status = io.dsi(12);
         if ((status & (busy | 2)) == 2) break;
-    } while (io.ticks() - until < 260000);
+    } while (io.ticks() - commandStart < commandTicks);
     io.dsiWrite(0xd04, prev);
     io.dsiWrite(0xd00, header);
     io.dsiWrite(0x60, size);
@@ -192,7 +208,7 @@ template<class Ports> unsigned submit(Ports &io, bool inheritedBusy = false, boo
         if (io.dsi(12) & busy) rise = true;
         else if (initial) return 4; // Observed a fall without a new rising edge.
         else if (rise) return 3;
-        if (!(i & 63) && io.ticks() - start >= 650000) break;
+        if (!(i & 63) && io.ticks() - start >= submitTicks) break;
     }
     if (initial) return 5; // No completion evidence. Never retry in this call.
     return rise ? 2 : 1;

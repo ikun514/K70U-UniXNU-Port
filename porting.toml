@@ -1060,6 +1060,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Separate N12 handoff and submit budgets of 650000 ticks. Host tests cover both submit bounds, a delayed idle transition after 40 ms and a 100 ms pre-DCS timeout. The command completion budget remains 20 ms.",
   "Host panel tests exercise three N12 DCS levels, command completion, timeout and restoration of frame submission. No physical brightness result yet.",
   "F46bh recorded 47 consecutive intervals at a median 128.381 ms. Subsequent source changes count RGB on frames 1 through 48 and every 128th through 16384. Host trace replay passed.",
   "Android lcd-backlight reports mode 4 and a hardware brightness range of 1 through 16383. No direct panel write tested.",

@@ -203,11 +203,11 @@ extern "C" void rothkoBootFrame(unsigned phase)
     bool initial = (ports.dsi(12) & busy) != 0;
     auto start = ports.ticks();
     unsigned polls = 0;
-    while ((ports.dsi(12) & busy) && polls < 250000 && ports.ticks() - start < 650000)
+    while ((ports.dsi(12) & busy) && polls < 250000 && ports.ticks() - start < handoffTicks)
         ++polls;
     auto elapsed = ports.ticks() - start;
     unsigned finalBusy = ports.dsi(12) >> 31;
-    bool held = initial && finalBusy && polls && elapsed >= 650000 &&
+    bool held = initial && finalBusy && polls && elapsed >= handoffTicks &&
         ports.dsi(0x14) == mode && ports.dsi(0x10) == con && ports.dsi(0) == startReg;
     bool firmware = phase == 1 && held && rothkoDisplayHandoff[0] == 1 &&
         rothkoDisplayHandoff[1] == 1 && rothkoDisplayHandoff[4] == 0 &&

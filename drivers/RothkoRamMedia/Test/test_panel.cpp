@@ -9,6 +9,7 @@ using namespace RothkoPanel;
 struct Fake {
     unsigned bank[4][1024], layer[3][1024], writes[7], count, polls;
     unsigned mode, active, pulse, con, trigger;
+    unsigned tickStep = 100;
     unsigned reg(unsigned b, unsigned off) { return bank[b][off / 4]; }
     unsigned ovl(unsigned j, unsigned off) { return layer[j][off / 4]; }
     unsigned dsi(unsigned off) {
@@ -30,7 +31,7 @@ struct Fake {
         writes[count++] = 10 + v;
         trigger = v;
     }
-    unsigned ticks() { return ++polls * 100; }
+    unsigned ticks() { return ++polls * tickStep; }
     void barrier() {}
 };
 
@@ -58,13 +59,20 @@ struct Lamp : Fake {
     unsigned cmd = 0x002c3909, prev = 0x34567890, size = 0x8001;
     unsigned packet = 0, triggered = 0;
     bool ignore = false;
+    unsigned idleAfter = 0;
     Lamp() : Fake(good()) {
         con = 0;
         trigger = 1;
         layer[0][0xc0 / 4] = layer[0][0xe0 / 4] = 1;
     }
     unsigned dsi(unsigned off) {
-        if (off == 12) return active;
+        if (off == 12) {
+            if (!trigger && idleAfter && polls * 100 >= idleAfter) {
+                active &= ~busy;
+                idleAfter = 0;
+            }
+            return active;
+        }
         if (off == 0xd00) return cmd;
         if (off == 0xd04) return prev;
         if (off == 0x60) return size;
@@ -96,6 +104,16 @@ static void lights()
     io.active = busy;
     assert(setLight(io, 147, hdr, flags) == 3 && !io.triggered);
     assert(firmwareHandoff(io, true) && io.cmd == 0x002c3909);
+    assert(io.polls * 100 >= idleTicks && io.polls * 100 <= idleTicks + 300);
+    Lamp stalled;
+    stalled.active = busy;
+    stalled.tickStep = 0;
+    assert(setLight(stalled, 147, hdr, flags) == 3 && !stalled.triggered);
+    Lamp late;
+    late.active = busy | 2;
+    late.idleAfter = 40000 * ticksPerUs;
+    assert(setLight(late, 147, hdr, flags) == 5 && late.triggered == 1);
+    assert(late.polls * 100 >= 40000 * ticksPerUs && late.polls * 100 < idleTicks);
     io.trigger = 1;
     io.active = 2;
     io.cmd = 0;
@@ -115,6 +133,7 @@ static void lights()
     timeout.ignore = true;
     assert(setLight(timeout, 149, hdr, flags) == 6 && !flags && timeout.triggered == 1);
     assert(timeout.cmd == 0x002c3909 && firmwareHandoff(timeout, true));
+    assert(timeout.polls * 100 >= 260000 && timeout.polls * 100 < 261000);
 }
 
 int main()
@@ -162,6 +181,16 @@ int main()
         io.trigger = 1;
         io.pulse = pulse;
         assert(submit(io, true) == 3 + pulse);
+        if (pulse == 2) {
+            // Check both independent loop bounds with BUSY held throughout.
+            assert(io.polls == 1 + (250000 + 63) / 64);
+            Fake slow = good();
+            slow.trigger = 1;
+            slow.active = busy;
+            slow.pulse = 2;
+            slow.tickStep = 200;
+            assert(submit(slow, true) == 5 && slow.polls == 1 + 650000 / 200);
+        }
         const unsigned expected[] = {0, 1, 2, 10, 11};
         assert(io.count == 5 && !memcmp(io.writes, expected, sizeof(expected)));
     }
