@@ -2,6 +2,8 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
+**[F46ak USB 双向调试与截屏](docs/rothko-lab.md#f46ak-usb-双向调试与截屏)** 已在实机上通过 WinUSB 使用 CDC-ECM 的 ping、status 和 screen。启动第 22.7 秒收到首次应答。4 张 610 × 1356 截图均完整，每张传输约 0.36 至 0.38 秒。可在回到 Android 前核对显示提交和启动状态。只在可信主机使用，当前无登录鉴权或 SSH。[构建与客户端命令](docs/linux-build.md#acm-日志和-ecm-双向调试)
+
 **[F46aj 实触复测](docs/rothko-lab.md#f46aj-实触复测与提交间隔)** 在 1 GiB 易失 Data 和 G4 x2 下收到至少 309 条触控报告，采样 34 次按下和 34 次抬起。机主确认能响应，卡顿明显。38 帧中 26 帧全屏非黑，5 次回读一致。普通提交间隔中位数约 824 毫秒。CPU1 最后两次 SGI 计数持平，本次严格 SMP 检查未通过。
 
 **[F46aj 八核与 G4 双通道](docs/rothko-lab.md#f46aj-八核-g4-双通道与-1024-mib-data)** 在实机跑满 300 秒，策略读取 689.56 MiB/s，81 个分卷头间隔 54.46 秒。启动第 238.25 秒出现非黑帧。Setup 存活至窗口结束，33 条非黑提交、5 次双缓冲回读一致。八核和 CRC 校验通过。
@@ -108,7 +110,7 @@ python scripts/verify-rothko.py --profile .reference-iphone.toml
 
 ## 联发科移植参考
 
-当前主线固定为 UniXNU 和 iOS 27.2.1（24B156）。以下项目可在线或在独立的只读参考目录查阅，不加入构建依赖。先验证 FT3683 触控和 SMP，再评估 MTU3 调试、背光、持久 Data 和 Immortalis-G720。
+当前主线固定为 UniXNU 和 iOS 27.2.1（24B156）。以下项目可在线或在独立的只读参考目录查阅，不加入构建依赖。已验证 FT3683 触控、SMP 和 MTU3 实时调试，后续评估 USB 网络与 SSH、持久 Data、背光和 Immortalis-G720。
 
 - [songyingqi12321/mtk-dimensity-ios-xnu](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu) 的 [MT6991 板级源码](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/tree/6ddd719779eae66210d6b30e01802710fe269f31/patches/xnu-12377/added/bsd/dev/board) 可对照 `mtk_pmif.c` 的事务顺序、`mtk_i2c.c` 的 FIFO 限制、`buttons_mtk.c` 的 GPIO 和 PMIC 按键采样。GT7 的 `s3910_mtk.c` 用 GPIO 模拟 SPI。K70U 的 N12 36 使用硬件 SPI6 和 FocalTech，寄存器、引脚、供电和中断均以 MT6989 实机设备树及对应驱动为准。已对照 `usb_mtk.c` 的 CDC-ACM 与 CDC-ECM。后续可查 `cpufreq_mtk.c`、`lvts_mtk.c`、`audio_mtk.c`。GPU 可对照 `mali.c` 和 [BoardMali.cpp](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/blob/6ddd719779eae66210d6b30e01802710fe269f31/patches/xnu-12377/added/iokit/Kernel/BoardMali.cpp) 的 CSF 服务边界。
 - [Dracen-W/MaliMetal](https://github.com/Dracen-W/MaliMetal) 的 [用户态栈](https://github.com/Dracen-W/MaliMetal/tree/2c5840d3bcd362c18a70868f2f7f84d5cef356bf) 可参考 Metal 前端、metal2vulkan 和 PanVK 的接口。该版本面向 Mali-G52 Bifrost v7，G720 的 CSF 提交、同步、缓存一致性和 24B156 兼容性仍需独立验证。

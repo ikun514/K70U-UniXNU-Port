@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46aj 实触复测](#f46aj-实触复测与提交间隔)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46ak](#f46ak-usb-双向调试与截屏)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1409,3 +1409,15 @@ d2e827c，K70U-F46aj/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - WINDOW 89.141435..389.245106 秒，共 300.103671 秒。30 次 ACTIVE，最大间隔 12.543681 秒。ACM 收到 435 包，含 WINDOW 结束。Windows 释放串口时报告设备已移除，随后调整主机脚本并用模拟端口回放验证。G4GOOD，连接与活动通道均为 2，策略读取 691.51 MiB/s，81 个分卷头间隔 54.915944 秒。VARPAGES 峰值 237978/262144，约 929.60 MiB，未见 NOSPACE。
 - **严格 SMP 检查未通过。** 65 组快照中 8 核均为 step=7、failure=0，7 个副核交接均匹配。CPU1 第 292、297、300 秒的 SGI 计数依次为 247652、247949、247949。末段定时器从 399935 到 400313。检查仍要求末两组有增长，现将持平和计数倒退分别报告。单凭这 3 秒没有新增 SGI 无法认定核心停止，也没有证据将其与此前卡顿关联。
 - K70PAN、K70DAT、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 均为 0。仅一次早期 GPT LBA 1 的 UFSERR 0x60102。
+
+### F46ak USB 双向调试与截屏
+
+00a6b38，K70U-F46ak/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 909583a36abc04ad84976770c815e9086e9a73bc299117e57e7ca0d5ef19fb94。仅刷 boot_b。沿用 F46aj 八核、G4 Rate A x2、1024 MiB 易失 Data 和 300 秒窗口，加 `--lab-ecm`。未安排人工实触。未写入 sdc93。
+
+- Windows 自动绑定 usbccgp、usbser、WinUSB，三个设备错误码均为 0。第一次 ping 在设备启动第 22.702 秒返回。ACM 继续发送进度，ECM 的 status 可查询帧号、Data 驻留块、ACTIVE 续期序号及触摸采样。客户端与[构建说明](linux-build.md#acm-日志和-ecm-双向调试)使用私有以太网报文，尚无 IP 网络或 SSH。仅在可信 USB 主机上启用，截屏无登录鉴权。
+- 主机运行 `python scripts/entry/usb_debug.py watch --wait 135 --seconds 320 --output DIR`，收到第 2、7、22 帧。第 22 帧可见西语上滑提示。主机监听在设备运行约 285 秒时中断，未收到结束行，ACM 留下 307 条，与 USN 一致。约 342 秒重新打开 WinUSB，单独调用 status、screen、ping 后再运行 watch，均成功。第 33 帧显示英文上滑提示。最后一次查询在第 375.500 秒返回。两次监听间的主机记录有缺口。
+- 四张截图均为 610 × 1356，每张传输 1654320 字节。主机校验帧号、偏移、长度和生成的 PNG 块 CRC，单次往返约 360、375、375、379 毫秒，不含编码。图像取自成功提交的 BGRA 表面，未读取物理面板。四张图像仅在本地检查。
+- 退出统计 ERQ=81、ETX=14341、EBD=0、EFB=4、EAL=0。77 个短应答加 4 × 3566 个图像分包正好等于 ETX。控制端点有一次 STALL，URQ 中可见查询接口 0 的扩展属性，设备仅在接口 2 返回该属性。没有逐条 STALL 关联记录。
+- 窗口起点在启动后 88.075 秒，持续 300.099 秒，CRC 正确。首帧在启动后 240.659 秒。33 次成功提交均非黑，未观察到全屏非黑帧。5 次 MREAD 均 different=0。普通提交间隔中位数 798 毫秒，带回读为 1561 毫秒。Setup PID 411 在窗口内 146.916 秒启动，300 秒仍存活，未见退出或 0x8badf00d。FTHID step=4 result=15，FTSCAN 10000 次轮询、9955 次读取、0 次触摸报告。
+- 策略读取 690.23 MiB/s，81 个分卷头间隔 54.604 秒，Data 峰值 235343/262144 块，约 919.31 MiB，未见 NOSPACE。ACTIVE 30 次，最大间隔 12.735 秒。K70PAN、K70DAT、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 均为 0。保留一次已知早期 GPT LBA 1 的 UFSERR 0x60102。
+- 8 核末次均为 step=7、failure=0。CPU5 最后两次 SGI 均为 215156，timer 从 190356 到 190732，严格 SMP 检查未通过。手机自动回到 Android A，回读 boot_b 散列匹配。
