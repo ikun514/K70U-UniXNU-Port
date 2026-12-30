@@ -798,3 +798,5 @@ console 中的 gpupower、gpuid、gpuisolation 查询保存的试验结果，不
 从 F46at 起，--lab-gpu-id 在共享状态允许 active-sleep、power_count 为 1 且 active_count 为 0 时，嵌套申请一次运行时激活。由 GPUEB 选取当前工作点。等待至少 5 ms 后再检查 RPC/EMI 和身份寄存器，随后先退出激活再归还电源引用。gpupower 状态 8 至 11 表示等待激活、等待采样、待退出激活、等待空闲。gpuactive 返回固件的激活开关、激活与空闲应答及当前 active_count。gpupeak 保存采样当时的 GPU/STACK 频率、DVFS 标志和 active_count，频率来自共享区，不是频率计测量。未发送的命令返回值保留为 0xffffffff。
 
 F46au 只在同次激活期间取得匹配的 GPU_ID 后，保存两组只读寄存器。gpupresent 返回 shader、tiler、L2 的 PRESENT 低位和支持的一致性协议。gpummu 返回 MMU_FEATURES、VA/PA 位数、AS_PRESENT、CSF_ID 和 MCU_STATUS。主机查询只读取缓存的结果，即使电源已经归还也可使用。未建立 GPU 页表、未启动 MCU，不能据此断定 SMMU 允许访问任何物理地址。寄存器定义可对照 [Linux Panthor](https://codebrowser.dev/linux/linux/drivers/gpu/drm/panthor/panthor_regs.h.html)。
+
+F46av 在同一激活窗口内检查 MMU_FEATURES、AS_PRESENT 的第 0 位、CSF_ID 和 MCU_STATUS。匹配后保存 AS0 与 MFG SMMU 的只读快照。gpuas0 的 sampled 为 1 才表示已读，table_set 仅表示表基址寄存器有非零位，不暴露地址。gpusmmu 返回 IDR0、CR0、CR0ACK、GBPA。先用 gpueb_inventory.py 核对本机设备树中 Mali 与 mfg_smmu 的范围。快照不能证明 DMA 可达性。查询不改页表、隔离或故障状态。

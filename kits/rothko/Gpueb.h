@@ -82,6 +82,7 @@ struct GpuIdTrial {
     State state = idle;
     uint32_t onResult = ~0u, offResult = ~0u, activeResult = ~0u, idleResult = ~0u;
     unsigned id[4]{}, path[4]{}, clocks[4]{}, present[4]{}, features[4]{};
+    unsigned as0[4]{}, smmu[4]{};
     uint64_t since = 0;
     Gpueb power{};
 
@@ -145,8 +146,12 @@ struct GpuIdTrial {
             clocks[1] = bus.shared[0x48/4];
             clocks[2] = bus.shared[0xcc/4];
             clocks[3] = bus.shared[0x2c/4];
-            if (meters.gpuPath(path) && meters.read(20, id) && clocks[3] == 1)
+            if (meters.gpuPath(path) && meters.read(20, id) && clocks[3] == 1) {
                 meters.capabilities(present, features);
+                if (features[0] == 0x2830 && (features[1] & 1) &&
+                    features[2] == 0x04200412 && !features[3])
+                    meters.translation(as0, smmu);
+            }
             since = now;
             state = activeResult != ~0u ? deactivate : release;
         }

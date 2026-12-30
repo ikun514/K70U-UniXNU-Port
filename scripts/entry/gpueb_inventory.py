@@ -24,6 +24,12 @@ def wide(pair):
 
 
 def inventory(tree):
+    mali, = (n for n in tree.walk() if n.name.startswith("mali@"))
+    freq, = (n for n in tree.walk() if n.name.startswith("gpufreq@"))
+    smmu = named_rows(freq, "reg", "reg-names", 4)["mfg_smmu"]
+    require(mali.cells("reg") == [0, 0x13000000, 0, 0x480000] and
+            smmu == [0, 0x13a00000, 0, 0x200000], "unexpected K70U GPU translation windows")
+    print("Mali and MFG SMMU windows match")
     gpu, = (n for n in tree.walk() if n.name.startswith("gpueb@"))
     wrapper, = (n for n in tree.walk() if n.name == "gpufreq-wrapper")
     require(wrapper.cells("gpufreq-bringup") == [0] and

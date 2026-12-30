@@ -9,6 +9,8 @@ namespace Rothko {
 struct BoardMeters {
     const volatile uint32_t *spm, *cpu, *mcu, *rpc, *infra, *mali, *gpio, *sram, *mbox;
 
+    const volatile uint32_t *asPage, *smmu;
+
     template<typename Map>
     void map(Map io) {
         spm = io(0x1c001000);
@@ -17,6 +19,10 @@ struct BoardMeters {
         rpc = io(0x13f91000);
         infra = io(0x1002c000);
         mali = io(0x13000000);
+#if defined(ROTHKO_LAB_GPU_ID)
+        asPage = io(0x13002000);
+        smmu = io(0x13a00000);
+#endif
         gpio = io(0x10005000);
         sram = io(Gpueb::sram);
         mbox = io(Gpueb::doorbell);
@@ -46,6 +52,20 @@ struct BoardMeters {
         features[1] = mali[0x018/4]; // address spaces
         features[2] = mali[0x01c/4]; // CSF ID
         features[3] = mali[0x704/4]; // MCU status
+    }
+
+    // Snapshot the idle translation state. Never return a table address,
+    // change an address space, write a bypass bit or acknowledge a fault.
+    void translation(unsigned *as0, unsigned *system) const {
+        if (!asPage || !smmu) return;
+        as0[0] = asPage[0x428/4]; // AS_STATUS
+        as0[1] = asPage[0x430/4]; // TRANSCFG_LO
+        as0[2] = asPage[0x41c/4]; // FAULTSTATUS
+        as0[3] = 2 | ((asPage[0x400/4] | asPage[0x404/4]) != 0);
+        system[0] = smmu[0];       // IDR0
+        system[1] = smmu[0x20/4];  // CR0
+        system[2] = smmu[0x24/4];  // CR0ACK
+        system[3] = smmu[0x44/4];  // GBPA
     }
 
     bool read(unsigned op, unsigned *v) const {
