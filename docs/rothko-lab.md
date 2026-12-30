@@ -1693,3 +1693,10 @@ e94c9f6，K70U-F46bl/boot.lab.bin，24B156、e759131。沿用 F46bk 的八核、
 - 首次窗口从 87.957469 秒起持续 120.042761 秒，CRC 正确。保留记录 ACTIVE 13 次，最大间隔 10.126152 秒。ACM 仅收到 12 次，单看实时流会误报 20.100 秒间隔。严格八核 29 组通过。CPU7 最后两次 timer 115678 → 118898，SGI 135805 → 136209，最后剩余 6754224 ticks。MEMORY 最大 2617245696 字节（2496 MiB）。CSF 3.6 握手、extract=168、写回 0x4b37305543534631、sync=1。
 - 首帧 150.974073 秒，49 次非黑采样，前 48 帧的 47 个连续间隔中位数 134.926 ms。USB 最终帧号 207，ECM 截屏两次，无坏包、丢包。Setup PID 323 活到窗口结束，无 watchdog。KEYHID 第 4 步 result=15，第 5 步 detail=6939。KEYSCAN 至 6000 均松开，无 KEYSEND，未验证实体按键。DSILIGHT 三次均为 3、0x800a5014，未发 DCS。
 - 早期 LBA 1 有一次 UFSERR 0x60102。K70PAN、K70DAT、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 均为零，无 NOSPACE。335 秒恢复 ADB，350 秒 Android A 就绪，Enforcing，boot_b 回读一致。Data 的 13 个有效检查点中最新事务号 5204 → 5350。全局偏好对象和内容变化，其他四项一致，四份偏好可解析。
+
+#### F46bl 内存交接复核
+
+用 `python scripts/entry/check_memory_window.py PMSG` 读取同一份保留记录。要求单次启动、结尾 CRC、一次实测 EFISPAN、相符的 EFIHOLE、从 call=1 开始的 MEMORY 及一致的上限。F46bl 的 156 组样本均为 2496 MiB。用 `python scripts/entry/test_memory_window.py` 覆盖错误 CRC、混合启动、错位、丢失或重复空洞及中途变化的上限。
+
+- e759131 的 `Platforms/Xiaomi/rothkoPkg/DarwinBoot-window.patch` 高窗口分支检查 floor=0x16c000000、size=0xa0000000、3 项排除容量和关闭自动选择。`Drivers/RothkoRamDiskDxe/RothkoWindow.h` 给出的两段为 [0x16c000000,0x1be000000) 和 [0x1c2000000,0x220000000)。实测 [0x16d004000,0x20d004000) 跨过 64 MiB DRAMC 保留区。修改 dram-size 不会扩大这两段。
+- 候选跨度 2816 MiB 在相同基址时止于 0x21d004000。若仍只有该空洞，净上限为 2752 MiB。这是地址计算，尚无固件分配证据。需要在独立 Silicium 仓库复核 FDT、GCD、最终 EFI 内存图与基址变化，配套更新打包器的固件版本和尺寸检查，再做实机回读。本轮保留 e759131 和原窗口。

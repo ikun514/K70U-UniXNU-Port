@@ -604,13 +604,14 @@ evidence = [
 id = "memory"
 status = "implemented"
 components = ["RamBlock"]
-paths = ["dts/rothko.dts", "drivers/NativeRamBlock/**", "configs/rothko_defconfig"]
+paths = ["scripts/entry/check_memory_window.py", "scripts/entry/test_memory_window.py", "dts/rothko.dts", "drivers/NativeRamBlock/**", "configs/rothko_defconfig"]
 inputs = ["Reserved memory, kernel page size and DMA mappings"]
 configuration = [
   "F43b uses a 4 KiB arm64e kernel and a bounded UEFI placement window.",
 ]
 procedure = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
 findings = [
+  "F46bl replay with scripts/entry/check_memory_window.py confirms one 64 MiB DRAMC exclusion and 156 samples at 2496 MiB. Firmware e759131 requires the fixed 2560 MiB span.",
   "F46bh and F46bi report max_bytes=2617245696 (2496 MiB). --lab-dram-12g changes the DRAM description only.",
   "A 1024 MiB sparse Data volume uses a 2 MiB index plus installed 4 KiB blocks and allocator overhead.",
   "The optional 512 MiB Data volume needs a 1 MiB table plus installed blocks and allocator overhead. Blocks remain allocated until device teardown.",

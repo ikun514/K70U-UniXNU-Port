@@ -1,0 +1,39 @@
+"""Synthetic F44 pmsg fixtures for the e759131 window check."""
+import unittest
+import zlib
+
+from check_memory_window import check
+
+START = b"K70U-F44:UFSIN!\n"
+SPAN = b"[S]EFISPAN: 0x0 0x16d004000 0xa0000000 0x1\n"
+HOLE = b"[S]EFIHOLE: 0x0 0x0 0x1be000000 0x4000000\n"
+SAMPLE = b"[S]MEMORY: 0x0 0x1 0x9c000000 0x1\n"
+BOOT = START + SPAN + HOLE + SAMPLE
+
+
+def seal(data):
+    return data + b"F44:R5:%08x\n" % zlib.crc32(data)
+
+
+class MemoryWindow(unittest.TestCase):
+    def test_valid(self):
+        self.assertIn("max=2496 MiB", check(seal(BOOT)))
+
+    def test_bad_envelope(self):
+        for raw in [BOOT, seal(START + BOOT), seal(BOOT) + b"x",
+                    seal(BOOT).replace(b"0x16d", b"0x16e")]:
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                check(raw)
+
+    def test_bad_map(self):
+        for raw in [BOOT + SPAN, BOOT + HOLE, BOOT.replace(HOLE, b""),
+                    BOOT.replace(b"0x16d", b"0x19d"), BOOT.replace(b"4000 ", b"4001 "),
+                    BOOT.replace(b"0xa0000000", b"0xb0000000"),
+                    BOOT.replace(b"0x1be", b"0x1bf"), BOOT.replace(SAMPLE, b""),
+                    BOOT + SAMPLE.replace(b"0x9c", b"0x9d")]:
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                check(seal(raw))
+
+
+if __name__ == "__main__":
+    unittest.main()
