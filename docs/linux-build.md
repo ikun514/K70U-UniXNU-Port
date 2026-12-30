@@ -757,6 +757,34 @@ Android 输入能力位同时将音量加映射到 GPIO 键和 KPD 的第 0 位�
 ssh -o "ProxyCommand=python -B scripts/entry/usb_ssh.py --wait 120" -o StrictHostKeyChecking=yes k70u-lab
 ```
 
+### 离线交叉编译 USB 调试用的 Dropbear
+
+这一步只生成待测试的用户态程序。F46bg 没有安装 SSH 服务。24B156 的现有挂载流程没有引入参考项目的扩展包，当前还缺少登录 shell 和已配置的用户入口。构建不会修改设备、系统卷、信任缓存或账户。程序带有链接器生成的临时签名，检查签名容器的结构不能证明系统会接受它。
+
+在仓库外准备 [Dropbear 2026.95 发布包](https://matt.ucc.asn.au/dropbear/releases/dropbear-2026.95.tar.bz2)、Zig 0.13、带 Darwin 支持的 LLVM lld、私有 SDK 根目录和一份可信的交叉配置。构建脚本核对发布包的 SHA-256。实测在 Windows 上使用 Git Bash、Zig 的 Darwin 头文件和本地 24B156 的 libSystem 导出表生成的链接桩。SDK 根下需要 usr/lib/libSystem.tbd。脚本不下载工具链或系统文件。
+
+先在解压出的独立源码目录运行 configure。以下环境变量 ZIG 和 SDK 分别指向 Zig 可执行文件与 SDK 根目录，选择无空格路径。其他主机需调整 build 三元组。若 Git Bash 缺少 chmod，确认 configure 已经写完 config.status，再执行 sh config.status 生成 config.h。
+
+```sh
+export CC="$ZIG cc -target aarch64-ios -isystem $(dirname "$ZIG")/lib/libc/include/any-macos-any -isysroot $SDK -L $SDK/usr/lib"
+export AR="$ZIG ar"
+export RANLIB="$ZIG ranlib"
+export CFLAGS="-Os -fno-common"
+export CONFIG_SHELL=/usr/bin/sh
+sh ./configure --host=aarch64-apple-darwin --build=x86_64-pc-mingw32 \
+  --disable-zlib --disable-syslog --enable-bundled-libtom \
+  --disable-lastlog --disable-utmp --disable-utmpx --disable-wtmp --disable-wtmpx
+```
+
+回到移植仓库，用 Python 3.12 或更新版本指定压缩包、刚生成的配置、lld 驱动和全新的私有输出目录。不要把系统导出表、二进制或任何密钥加入版本控制。
+
+```sh
+python -B kits/rothko/ssh/build_server.py --archive "$ARCHIVE" --config "$CONFIG" \
+  --zig "$ZIG" --lld "$LLD" --sdk "$SDK" --output "$OUT"
+```
+
+产物位于输出目录下的 dropbear-2026.95/obj/dropbear。实测 630 个目标文件，链接得到 318496 字节的 arm64 iOS PIE，仅依赖 libSystem。localoptions.h 只开公钥认证，关闭密码、PAM、TCP 与 Unix 套接字转发、代理转发、X11 和 SFTP。后续实机服务应仅监听 kue0 的设备地址，禁用 root 登录，在持久 Data 上由设备创建独立主机密钥，授权指定用户公钥，并从独立途径核对主机指纹。
+
 ### GPUEB 与 USB 故障定位
 
 F46aq 的实验镜像增加三个查询。使用 console 的 firstio 查看首次 UFS 失败的卷号、64 位相对块号、阶段和错误码，卷号 255 表示原始 LBA。core0 到 core7 返回各核采样号、核数、step、fail、timer 和 SGI。watch 加 --smp 可连续采集。比较时以同一核心的不同采样号为准，八个独立请求可能跨过采样边界。

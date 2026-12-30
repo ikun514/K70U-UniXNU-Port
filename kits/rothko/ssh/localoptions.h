@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// Dropbear server on the private K70U USB link. No keys in the image.
+#define DROPBEAR_SVR_PUBKEY_AUTH 1
+#define DROPBEAR_SVR_PUBKEY_OPTIONS 1
+#define DROPBEAR_SVR_PASSWORD_AUTH 0
+#define DROPBEAR_SVR_PAM_AUTH 0
+#define DROPBEAR_SVR_LOCALTCPFWD 0
+#define DROPBEAR_SVR_REMOTETCPFWD 0
+#define DROPBEAR_SVR_LOCALSTREAMFWD 0
+#define DROPBEAR_SVR_REMOTESTREAMFWD 0
+#define DROPBEAR_SVR_AGENTFWD 0
+#define DROPBEAR_X11FWD 0
+#define DROPBEAR_SFTPSERVER 0
+#define DROPBEAR_USE_PASSWORD_ENV 0
+#define DO_MOTD 0
+#define DROPBEAR_PIDFILE "/private/var/run/rothko-sshd.pid"
+#define ED25519_PRIV_FILENAME "/private/var/db/rothko-ssh/keys/ed25519"
+#define ECDSA_PRIV_FILENAME "/private/var/db/rothko-ssh/keys/ecdsa"
+#define RSA_PRIV_FILENAME "/private/var/db/rothko-ssh/keys/rsa"
