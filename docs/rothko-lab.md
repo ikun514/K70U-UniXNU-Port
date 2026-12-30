@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46ak](#f46ak-usb-双向调试与截屏)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46al](#f46al-usb-ipv4-与持久-data-首次建卷)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1421,3 +1421,12 @@ d2e827c，K70U-F46aj/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - 窗口起点在启动后 88.075 秒，持续 300.099 秒，CRC 正确。首帧在启动后 240.659 秒。33 次成功提交均非黑，未观察到全屏非黑帧。5 次 MREAD 均 different=0。普通提交间隔中位数 798 毫秒，带回读为 1561 毫秒。Setup PID 411 在窗口内 146.916 秒启动，300 秒仍存活，未见退出或 0x8badf00d。FTHID step=4 result=15，FTSCAN 10000 次轮询、9955 次读取、0 次触摸报告。
 - 策略读取 690.23 MiB/s，81 个分卷头间隔 54.604 秒，Data 峰值 235343/262144 块，约 919.31 MiB，未见 NOSPACE。ACTIVE 30 次，最大间隔 12.735 秒。K70PAN、K70DAT、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 均为 0。保留一次已知早期 GPT LBA 1 的 UFSERR 0x60102。
 - 8 核末次均为 step=7、failure=0。CPU5 最后两次 SGI 均为 215156，timer 从 190356 到 190732，严格 SMP 检查未通过。手机自动回到 Android A，回读 boot_b 散列匹配。
+
+### F46al USB IPv4 与持久 Data 首次建卷
+
+ccddbef，K70U-F46al/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 c95bf53235adb340629752356575214ad70b3f1b8915f4b54c1ea8503d70922d。仅刷 boot_b。在 F46ak 上增加 `--lab-ip --lab-varstore`，将 Data 容量改为 2048 MiB。固定范围和命令见[实验配置](linux-build.md#xnu-usb-ipv4-和持久-data)。此次未启用 05411a2 的触控边缘修正。
+
+- 启动第 22.528 秒收到 ping。主机通过 WinUSB 向 XNU 的 kue0 发送 4 组 ARP 和 ICMP，每组依次测试 32、900、1472 字节 ICMP 载荷。4 次 ARP 和 12 次回显均通过。设备 NIP=0、NIN=16、NOU=30、NDR=0。95 个诊断请求、3 张截图、0 个坏包。主机在窗口末段中断监听，设备端收尾按 pmsg 核对。尚无用户态 SSH。
+- 实测 sdc93 起点为 LU2 的 123907840 号 4 KiB 块，SHNGROOT 两卷终点为 16121 MiB。机内策略保留在 16128 MiB。Android A 对 [17408,19457) MiB 分段只读校验，结果均为全零。驱动复查空卷后初始化，VST=1，VARMNT error=0，RAMVAR stage=8，197 个目录。VRD=552567，VWR=353811，均为累计 4 KiB 传输块数。未见 NOSPACE。回 A 后标记、NXSB、容量与容器 UUID 正确，13 个通过 Fletcher 校验的 NXSB 检查点中最大事务号为 1176。
+- 8 核 G4 x2，策略读取 689.91 MiB/s。窗口 300.100844 秒，65 组快照通过严格 SMP 检查，CRC 正确。ACTIVE 最大间隔 12.289 秒。启动第 247.196 秒出现非黑帧，33 次非黑提交，5 次 MREAD 一致。Setup PID 423 在窗口第 150.275 秒启动，300 秒仍存活。FTHID result=15，未实触。
+- 未见 KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND。早期 GPT LBA 1 一次 UFSERR 0x60102。回到 Android A，boot_b 散列匹配。

@@ -11,7 +11,7 @@ def summary(data):
     if len(START.findall(data)) != 1:
         raise ValueError("expected one boot")
     tags = "K70PAN K70DAT KSTATE APPFAULT APPTRAP VMERR VRERR BIOERR UFSERR UTPEND".split()
-    wanted = set(tags + "RESET WINDOW ACTIVE VARPAGES NOSPACE MCOMMIT MREAD APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
+    wanted = set(tags + "RESET WINDOW ACTIVE VARPAGES VARSTORE VARMNT RAMVAR MTU3 NOSPACE MCOMMIT MREAD APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
     rows = defaultdict(list)
     for line in decode(data):
         tag, _, rest = line.partition(" ")
@@ -21,6 +21,18 @@ def summary(data):
 
     reset = rows["RESET"]
     yield "CRC " + ("ok" if reset else "missing")
+    store = {k: int(v) for r in rows["VARSTORE"] for k, v in r.items()}
+    if store:
+        phase = {1: "provision", 2: "reopen"}.get(store.get("VST"), "unknown")
+        mounted = any(r.get("error") == "0" for r in rows["VARMNT"])
+        ready = any(r.get("error") == "0" and r.get("stage") == "8" for r in rows["RAMVAR"])
+        yield (f"VARSTORE phase={phase} mounted={mounted} ready={ready} "
+               f"read_blocks={store.get('VRD')} written_blocks={store.get('VWR')} "
+               f"open_failure={'VFL' in store}")
+    usb = {k: int(v, 16) for r in rows["MTU3"] for k, v in r.items()}
+    if "NIP" in usb:
+        yield (f"ECM ifnet_status={usb['NIP']} in={usb.get('NIN')} out={usb.get('NOU')} "
+               f"drops={usb.get('NDR')} bad={usb.get('EBD')} captures={usb.get('EFB')}")
     windows = rows["WINDOW"]
     if not windows or windows[0]["state"] != "0":
         yield "WINDOW missing start"
@@ -51,7 +63,7 @@ def summary(data):
         first = min(int(r["us"]) for r in full)
         count = max(int(r["count"]) for r in full)
         yield f"NOSPACE at_least={count} first_boot_time={first/1e6:.6f}s"
-    elif pages:
+    elif pages or store.get("VST"):
         yield "NOSPACE not observed"
 
     commits = rows["MCOMMIT"]
