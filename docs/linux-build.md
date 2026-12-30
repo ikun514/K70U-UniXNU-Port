@@ -889,3 +889,7 @@ c++ -std=c++17 -Wall -Wextra -Werror kits/rothko/test_csf_submit.cpp -o /tmp/tes
 在定时 CPU 合成实验加 --lab-display-ab。前 24 帧交替使用旧路径和双路直写，第 25 帧起只直写。第 1、2、17、18 帧回读两层做逐像素核对。用 window_summary.py 查看最多 48 帧的分段中位数。MCPY 记录主复制、第二层复制、单独统计非黑像素和 DSI 提交的微秒数。旧路径第二层已含统计。MTAIL 记录离开上一次提交到进入本次提交的间隔、回读阶段及提交后的跟踪与 USB 预览。间隔还含等待、排队和映射，不能用来单独表示用户态渲染时间。未开回读时没有双缓冲一致性的测量结果。
 
 开启 --lab-display-ab 和 ECM 后，使用 usb_debug.py present 读取当前已完成的前 48 份分段计时。设备只返回固定序号的计数，不读取帧缓冲。把输出保存在本地 WinUSB 记录里，用 usb_summary.py ACM文件 WinUSB文件 --display-ab 汇总。仅在该实验模式下使用此参数，按到达帧的路径统计相邻非黑帧的间隔，排除校验帧和漏采间隔，单列第 25 帧起的直写结果。
+
+0042 在 24B156 的 DEVELOPMENT 跟踪构建中匹配 N12 主层的物理起点、尺寸、深度、零偏移、行距和映射长度。它在 initialize_screen 的原始映射处请求 VM_WIMG_WCOMB，复用控制台虚拟地址。第二层继续走 ml_io_map_wcomb。驱动不为同一物理主层建立不同属性的别名。
+
+开启 --lab-display-ab 后，FBATTR 在画启动标志前各查一次两层起始页。console=1 表示沿用控制台映射。primary 和 packed 是 AT S1E1R 返回的 PAR_EL1.Attr 十进制数值，256 表示翻译失败。这里不记录地址。window_summary.py 按实际 MCPY 标志归类相邻成功非黑提交，排除到达帧执行 MREAD 的间隔，直写从第 25 帧起单列 steady。中位数四舍五入到微秒。pulse=5 仅表示发出启动脉冲后轮询至上限仍忙，不能由此推断物理刷新率。

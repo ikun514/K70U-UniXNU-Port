@@ -30,7 +30,7 @@ def summary(data):
     if len(START.findall(data)) != 1:
         raise ValueError("expected one boot")
     tags = "K70PAN K70DAT KSTATE APPFAULT APPTRAP VMERR VRERR BIOERR UFSERR UTPEND".split()
-    wanted = set(tags + "RESET WINDOW ACTIVE VARPAGES VARSTORE VARMNT RAMVAR MTU3 NOSPACE MCOMMIT MREAD MCPY MTAIL APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
+    wanted = set(tags + "RESET WINDOW ACTIVE VARPAGES VARSTORE VARMNT RAMVAR MTU3 NOSPACE MCOMMIT MREAD MCPY MTAIL FBATTR APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
     rows = defaultdict(list)
     for line in decode(data):
         tag, _, rest = line.partition(" ")
@@ -97,6 +97,8 @@ def summary(data):
     # A trace may sample only every 128th commit after the first 48.
     # Only compare consecutive successful commits, across a single timer wrap.
     checked = {r["sequence"] for r in reads}
+    modes = {r["sequence"]: r["legacy"] for r in rows["MCPY"]}
+    by_mode = defaultdict(list)
     gaps = defaultdict(list)
     for prev, cur in zip(commits, commits[1:]):
         if (int(cur["sequence"]) != int(prev["sequence"]) + 1
@@ -104,7 +106,16 @@ def summary(data):
                 or "us32" not in prev or "us32" not in cur):
             continue
         delta = (int(cur["us32"]) - int(prev["us32"])) & 0xffffffff
-        gaps[cur["sequence"] in checked].append(delta)
+        seq = cur["sequence"]
+        gaps[seq in checked].append(delta)
+        if seq in modes and seq not in checked and int(prev["nonblack"]) and int(cur["nonblack"]):
+            mode = "mirror" if modes[seq] == "1" else "direct" if int(seq) <= 24 else "steady"
+            by_mode[mode].append(delta)
+    for row in rows["FBATTR"]:
+        yield "FBATTR " + " ".join(f"{k}={v}" for k, v in row.items())
+    for mode, samples in by_mode.items():
+        yield (f"Display mode={mode} samples={len(samples)} "
+               f"median_ms={int(median(samples) + 0.5)/1000:.3f}")
     for has_read, samples in sorted(gaps.items()):
         yield (f"Commit intervals readback_observed={has_read} samples={len(samples)} "
                f"median_ms={median(samples)/1000:.3f}")

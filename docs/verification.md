@@ -8,6 +8,8 @@ The active target is the Redmi K70 Ultra (MT6989, Dimensity 9300+) running the i
 
 [F46bd](rothko-lab.md#f46bd-计算与界面完成同一窗口) verified a fixed Mali-G720 compute job, eight CPUs, 2 GiB persistent Data and 34 nonblack CPU-composited frames in a 120-second window. GPUEB power and active references were held until reset. Runtime idle and Metal remain open. Earlier touch interaction was confirmed in the F46ah and F46aj runs.
 
+[F46bg](rothko-lab.md#f46bg-主层映射与双层属性实测) measured the two display mappings and compared source copies with framebuffer readback. Across F46bf and F46bg the median direct submission interval for frames 25–48 fell from 240.811 to 133.616 ms. The timed reset CRC passed. The final CPU7 timer counter repeated while SGIs advanced, so the strict SMP check failed. The USB Dropbear server has only been built offline.
+
 ## Historical iPadOS bring-up
 
 The following input hashes, tool versions and earlier device records describe the legacy route. Use the per-build entries in the [lab log](rothko-lab.md) for 24B156.
