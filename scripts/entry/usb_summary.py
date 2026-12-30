@@ -10,6 +10,29 @@ EVENT = re.compile(r"(?:[0-9.,]+ )?K70U ([A-Z]+) ([0-9]{10}) ([0-9]{10}) ([0-9]{
 VALUE = re.compile(r"([a-z0-9_]+)=(0x[0-9a-f]+|[0-9]+)(?: |$)")
 
 
+def csf_summary(steps):
+    """Treat the job result and power-down as separate observations."""
+    if not steps:
+        return
+    values = {step: value for step, value, _ in steps}
+    if len(values) != len(steps) or any(a[2] > b[2] for a, b in zip(steps, steps[1:])):
+        raise ValueError("ambiguous MCU trial")
+    if 9 in values:
+        ok = values.get(14) == 0x7000f and values.get(13) == 0
+        yield f"CSF version={values[9]:#x} handshake_confirmed={ok}"
+    if 50 in values:
+        if all(step in values for step in (55, 57, 58, 59, 60, 61)):
+            result = (values[59] << 32) | values[58]
+            passed = (values[55] == 168 and values[57] == 1 and result == 0x4b37305543534631
+                      and values[60] == 1 and values[61] == 6)
+            yield (f"CSF extract={values[55]} result={result:#018x} sync={values[60]} "
+                   f"store_confirmed={passed}")
+        else:
+            yield "CSF incomplete compute observations"
+    if 41 in values:
+        yield f"GPUEB release_confirmed={values.get(34) == 0} last_step={steps[-1][0]}"
+
+
 def summary(acm, ecm):
     events = defaultdict(list)
     for line in acm:
@@ -33,6 +56,7 @@ def summary(acm, ecm):
     yield "USB observations only, no pmsg CRC or per-frame pulse"
     for step, value, ms in events["MCUSTEP"]:
         yield f"MCUSTEP step={step} value={value:#x} ms={ms}"
+    yield from csf_summary(events["MCUSTEP"])
     windows = events["WINDOW"]
     if [a for a, _, _ in windows] == [0, 1] and windows[1][2] > windows[0][2]:
         start, end = windows[0][2], windows[1][2]

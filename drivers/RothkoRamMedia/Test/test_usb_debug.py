@@ -10,7 +10,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/entry"))
 import usb_debug as debug
-from usb_summary import summary
+from usb_summary import csf_summary, summary
 
 SOURCE = r"""
 #include "Mtu3Ecm.h"
@@ -87,6 +87,12 @@ def main():
              "core0 uptime_ms=120 sample=4 cores=2 step=7 fail=0 timer=100 sgi=45",
              "core0 uptime_ms=121 sample=5 cores=2 step=7 fail=0 timer=111 sgi=46",
              "core0 uptime_ms=122 sample=5 cores=2 step=7 fail=0 timer=111 sgi=46"]
+    job = [(50, 0, 0), (55, 168, 1), (57, 1, 1), (58, 0x43534631, 2),
+           (59, 0x4b373055, 2), (60, 1, 3), (61, 6, 3), (41, 1, 4)]
+    observed = list(csf_summary(job))
+    assert "store_confirmed=True" in observed[0] and "release_confirmed=False" in observed[1]
+    assert "incomplete" in next(csf_summary(job[:5]))
+    assert "store_confirmed=False" in next(csf_summary(job[:5] + [(60, 0, 3)] + job[6:]))
     lines = list(summary(acm, watch))
     assert "elapsed_ms=120000" in lines[1]
     assert "samples=2 ready=True timer_delta=11 sgi_delta=1" in lines[-1]
