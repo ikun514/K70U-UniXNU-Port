@@ -346,9 +346,10 @@ limits = [
   "The F43b fallback source remains unknown. Later N12 output is verified in F46ah, F46aj and F46bh.",
 ]
 next_action = [
-  "Confirm the timed reset trailer after the corrected owner service probe.",
+  "Validate new firmware regions against the live device tree, GCD and final EFI map before changing the two published ranges.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_memory_window.py PMSG --window-mib 2816", revision = "393710b99a4a34cae7347b7010fa070de511ff75", result = "K70U-F46bn/boot.lab.bin. RELEASE ae66897 selected 0x16d004000 through 0x21d004000 exclusive. One measured span, one exclusion, first attempt CRC and Android A return confirmed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ccddbef8e19cf83d7e9c72ddc39f664bfe9c838d", result = "K70U-F46al/boot.lab.bin. USB IP plus ECM and ACM active alongside the same boot authentication. Returned to Android A."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. Reused the installed signed boot_b without reflashing. Android A ready at 530 s with Enforcing."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. Android A ready by 530 s with Enforcing. RESET remaining 5 and no trailing data."},
@@ -546,12 +547,13 @@ findings = [
 ]
 completion = ["Capture eight CPU starts and timer interrupts on the candidate."]
 limits = [
-  "Some boots failed the final timer, SGI or handoff checks. No verified frequency or thermal control.",
+  "Some boots failed the final timer, SGI or handoff checks. F46bn measured one short cycle sample per CPU. Sustained frequency and thermal control are unverified.",
 ]
 next_action = [
   "Distinguish a pending deadline and an idle IPI target from a missed interrupt using per-core progress during a sustained workload.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample", revision = "393710b99a4a34cae7347b7010fa070de511ff75", result = "K70U-F46bn/boot.lab.bin. All eight PACIA/AUTIA round trips and 29 strict snapshots passed. First IPI samples estimated 680.09 to 1278.95 MHz. No clock control."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_smp.py PMSG --cpus 8", revision = "546f4e602f68042563594bf09748f262739ac106", result = "K70U-F46bm/boot.lab.bin. All 29 snapshots passed over 120.037943 seconds. CPU7 last timer and SGI deltas were 2099 and 42."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "e5c5a1c1a58ed485c100a0ed2ed9e6e4e6030ee3", result = "K70U-F46bg/boot.lab.bin. Eight CPUs reached step 7 in 29 snapshots. Strict SMP check failed on two equal final CPU7 timer counts. SGIs advanced by 17 with timer enabled and deadline pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ec4ccd0b061763b0c0bdb5aceb8337b2d0afc912", result = "K70U-F46an/boot.lab.bin. Eight cores, 65 snapshots. Final CPU6 timer unchanged at 105379 while SGI increased by ten. Strict check failed."},
@@ -638,12 +640,13 @@ findings = [
 ]
 completion = ["Reconcile all CPU and DMA mappings without overlap."]
 limits = [
-  "The 2560 MiB DarwinBoot span and its excluded memory remain separate from the 12 GiB hardware extent.",
+  "The largest tested span is 2816 MiB, with 2752 MiB after the DRAMC exclusion. The 12 GiB ADT extent does not grant additional memory. A full pressure test remains open.",
 ]
 next_action = [
   "Reconcile firmware reservations, usable extents and CPU and DMA mappings before expanding the handoff.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_memory_window.py PMSG --window-mib 2816", revision = "393710b99a4a34cae7347b7010fa070de511ff75", result = "K70U-F46bn/boot.lab.bin. The measured 2816 MiB window excluded 64 MiB at DRAMC. XNU max_bytes=2885681152 and available_pages=644219 at call 1."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. 231280 of 262144 blocks installed on sparse volatile Data, 903.44 MiB."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "cba9717d4c57e981eb89fb345b1772bbfaa96839", result = "K70U-F46ai/boot.lab.bin. Peak 234497 of 262144 installed blocks, about 916.00 MiB excluding index and allocator overhead."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c6764300c58d3ae5b888b87e472d728b1673dc05", result = "K70U-F46ag/boot.lab.bin. Last MEMORY sample 529414 available pages. Data blocks occupied 256 KiB plus table and allocator overhead."},
@@ -861,6 +864,7 @@ next_action = [
   "Characterize LBA 1 error 0x60102 and correlate future storage failures with page-ins.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 5552", revision = "393710b99a4a34cae7347b7010fa070de511ff75", result = "K70U-F46bn/boot.lab.bin. Data reopened, 13 checkpoints, latest xid 5760. The early LBA 1 error recurred."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "e94c9f63b32d861b19d5a99e14afafd96e433a23", result = "K70U-F46bl/boot.lab.bin. Four union mounts and image activation passed. All twelve service exits had codesigning reason 4, launch constraint violation. Five USB resets, no login."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "087f70eb9bca3ba30ec3f83c073e6a3c24d500fa", result = "K70U-F46bh/boot.lab.bin. Data reopened, 13 valid checkpoints and newest XID 4870. No NOSPACE. One LBA 1 UFSERR."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "d06e71057fceefa63e38ce4d43ee4471be94f28b", result = "K70U-F46bf/boot.lab.bin. 13 valid checkpoints, xid 4249 to 4394, all four preferences parsed."},
@@ -1186,9 +1190,10 @@ limits = [
   "CPU composition. Submission intervals do not establish scanout rate or input latency. The reduced sampling cost is unmeasured on device.",
 ]
 next_action = [
-  "Measure actual DSI completion and touch-to-display latency independently.",
+  "Correlate power hold, frame completion and command engine state before sending brightness DCS. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "393710b99a4a34cae7347b7010fa070de511ff75", result = "K70U-F46bn/boot.lab.bin. Three brightness operations aborted before DCS with BUSY still set after 100 ms. 47 consecutive intervals at 133.326 ms median. Three ECM captures."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "e5c5a1c1a58ed485c100a0ed2ed9e6e4e6030ee3", result = "K70U-F46bg/boot.lab.bin. Both starting pages measured Attr 0x44. Steady direct intervals fell from 240.811 to 133.616 ms across boots. Four matching readbacks. Pulse 5 does not prove panel completion."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "794de6d7f9bf82caa805459bbd5b8fd5a8aa08de", result = "K70U-F46aq/boot.lab.bin. 33 observed nonblack commits. Five readbacks agree. Final preview has status bar and home indicator over black."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "1c91a264faad35ff9995053da07bae5cd308413d", result = "K70U-F46ap/boot.lab.bin. Frames 2-33 have nonzero ink, five readbacks match. Preview shows a mostly black background and status bar."},
@@ -1528,7 +1533,7 @@ findings = [
   "Keep the MTK watchdog mode and length. Early sparse Data boots share the original renewal counter, deadline and minimum 10 s interval between I/O and launchd.","Old fixed frequency requests are disabled."]
 completion = ["Verify telemetry, thermal response and resume separately."]
 limits = ["Read-only MCU and CPU firmware telemetry. No verified frequency control, thermal governor or resume."]
-next_action = ["Measure effective clocks independently from firmware votes. Verify sensor freshness and firmware policy before frequency changes."]
+next_action = ["Repeat per-core counter samples under sustained load and verify sensor freshness and firmware policy before frequency changes."]
 evidence = [
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ec4ccd0b061763b0c0bdb5aceb8337b2d0afc912", result = "K70U-F46an/boot.lab.bin. Read three CPU LUT heads and 16 valid MCU LVTS channels via USB. Host conversion using local trims gave 34.813 to 37.576 degrees C. No clock or trip writes."},
   {kind = "host", reference = "docs/linux-build.md", revision = "ae96289ded96aa8b54185e9fcf0530a6f77521ac", command = "c++ -std=c++17 kits/rothko/test_lvts.cpp -o test-lvts && ./test-lvts", result = "Checked MT6989 channel routing, calibration mode and measurement conversion. All 32 calibration coefficients also matched a local Android replay."},
@@ -1702,7 +1707,7 @@ findings = [
 ]
 completion = ["Reproduce a complete iPhone package with tracked inputs."]
 limits = [
-  "The host packaging check reused the existing fileset. It did not rebuild the kernel or sign a new device image.",
+  "F46bn verified the packaged 12 GiB SMP image. Original launch constraints still reject the owner service. USB SSH login remains unverified.",
 ]
 next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",

@@ -1724,3 +1724,27 @@ e94c9f6，K70U-F46bl/boot.lab.bin，24B156、e759131。沿用 F46bk 的八核、
 - G4GOOD，策略读取 693.41 MiB/s。唯一 UFSERR 是早期 LBA 1 的 0x60102。无 K70PAN、K70DAT、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 或 NOSPACE 记录。低日志关闭的事件不能据此排除。335 秒恢复 ADB，350 秒 Android A 就绪，Enforcing，boot_b 回读一致。2 GiB Data 重开，13 个有效检查点，最新事务号 5350 → 5552。全局偏好对象及内容变化，SpringBoard 偏好对象变化但字节不变，其他三项一致，四份偏好可解析。
 
 后续 cace4bd 在主机上验证了 MT6989 空闲轮询预算。只将发亮度命令前的等待延至 100 ms，持续忙时仍禁止发送。命令完成等待保留 20 ms。测试包含 40 ms 后空闲、持续忙、时钟停滞以及 submit 的两个上限。F46bm 使用此前的 20 ms 空闲预算。
+
+### F46bn 2816 MiB 窗口、逐核 PAC 与背光等待
+
+移植源码 393710b，独立 [Silicium-Rothko ae66897](https://github.com/ikun514/Silicium-Rothko/commit/ae66897fc2531581caa671db7d973da1ab6ddb12)，DarwinBoot e27fa7b。RELEASE FD 为 2097152 字节，SHA-256 为 d7ae20b0683cc13f92cec0e731ef3b622e6e8c72552a7d0e806f70ae977e050b。K70U-F46bn/boot.lab.bin 签名镜像 SHA-256 为 e75edcecefd58eb6657b7639437aa2eb9715e1280d0f50a36ad412a3fd41d3f2。仅刷 boot_b。沿用 F46bm 的 24B156、低日志、8 核、120 秒、G4 x2、2 GiB 持久 Data 和各外设选项，改用 --window-mib 2816 并加 --lab-core-sample。18 份 IIG 一致，严格预链接 0 未解析、0 存根，264 个绑定相符。回读镜像中的固件摘要、/chosen、空排除表、空报告和启动参数均通过。主机检查另拒绝了错配窗口、错误 FD 摘要、截断载荷和错误核数。
+
+- **XNU 上限从 2496 增至 2752 MiB**。用 `python scripts/entry/check_memory_window.py PMSG --window-mib 2816` 核对。EFISPAN 为 [0x16d004000,0x21d004000)，唯一 EFIHOLE 仍是 [0x1be000000,0x1c2000000)。MEMORY call=1 报告 max_bytes=2885681152、available_pages=644219。相同配置下首次可用页数比 F46bm 多 64098 页。窗口末端距离两段已发布内存上界 0x220000000 还有 48 MiB 减 16 KiB。要继续扩大，需先核对其他 GCD 区间、实际保留表和 DMA 使用情况。未测试全部内存压力。
+- 单次启动，88404 字节，CRC 正确、尾随 0。窗口从 87.961795 秒持续 120.036994 秒。保留记录有 13 次 ACTIVE，最大间隔 10.265479 秒。ACM 仅收到 11 次，丢失第 9 和第 13 次。严格八核 29 组通过，CPU7 末段 timer 增 995、SGI 增 116，剩余 26564217 ticks。
+- `python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample` 通过。每核一次真实 IPI，PACIA 后固定值变化、AUTIA 后恢复。只验证这一次指令往返。PMUVer=7，周期计数已开启、无分频、计入 EL1，计时基准为 13 MHz。下表是各核独立短循环的估计值，采样窗口约 6.5–12.2 微秒。不能推断持续频率或最高频点。171–184 秒读取四组 LVTS，用本机校准系数得到 16 个有效样本，32.539–38.961 °C。未改电压、频点或温控策略。
+
+| CPU | CNTVCT 增量 | PMCCNTR 增量 | 估计 MHz |
+| --- | ---: | ---: | ---: |
+| 0 | 107 | 8272 | 1005.01 |
+| 1 | 115 | 8272 | 935.10 |
+| 2 | 115 | 8282 | 936.23 |
+| 3 | 116 | 8283 | 928.27 |
+| 4 | 156 | 8264 | 688.67 |
+| 5 | 159 | 8318 | 680.09 |
+| 6 | 153 | 8253 | 701.24 |
+| 7 | 84 | 8264 | 1278.95 |
+
+- **背光未生效**。1500 → 512 → 1500 三次 setLight 耗时 100.044、100.036、100.041 ms，均为 result=3、INTSTA=0x800a5014，未发送 DCS 0x51。两次 DSIEND 为 650004 和 650001 ticks。单纯把空闲等待从 20 延长到 100 ms 无效。核对 MT6989 的 mtk_dsi.c，mipi_dsi_dcs_write_gce 在命令模式先保持显示电源并等待空闲，再写队列和执行条件式 PHY 复位。当前在等空闲这一步就中止。后续先确认电源保持、前一帧结束和命令状态机的先后关系。没有忽略 BUSY 或复位 PHY。
+- PANEL 51849/51849、pulse=5，首帧 142.785915 秒。49 次非黑采样，47 个连续间隔中位数 133.326 ms，48→128 帧共 11.362303 秒。USB 末帧 211，ECM in=22 out=35 drops=0 bad=0，截屏第 19、110、204 帧，第 110 帧可见日文滑动提示。Setup PID 321 在窗口第 120 秒仍存活。KEYHID 第 4 步 result=15，第 5 步 detail=6939。KEYSCAN 至 7000 均松开，无 KEYSEND，FTHID result=15，无触控报告。CSF 3.6 握手、extract=168、写回 0x4b37305543534631、sync=1，GPUEB 保持至复位。仍为 CPU 合成。
+- SSHLOAD 复用文件，四个联合挂载成功。12 次 SSHPOL 均为 mac_error=0、csflags=0x22022301，SSHSTART step=5 返回 EPERM，SSHEXIT 均为启动约束违反。101、121、150、176、196 秒连接均被重置。日志为空，无 PID 文件或主机密钥。未对启动约束增加例外，未登录。
+- G4GOOD，策略读取 685.31 MiB/s，LBA 1 一次 UFSERR 0x60102。无 K70PAN、K70DAT、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 或 NOSPACE 记录。ADB 335 秒恢复，Android A 350 秒就绪，Enforcing，boot_b 回读一致。Data 重开，13 个有效检查点，最新事务号 5552 → 5760。全局偏好对象和内容变化，其他四项一致，四份偏好均可解析。
