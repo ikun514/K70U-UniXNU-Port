@@ -93,15 +93,31 @@ def summary(data):
     wanted = set(tags + "RESET WINDOW ACTIVE VARPAGES VARSTORE VARMNT RAMVAR MTU3 NOSPACE MCOMMIT MREAD MCPY MTAIL FBATTR APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
     wanted.update("SSHLOAD SSHSTART SSHIMAGE SSHPOL SSHEXIT KEYHID KEYSEND DSILIGHT DSIWAIT DSIPATH DSIGATE DSIPULSE".split())
     rows = defaultdict(list)
+    attempts = defaultdict(list)
     for line in decode(data):
         tag, _, rest = line.partition(" ")
         if tag not in wanted:
             continue
-        rows[tag].append(dict(item.split("=", 1) for item in rest.split() if "=" in item))
+        record = dict(item.split("=", 1) for item in rest.split() if "=" in item)
+        rows[tag].append(record)
+        if tag in ("SSHIMAGE", "SSHPOL", "SSHSTART", "SSHEXIT"):
+            attempts[record["pid"]].append((tag, record))
 
     reset = rows["RESET"]
     yield "CRC " + ("ok" if reset else "missing")
     yield from service_summary(rows)
+    if attempts:
+        # Aggregate counts alone cannot establish that a policy sample and
+        # an exit refer to the same process. Require a unique ordered chain.
+        expected = [("SSHIMAGE", dict(step="4", error="0")),
+                    ("SSHPOL", dict(mac_error="0")),
+                    ("SSHSTART", dict(step="5", error="1")),
+                    ("SSHEXIT", dict(status="9", namespace="3", reason32="4"))]
+        matched = sum(pid != "0" and len(events) == len(expected)
+                      and all(tag == name and fields.items() <= record.items()
+                              for (tag, record), (name, fields) in zip(events, expected))
+                      for pid, events in attempts.items())
+        yield f"SSH same_pid_launch_constraint={matched} other_or_incomplete={len(attempts)-matched}"
     yield from backlight_summary(rows)
     store = {k: int(v) for r in rows["VARSTORE"] for k, v in r.items()}
     if store:

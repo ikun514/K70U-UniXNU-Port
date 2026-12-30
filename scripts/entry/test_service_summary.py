@@ -57,6 +57,13 @@ class ServiceSummary(unittest.TestCase):
         self.assertIn("SSHPOL mac_error=0 csflags=0x2 samples=1", text)
         self.assertIn("CODESIGNING/LAUNCH_CONSTRAINT_VIOLATION samples=1", text)
 
+    def test_same_process_constraint(self):
+        steps = [("SSHIMAGE", 4, 0, 22), ("SSHPOL", 22, 0, 2),
+                 ("SSHSTART", 5, 1, 22), ("SSHEXIT", 22, 9, 0x300000004)]
+        self.assertIn("same_pid_launch_constraint=1 other_or_incomplete=0", replay(*steps))
+        for bad in (steps[::-1], steps*2, steps[:-1], [*steps[:3], ("SSHEXIT", 23, 9, 0x300000004)]):
+            self.assertIn("same_pid_launch_constraint=0", replay(*bad))
+
     def test_other_namespace(self):
         text = replay(("SSHSTART", 3, 1, 12), ("SSHEXIT", 12, 9, 0x100000004))
         self.assertNotIn("LAUNCH_CONSTRAINT", text)
