@@ -839,6 +839,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "980d42e261c1776dbee7813ae260d706eafcd57f", result = "K70U-F46ar/boot.lab.bin. 692.31 MiB/s. Reopened Data checkpoint 2566. Only the recovered LBA 1 UNIT ATTENTION. No NOSPACE."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "794de6d7f9bf82caa805459bbd5b8fd5a8aa08de", result = "K70U-F46aq/boot.lab.bin. First UFSERR is a recovered raw GPT LBA 1 UNIT ATTENTION. Reopened Data advanced to xid 2440."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "1c91a264faad35ff9995053da07bae5cd308413d", result = "K70U-F46ap/boot.lab.bin. Data reopened. Checkpoint 2250. Four unchanged files and one updated readable preferences dictionary."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "4a16ba319543543a6cd2e049c508eab64c4a74f1", result = "K70U-F46ao/boot.lab.bin. Data reopened at stage 8, checkpoint 1960. Five baseline files unchanged."},
@@ -1347,6 +1348,7 @@ completion = ["Verify a rendered frame with independent completion evidence."]
 limits = ["Provider census only. No device evidence for working gpu."]
 next_action = ["Check MFG0 power state before GPU MMIO. Establish GPUEB and translation ownership before hardware firmware staging."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "980d42e261c1776dbee7813ae260d706eafcd57f", result = "K70U-F46ar/boot.lab.bin. GPUEB shared status command acknowledged. Returned shader mask 0x7700bb matches Android, power_count remains zero. No GPU power or execution."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "794de6d7f9bf82caa805459bbd5b8fd5a8aa08de", result = "K70U-F46aq/boot.lab.bin. Three stable GPR13 presence samples. No GPUFREQ channel traffic observed at sample times. MFG1 remains isolated."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "4a16ba319543543a6cd2e049c508eab64c4a74f1", result = "K70U-F46ao/boot.lab.bin. MFG0 powered, MFG1 isolated with clock disabled. GPU ID read skipped."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ec4ccd0b061763b0c0bdb5aceb8337b2d0afc912", result = "K70U-F46an/boot.lab.bin. Read MFG0 power acknowledgements 3, isolation 0 and clock disable 0 via the SPM window. Core state not observed."},
@@ -1939,6 +1941,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "980d42e261c1776dbee7813ae260d706eafcd57f", result = "K70U-F46ar/boot.lab.bin. CRC OK over 120.041782 s. Setup PID 300 survived, all 29 eight-core snapshots passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "794de6d7f9bf82caa805459bbd5b8fd5a8aa08de", result = "K70U-F46aq/boot.lab.bin. ACM 120.035 s. All eight cores report step 7, no failure and positive final USB timer and SGI deltas. No pmsg CRC."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "1c91a264faad35ff9995053da07bae5cd308413d", result = "K70U-F46ap/boot.lab.bin. Ring 2, timed 1, gear 4. ACM start and finish 300.089 s apart. No CRC. Last error snapshot at 365.090 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "4a16ba319543543a6cd2e049c508eab64c4a74f1", result = "K70U-F46ao/boot.lab.bin. USB available despite missing pmsg magic. Last ACTIVE at 152.197 s. No CRC."},

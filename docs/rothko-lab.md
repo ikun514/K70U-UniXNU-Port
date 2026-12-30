@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46aq](#f46aq-gpueb-交接状态与逐核-usb-采样)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46ar](#f46ar-gpueb-共享状态握手)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1499,3 +1499,13 @@ ec4ccd0，K70U-F46an/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - 第 62.573、110.686、163.594 秒，GPUEB GPR13 均有非空值且同次复读一致，GPUFREQ 收发位均为 0。MFG1 在第 50.542 秒仍为 0x3312。未清除交接值、发送 IPI 或给 GPU 上电。MCU LVTS 有 14 路有效，36.303–40.536°C，第 0 组有两路无效。
 - 第 761 秒 ADB 恢复，第 776 秒 Android A 就绪。全量回读 boot_b 散列匹配，未发现 pmsg。最新检查点从 2250 升至 2440，13 个有效。五个基线文件都在，四个完全一致，.GlobalPreferences.plist 对象和内容更新，四份偏好 plist 均可解析为字典。第 33 帧仍是黑底、状态栏、底部横条和信息按钮。
 - 对照本机 gpueb.ko 和 mtk_gpufreq_wrapper.ko 可见 GPR13 按 4 字节索引，发送长度 8 个字，初始化命令为 0，基址和长度分别位于偏移 16、24。共享状态区内 power_count 在 0x1c，GPU 和 STACK 频率在 0x44 和 0x48，power_control 在 0xc4，shader_present 在 0xd0。Android 的 gpufreq_status 显示双电源、GPUEB 开启、43 个工作档和 55 个签名档，shader_present=0x7700bb。这些是 Android 基准，XNU 尚未建立共享状态。
+
+### F46ar GPUEB 共享状态握手
+
+980d42e，K70U-F46ar/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 b85a4909500bb8cbbae7c6befe9ec5db3b31b4a8af8d1ea0e4f4a0ed48f6adca。仅刷 boot_b。八核、G4 x2、2 GiB 持久 Data，120 秒。启用 --lab-gpueb。ring=0、armed=5，未实触。
+
+- 第 62.738 秒 GPR13 有效。第 70.748 秒首次观察到 phase=3、result_zero=1、power_control=1、shader_present=0x7700bb，与 Android A 的 12 核掩码一致。第 78.768 秒 GPR13 已清，收发位均为 0。共享区持续到第 205.262 秒仍可读，power_count=0、GPU/STACK 频率为 0，dvfs=0x122。MFG1 于第 50.708 和 82.794 秒均为 0x3312。本轮仅建立固件共享状态，未请求 GPU 上电或提交任务。
+- 窗口 120.041782 秒，CRC 正确，八核 29 组快照通过，12 次 ACTIVE，最大间隔 10.240407 秒。Setup PID 300 在窗口第 52.628 秒启动，存活到 120 秒，最后接收序号 750，无退出或 watchdog。
+- 启动第 144.953 秒首个非黑提交，距窗口开始 57.095 秒。33 次提交均非黑且有 pulse，普通提交间隔中位数 778.519 毫秒。5 次 MREAD 全部一致。FTHID result=15。ECM 三次截图，网络无坏包和丢包。ACM 收到结束标记后 Windows 在释放串口时报告设备已移除。
+- 策略读取 692.31 MiB/s。第 21.250 秒一次 GPT LBA 1 的 UFSERR，stage=5、error=0x60102，与 firstio 一致。KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND、NOSPACE 均为 0。LVTS 12 个有效通道为 34.125–37.153°C。
+- Data 重开，读 42916 块、写 55679 块。第 335 秒 ADB 恢复，第 351 秒 Android A 就绪，Enforcing，boot_b 全量回读匹配。13 个检查点，最新事务号从 2440 升至 2566。四个基线文件完全一致，全局偏好对象及内容变更，四份偏好字典均可解析。
