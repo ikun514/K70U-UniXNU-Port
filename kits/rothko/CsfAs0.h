@@ -3,7 +3,7 @@
 #include "CsfLayout.h"
 
 namespace RothkoCsf {
-// Idle register round trip only. MCU and job submission remain disabled.
+// Start from idle. A bound client must confirm shutdown before restoration.
 // Like Panthor, use the noncacheable slot for coherent requests until the
 // CPU/GPU interconnect and cache ownership protocol are established.
 struct As0 {
@@ -45,10 +45,15 @@ struct As0 {
         return false;
     }
 
-    // No GPU client can use this AS during the trial. Do not reuse this
-    // procedure for a live context, which requires a full cache/TLB flush.
     template<class Bus>
     void run(Bus &bus, uint64_t root) {
+        run(bus, root, [] { return true; });
+    }
+
+    // If a client is started, require it to stop and flush before restoring.
+    // Never reuse the allocation on failed shutdown.
+    template<class Bus, class Client>
+    void run(Bus &bus, uint64_t root, Client client) {
         if (phase != pending) return;
         phase = occupied;
         if (!root || (root & 4095) || root >= (1ULL << 40) ||
@@ -63,6 +68,11 @@ struct As0 {
         if (get(bus, attr) == memattr) checks |= 2;
         if (get(bus, cfg) == config) checks |= 4;
         faults = bus.read(fault);
+        if (checks == 7 && !faults) {
+            const bool stopped = client();
+            faults |= bus.read(fault);
+            if (!stopped) { phase = restoreFailed; return; }
+        }
         phase = restoring;
         if (!bus.idle() || !update(bus, 0, saved, 1) ||
             get(bus, table) || get(bus, attr) != saved || get(bus, cfg) != 1 ||

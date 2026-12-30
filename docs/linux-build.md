@@ -824,3 +824,9 @@ F46av 在同一激活窗口内检查 MMU_FEATURES、AS_PRESENT 的第 0 位、CS
 在固件激活期间且 MCU 关闭时，用 AS0 的 UPDATE 命令临时绑定页表并读回，然后恢复原来未映射的状态。这个流程只适用于没有 GPU 客户端的首次上电。若不能确认解绑，内存保留至重启。不能用于正在运行的 MCU 或已有 GPU 作业的页表切换。
 
 USB 的 as0trial 返回 phase、pinned、checks、transcfg 和 faults。phase 的 0 至 8 依次为未执行、初态不符、更新中、更新超时、读回不符、恢复中、恢复失败、完成、采到故障。checks 位 0 至 3 依次表示页表地址匹配、内存属性匹配、转换配置匹配、原状态恢复。寄存器回读不能证明 GPU 读取了页表。主机测试见 kits/rothko/test_as0.cpp 和 test_csf.cpp。
+
+### CSF MCU 启动握手
+
+--lab-mcu 依赖 --lab-as0。使用本机固件和已验证的共享内存布局。在 GPUEB 激活窗口内请求 L2，绑定 AS0 后执行缓存清理，核对初始版本为 0、输入偏移 0x2000、输出偏移 0x6000、组数 8、步长 0xa0。MCU_CONTROL=AUTO 后轮询版本和状态。只对已识别的 3.x 接口翻转 GLB_PING 并通知门铃 0，观察输出确认位变化。随后请求 HALT，再禁用 MCU、清理缓存、恢复 AS0、关闭 L2 并归还 GPUEB 引用。参考 [Panthor 寄存器定义](https://codebrowser.dev/linux/linux/drivers/gpu/drm/panthor/panthor_regs.h.html) 和 [固件接口](https://codebrowser.dev/linux/linux/drivers/gpu/drm/panthor/panthor_fw.h.html)。未配置作业队列。
+
+csfmcu 返回 phase、flags、version、status。阶段 0 至 7 分别为未执行、布局不符、等待、故障、启动超时、版本不符、PING 未确认、PING 应答。flags 低四位依次表示已取得版本、PING 成功、已停止、已禁用。csfpower 的 steps 低六位依次表示请求 L2、L2 就绪、启动前清理、MCU 已关闭、停止后清理和 L2 关闭。另有 GPU 和 MMU 原始中断快照以及 MCU 终态。失败时核对 as0trial 的 pinned。未确认 MCU 关闭和缓存清理前不能重用这块内存。

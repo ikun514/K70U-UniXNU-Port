@@ -95,6 +95,9 @@ struct Ecm {
         if (op == 46) return true;
 #if defined(ROTHKO_LAB_AS0)
         if (op == 47) return true;
+#if defined(ROTHKO_LAB_MCU)
+        if (op == 48 || op == 49) return true;
+#endif
 #endif
 #endif
 #endif

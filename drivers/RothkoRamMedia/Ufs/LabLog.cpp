@@ -10,6 +10,9 @@
 #include "CsfArena.h"
 #if defined(ROTHKO_LAB_AS0)
 #include "CsfAs0.h"
+#if defined(ROTHKO_LAB_MCU)
+#include "CsfInterface.h"
+#endif
 #endif
 
 namespace {
@@ -168,6 +171,83 @@ static Rothko::BoardMeters meters{};
 #if defined(ROTHKO_LAB_GPUEB)
 namespace {
 using G = Rothko::Gpueb;
+#if defined(ROTHKO_LAB_MCU)
+RothkoCsf::Interface mcuTrial{};
+volatile uint32_t *mcuDoorbell;
+unsigned mcuSteps, mcuIrq, mmuIrq, mcuEnd;
+struct McuBus {
+    volatile uint32_t *gpu;
+    uint8_t *base;
+    static void barrier() { __asm__ volatile("dsb sy" ::: "memory"); }
+    static void delay() { IODelay(10); }
+    void write(unsigned off, uint32_t value) {
+        gpu[off/4] = value;
+        barrier();
+    }
+    bool wait(unsigned off, uint32_t mask, uint32_t expected) {
+        for (unsigned i = 0; i < 2000; ++i) {
+            if ((gpu[off/4] & mask) == expected) return true;
+            delay();
+        }
+        return false;
+    }
+    bool flush() {
+        constexpr unsigned bit = 1u << 17;
+        if (gpu[0x20/4] & bit) return false;
+        write(0x30, 0x3304);
+        if (!wait(0x20, bit, bit)) return false;
+        write(0x24, bit);
+        return true;
+    }
+    bool fault() {
+        mcuIrq |= gpu[0x20/4];
+        mmuIrq |= meters.asPage[0];
+        return (mcuIrq & 3) || mmuIrq;
+    }
+    void control(unsigned value) { write(0x700, value); }
+    unsigned status() const { return gpu[0x704/4]; }
+    uint32_t load(unsigned off) const {
+        // Only read after discarding the CPU copy. The window was cleaned
+        // before AS0 publication and the CPU never writes the output page.
+        const auto *src = reinterpret_cast<const volatile uint32_t *>(base + off);
+        __asm__ volatile("dc ivac, %0\n dsb sy" :: "r"(src) : "memory");
+        return *src;
+    }
+    void request(unsigned value) {
+        auto *req = reinterpret_cast<volatile uint32_t *>(base + RothkoCsf::Interface::input);
+        *req = value;
+        __asm__ volatile("dc cvac, %0\n dsb sy" :: "r"(req) : "memory");
+        mcuDoorbell[0] = 1;
+        barrier();
+    }
+    bool powerOn() {
+        if (!mcuDoorbell || gpu[0x160/4] || gpu[0x220/4] || fault()) return false;
+        mcuSteps |= 1;
+        write(0x1a0, 1);
+        if (!wait(0x160, 1, 1)) return false;
+        mcuSteps |= 2;
+        return true;
+    }
+    void powerOff() {
+        if (!(mcuSteps & 1) || status()) return;
+        write(0x1e0, 1);
+        if (wait(0x160, 1, 0) && wait(0x220, 1, 0)) mcuSteps |= 32;
+    }
+    bool run() {
+        if (!flush()) return false;
+        mcuSteps |= 4;
+        const bool stopped = mcuTrial.boot(*this);
+        fault();
+        mcuEnd = status();
+        if (!stopped || mcuEnd) return false;
+        mcuSteps |= 8;
+        if (!flush()) return false;
+        mcuSteps |= 16;
+        return true;
+    }
+};
+#endif
+
 struct GpuStatusBus {
     volatile uint32_t *ram, *irq, *shared;
     G exchange;
@@ -194,7 +274,15 @@ struct GpuStatusBus {
             void barrier() { __asm__ volatile("dsb sy" ::: "memory"); }
             void delay() { IODelay(1); }
         } registers;
+#if defined(ROTHKO_LAB_MCU)
+        auto *base = static_cast<uint8_t *>(csfMemory->getBytesNoCopy());
+        McuBus mcu{const_cast<volatile uint32_t *>(meters.mali), base + csfResult[2]};
+        if (registers.idle() && mcu.powerOn())
+            asTrial.run(registers, csfRoot, [&mcu] { return mcu.run(); });
+        mcu.powerOff();
+#else
         asTrial.run(registers, csfRoot);
+#endif
     }
 #endif
     // Single owner: the lab worker, independently of any USB request.
@@ -583,6 +671,18 @@ static void answer(Ecm &e, uint8_t *image)
 #if defined(ROTHKO_LAB_GPU_ID)
 #if defined(ROTHKO_LAB_CSF)
 #if defined(ROTHKO_LAB_AS0)
+#if defined(ROTHKO_LAB_MCU)
+        } else if (e.command == 48) {
+            Ecm::store(e.reply+44, mcuTrial.phase);
+            Ecm::store(e.reply+48, mcuTrial.flags);
+            Ecm::store(e.reply+52, mcuTrial.version);
+            Ecm::store(e.reply+56, mcuTrial.status);
+        } else if (e.command == 49) {
+            Ecm::store(e.reply+44, mcuSteps);
+            Ecm::store(e.reply+48, mcuIrq);
+            Ecm::store(e.reply+52, mmuIrq);
+            Ecm::store(e.reply+56, mcuEnd);
+#endif
         } else if (e.command == 47) {
             Ecm::store(e.reply+44, asTrial.phase | (asTrial.pinned ? 256u : 0u));
             Ecm::store(e.reply+48, asTrial.checks);
@@ -644,6 +744,9 @@ static void answer(Ecm &e, uint8_t *image)
 static void ecmWorker(void *, wait_result_t)
 {
 #if defined(ROTHKO_LAB_METERS)
+#if defined(ROTHKO_LAB_MCU)
+    mcuDoorbell = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x13080000, 4096));
+#endif
     meters.map([](uintptr_t address) {
         return reinterpret_cast<const volatile uint32_t *>(ml_io_map(address, 4096));
     });

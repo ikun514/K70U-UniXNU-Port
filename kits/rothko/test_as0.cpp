@@ -45,5 +45,12 @@ int main() {
         if (!test.pinned && fail != 5)
             assert(As0::get(b, As0::attr) == 0x1234567800000000ULL && !As0::get(b, As0::table));
     }
+    Bus stopped;
+    As0 trial{};
+    trial.run(stopped, 0x1a0004000ULL, [&] {
+        assert(stopped.commands == 1 && trial.pinned);
+        return false;
+    });
+    assert(trial.pinned && trial.phase == As0::restoreFailed && stopped.commands == 1);
     puts("AS0 bind, restore, timeouts, mismatch, fault and occupied slot OK");
 }
