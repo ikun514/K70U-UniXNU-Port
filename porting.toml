@@ -1396,7 +1396,7 @@ completion = ["Verify telemetry, thermal response and resume separately."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
 next_action = ["Verify MCU controller power and live measurement validity before applying a thermal policy."]
 evidence = [
-  {kind = "host", reference = "docs/linux-build.md", command = "c++ -std=c++17 kits/rothko/test_lvts.cpp -o test-lvts && ./test-lvts", result = "Checked MT6989 channel routing, calibration mode and measurement conversion. All 32 calibration coefficients also matched a local Android replay."},
+  {kind = "host", reference = "docs/linux-build.md", revision = "ae96289ded96aa8b54185e9fcf0530a6f77521ac", command = "c++ -std=c++17 kits/rothko/test_lvts.cpp -o test-lvts && ./test-lvts", result = "Checked MT6989 channel routing, calibration mode and measurement conversion. All 32 calibration coefficients also matched a local Android replay."},
 ]
 
 [[area]]
