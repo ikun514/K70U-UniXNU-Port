@@ -291,6 +291,23 @@ def temperatures(cal, tc, samples):
     return result
 
 
+def present(link, first=1):
+    """Read completed A/B timing samples without touching scanout memory."""
+    end, _, _ = command(link, OPS["status"])
+    for seq in range(first, min(end, 48) + 1):
+        try:
+            _, _, copy = command(link, 50 + (seq-1)*2)
+            _, _, tail = command(link, 51 + (seq-1)*2)
+        except BlockingIOError:
+            return seq
+        if tail[3] >> 1 != seq:
+            raise ValueError("unexpected presentation sequence")
+        label = f"sequence={seq} legacy={tail[3] & 1}"
+        print("MCPY", label, "primary_us={} second_us={} ink_us={} submit_us={}".format(*copy))
+        print("MTAIL", label, "gap_us={} check_us={} tail_us={}".format(*tail[:3]))
+    return max(first, min(end, 48) + 1)
+
+
 def execute(link, name, output=None, cal=None):
     start = time.perf_counter()
     seq, ms, payload = command(link, OPS[name])
@@ -381,7 +398,7 @@ def execute(link, name, output=None, cal=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=[*OPS, "watch", "ipcheck", "console"])
+    parser.add_argument("command", choices=[*OPS, "present", "watch", "ipcheck", "console"])
     parser.add_argument("--wait", type=float, default=0, help="seconds to wait for enumeration")
     parser.add_argument("--output", type=Path, help="PNG file, or existing directory for watch")
     parser.add_argument("--seconds", type=float, default=300, help="watch duration after open")
@@ -404,6 +421,9 @@ def main():
         parser.error("watch needs an existing directory for captures")
     link = connect(args.wait)
     try:
+        if args.command == "present":
+            present(link)
+            return
         if args.command == "ipcheck":
             ipcheck(link)
             return

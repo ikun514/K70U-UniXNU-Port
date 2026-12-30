@@ -7,6 +7,25 @@ from statistics import median
 from boot_trace import START, decode
 
 
+def present_summary(rows, checked):
+    tails = {r["sequence"]: r for r in rows["MTAIL"]}
+    for legacy in ("1", "0"):
+        both = [dict(r, **tails[r["sequence"]]) for r in rows["MCPY"]
+                if r["legacy"] == legacy and r["sequence"] in tails
+                and tails[r["sequence"]]["legacy"] == legacy]
+        if not both:
+            continue
+        for r in both:
+            r["copy_us"] = sum(int(r[k]) for k in ("primary_us", "second_us", "ink_us"))
+        stats = []
+        for stage in ("primary", "second", "ink", "copy", "submit", "tail", "gap", "check"):
+            times = [int(r[stage+"_us"]) for r in both
+                     if (stage != "check" or r["sequence"] in checked)
+                     and (stage != "gap" or int(r["sequence"]) > 1)]
+            if times:
+                stats.append(f"{stage}_ms={median(times)/1000:.3f}")
+        yield f"Present legacy={legacy} samples={len(both)} " + " ".join(stats)
+
 def summary(data):
     if len(START.findall(data)) != 1:
         raise ValueError("expected one boot")
@@ -90,23 +109,7 @@ def summary(data):
         yield (f"Commit intervals readback_observed={has_read} samples={len(samples)} "
                f"median_ms={median(samples)/1000:.3f}")
 
-    tails = {r["sequence"]: r for r in rows["MTAIL"]}
-    for legacy in ("1", "0"):
-        both = [dict(r, **tails[r["sequence"]]) for r in rows["MCPY"]
-                if r["legacy"] == legacy and r["sequence"] in tails
-                and tails[r["sequence"]]["legacy"] == legacy]
-        if not both:
-            continue
-        for r in both:
-            r["copy_us"] = sum(int(r[k]) for k in ("primary_us", "second_us", "ink_us"))
-        stats = []
-        for stage in ("primary", "second", "ink", "copy", "submit", "tail", "gap", "check"):
-            times = [int(r[stage+"_us"]) for r in both
-                     if (stage != "check" or r["sequence"] in checked)
-                     and (stage != "gap" or int(r["sequence"]) > 1)]
-            if times:
-                stats.append(f"{stage}_ms={median(times)/1000:.3f}")
-        yield f"Present legacy={legacy} samples={len(both)} " + " ".join(stats)
+    yield from present_summary(rows, checked)
 
     starts = {r["pid"]: r for r in rows["APPSTART"] if r["role"] == "Setup"}
     live = {r["pid"]: r for r in rows["LIVE"] if r["role"] == "Setup"}

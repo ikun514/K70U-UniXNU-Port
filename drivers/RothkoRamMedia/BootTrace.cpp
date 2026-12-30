@@ -101,6 +101,10 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     else if (kind[0] == 'V' && same(kind, "VRERR")) labSamples.error(S::verifyError);
     else if (kind[0] == 'B' && same(kind, "BIOERR")) labSamples.error(S::bioError);
     else if (kind[0] == 'N' && same(kind, "NOSPACE")) labSamples.error(S::noSpace);
+#if defined(ROTHKO_DISPLAY_AB)
+    else if (kind[0] == 'M' && same(kind, "MCPY")) labSamples.present(a, false, b, c);
+    else if (kind[0] == 'M' && same(kind, "MTAIL")) labSamples.present(a, true, b, c);
+#endif
     else if (kind[0] == 'M' && same(kind, "MREAD")) labSamples.readback(c != 0);
     else if (kind[0] == 'L' && same(kind, "LIVE")) labSamples.census(a, unsigned(b), c);
     else if (kind[0] == 'S' && same(kind, "SETWAIT")) labSamples.setup(a, unsigned(b), c);

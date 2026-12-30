@@ -35,7 +35,19 @@ def csf_summary(steps):
         yield f"GPUEB release_confirmed={values.get(34) == 0} last_step={steps[-1][0]}"
 
 
-def summary(acm, ecm):
+def display_intervals(frames):
+    """Only for --lab-display-ab. Attribute intervals to the ending frame."""
+    gaps = defaultdict(list)
+    for (i, ink, start), (j, next_ink, end) in zip(frames, frames[1:]):
+        if j != i+1 or not ink or not next_ink or j in (1, 2, 17, 18) or end <= start:
+            continue
+        mode = "steady" if j > 24 else "mirror" if j & 1 else "direct"
+        gaps[mode].append(end-start)
+    for mode, times in gaps.items():
+        yield f"Display mode={mode} samples={len(times)} median_ms={median(times)}"
+
+
+def summary(acm, ecm, display_ab=False):
     events = defaultdict(list)
     for line in acm:
         match = EVENT.fullmatch(line.strip())
@@ -43,8 +55,11 @@ def summary(acm, ecm):
             tag, a, b, ms = match.groups()
             events[tag].append((int(a), int(b), int(ms)))
     watch = defaultdict(list)
+    timings = defaultdict(list)
     for line in ecm:
         tag, _, fields = line.partition(" ")
+        if display_ab and tag in ("MCPY", "MTAIL"):
+            timings[tag].append(dict(VALUE.findall(fields)))
         if not fields.startswith("uptime_ms="):
             continue
         row = {k: int(v, 0) for k, v in VALUE.findall(fields)}
@@ -78,6 +93,11 @@ def summary(acm, ecm):
         yield (f"MCOMMIT observed={len(frames)} nonblack={len(ink)} first_seq={ink[0][0]} "
                f"first_ms={ink[0][1]} last_seq={ink[-1][0]} last_ms={ink[-1][1]} "
                f"consecutive_median_ms={median(delta) if delta else 'unknown'}")
+    if display_ab:
+        yield from display_intervals(frames)
+        if timings:
+            from window_summary import present_summary
+            yield from present_summary(timings, {"1", "2", "17", "18"})
     reads = events["MREAD"]
     yield f"MREAD observed={len(reads)} mismatches={sum(b != 0 for _,b,_ in reads)}"
     for tag, keys in (
@@ -154,9 +174,10 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("acm", type=Path)
     cli.add_argument("watch", type=Path)
+    cli.add_argument("--display-ab", action="store_true", help="compare only captures built with --lab-display-ab")
     args = cli.parse_args()
     try:
-        for message in summary(read(args.acm), read(args.watch)):
+        for message in summary(read(args.acm), read(args.watch), args.display_ab):
             print(message)
     except (ValueError, KeyError, OSError) as exc:
         cli.error(str(exc))

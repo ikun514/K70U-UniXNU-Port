@@ -26,6 +26,28 @@ struct LabSamples {
         }
     };
     Row rows[6], cores[8];
+#if defined(ROTHKO_DISPLAY_AB)
+    // Two immutable packets per successful commit. Publish the key last.
+    struct Timing { unsigned copy[4], tail[3], key; };
+    Timing timings[48];
+    void present(uint64_t key, bool tail, uint64_t pair, uint64_t extra) {
+        const auto seq = key >> 1;
+        if (!seq || seq > 48) return;
+        auto &t = timings[seq-1];
+        if (__atomic_load_n(&t.key, __ATOMIC_ACQUIRE)) return;
+        if (!tail) {
+            t.copy[0] = unsigned(pair >> 32);
+            t.copy[1] = unsigned(pair);
+            t.copy[2] = unsigned(extra >> 32);
+            t.copy[3] = unsigned(extra);
+        } else {
+            t.tail[0] = unsigned(pair >> 32);
+            t.tail[1] = unsigned(pair);
+            t.tail[2] = unsigned(extra);
+            __atomic_store_n(&t.key, unsigned(key), __ATOMIC_RELEASE);
+        }
+    }
+#endif
     unsigned firstIo[4], ioReady;
     void ufsFailure(uint64_t block, uint64_t code) {
         if (__atomic_add_fetch(&errors[ufsError], 1u, __ATOMIC_RELAXED) != 1) return;
@@ -67,6 +89,18 @@ struct LabSamples {
         rows[5].save(__atomic_load_n(&mode, __ATOMIC_ACQUIRE), stage, error, dirs);
     }
     bool read(unsigned op, unsigned *values) {
+#if defined(ROTHKO_DISPLAY_AB)
+        if (op >= 50 && op < 146) {
+            const auto &t = timings[(op-50)/2];
+            const unsigned key = __atomic_load_n(&t.key, __ATOMIC_ACQUIRE);
+            if (!key) return false;
+            if (op & 1) {
+                __builtin_memcpy(values, t.tail, sizeof(t.tail));
+                values[3] = key;
+            } else __builtin_memcpy(values, t.copy, sizeof(t.copy));
+            return true;
+        }
+#endif
         if (op == 26) {
             if (__atomic_load_n(&ioReady, __ATOMIC_ACQUIRE))
                 __builtin_memcpy(values, firstIo, sizeof(firstIo));
@@ -87,6 +121,9 @@ struct LabSamples {
 // supplies a cookie, never a pointer, size, filename or register address.
 struct Ecm {
     static bool supported(unsigned op) {
+#if defined(ROTHKO_DISPLAY_AB)
+        if (op >= 50 && op < 146) return true;
+#endif
 #if defined(ROTHKO_LAB_GPUEB)
         if (op == 35 || op == 36) return true;
 #if defined(ROTHKO_LAB_GPU_ID)

@@ -10,7 +10,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/entry"))
 import usb_debug as debug
-from usb_summary import csf_summary, summary
+from usb_summary import csf_summary, display_intervals, summary
 
 SOURCE = r"""
 #include "Mtu3Ecm.h"
@@ -93,6 +93,12 @@ def main():
     assert "store_confirmed=True" in observed[0] and "release_confirmed=False" in observed[1]
     assert "incomplete" in next(csf_summary(job[:5]))
     assert "store_confirmed=False" in next(csf_summary(job[:5] + [(60, 0, 3)] + job[6:]))
+    frames = [(i, 1, t) for i, t in ((1, 10), (2, 2000), (3, 2789), (4, 3039),
+                                      (16, 9000), (17, 10600), (18, 11500), (24, 14000), (25, 14240))]
+    assert list(display_intervals(frames)) == [
+        "Display mode=mirror samples=1 median_ms=789",
+        "Display mode=direct samples=1 median_ms=250",
+        "Display mode=steady samples=1 median_ms=240"]
     lines = list(summary(acm, watch))
     assert "elapsed_ms=120000" in lines[1]
     assert "samples=2 ready=True timer_delta=11 sgi_delta=1" in lines[-1]

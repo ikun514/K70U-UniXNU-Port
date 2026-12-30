@@ -92,7 +92,19 @@ int main() {
     b.req[18] = 24;
     e.request(b.req, 60);
     assert(e.command == 24 && !e.bad);
-    assert(Ecm::supported(26) && Ecm::supported(34) && !Ecm::supported(50));
+    assert(Ecm::supported(26) && Ecm::supported(34) && !Ecm::supported(146));
+#if defined(ROTHKO_DISPLAY_AB)
+    assert(Ecm::supported(50) && Ecm::supported(145));
+    LabSamples timings{};
+    unsigned row[4]{};
+    timings.present(96, false, (15ULL << 32) | 21, (4ULL << 32) | 50);
+    assert(!timings.read(144, row));
+    timings.present(96, true, (10ULL << 32) | 11, 12);
+    assert(timings.read(144, row) && row[0] == 15 && row[1] == 21 && row[2] == 4 && row[3] == 50);
+    assert(timings.read(145, row) && row[0] == 10 && row[1] == 11 && row[2] == 12 && row[3] == 96);
+#else
+    assert(!Ecm::supported(50));
+#endif
 #if defined(ROTHKO_LAB_MCU)
     assert(Ecm::supported(48) && Ecm::supported(49));
 #else
