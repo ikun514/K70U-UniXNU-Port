@@ -1785,3 +1785,9 @@ F46br 实机首轮使用 5fb62dc 打包、df5c7f6 的预链接内核，K70U-F46b
 F46bn 物理入口、交接、提交后和晚期的 DBG6/7 均为 0x01000008 / 1，DSI_START=1，INTSTA=0x800a5014，DISP1 互斥器 enable=0。按 [MT6989 mtk_dsi.c](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/drm/mediatek/mediatek_v2/mtk_dsi.c) 的命令状态解码，0x8 是 type-1 等待 RDMA 数据，等待 TE 为 0x800。历史 FRAME_DONE 和 TE 标志不能给当前帧定时。RothkoDisplayDxe 每次先启用三个互斥器再发 START 0→1，末尾保留 1。是否每帧都重新进入等待数据状态仍待验证。
 
 仅匹配原双层、命令头 0x002c3909、相同 INTSTA/DBG6 和 DISP1 互斥器已释放时，把送帧后对同一等待状态的观察缩到 16667 微秒，返回 5 仍为未证明完成。亮度实验在 START 置低后只补一次原有互斥器触发，用 DSIDRAIN 记录是否执行。等待 100 ms 上限不变，必须 BUSY 下降、寄存器与队列复核通过才允许 DCS。无 PHY、时钟或复位操作。主机 test_panel.cpp 覆盖等待数据、等待 TE、互斥器在用和延迟空闲，test_service_summary.py 八项通过。
+
+### 移植记录复核和后续验收
+
+porting.toml 同步 F46bn 八核各自的 PAC 往返、PMU 短采样、16 路 LVTS 和 F46bq-r2 的 Data、USB 登录证据。未改变 SSH 启动或认证策略。F46an 三域请求除以 26000 恰为 39、27、49，接近后续微秒级计数估计。Android A 的 mtk-cpufreq-hw 策略为 CPU 0–3、4–6、7，最高表项分别为 2000、2850、3400 MHz。现有 F44 构建未启用 InputProbe 的旧固定请求。对照 [MT6989 cpufreq](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/cpufreq/mediatek-cpufreq-hw_main.c) 和 [FDVFS](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/cpufreq/mediatek-cpufreq-hw_fdvfs.c)，须区分索引、kHz 和逐核 26 MHz 票值。只看 LUT 首项或请求回读都不能判定实际工作点。
+
+后续保持 24B156，先用 CSF 固定小图逐行核验，再将提交、完成栅栏、缓存清理和电源引用分开验证。NativeMetal AIR → NIR 前端先对齐常量和资源布局，再接 Mesa Valhall 指令及 CSF 队列，最后做 IOSurface 格式、行距、所有权、同步与 CPU 回退。人工验收集中在画面实际刷新与调光、音量键和电源键单次按下/松开、屏幕轻扫与触点坐标。USB 截屏只能证明提交的源图像。
