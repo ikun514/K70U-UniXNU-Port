@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46ae](#f46ae-八核长窗与-activitykit-等待)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46af](#f46af-空间耗尽与重启卸载栈)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1326,3 +1326,15 @@ ACM 恢复。81 个分卷头到 86.421 秒。唯一 ACTIVE 为 96.493920 秒，W
 **SpringBoard PID 30 在第 112..300 秒的接收序号保持为 1027。** 24B156 本地共享缓存定位到 ActivityKit +0x14b74，经 BoardServices +0xf860、+0x2d568、+0xec18 进入同步 XPC 调用，最后为 mach_msg2_trap。该线程在等待回复。launchd 目录与 EXEC 标识匹配到 chronod PID 111 和 liveactivitiesd PID 129 启动过，缺少接收端持续状态，尚不能确认具体阻塞对象。第 300 秒还有 262 个进程。未观察到 Setup、MCOMMIT、MREAD 或 FTSEND，FTHID 到 step=3。
 
 没有 K70PAN、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR 或 UTPEND。唯一 UFSERR 为 GPT LBA 1 早期可恢复的 0x60102。没有采到 ENOSPC。完整窗口无法单独证明显示或触控可用。
+
+### F46af 空间耗尽与重启卸载栈
+
+6c35d4a，K70U-F46af/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 ec834af41580bea154c3715dcd35cfe6c2cd528d03638d356a91eceed3995a6d。仅刷 boot_b。沿用八核、G3 Rate A x1、实时 ACM、300 秒目标、2560 MiB 窗口、128 MiB 易失 Data，关闭小块缓存。ADB 第 363 秒回连，第 378 秒 Android A 就绪，Enforcing。单起点 305627 字节，remaining=5，CRC 正确，尾随 0。WINDOW 只收到起点 97.178632 秒，最后的系统调用记录在 234.895988 秒，距起点 137.717356 秒。13 次 ACTIVE 的最大间隔为 21.182650 秒。
+
+0040 在副核开启 MMU 后首次写回前对本核槽执行 dc ivac 和 dsb sy。7 个副核均达 phase=25、call=2，affinity 与 MPIDR 低位 0x100..0x700 一致。CPU6 本次为 0x600、PSCI 返回 0，仍需复测。
+
+**首次 ENOSPC 在窗口第 20.405560 秒，累计至少 32768 次。** 按本地启动项与 EXEC 对照，最初六次为 logd_helper PID 104 的 write。126.588659 秒起 lsd PID 114 等也报错。4096、8192、16384 次采样均为 PerfPowerServices PID 85，32768 次为 PID 1。采样能定位收到错误的进程，无法据此判定空间主要由谁占用。liveactivitiesd PID 123 的 receive 从第 32 秒的 66 增到第 132 秒的 144，chronod PID 115 存活。
+
+SpringBoard PID 30、433、450 三次 APPTRAP 在同一 PC 0x1bdee03f0，去掉共享缓存偏移 0x21f8000 后对应 BaseBoardUI +0x33f0，与 F46z 的 BSUIMappedImageCache.m 第 225 行创建目录失败断言一致。未见 Setup、MCOMMIT、MREAD、FTSEND。KSTATE、APPFAULT、VMERR、VRERR、BIOERR、UTPEND 均为零。早期 GPT 探测有一次已知的 UFSERR 0x60102。
+
+CPU6 最后出现 vnode_rele_ext 引用数为负的 panic，KVNODE tag=0、type=8。用同一构建的原生内核符号和首帧 rothkoFatalContext +0xe0 推算 0x3878000 位置差，16 帧中 15 帧可对齐到代码。调用顺序为 reboot → reboot_kernel → vfs_unmountall → vfs_iterate → unmount_callback → dounmount → 未解析帧 → vflush → vnode_reclaim_internal → vclean → vnode_update_identity → vnode_rele_internal。崩溃发生在重启卸载过程中。重启的触发原因仍未查明。
