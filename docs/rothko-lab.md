@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46an](#f46an-usb-实时进程与温度查询)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46ao](#f46ao-日志环缺失时的-usb-诊断与-gpu-隔离)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1465,3 +1465,13 @@ ec4ccd0，K70U-F46an/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - 启动第 340.846 至 356.863 秒读取 16 个 MCU LVTS 通道，有效位全部置位。使用 Android A 本机系数换算，范围为 34.813–37.576°C。第 368.875 秒重读第 0 组，四个读数均变化。未更改电压、频率、温控阈值或时钟使能。
 - 窗口 300.095239 秒，CRC 正确，ACTIVE 最大间隔 11.295 秒。八核 65 组采样，CPU6 最后两次 timer 均为 105379，SGI 从 114190 到 114200，严格 SMP 检查未通过。策略读取 692.10 MiB/s。无 KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 或 NOSPACE。仍有一次 GPT LBA 1 的 UFSERR 0x60102。
 - Data 读 45179 块、写 67200 块，最新检查点从 1599 增至 1857。五个基线文件仍在，四个对象和内容相同，.GlobalPreferences.plist 已更新且可解析为字典。未验证人工更改设置。
+
+### F46ao 日志环缺失时的 USB 诊断与 GPU 隔离
+
+4a16ba3，K70U-F46ao/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 8c4e053a69d7496d79ffb3ef7facf68d7b76ace85f18bc5ce53c405af0bd524e。仅刷 boot_b。八核、2 GiB 持久 Data，配置窗口 300 秒。回 A 后 boot_b 全量散列一致，没有 pmsg。
+
+- 启动第 23.466 秒收到 ping，tries=5、ring=2，日志环头缺少预期标记。armed=0，wdt_ready 从 0 变为 1。原有逻辑未启用 G4，81 份分卷的 RELOAD 从 24.169 到 122.125 秒，耗时 97.956 秒。USB 仍可用，8 组状态，2 次 ARP、6 次 ICMP 全部成功。
+- 窗口从 135.059 秒开始。仅见 3 次 ACTIVE，最后一次在 152.197 秒，最后一条 ACM 为 177.072 秒的 CPUS。随后断连，符合续期额度耗尽的时序，缺少复位原因证据。窗口第 27 秒 SpringBoard、backboardd 和 lsd 的 PID 分别为 30、65 和 114。断连前未观察到 Setup 或首帧，无法核验整窗和 CRC。
+- 第 43.492 秒 VST=2、stage=8、197 个目录。回 A 后只读比对，最新事务号从 1857 升至 1960，13 个有效检查点，五个基线文件的对象、创建时间和内容一致。
+- MFG0 两次均为上电、无隔离。第 83.529 秒 MFG1_PWR_CON=0x3312，SLP_PROT_EN_STA=0xfeffff90，EMI0/1=0。MFG1 仍断电、隔离且关钟，GPU 查询按预期跳过。实机设备树 gpueb-support=1，gpufreq-bringup=0，GPUEB 共享区 1536 KiB，内存表首项 16 KiB。未向电源域或邮箱写入。
+- GPIO196 mode=1、direction=0、level=0，复用模式下不能据此认定音量键状态。三个 CPU 域状态均为 3。LVTS0 两次采样均有四路无效，另 12 路为 33.284–34.035°C。
