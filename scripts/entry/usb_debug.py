@@ -17,7 +17,8 @@ MAGIC = b"\x88\xb5K70D"
 WIDTH, HEIGHT = 610, 1356
 SIZE = WIDTH * HEIGHT * 2
 OPS = {"ping": 1, "status": 2, "screen": 3, "spring": 4, "backboard": 5,
-       "lsd": 6, "setup": 7, "setupwait": 8, "data": 9}
+       "lsd": 6, "setup": 7, "setupwait": 8, "data": 9, "mfg": 10,
+       "cpu0": 11, "cpu4": 12, "cpu7": 13, "lvts0": 14, "lvts1": 15, "lvts2": 16, "lvts3": 17}
 P, U, B = ct.c_void_p, ct.c_uint32, ct.c_ubyte
 
 
@@ -208,6 +209,8 @@ def command(link, op):
             raise ValueError("wrong reply opcode")
         if error == 1:
             raise BlockingIOError("no committed preview available yet")
+        if error == 4:
+            raise OSError("board meter unavailable")
         if error == 3:
             raise BlockingIOError("snapshot busy")
         if error:
@@ -257,6 +260,12 @@ def execute(link, name, output=None):
         detail = " pid={} sample_s={} receive={} error={}".format(*payload)
     if name == "data":
         detail = " vst={} stage={} error={} dirs={}".format(*payload)
+    if name == "mfg":
+        detail = " ack={} on={} iso={} clk_dis={}".format(*payload)
+    if name.startswith("cpu"):
+        detail = " lut0_mhz={} enable={} request={} state={}".format(*payload)
+    if name.startswith("lvts"):
+        detail = " msr0={} msr1={} msr2={} msr3={}".format(*payload)
     if name == "screen":
         if output.is_dir():
             output = output / f"preview-{time.time_ns()}-frame-{seq}.png"

@@ -81,6 +81,10 @@ extern "C" void rothkoAppendLabRecord(const char *record)
 #if defined(ROTHKO_LAB_ECM)
 #include "Mtu3Ecm.h"
 static Rothko::LabSamples labSamples{};
+#if defined(ROTHKO_LAB_METERS)
+#include "BoardMeters.h"
+static Rothko::BoardMeters meters{};
+#endif
 #endif
 
 extern "C" void rothkoHex32(const char tag3[3], uint32_t val)
@@ -380,6 +384,12 @@ static void answer(Ecm &e, uint8_t *image)
             Ecm::store(e.reply+48, reload);
             Ecm::store(e.reply+52, touches);
             Ecm::store(e.reply+56, polls);
+#if defined(ROTHKO_LAB_METERS)
+        } else if (e.command >= 10) {
+            unsigned v[4];
+            if (!meters.read(e.command, v)) e.response(4, ms, seq, 0);
+            else __builtin_memcpy(e.reply+44, v, sizeof(v));
+#endif
         } else if (e.command >= 4) {
             unsigned v[4];
             if (!labSamples.read(e.command, v)) e.response(3, ms, seq, 0);
@@ -392,6 +402,11 @@ static void answer(Ecm &e, uint8_t *image)
 // Freeze a second copy for the duration of a transfer. Never wait for the host.
 static void ecmWorker(void *, wait_result_t)
 {
+#if defined(ROTHKO_LAB_METERS)
+    meters.map([](uintptr_t address) {
+        return reinterpret_cast<const volatile uint32_t *>(ml_io_map(address, 4096));
+    });
+#endif
     auto *image = static_cast<uint8_t *>(IOMalloc(2 * Ecm::bytes));
     if (image) setPreview(reinterpret_cast<uint16_t *>(image + Ecm::bytes));
     const auto begin = rothkoTraceUsec();

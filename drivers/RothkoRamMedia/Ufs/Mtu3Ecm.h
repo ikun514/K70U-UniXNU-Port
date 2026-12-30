@@ -53,6 +53,11 @@ struct LabSamples {
 // Private EtherType 0x88b5. One request per short OUT transfer. The host
 // supplies a cookie, never a pointer, size, filename or register address.
 struct Ecm {
+#if defined(ROTHKO_LAB_METERS)
+    static constexpr unsigned lastCommand = 17;
+#else
+    static constexpr unsigned lastCommand = 9;
+#endif
     static constexpr unsigned width = 610, height = 1356;
     static constexpr unsigned bytes = width * height * 2, header = 44, chunk = 464;
     unsigned epoch = 0, notify = 0, rx = 0, tx = 0, bad = 0, captured = 0;
@@ -90,7 +95,7 @@ struct Ecm {
     void request(const uint8_t *p, unsigned size) {
         if (size != 60 || __builtin_memcmp(p, "\x02\x4b\x37\x30\x55\x02", 6) ||
             (p[6] & 1) || __builtin_memcmp(p+12, "\x88\xb5K70D", 6) ||
-            p[18] < 1 || p[18] > 9 || p[19]) { ++bad; return; }
+            p[18] < 1 || p[18] > lastCommand || p[19]) { ++bad; return; }
         ++rx;
         cancel();
         command = p[18];

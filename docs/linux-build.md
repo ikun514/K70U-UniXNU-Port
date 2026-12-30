@@ -666,6 +666,14 @@ F46al 之后新增 6 条只读 `console` 命令，需要包含新回包逻辑的
 
 [参考 G610 的 GPU 路径](https://github.com/lizi600jin/hakios-xaga/blob/main/docs/GPU.md)可用于划分 CSF、用户客户端、PanVK 和 Metal 测试。另见 [UniXNU 图形移植说明](https://github.com/UniXNU/LLM-Docs)。需在本机独立验证供电、GPU 地址空间、固件握手、队列完成和像素回读。以上 Android 清单不代表 XNU 已接管这些外设。
 
+### MT6989 只读板级查询
+
+构建时追加 `--lab-meters` 与 `--lab-ecm`，可在 USB 控制台按需读取以下固定字段。测试程序为 `kits/rothko/test_meters.cpp`。未启用板级查询的旧镜像不会响应这些命令。
+
+- `mfg` 读取 SPM 的 MFG0_PWR_CON，输出两位供电确认、两位请求、隔离与时钟禁止位。[MT6989 寄存器表](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/mediatek/gpufreq/v2/include/gpufreq_reg_mt6989.h)给出基址。未读 GPU 或 MFG RPC 域。
+- `cpu0`、`cpu4`、`cpu7` 查询三个固件域的首档、使能、请求和状态。请求值不能用于推断实际运行频率。
+- `lvts0` 至 `lvts3` 各返回一个 MCU 控制器的四组 MSR 低 17 位，保留有效位。未设置传感器、时钟或温度阈值。
+
 ### MT6989 LVTS 标定回放
 
 `kits/rothko/Lvts.h` 按实机设备树的 AP、MCU、APU、GPU 顺序返回资源索引和测量偏移。参考 [MT6989 LVTS 驱动](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/thermal/mediatek/soc_temp_lvts.c) 的传感器顺序及 v2 公式。9 个控制器与 32 个通道的顺序不同，AP 校准索引为 24–31，APU 第二控制器仅启用通道 1。高温标定模式只影响前两个 MCU 控制器。换算要求有效位、非零采样和标定参数，返回毫摄氏度。
