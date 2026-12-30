@@ -6,10 +6,10 @@ import boot_trace
 from strict_fileset import require
 
 MIB = 1 << 20
-SPANS = (2560, 2816)
+SPANS = {2560: 0x220000000, 2816: 0x220000000, 6208: 0x2f4000000}
 
 # RothkoWindow.h exports two ranges. DarwinBoot leaves the DRAMC gap alone.
-FLOOR, LIMIT = 0x16c000000, 0x220000000
+FLOOR = 0x16c000000
 GAP, RESUME = 0x1be000000, 0x1c2000000
 
 
@@ -33,7 +33,7 @@ def check(raw, window_mib=2560):
     end = start + size
     require(span["measured"] == 1 and size == window_mib * MIB and
             start % 4096 == 0 and FLOOR <= start <= FLOOR + 32 * MIB and
-            start < GAP < RESUME < end <= LIMIT,
+            start < GAP < RESUME < end <= SPANS[window_mib],
             "unexpected placement or window size")
     require(events["EFIHOLE"] == [dict(index=0, base=GAP, bytes=RESUME-GAP)],
             "unexpected firmware exclusion list")

@@ -1,4 +1,4 @@
-"""Synthetic F44 pmsg fixtures for the e759131 window check."""
+"""Synthetic F44 pmsg fixtures for the high window check."""
 import unittest
 import zlib
 
@@ -29,6 +29,18 @@ class MemoryWindow(unittest.TestCase):
             check(valid)
         with self.assertRaises(ValueError):
             check(seal(BOOT), 2816)
+
+    def test_six_gib(self):
+        span = BOOT.replace(b"0xa0000000", b"0x184000000")
+        valid = span.replace(b"0x9c000000", b"0x180000000")
+        self.assertIn("max=6144 MiB", check(seal(valid), 6208))
+        for raw in (span, valid.replace(b"0x180000000", b"0x80000000"),
+                    valid.replace(HOLE, b""), valid + HOLE,
+                    valid.replace(b"0x184000000", b"0x84000000")):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                check(seal(raw), 6208)
+        with self.assertRaises(ValueError):
+            check(seal(valid), 2816)
 
     def test_bad_envelope(self):
         for raw in [BOOT, seal(START + BOOT), seal(BOOT) + b"x",

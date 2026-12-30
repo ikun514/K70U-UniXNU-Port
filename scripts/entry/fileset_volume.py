@@ -82,7 +82,7 @@ def app_disk(manifest):
 
 SPAN_MIB = 2560
 SPAN_FD = "e759131"
-SPAN_FIRMWARE = {SPAN_MIB: SPAN_FD, 2816: "ae66897"}
+SPAN_FIRMWARE = {SPAN_MIB: SPAN_FD, 2816: "ae66897", 6208: "aa80428"}
 WINDOW_MIB = (384, 512, *SPAN_FIRMWARE)
 
 
@@ -264,7 +264,7 @@ def main():
     cli.add_argument("--lab-dram-12g", action="store_true",
                      help="use the measured 12 GiB DRAM extent for the F46 SMP lab window")
     cli.add_argument("--window-mib", type=int, choices=WINDOW_MIB,
-                     help="384/512 contiguous or 2560/2816 with the 12 GiB board span firmware")
+                     help="384/512 contiguous or 2560/2816/6208 with the 12 GiB board span firmware")
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--f44", action="store_true",
                       help="F44 owner-trusted media with PID 1 cache and syscall diagnostics")
@@ -342,8 +342,8 @@ def main():
     tag = next((t for t in TAGS[1:] if getattr(args, t.lower())), "F01")
     version = "966c370" if tag in SPARSE_TAGS else "3e0d77d"
     span = args.window_mib in SPAN_FIRMWARE
-    if args.window_mib == 2816:
-        require(args.lab_dram_12g, "2816 MiB needs the full 12 GiB DRAM description")
+    if args.window_mib in (2816, 6208):
+        require(args.lab_dram_12g, f"{args.window_mib} MiB needs the full 12 GiB DRAM description")
     cores = 2 if args.dual_core else args.cpus
     if args.lab_dram_12g:
         require(cores, "12 GiB lab description requires the SMP profile")

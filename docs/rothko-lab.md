@@ -1765,3 +1765,11 @@ df5c7f6，K70U-F46bq/boot.lab.bin，24B156、ae66897、--lab-dram-12g。18 份 I
 - `0047-var-root-owner.patch` 在挂载已核验的 Data 卷后，仅当 `/private/var` 属于该卷且属主非 `0:0` 时将其修正为 `0:0`（不改权限位、不放宽 Dropbear 校验）。首轮 **F46bq** 实证 `SSHLOAD step=7 error=0 detail=1001`，重启后 `sdc93` 根目录确认持久化为 `owner=0 group=0 mode=0o40755`，`server.log` 不再出现属主告警。首轮宿主测试脚本误调用 `k.fingerprint.hex()`（Paramiko `fingerprint` 为 `str`），未发起公钥认证；窗口 120.035101 秒、CRC 正确、严格八核 29 组通过，`MCOMMIT` 47 个连续间隔中位数 **114.198 ms**，ECM in=73 out=162 drops=0 bad=0。
 - **F46bq-r2**（复用同一 `boot_b`，未重编未重刷，仅修复宿主测试脚本）：启动后 **97.6 秒** 一次通过 Ed25519 主机密钥验证与 `mobile` 公钥登录，通过 `/bin/sh`（`mksh`）执行命令返回 **`EXIT=0`、`stderr` 为空**。实测输出确认 `user=mobile home=/var/mobile shell=/bin/sh pwd=/private/var/mobile`，`/dev/disk7s1`（`2.0Gi`，已用 `1.1Gi`，可用 `936Mi`）及全部 4 个只读联合挂载（`/bin`、`/usr/libexec`、`/System/Library/LaunchDaemons`、`/System/Library/xpc`）均正常可见，`/bin/df -h` 与 `/bin/ps` 正常执行。保留日志同时捕获 `SSHLCOK pid=96 slot=1`（`dropbear`）与 `SSHLCOK pid=175 slot=2`（`/bin/sh`），`SSHEXIT status=0`。
 - F46bq-r2 窗口 120.039144 秒，CRC 正确（`pmsg46bq-r2.raw` 85,983 字节），严格八核 29 组通过，`ACTIVE=13`（max_gap 10.116991 秒），`MCOMMIT` 47 个连续间隔中位数 133.070 ms，Setup PID 306 存活至窗口结束，ECM in=38 out=61 drops=0 bad=0，K70PAN/K70DAT/KSTATE/APPFAULT/APPTRAP/VMERR/VRERR/BIOERR/UTPEND 均为零，无 NOSPACE。唯一 UFSERR 为早期 GPT LBA 1 的 `0x60102`（已恢复）。Android A 350 秒就绪，Enforcing，`boot_b` 完整回读一致，Data 12 个有效检查点，事务号 5906 → 6260。云机 `k70u-f46a-1229` 已确认 `TERMINATED`，磁盘保留。
+
+### F46br 高地址扩容的交接约束
+
+目标为 24B156，复用 F46bq 的内核、持久 Data 和 SSH 参数。固件 [aa80428](https://github.com/ikun514/Silicium-Rothko/commit/aa8042806275d5f56a20b8f8fdca2e15c1392d36) 配合 6208 MiB 窗口。以下为上机前检查。
+
+- Android A 实机 FDT 的 DRAM 为 [0x40000000,0x340000000)，reserve map 为空。小端 mblock_info 长 22552 字节，31 个空闲段，序号 28、29 分别为 [0xfffff000,0x1bfffe000) 和 [0x1c0000000,0x33d600000)。与 /proc/iomem 取交集后，第一段只取 0x16c000000 以上，避开低端的内核、CMA 和设备保留。第二段到 0x2f4000000 为止，低于高端首个嵌套保留 0x32d310000。四个动态池的 alloc-ranges 均结束于 0x140000000 或以下。
+- 发布前同时检查两段 mblock 空闲覆盖、rank、静态 reg、动态 alloc-ranges 和 GCD NonExistent。只在高窗口路径按 WB 映射并发布。DarwinBoot e27fa7b 每次 DescribeWindow 都复核排除表，只接受 [0x1be000000,0x1c2000000) 一个空洞。保留原低地址 UEFI 表。F44 实际使用的 RothkoUfsEngine 检查 36 位 DMA 和 DRAMC 边界，独立 NativeMtkUfs 的旧容量常量未用于此路径。
+- 主机通过 test_memory_window.py 五项检查，包括超过 32 位的长度、截断和错误排除表。旧 F46bq-r2 回放仍为 2752 MiB。实机需以 check_memory_window.py PMSG --window-mib 6208、严格八核检查和 Data 复开为准。
