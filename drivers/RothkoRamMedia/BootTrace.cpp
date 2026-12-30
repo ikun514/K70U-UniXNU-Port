@@ -268,6 +268,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "CPUS")) {
         static unsigned summaries;
         if (next(summaries) > 72) return 0;
+    } else if (same(kind, "CPUVOTE")) {
+        static unsigned votes;
+        if (next(votes) > 4) return 0;
     } else if (same(kind, "CORECHECK")) {
         static unsigned checks;
         if (a >= 8 || next(checks) > 8) return 0;

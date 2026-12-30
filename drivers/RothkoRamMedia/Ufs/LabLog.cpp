@@ -211,6 +211,17 @@ extern "C" void rothkoAppendLabRecord(const char *record)
 static Rothko::LabSamples labSamples{};
 #if defined(ROTHKO_LAB_METERS)
 #include "BoardMeters.h"
+#if defined(ROTHKO_LAB_CPU_STEP)
+#include "CpuStep.h"
+struct CpuVotes {
+    const volatile uint32_t *support;
+    volatile uint32_t *votes;
+    bool ready() const { return votes && support && support[0x474/4] == 0xabcd0001; }
+    unsigned read(unsigned i) const { return votes[0x200/4+i]; }
+    void write(unsigned i, unsigned value) { votes[0x200/4+i] = value; }
+    void fence() { __asm__ volatile("dsb sy" ::: "memory"); }
+};
+#endif
 static Rothko::BoardMeters meters{};
 #if defined(ROTHKO_LAB_GPUEB)
 namespace {
@@ -936,6 +947,12 @@ static void ecmWorker(void *, wait_result_t)
         return reinterpret_cast<const volatile uint32_t *>(ml_io_map(address, 4096));
     });
 #endif
+#if defined(ROTHKO_LAB_CPU_STEP)
+    Rothko::CpuStep trial{};
+    CpuVotes bus{reinterpret_cast<const volatile uint32_t *>(ml_io_map(0x0c0de000, 4096)),
+                 reinterpret_cast<volatile uint32_t *>(ml_io_map(0x0c068000, 4096))};
+    unsigned lastPhase = ~0u;
+#endif
     auto *image = static_cast<uint8_t *>(IOMalloc(2 * Ecm::bytes));
     if (image) setPreview(reinterpret_cast<uint16_t *>(image + Ecm::bytes));
     const auto begin = rothkoTraceUsec();
@@ -945,6 +962,18 @@ static void ecmWorker(void *, wait_result_t)
 #endif
     while (__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) && !frozen()) {
         const auto start = rothkoTraceUsec();
+#if defined(ROTHKO_LAB_CPU_STEP)
+        if (!trial.done && start-begin >= 3000000 && start-begin >= trial.next) {
+            trial.tick(bus, meters.cpu, meters.mcu, start-begin, timedPilot());
+            if (trial.phase != lastPhase) {
+                const bool scaling = meters.cpu && meters.cpu[0x81c/4];
+                const auto mode = unsigned(scaling) | (unsigned(bus.ready()) << 1);
+                const unsigned v = bus.ready() ? bus.read(4) : 0;
+                rothkoTrace35("CPUVOTE", trial.phase, mode, v <= 132 ? v : 255);
+                lastPhase = trial.phase;
+            }
+        }
+#endif
 #if defined(ROTHKO_LAB_GPUEB)
         if (!gpuBus.attempted && start-begin >= 45000000 && timedPilot()) gpuBus.start(start);
         if (gpuBus.exchange.phase == G::Phase::waiting)
@@ -1012,6 +1041,9 @@ static void ecmWorker(void *, wait_result_t)
         }
         IOSleep(1);
     }
+#if defined(ROTHKO_LAB_CPU_STEP)
+    if (trial.active) trial.stop(bus, 9);
+#endif
     setPreview(nullptr);
     if (image) IOFree(image, 2 * Ecm::bytes);
     thread_terminate(current_thread());

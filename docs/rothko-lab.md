@@ -1791,3 +1791,11 @@ F46bn 物理入口、交接、提交后和晚期的 DBG6/7 均为 0x01000008 / 1
 porting.toml 同步 F46bn 八核各自的 PAC 往返、PMU 短采样、16 路 LVTS 和 F46bq-r2 的 Data、USB 登录证据。未改变 SSH 启动或认证策略。F46an 三域请求除以 26000 恰为 39、27、49，接近后续微秒级计数估计。Android A 的 mtk-cpufreq-hw 策略为 CPU 0–3、4–6、7，最高表项分别为 2000、2850、3400 MHz。现有 F44 构建未启用 InputProbe 的旧固定请求。对照 [MT6989 cpufreq](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/cpufreq/mediatek-cpufreq-hw_main.c) 和 [FDVFS](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/cpufreq/mediatek-cpufreq-hw_fdvfs.c)，须区分索引、kHz 和逐核 26 MHz 票值。只看 LUT 首项或请求回读都不能判定实际工作点。
 
 后续保持 24B156，先用 CSF 固定小图逐行核验，再将提交、完成栅栏、缓存清理和电源引用分开验证。NativeMetal AIR → NIR 前端先对齐常量和资源布局，再接 Mesa Valhall 指令及 CSF 队列，最后做 IOSurface 格式、行距、所有权、同步与 CPU 回退。人工验收集中在画面实际刷新与调光、音量键和电源键单次按下/松开、屏幕轻扫与触点坐标。USB 截屏只能证明提交的源图像。
+
+### F46br 返回与 CPU4–6 受限试验设计
+
+F46br 第 557 秒 ADB 恢复，第 573 秒 Android A Enforcing 就绪，boot_b 全部回读一致。pmsg 96 字节，F44 起点数 0，无 EFISPAN，不能计入有效扩容。Data 的 marker、NXSB、UUID 通过，12 个有效检查点，xid 仍为 6260，五项对象和内容一致。再次从 Android A 读取有效 FDT，确认 fdvfs 三段资源和所有静态、动态保留范围。
+
+增加 --lab-cpu-step，仅用于此机的 120 秒核心采样路径。CPU4–6 的 PERF_STATE 须为 702000 kHz，硬件状态 3，LUT 包含 1200 MHz，CSRAM scaling 与 FDVFS 支持均开启，三票原值均为 27 才请求 47 个 26 MHz 单位。保持 CCI、电源、使能、PLL、电压及温控配置不变。每 250 ms 读取 16 路 MCU LVTS，连续 9 次有效并确认有更新才允许试验。本机四组 golden 均为 61、系数上界 224000，使用保守原始值范围 15000–18000。采样异常、两秒全组不变、票值被其他方更改或工作线程第 155 秒退出投票，只恢复仍等于试验值的票。
+
+CPUVOTE mode 的位 0 和 1 分别代表频率模式、FDVFS 魔数，vote4 只报告有限范围内的 CPU4 票。phase 0 等待，1 已请求，2 模式不满足，3 域不匹配，4 温度样本不符，5 数据不变，6 LUT 或旧请求不匹配，7 初始票不匹配，8 外部变化，9 结束。主机 test_cpu_step.cpp 覆盖 12 条路径。实际频率看独立 CORECHECK 采样。
