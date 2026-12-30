@@ -116,6 +116,10 @@ struct GpuIdTrial {
                 idleResult = power.result;
                 if (!ok || bus.shared[0x2c/4]) { state = badReply; return; }
                 state = release;
+#if defined(ROTHKO_LAB_MCU)
+                // Make the IDLE acknowledgement observable before POWER_OFF.
+                return;
+#endif
             } else if (state == waitActive) {
                 activeResult = power.result;
                 if (phase != Phase::completed) { state = badReply; return; }
@@ -169,8 +173,14 @@ struct GpuIdTrial {
         }
         if (state == deactivate || state == release) {
             const bool active = state == deactivate;
+            uint64_t settle = 0;
+#if defined(ROTHKO_LAB_MCU)
+            // Keep servicing USB between firmware power transitions.
+            if (activeResult == 1) settle = 500000;
+#endif
+            if (now - since < settle) return;
             if (power.power(bus, now, false, active)) state = active ? waitIdle : waitOff;
-            else if (now-since >= 100000) state = noReply;
+            else if (now - since >= settle + 100000) state = noReply;
         }
     }
 };

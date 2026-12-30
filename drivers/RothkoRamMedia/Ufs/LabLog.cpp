@@ -901,8 +901,20 @@ static void ecmWorker(void *, wait_result_t)
 #endif
             gpuTrial.step(gpuBus, meters, start);
 #if defined(ROTHKO_LAB_MCU)
-            if (prev != gpuTrial.state)
+            if (prev != gpuTrial.state) {
                 mcuMark(30 + unsigned(gpuTrial.state), gpuTrial.power.result);
+                if (gpuTrial.state == Rothko::GpuIdTrial::waitIdle) {
+                    // Sample the mailbox from the always-on GPUEB side only.
+                    // Never dereference the GPU after the idle request.
+                    for (unsigned n = 0; n < 200 && gpuBus.ready(); ++n) {
+                        if (gpuBus.status(G::recv) & G::mask) {
+                            mcuMark(47, gpuBus.load(G::rx+4));
+                            break;
+                        }
+                        IODelay(5);
+                    }
+                }
+            }
 #endif
         }
 #if defined(ROTHKO_LAB_AS0)

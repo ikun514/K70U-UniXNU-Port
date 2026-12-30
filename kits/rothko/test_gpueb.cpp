@@ -97,9 +97,18 @@ static void trial(bool isolated, bool activate) {
     probe.step(bus, meters, 5010);
 #if defined(ROTHKO_LAB_MCU)
     assert(!bus.pending);
-    probe.step(bus, meters, 305010);
-    probe.step(bus, meters, 305011);
-    probe.step(bus, meters, 305012);
+    if (activate) {
+        probe.step(bus, meters, 305010);
+        assert(!bus.pending && probe.state == Rothko::GpuIdTrial::deactivate);
+        probe.step(bus, meters, 505010);
+        assert(bus.pending && probe.state == Rothko::GpuIdTrial::waitIdle);
+        probe.step(bus, meters, 505011);
+        assert(!bus.pending && probe.state == Rothko::GpuIdTrial::release && !probe.idleResult);
+        probe.step(bus, meters, 805011);
+        assert(!bus.pending && bus.shared[7] == 1);
+    }
+    probe.step(bus, meters, 1005011);
+    probe.step(bus, meters, 1005012);
 #else
     probe.step(bus, meters, 5011);
     probe.step(bus, meters, 5012);
@@ -115,7 +124,7 @@ static void trial(bool isolated, bool activate) {
         assert(probe.as0[1] == 6 && probe.as0[3] == 3);
         assert(probe.smmu[0] == 0x80 && probe.smmu[3] == 0x100000);
     } else assert(!probe.present[0] && !probe.features[0] && !probe.as0[3]);
-    probe.step(bus, meters, 305013);
+    probe.step(bus, meters, 1005013);
     assert(!bus.pending && bus.count == (activate ? 4u : 2u) && !bus.shared[7] && !bus.shared[11]);
 }
 

@@ -845,7 +845,7 @@ test_csf 还会在独立的主机分配中准备一个固定的单线程 Valhall
 
 MCUSTEP 50 表示 PING 返回。51 报告队列阶段，52–54 为全局、组和流应答，55 为取出位置，56 为观察到的 shader 就绪掩码，57 为组终止确认。停机清理缓存后，58、59 为写回值低、高字，60 为同步计数低字，61 为最终阶段。阶段 0–7 对应未尝试、布局检查、全局配置、组启动、流执行、取出完成、计算通过和错误。只有实际取出 168 字节、组终止、64 位同步计数等于 1 且读回 0x4b37305543534631，才能进入阶段 6。参考 [Panthor 固件接口](https://codebrowser.dev/linux/linux/drivers/gpu/drm/panthor/panthor_fw.h.html) 和 mtk-dimensity-ios-xnu 的 mali.c。
 
-MCU 试验退出时，27、28 记录 GPU 状态和剩余 shader、tiler 电源状态。关闭这些单元和 L2、确认 AS0 恢复后，42–45 记录软复位前状态、复位中断、复位后状态和 AS0 配置。46 记录返回 GPUEB 之前的调度间隔结束。应继续检查状态 41、33、34 和完整窗口。
+MCU 试验退出时，27、28 记录 GPU 状态和剩余 shader、tiler 电源状态。关闭这些单元和 L2、确认 AS0 恢复后，42–45 记录软复位前状态、复位中断、复位后状态和 AS0 配置。46 记录返回 GPUEB 之前的调度间隔结束。从 F46bc 起，退出激活和关电分别留出 500 毫秒供 USB 继续工作。41 表示已请求退出激活，47 是收到回复时的命令号，32 表示已核对退出应答和激活计数，33 才发送关电请求，34 表示电源计数归零。继续检查完整窗口。
 
 ```sh
 c++ -std=c++17 -Wall -Wextra -Werror kits/rothko/test_csf_submit.cpp -o /tmp/test_csf_submit
