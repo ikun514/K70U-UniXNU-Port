@@ -41,3 +41,4 @@ ios27/0040-activity-reply-and-handoff.patch
 ios27/0041-reopen-data.patch
 ios27/0042-panel-wcomb.patch
 ios27/0043-usb-owner-service.patch
+ios27/0044-usb-service-trace.patch
