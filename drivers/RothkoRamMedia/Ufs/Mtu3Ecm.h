@@ -93,6 +93,9 @@ struct Ecm {
         if (op >= 37 && op <= 45) return true;
 #if defined(ROTHKO_LAB_CSF)
         if (op == 46) return true;
+#if defined(ROTHKO_LAB_AS0)
+        if (op == 47) return true;
+#endif
 #endif
 #endif
 #endif

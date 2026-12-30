@@ -8,6 +8,9 @@
 #include <IOKit/IOBufferMemoryDescriptor.h>
 #include <kern/task.h>
 #include "CsfArena.h"
+#if defined(ROTHKO_LAB_AS0)
+#include "CsfAs0.h"
+#endif
 
 namespace {
 const uint8_t csfBlob[] = {
@@ -16,8 +19,22 @@ const uint8_t csfBlob[] = {
 static_assert(sizeof(csfBlob) == 303104, "unexpected K70U firmware size");
 unsigned csfResult[4]{};
 
-// Run once in the USB worker after returning both GPUEB references.
-// Test CPU-side staging into wired pages only. No cache, GPU or MCU operations.
+#if defined(ROTHKO_LAB_AS0)
+RothkoCsf::As0 asTrial{};
+IOBufferMemoryDescriptor *csfMemory;
+uint64_t csfRoot;
+void cleanToPoc(void *cpu, unsigned length)
+{
+    uint64_t ctr;
+    __asm__ volatile("mrs %0, ctr_el0" : "=r"(ctr));
+    const unsigned stride = 4u << ((ctr >> 16) & 15);
+    for (unsigned i = 0; i < length; i += stride)
+        __asm__ volatile("dc cvac, %0" :: "r"(uintptr_t(cpu)+i) : "memory");
+    __asm__ volatile("dsb sy" ::: "memory");
+}
+#endif
+
+// The worker owns the allocation. Never release pages while AS0 may use them.
 void stageCsf()
 {
     RothkoCsf::Arena arena{};
@@ -37,8 +54,12 @@ void stageCsf()
     const uint64_t pa = mem->getPhysicalSegment(0, &span);
     auto *cpu = static_cast<uint8_t *>(mem->getBytesNoCopy());
     csfResult[0] = 3;
-    // Single test AttrIndx for CPU staging. The tables are never installed.
-    if (arena.stage(cpu, pa, span, [](const RothkoCsf::Segment &) { return 0x14u; })) {
+#if defined(ROTHKO_LAB_AS0)
+    auto attributes = RothkoCsf::As0::attributes;
+#else
+    auto attributes = [](const RothkoCsf::Segment &) { return 0x14u; };
+#endif
+    if (arena.stage(cpu, pa, span, attributes)) {
         csfResult[0] = 4;
         RothkoCsf::Tables tables{reinterpret_cast<RothkoCsf::Tables::Page *>(cpu),
             arena.tables(), arena.tables(), pa, 180};
@@ -48,7 +69,15 @@ void stageCsf()
             if ((desc & RothkoCsf::Tables::pageMask) != pa + offset + verified ||
                 !(desc & RothkoCsf::Tables::xn) || (desc & RothkoCsf::Tables::ro)) break;
         }
-        if (verified == length) csfResult[0] = 5;
+        if (verified == length) {
+            csfResult[0] = 5;
+#if defined(ROTHKO_LAB_AS0)
+            cleanToPoc(cpu, arena.bytes());
+            csfRoot = pa;
+            csfMemory = mem;
+            return;
+#endif
+        }
         __builtin_memset(cpu, 0, arena.bytes());
     }
     mem->release();
@@ -153,6 +182,21 @@ struct GpuStatusBus {
     void signal(unsigned off, uint32_t bits) { irq[off/4] = bits; barrier(); }
     static void barrier() { __asm__ volatile("dsb sy" ::: "memory"); }
 
+#if defined(ROTHKO_LAB_AS0)
+    void roundTrip() {
+        if (!csfMemory || !ready() || shared[0x1c/4] != 1 || shared[0x2c/4] != 1) return;
+        struct Registers {
+            bool idle() const { return !meters.mali[0x700/4] && !meters.mali[0x704/4]; }
+            uint32_t read(unsigned offset) const { return meters.asPage[offset/4]; }
+            void write(unsigned offset, uint32_t data) {
+                const_cast<volatile uint32_t *>(meters.asPage)[offset/4] = data;
+            }
+            void barrier() { __asm__ volatile("dsb sy" ::: "memory"); }
+            void delay() { IODelay(1); }
+        } registers;
+        asTrial.run(registers, csfRoot);
+    }
+#endif
     // Single owner: the lab worker, independently of any USB request.
     void start(uint64_t now) {
         attempted = true;
@@ -538,6 +582,13 @@ static void answer(Ecm &e, uint8_t *image)
 #if defined(ROTHKO_LAB_GPUEB)
 #if defined(ROTHKO_LAB_GPU_ID)
 #if defined(ROTHKO_LAB_CSF)
+#if defined(ROTHKO_LAB_AS0)
+        } else if (e.command == 47) {
+            Ecm::store(e.reply+44, asTrial.phase | (asTrial.pinned ? 256u : 0u));
+            Ecm::store(e.reply+48, asTrial.checks);
+            Ecm::store(e.reply+52, asTrial.observed);
+            Ecm::store(e.reply+56, asTrial.faults);
+#endif
         } else if (e.command == 46) {
             __builtin_memcpy(e.reply+44, csfResult, 16);
 #endif
@@ -613,7 +664,17 @@ static void ecmWorker(void *, wait_result_t)
 #if defined(ROTHKO_LAB_GPU_ID)
         if (start-begin >= 60000000 && gpuBus.attempted)
             gpuTrial.step(gpuBus, meters, start);
-#if defined(ROTHKO_LAB_CSF)
+#if defined(ROTHKO_LAB_AS0)
+        if (!csfResult[0] && gpuBus.exchange.phase == G::Phase::completed &&
+            gpuTrial.state == Rothko::GpuIdTrial::idle) stageCsf();
+        if (csfMemory && !asTrial.pinned && gpuTrial.state >= Rothko::GpuIdTrial::finished &&
+            gpuTrial.state <= Rothko::GpuIdTrial::badReply) {
+            __builtin_memset(csfMemory->getBytesNoCopy(), 0, csfResult[1]);
+            csfMemory->release();
+            csfMemory = nullptr;
+            csfRoot = 0;
+        }
+#elif defined(ROTHKO_LAB_CSF)
         if (!csfResult[0] && gpuTrial.state == Rothko::GpuIdTrial::finished && gpuTrial.as0[3] == 2)
             stageCsf();
 #endif

@@ -149,8 +149,15 @@ struct GpuIdTrial {
             if (meters.gpuPath(path) && meters.read(20, id) && clocks[3] == 1) {
                 meters.capabilities(present, features);
                 if (features[0] == 0x2830 && (features[1] & 1) &&
-                    features[2] == 0x04200412 && !features[3])
+                    features[2] == 0x04200412 && !features[3]) {
                     meters.translation(as0, smmu);
+#if defined(ROTHKO_LAB_AS0)
+                    if (id[0] == 0xc8700008 && activeResult == 1 && !id[1] && !id[2] && !id[3] &&
+                        as0[3] == 2 && !as0[0] && as0[1] == 1 && !as0[2] &&
+                        smmu[0] == 0x080f363f && !smmu[1] && !smmu[2] && !smmu[3])
+                        bus.roundTrip();
+#endif
+                }
             }
             since = now;
             state = activeResult != ~0u ? deactivate : release;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 #include "CsfArena.h"
+#include "CsfAs0.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -70,6 +71,18 @@ static void walk(const Layout &layout, const uint8_t *blob, unsigned size) {
     assert(!memcmp(arena + capacity*pageSize, backing, pageIndex*pageSize));
     for (unsigned n = (capacity+pageIndex)*pageSize; n < plan.bytes(); ++n) assert(!arena[n]);
     printf("contiguous_bytes=%u xnu_pages=%u\n", plan.bytes(), plan.bytes()/16384);
+    assert(plan.stage(arena, tables.base, plan.bytes(), As0::attributes));
+    Tables staged{reinterpret_cast<Tables::Page *>(arena), capacity, capacity, tables.base, pageIndex};
+    for (unsigned i = 0; i < layout.count; ++i) {
+        const auto &s = layout.segments[i];
+        for (unsigned j = 0; j < s.pages(); ++j) {
+            const auto desc = staged.lookup(s.start + j*pageSize);
+            if (s.secure()) { assert(!desc); continue; }
+            const auto slot = (desc >> 2) & 7;
+            assert(slot < 2 && ((As0::memattr >> (slot*8)) & 255) ==
+                   ((s.flags & 24) == 8 ? 0x88 : 0x4c));
+        }
+    }
     --tables.capacity;
     assert(!tables.build(layout, attributes) && !tables.lookup(0x800000));
     tables.base = Tables::limit - pageSize;

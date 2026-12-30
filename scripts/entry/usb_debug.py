@@ -23,7 +23,7 @@ OPS = {"ping": 1, "status": 2, "screen": 3, "spring": 4, "backboard": 5,
        "gpupath": 19, "gpu": 20, "volup": 21,
        "faults": 22, "ioerrors": 23, "progress": 24, "gpueb": 25, "firstio": 26, "gpustatus": 35, "gpuclock": 36,
        "gpupower": 37, "gpuid": 38, "gpuisolation": 39, "gpuactive": 40, "gpupeak": 41,
-       "gpupresent": 42, "gpummu": 43, "gpuas0": 44, "gpusmmu": 45, "csfstage": 46,
+       "gpupresent": 42, "gpummu": 43, "gpuas0": 44, "gpusmmu": 45, "csfstage": 46, "as0trial": 47,
        **{f"core{i}": 27+i for i in range(8)}}
 P, U, B = ct.c_void_p, ct.c_uint32, ct.c_ubyte
 
@@ -321,6 +321,10 @@ def execute(link, name, output=None, cal=None):
         call, meta, timer, sgi = payload
         detail = (f" sample={call} cores={meta >> 24} step={(meta >> 8) & 255}"
                   f" fail={meta & 255} timer={timer} sgi={sgi}") if meta else " pending"
+    if name == "as0trial":
+        state, checks, config, faults = payload
+        detail = (f" phase={state & 255} pinned={state >> 8} checks={checks:#x}"
+                  f" transcfg={config:#x} faults={faults:#x}")
     if name == "csfstage":
         detail = " stage={} allocation={} shared_offset={} shared_bytes={}".format(*payload)
     if name == "gpuas0":

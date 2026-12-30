@@ -816,3 +816,11 @@ F46av 在同一激活窗口内检查 MMU_FEATURES、AS_PRESENT 的第 0 位、CS
 在电源试验结束且 AS0 快照未发现页表后，USB 工作线程分配一块连续内存。只在 CPU 上生成页表和装载普通页，复查 12 个共享页的地址及读写和禁止执行属性，再清零并归还内存。不会安装页表或启动 MCU。csfstage 返回阶段、分配字节数、共享区相对偏移和长度。阶段 0 表示未执行，1 表示布局未匹配，2 表示分配失败，3 表示连续范围或装载检查失败，4 表示共享映射核对失败，5 表示检查通过。
 
 --lab-meters 首次采集多核快照后，SMPTICK 记录各核最近一次处理 IPI 后的 CNTV_CTL_EL0 低三位及 CNTV_TVAL_EL0 有符号剩余计数。按 CPU 和 sgi 判断采样是否更新。禁用时不解释剩余值。快照仅描述采样瞬间，不能证明两次 IPI 之间的状态。check_smp.py 继续严格检查末两组计数。
+
+### AS0 空闲绑定试验
+
+--lab-as0 依赖 --lab-csf。启用后在激活 GPU 前准备连续内存，采用 [Panthor 的地址空间配置](https://codebrowser.dev/linux/linux/drivers/gpu/drm/panthor/panthor_mmu.c.html) 中的 48 位 VA、4 KiB 页和非一致性设备路径。参考 [固件段映射](https://codebrowser.dev/linux/linux/drivers/gpu/drm/panthor/panthor_fw.c.html)，仅 cached 使用 WB 槽 0，其余普通页含共享区先用 NC 槽 1。CPU 逐行执行 DC CVAC，再执行 DSB SY。没有调整 MFG SMMU、时钟或中断。
+
+在固件激活期间且 MCU 关闭时，用 AS0 的 UPDATE 命令临时绑定页表并读回，然后恢复原来未映射的状态。这个流程只适用于没有 GPU 客户端的首次上电。若不能确认解绑，内存保留至重启。不能用于正在运行的 MCU 或已有 GPU 作业的页表切换。
+
+USB 的 as0trial 返回 phase、pinned、checks、transcfg 和 faults。phase 的 0 至 8 依次为未执行、初态不符、更新中、更新超时、读回不符、恢复中、恢复失败、完成、采到故障。checks 位 0 至 3 依次表示页表地址匹配、内存属性匹配、转换配置匹配、原状态恢复。寄存器回读不能证明 GPU 读取了页表。主机测试见 kits/rothko/test_as0.cpp 和 test_csf.cpp。
