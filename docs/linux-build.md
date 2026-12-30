@@ -926,9 +926,9 @@ python kits/rothko/ssh/package.py --server "$SERVER" --shell "$SHELL_BIN" \
   --public-key "$CLIENT_PUB" --cache "$LAUNCHD_CACHE" --output "$USB_PACKAGE"
 ```
 
-在启用 --lab-ip、--lab-varstore 和 --fast-reset 的定时实验中，内核构建和 fileset_volume.py 都需传同一份 --lab-ssh "$USB_PACKAGE"。工具检查原有任务集、服务参数和签名页，向实验信任缓存追加独立模块。原始三个模块和系统卷保持不变。0043 将六个文件放在 Data 的 ngpu 下，创建三个只读联合挂载。服务使用 mobile 身份、USB 专用地址和端口 2222，禁用密码、root 登录和转发。主机密钥保留在 Data 的 db/rothko-ssh/keys。首次连接需独立核对设备主机公钥，连接时保持严格校验。切换 WinUSB 客户端前先释放原会话。
+在启用 --lab-ip、--lab-varstore 和 --fast-reset 的定时实验中，内核构建和 fileset_volume.py 都需传同一份 --lab-ssh "$USB_PACKAGE"。工具检查原有任务集、服务参数和签名页，向实验信任缓存追加独立模块。原始三个模块和系统卷保持不变。0043 将六个文件放在 Data 的 ngpu 下，创建四个只读联合挂载。从 F46bl 开始，须用新版 package.py 重新打包，Program 和首参数均为 /usr/libexec/dropbear。原服务端、shell 和客户端公钥可以复用。服务使用 mobile 身份、USB 专用地址和端口 2222，禁用密码、root 登录和转发。主机密钥保留在 Data 的 db/rothko-ssh/keys。首次连接需独立核对设备主机公钥，连接时保持严格校验。切换 WinUSB 客户端前先释放原会话。
 
-SSHLOAD 第 2 步的 detail 为本次写入文件数，复用现有文件时可以为零。第 3–5 步检查 /bin、LaunchDaemons 和 xpc。SSHLOOK 的 1、2、3 分别表示 PID 1 查找服务、日志和任务缓存。SSHSTART 记录 posix_spawn 返回时到达的阶段，1 为匹配路径，2 为取得子进程，3 为尝试激活映像，4 为映像激活返回零。结合 error、SSHEXIT 和实际 SSH 握手判断登录结果。不会记录用户参数或密钥。
+SSHLOAD 第 2 步的 detail 为本次写入文件数，复用现有文件时可以为零。F46bl 起第 3–6 步依次检查 /bin、/usr/libexec、LaunchDaemons 和 xpc。第 4 步要求原有 launchd_cache_loader 与新增 dropbear 同时可见，失败时不发布新任务缓存。SSHLOOK 的 1、2、3 分别表示 PID 1 查找服务、日志和任务缓存。SSHSTART 记录 posix_spawn 返回时到达的阶段，1 为匹配路径，2 为取得子进程，3 为尝试激活映像，4 为映像激活返回零。结合 error、SSHEXIT 和实际 SSH 握手判断登录结果。不会记录用户参数或密钥。
 
 ### N12 实体键
 

@@ -1538,7 +1538,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
-  "The optional SSH patch preserves the original package and observes activation by xpcproxy.",
+  "F46bl adds a read-only /usr/libexec union before publishing the launch cache. Rebuild the private addon to select /usr/libexec/dropbear. The server, shell, authorized key and trust module format are unchanged.",
   "The timed builder stages the N12 panel extension under an explicit option. The default build retains the existing frame trigger.",
   "The iPhone Linux builder selects the lab archive and optional HID and USB owner inputs. F46bi passed strict prelink. The default package.sh path is still unavailable.",
   "Include 0041 to preserve existing Data directories and DarwinDirectory recordStore when reopening the same provider.",

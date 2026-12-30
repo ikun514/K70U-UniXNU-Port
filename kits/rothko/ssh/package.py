@@ -44,7 +44,7 @@ def service():
     sys.path.insert(0, str(ROOT / "scripts/entry"))
     from usb_debug import PEER
     key = "/System/Library/LaunchDaemons/" + LABEL + ".plist"
-    exe = BASE + "/bin/dropbear"
+    exe = "/usr/libexec/dropbear"
     job = dict(Label=LABEL, Program=exe, UserName="mobile", GroupName="mobile",
                ProgramArguments=[exe, "-F", "-w", "-R", "-p", socket.inet_ntoa(PEER) + ":2222",
                                  "-D", BASE + "/auth", "-P", STATE + "/dropbear.pid"],

@@ -15,8 +15,8 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 +#if defined(ROTHKO_SSH_ADDON)
 +	/* xpcproxy may exec the owner job itself. Only match fixed names
 +	 * from exec_save_path, without printing the path or arguments. */
-+	if (!strcmp(excpath, "/private/var/ngpu/bin/dropbear") ||
-+	    !strcmp(excpath, "/var/ngpu/bin/dropbear")) usb_image = 1;
++	if (!strcmp(excpath, "/usr/libexec/dropbear"))
++		usb_image = 1;
 +#endif
  #endif
 
@@ -60,7 +60,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 +	/* Diagnostic only. Never use the sample for path selection or policy. */
 +	unsigned usb_step = 0, usb_child = 0;
 +	if (proc_getpid(p) == 1 || !strncmp(p->p_comm, "xpcproxy", sizeof(p->p_comm))) {
-+		static const char service[] = "/private/var/ngpu/bin/dropbear";
++		static const char service[] = "/usr/libexec/dropbear";
 +		char sample[sizeof(service)];
 +		size_t copied = 0;
 +		if (!copyinstr(uap->path, sample, sizeof(sample), &copied) && copied == sizeof(service) && !strcmp(sample, service))

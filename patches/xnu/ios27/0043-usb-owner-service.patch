@@ -17,7 +17,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 +#if defined(XNU_OWNER_DATA_MOUNT) && XNU_OWNER_DATA_MOUNT
  /* The OS cryptex where iPadOS looks for it. The root volume's entries for cryptex content are links into /System/Cryptexes/OS, which
   * leads to /private/preboot/Cryptexes/OS; WebKit's processes are ExtensionKit extensions reached that way
-@@ -9260,4 +9266,67 @@
+@@ -9260,4 +9266,69 @@
  }
 
 +#if defined(ROTHKO_SSH_ADDON)
@@ -61,11 +61,13 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 +	rothkoTrace35("SSHLOAD", 2, err, native_gpu_addon_written);
 +	if (err) return;
 +
-+	// Keep the original job cache visible if either prerequisite fails.
++	// Keep the original job cache visible if any prerequisite fails.
 +	static const struct {
 +		const char *source, *point, *existing, *added;
 +	} views[] = {
 +		{"/private/var/ngpu/shbin", "/bin", "/bin/ps", "/bin/sh"},
++		{"/private/var/ngpu/bin", "/usr/libexec",
++		    "/usr/libexec/launchd_cache_loader", "/usr/libexec/dropbear"},
 +		{"/private/var/ngpu/daemons", "/System/Library/LaunchDaemons",
 +		    "/System/Library/LaunchDaemons/com.apple.backboardd.plist",
 +		    "/System/Library/LaunchDaemons/org.unixnu.rothko.dropbear.plist"},
@@ -85,7 +87,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 +
  static int
  rothko_var_store(proc_t p, mount_t mp, const char *path, vnode_t src)
-@@ -9410,4 +9479,7 @@
+@@ -9410,4 +9481,7 @@
  	err = source_error ? source_error : rothko_var_store(p, mp, store, src);
  	if (!err) *stage = 8;
 +#if defined(ROTHKO_SSH_ADDON)

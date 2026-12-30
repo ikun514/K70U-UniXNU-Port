@@ -334,7 +334,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 #if defined(ROTHKO_USB_SERVER)
     } else if (same(kind, "SSHLOAD")) {
         static unsigned mounts;
-        if (next(mounts) > 5) return 0;
+        if (next(mounts) > 6) return 0;
     } else if (same(kind, "SSHSTART") || same(kind, "SSHIMAGE") || same(kind, "SSHEXIT") || same(kind, "SSHLOOK")) {
         static unsigned jobs;
         if (next(jobs) > 96) return 0;
@@ -775,7 +775,7 @@ extern "C" void rothkoLookupClass(const char *path)
     if (!rest) return;
     unsigned group = 0;
 #if defined(ROTHKO_USB_SERVER)
-    unsigned probe = same(rest, "var/ngpu/bin/dropbear") ? 1 :
+    unsigned probe = same(rest, "usr/libexec/dropbear") ? 1 :
         same(rest, "var/db/rothko-ssh/keys/server.log") ? 2 :
         same(rest, "System/Library/xpc/launchd.plist") ? 3 : 0;
     if (probe) rothkoTrace35("SSHLOOK", probe, current(calls), rothkoTraceUsec());
