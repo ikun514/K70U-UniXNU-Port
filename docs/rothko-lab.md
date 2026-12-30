@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46bg](#f46bg-主层映射与双层属性实测)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46bh](#f46bh-usb-登录服务部署与默认显示路径)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1648,3 +1648,11 @@ e5c5a1c，K70U-F46bg/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - 用 window_summary.py 按相邻成功非黑提交统计，排除到达帧执行 MREAD 的间隔。前 24 帧中旧路径和直写各 10 个间隔，中位数为 140.634 和 143.628 毫秒。改映射后这组样本没有显示直写更快。第 25–48 帧均直写，24 个间隔中位数从 F46bf 的 240.811 降到 133.616 毫秒，跨启动缩短约 45%。回读四次均一致。首帧 143.737 秒，前 48 帧及第 128 帧非黑，均为 pulse=5，表示发脉冲后仍忙。最后 USB 帧号 166。以上是提交时间，未验证物理刷新率或手势延迟。
 - G720 固定计算结果 0x4b37305543534631，sync=1，保留 GPUEB 引用到复位。窗口自 87.439 秒起持续 120.041728 秒，CRC 正确，ACTIVE 最大间隔 10.776039 秒。八核共 29 组，均到 step=7、failure=0。**严格 SMP 检查未通过**。CPU7 最后两次 timer 均为 104734，SGI 116980 → 116997，两次匹配的 IPI 记录均为 ctl=1，剩余计数 48317028 → 11390909。采样时均未到期，不能据此判定停核。
 - Setup PID 294 自窗口第 52.451 秒存活至结束，无 watchdog。FTHID result=15，未实触。ECM 截屏 3 次，无坏包或丢包。策略读取 692.60 MiB/s，LBA 1 有一次 UFSERR 0x60102。KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 为零，未见 NOSPACE。335 秒恢复 ADB，351 秒 Android A 就绪，Enforcing，boot_b 回读匹配。Data 13 个有效检查点，事务号 4394 → 4611。全局偏好变化，另四份文件一致，四份偏好均可解析。
+
+### F46bh USB 登录服务部署与默认显示路径
+
+087f70e，K70U-F46bh/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 e60875025c5921569fa3dcd0febff8adade5e00848101739c70b0d1c062ca329。仅刷 boot_b。八核、G4 x2、2 GiB 持久 Data、--lab-compute、--lab-gpu-hold、--lab-ssh。关闭 --lab-display-ab，ring=0。
+
+- SSHLOAD 第 2 步写入 6 个文件，第 3–5 步的三个联合挂载均返回 0，检查到 stage=5。第 101、121、149、179、195 秒对 USB 端口 2222 的连接都收到 TCP 重置，未进入 SSH 握手。重启后确认 Data 上服务端、shell、任务缓存、签名及授权文件存在，服务日志为空，未见 PID 文件或 Ed25519 主机密钥。此前进程跟踪未覆盖该可执行文件路径，无法据此判断执行失败的阶段。
+- 窗口从第 87.529 秒开始，持续 120.042250 秒。CRC、八核 29 组 timer 与 SGI 快照通过，ACTIVE 最大间隔 12.035635 秒。G720 固定计算写回正确，sync=1。第 145.942 秒首帧，49 次非黑提交采样，前 48 帧的 47 个间隔中位数 128.381 毫秒，无 MREAD。USB 最终帧号 204，截屏 2 次，未见坏包、丢包。Setup PID 303 自窗口第 55.211 秒存活至结束，无 watchdog，FTHID result=15。
+- 策略读取 695.05 MiB/s。LBA 1 一次 UFSERR 0x60102，KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 为零，未见 NOSPACE。335 秒恢复 ADB，350 秒 Android A 就绪，Enforcing，boot_b 回读匹配。Data 13 个有效检查点，事务号 4611 → 4870，全局偏好变化，其余四份一致，四份偏好均可解析。
