@@ -901,6 +901,24 @@ c++ -std=c++17 -Wall -Wextra -Werror kits/rothko/test_csf_submit.cpp -o /tmp/tes
 可选的 --lab-gpu-hold 仅用于 --lab-compute 和限时快速复位。MCU 运行后仍执行 HALT、禁用、缓存清理、AS0 恢复和 GPU 软复位。暂时保留 GPUEB 电源和激活引用直到整机复位，跳过已观测到中断的退出激活命令。MCUSTEP 48、gpupower state=12 表示保留，两份归还结果仍为 0xffffffff。功耗可能增加，不能计作正常关电。未启用时沿用配对归还路径。
 
 
+### G720 离屏渐变与回读
+
+在上述单次计算配置上加 `--lab-offscreen`。保留 `--lab-gpu-hold` 和限时快速复位。省略离屏选项时仍提交 168 字节。启用后，先执行同一标记写回，再用第二个 Valhall 程序把列分量与行分量相加，给相邻像素的红色通道增加 16。96 次双像素写入与原标记共用一个队列，最后执行独立的同步计数更新。地址均来自原有映射，无外部指令输入。两个加法编码可用 [Mesa 466b755b 的汇编器](https://github.com/chaotic-cx/mesa-mirror/tree/466b755bf3dfa5470c7de5b6abd4579567d7ff31/src/panfrost/compiler/bifrost/valhall) 复核。
+
+```text
+IADD.u32 r2, r2, r3
+IADD_IMM.i32 r3, r2, #0x100000
+```
+
+目标是 16 × 12 BGRA8，行距 80 字节。每行前后各有一个 64 位保护字。停机清理缓存后验证 2480 字节队列、终止应答、原标记、同步计数和所有行。MCUSTEP 62、63 的行掩码分别对应像素和保护字，期望均为 0xfff。仅在全部匹配后将实际读到的像素写入 48 条 GPIXEL。主机独立复核单次启动、CRC、GQUEUE、GRESULT、顺序和全部色值，再从回读数据导出 PNG。默认原尺寸，`--scale 32` 仅重复像素方便观察。测试不连接系统 IOSurface。
+
+```sh
+python scripts/entry/test_offscreen.py
+python scripts/entry/check_offscreen.py PMSG --png gradient.png
+```
+
+启用 `--lab-backlight` 时，`window_summary.py` 给出亮度命令前、返回后及下一次送帧后的 DSIPATH 和 DSIGATE 快照。MT6989 命令模式看 DBG6 低 16 位。0x8 表示等待 RDMA 提供帧数据。DSIPULSE 覆盖整个 submit 调用，包含寄存器检查和轮询，650000 ticks 只限制其中的轮询时间。电源、时钟门控和互斥器读数均为采样值。
+
 ### mobile 的登录 shell
 
 24B156 的 mobile 账户使用 /bin/sh，原始 /bin 只有 df 和 ps。用 [Debian 发布的 mksh R59c 源码包](https://deb.debian.org/debian/pool/main/m/mksh/mksh_59c.orig.tar.gz) 单独构建。先在仓库外解压，在 mksh 目录内用与 Dropbear 相同的 ZIG 和 SDK 变量运行 Darwin 配置探测。
