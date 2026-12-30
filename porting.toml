@@ -836,6 +836,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "80336adc21c9aa07c87877da6cbf5f9b9db7c63a", result = "K70U-F46am/boot.lab.bin. Compared Android A snapshots across B boots. Valid Data checkpoint advanced from 1497 to 1599. Four preference files and the local DarwinDirectory database retained identity, creation time and bytes."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 1295 and window_summary.py PMSG", revision = "ccddbef8e19cf83d7e9c72ddc39f664bfe9c838d", result = "K70U-F46al/boot.lab.bin. Reopened the provisioned 2 GiB Data with VST=2, mount success and 197 directories. Xid advanced to 1497. Setup still sampled at 297 s. CRC OK."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 1176", revision = "ccddbef8e19cf83d7e9c72ddc39f664bfe9c838d", result = "K70U-F46al/boot.lab.bin. Reboot without flashing. Validated 13 checkpoints, newest xid advanced to 1295. No pmsg to verify mount status."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ccddbef8e19cf83d7e9c72ddc39f664bfe9c838d", result = "K70U-F46al/boot.lab.bin. Provisioned sdc93 Data only within the reserved extent. Mounted 2 GiB with 197 directories. Post-reset checks found 13 valid NXSB checkpoints through xid 1176."},
@@ -1345,9 +1346,9 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
-  "An OpenSSH ProxyCommand carries a single TCP stream over kue0. Synthetic peer tests only. The device-side SSH service is still missing.",
+  "An OpenSSH ProxyCommand carries a single TCP stream over kue0. Synthetic handshake and data tests passed. The real device returned a TCP reset on the SSH endpoint. No device-side SSH login yet.",
   "WinUSB ipcheck sends ARP and ICMP with 32, 900 and 1472 byte payloads to kue0. Console is a local diagnostic client.",
-  "Use the BSD kpi_interface compile record for the new kue0 XNU Ethernet path. It multiplexes ARP and IPv4 alongside the private screenshot and status frames.","No radio service selected.", "Lab ECM offers private Ethernet diagnostics only. No network stack or shell."]
+  "Use the BSD kpi_interface compile record for the new kue0 XNU Ethernet path. It multiplexes ARP and IPv4 alongside the private screenshot and status frames.","No radio service selected.", "F46al enables XNU IPv4 separately from private Ethernet diagnostics. There is no shell."]
 evidence = [
   {kind = "device", reference = "docs/rothko-lab.md", command = "scripts/entry/usb_ssh.py Stream over WinUSB", revision = "ccddbef8e19cf83d7e9c72ddc39f664bfe9c838d", result = "K70U-F46al/boot.lab.bin. Received TCP reset from the fixed SSH endpoint after first frame. No SSH service or interactive login."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ccddbef8e19cf83d7e9c72ddc39f664bfe9c838d", result = "K70U-F46al/boot.lab.bin. XNU kue0 attached with NIP=0. Four ARP and twelve ICMP echo exchanges passed with up to 1472 bytes of echo payload. NDR=0."},
@@ -1917,6 +1918,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "80336adc21c9aa07c87877da6cbf5f9b9db7c63a", result = "K70U-F46am/boot.lab.bin. No observed ACM or ECM enumeration and no retained pmsg. No live samples from this build. Verified the signed boot_b digest after returning to A."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ccddbef8e19cf83d7e9c72ddc39f664bfe9c838d", result = "K70U-F46al/boot.lab.bin. Window 300.100844 seconds CRC OK. Three ECM screenshots. Decode varstore mode and XNU network counters in window_summary.py."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "00a6b38589540ea9aadfead37e74548db7af4a08", result = "K70U-F46ak/boot.lab.bin. CRC OK after 300.099 s. ACM delivered 307 records before the host listener exited. ECM status worked again through 375.500 s of device uptime."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. 300.103671 s with CRC OK and 435 ACM messages including the end marker. Windows reported device removal during disposal."},

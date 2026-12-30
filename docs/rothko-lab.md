@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46al 重开验收](#f46al-持久-data-重开与-usb-tcp)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46am](#f46am-持久设置逐文件比对)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1446,3 +1446,11 @@ ccddbef，K70U-F46al/boot.lab.bin。复用首次建卷时的 boot_b，未刷写�
 - 首次非黑提交在启动第 144.001 秒，首次建卷时为 247.196 秒。33 次非黑提交，5 次 MREAD 一致，普通提交间隔中位数 781.615 毫秒。第 32 帧截图显示状态栏、底部横条和信息按钮，主体黑底。没有全屏交互证据。
 - 启动第 22.272 秒收到 ping。4 次 ARP 和 12 次 ICMP 均成功，3 次截图耗时 382–418 毫秒，NDR=0，EBD=0。首屏后通过 `usb_ssh.py` 的 TCP 连接逻辑访问设备端 SSH，收到校验及确认号匹配的 RST。TCP 请求已经到达设备，当时没有可登录的 SSH 服务。
 - KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 均为 0。仍有一次 GPT LBA 1 的 UFSERR 0x60102。
+
+### F46am 持久设置逐文件比对
+
+80336ad，K70U-F46am/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 15e88cd0aeba8598c6d33d2b1b9dc12c6806478ae3f14dd85b29bd81aba51d78。仅刷 boot_b。沿用八核、G4 x2 目标、2 GiB varstore、300 秒窗口。带入 FT3683 边缘坐标修正、实时进程与 Data 查询和按需板级读数。
+
+- Windows 观察期间没有发现新的 ACM 或 ECM 接口。未发出板级查询，回 A 后没有 pmsg，无法确认启动阶段、USB 未枚举原因或实际窗口长度。Android A 于启动约 649 秒后核对就绪，boot_b 全部读回散列匹配。
+- Android A 只读检查 13 个 APFS 检查点，最新事务号从 1497 增至 1599。对照 F46al 的本地基线，DarwinDirectory 的 recordStore.data、全局偏好、SpringBoard、系统网络及 Preferences 四份偏好 plist 的对象号、创建时间、内容摘要均相同。未操作屏幕，未测用户主动更改设置后的行为。
+- 可用 [只读检查方法](linux-build.md#xnu-usb-ipv4-和持久-data)复现。F46am 的 G4 和 USB 共同依赖可追加的 pmsg 与快速复位条件，下一版分开诊断通道与日志环。
