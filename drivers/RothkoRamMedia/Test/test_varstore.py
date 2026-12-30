@@ -49,6 +49,26 @@ class CheckpointTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.inspect()
 
+    def test_metadata_and_file_reads(self):
+        def fetch(block, count):
+            return self.pages.get((block, count), bytes(count * vs.SIZE))
+        with patch.object(vs, "read", side_effect=fetch) as reader:
+            image = vs.DataImage(None)
+            self.assertEqual(image.read(16 * vs.SIZE, vs.SIZE), nx(33))
+            self.assertEqual(reader.call_count, 2)
+            self.assertEqual(image.read(40 * vs.SIZE, 4100), bytes(4100))
+            reader.assert_called_with(vs.FIRST + 40, 2)
+            with self.assertRaises(ValueError):
+                image.read(image.size, 1)
+
+    def test_comparison(self):
+        name = vs.PREFERENCES[0]
+        with patch("builtins.print"):
+            vs.compare({name: [1, 2, "a"]}, {name: [1, 2, "a"]})
+            for other in ({}, {name: [1, 2, "b"]}, {name: [2, 2, "a"]}):
+                with self.assertRaises(ValueError):
+                    vs.compare({name: [1, 2, "a"]}, other)
+
     def test_read_guard(self):
         with patch.object(vs, "root") as root:
             for start, count in ((vs.FIRST - 256, 2), (vs.FIRST - 1, 1),

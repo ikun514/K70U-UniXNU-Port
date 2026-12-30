@@ -493,7 +493,7 @@ def main():
         f.write(body)
     print(f"{tag} body {len(body)}, LZ4 {struct.unpack_from('<I', body, 8)[0]}, "
           f"ADT {len(adt)}, trust caches {len(trust)}. " +
-          ("Volatile Data requested." if args.ram_var else "No OS or Data volume."))
+          ("Data layout supplied. Storage backend selected at kernel build." if args.ram_var else "No OS or Data volume."))
 
 
 if __name__ == "__main__":

@@ -640,6 +640,15 @@ ipcheck 要求收到对应 ARP 响应，再验证 32、900、1472 字节 ICMP �
 
 回到 Android A 后运行 `python scripts/entry/check_varstore.py`。工具只读 sdc93 的初始化标记、容器头与描述符环。记录最大事务号，下一次回 A 后用 `python scripts/entry/check_varstore.py --after 1176` 比较，参数换成上次实测值。校验覆盖 Fletcher 校验和、容器 UUID 和几何参数。事务号增加只能确认有新检查点落盘，需结合上述挂载记录和具体设置的读回确认持久化范围。离线测试见 `python drivers/RothkoRamMedia/Test/test_varstore.py`。
 
+要比较重启前后的文件，可在回到 Android A 后以本地私有目录保存一份基线。DITING 为 `iphone-reference.toml` 固定版本所在的本地仓库。以下命令只读取 Data 上的固定偏好文件和 DarwinDirectory 记录，基线只包含已有文件的对象号、创建时间和摘要。不要把该文件放入源码库。
+
+```sh
+python scripts/entry/check_varstore.py --diting DITING --save PRIVATE/settings.json
+python scripts/entry/check_varstore.py --diting DITING --compare PRIVATE/settings.json --after 1497
+```
+
+将第二条命令的事务号改为首次命令输出的值。对象或内容发生变化时需要结合系统正常写回判断，不能单凭变化认定数据丢失。
+
 F46al 之后新增 6 条只读 `console` 命令，需要包含新回包逻辑的 boot_b。以下命令返回最近一次已有采样，USB 线程不会因查询触发进程遍历或读盘。
 
 | 命令 | 返回值 |

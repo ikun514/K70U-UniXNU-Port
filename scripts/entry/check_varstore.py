@@ -1,7 +1,13 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
-"""Read only the F46al marker and APFS checkpoint descriptors on Android A."""
+"""Read F46al APFS metadata and optionally compare fixed settings on Android A."""
 import argparse
+import hashlib
+import json
+from pathlib import Path
+import stat
 import struct
+import tomllib
+import types
 import subprocess
 import sys
 from uuid import UUID
@@ -74,10 +80,98 @@ def read(block, count):
     return page
 
 
+PREFERENCES = (
+    "/db/DarwinDirectory/local/recordStore.data",
+    "/mobile/Library/Preferences/.GlobalPreferences.plist",
+    "/mobile/Library/Preferences/com.apple.SetupAssistant.plist",
+    "/mobile/Library/Preferences/com.apple.springboard.plist",
+    "/preferences/SystemConfiguration/preferences.plist",
+    "/mobile/Library/Preferences/com.apple.Preferences.plist",
+)
+
+
+class DataImage:
+    """Bound APFS reads to the existing volume, including file extents."""
+    size = SIZE * BLOCKS
+
+    def __init__(self, unused):
+        self.head = read(FIRST, 1)
+        if not superblock(self.head):
+            raise ValueError("unexpected APFS header")
+        count, _, base = struct.unpack_from("<IIQ", self.head, 104)
+        if not 0 < count <= 4096 or not 0 < base <= BLOCKS - count:
+            raise ValueError("unexpected APFS extent")
+        self.start = base * SIZE
+        self.ring = read(FIRST + base, count)
+
+    def read(self, off, length):
+        if off < 0 or off % SIZE or length <= 0 or off + length > self.size:
+            raise ValueError("invalid APFS read")
+        if not off and length == SIZE:
+            return self.head
+        pos = off - self.start
+        if 0 <= pos and pos + length <= len(self.ring):
+            return self.ring[pos:pos+length]
+        return read(FIRST + off // SIZE, (length + SIZE - 1) // SIZE)[:length]
+
+    def close(self):
+        pass
+
+
+def fingerprints(diting, xid):
+    pin = Path(__file__).resolve().parents[2] / "iphone-reference.toml"
+    rev = tomllib.loads(pin.read_text(encoding="utf8"))["iphone_reference"]["revision"]
+    code = subprocess.check_output(["git", "-C", diting, "show", rev + ":tools/apfs/apfs.py"])
+    apfs = types.ModuleType("apfs")
+    exec(compile(code, "apfs.py", "exec"), apfs.__dict__)
+    apfs.open_image = DataImage
+    container = apfs.Container("varstore")
+    if container.xid != xid:
+        raise ValueError("checkpoint changed or does not match APFS parser")
+    volume, = container.volumes()
+    if volume.vol_uuid != UUID("11d026ae-d2ce-41fb-bdc3-61ad7a156e55").bytes:
+        raise ValueError("unexpected Data UUID")
+    found = {}
+    for name in PREFERENCES:
+        entry = volume.lookup(name)
+        if not entry:
+            continue
+        node = volume.inode(entry[0])
+        if not stat.S_ISREG(node.mode) or not 0 < node.size <= 1024 * 1024:
+            raise ValueError("expected a small regular settings file")
+        contents = node.contents()
+        if len(contents) != node.size:
+            raise ValueError("short settings read")
+        found[name] = [entry[0], node.create_time, hashlib.sha256(contents).hexdigest()]
+    if not found:
+        raise ValueError("no settings records found")
+    return found
+
+
+def compare(baseline, current):
+    if not baseline or not set(baseline) <= set(PREFERENCES):
+        raise ValueError("unexpected baseline")
+    same = 0
+    for name, before in baseline.items():
+        now = current.get(name)
+        obj = bool(now and before[:2] == now[:2])
+        digest = bool(now and before[2] == now[2])
+        same += int(obj and digest)
+        print(f"{Path(name).name} same_object={obj} same_bytes={digest}")
+    if same != len(baseline):
+        raise ValueError("settings changed, check whether user space updated them")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--after", type=int, help="require a newer checkpoint than this xid")
+    parser.add_argument("--diting", type=Path, help="pinned APFS reader repository")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--save", type=Path, help="new private settings fingerprint file")
+    mode.add_argument("--compare", type=Path, help="compare against private fingerprints")
     args = parser.parse_args()
+    if bool(args.diting) != bool(args.save or args.compare):
+        parser.error("use --diting with either --save or --compare")
     for name, want in (("ro.product.device", b"rothko"), ("ro.product.model", b"2407FRK8EC"),
                        ("ro.boot.slot_suffix", b"_a"), ("sys.boot_completed", b"1")):
         if adb("shell", "getprop", name).strip() != want:
@@ -90,6 +184,14 @@ def main():
     print(f"varstore marker, NXSB and UUID OK, valid checkpoints={count} newest_xid={xid}")
     if args.after is not None and xid <= args.after:
         raise ValueError("checkpoint did not advance")
+    if args.diting:
+        records = fingerprints(args.diting, xid)
+        if args.save:
+            with args.save.open("x", encoding="utf8") as out:
+                json.dump(records, out)
+            print(f"Saved {len(records)} local fingerprints")
+        else:
+            compare(json.loads(args.compare.read_text(encoding="utf8")), records)
 
 
 if __name__ == "__main__":
