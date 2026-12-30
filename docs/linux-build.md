@@ -675,6 +675,10 @@ F46al 之后新增 6 条只读 `console` 命令，需要包含新回包逻辑的
 
 [参考 G610 的 GPU 路径](https://github.com/lizi600jin/hakios-xaga/blob/main/docs/GPU.md)可用于划分 CSF、用户客户端、PanVK 和 Metal 测试。另见 [UniXNU 图形移植说明](https://github.com/UniXNU/LLM-Docs)。需在本机独立验证供电、GPU 地址空间、固件握手、队列完成和像素回读。以上 Android 清单不代表 XNU 已接管这些外设。
 
+F46an 起，`boot` 返回启动控制块确认的剩余次数、pmsg 环状态、快速复位使用的剩余次数和 WDT 模式匹配结果。ring=0 表示初始化时有可追加日志，1 为映射失败，2 为签名不符，3 为起点与长度不等，4 为超长，5 为已有未确认的 F44 记录，6 为已有通过 CRC 的复位记录。wdt_ready=0 也可能表示尚未映射 WDT。
+
+首次启动经已有控制块校验确认 B 槽未标成功、A 槽可恢复且剩余 5 次时，ECM 与 ACM 可以独立于 pmsg 状态启动。保留此前的 pmsg 写保护、链路提速、WDT 续期与复位条件。早于介质发现的故障仍可能没有 USB 记录。
+
 ### MT6989 只读板级查询
 
 构建时追加 `--lab-meters` 与 `--lab-ecm`，可在 USB 控制台按需读取以下固定字段。测试程序为 `kits/rothko/test_meters.cpp`。未启用板级查询的旧镜像不会响应这些命令。

@@ -95,7 +95,7 @@ struct Ecm {
     void request(const uint8_t *p, unsigned size) {
         if (size != 60 || __builtin_memcmp(p, "\x02\x4b\x37\x30\x55\x02", 6) ||
             (p[6] & 1) || __builtin_memcmp(p+12, "\x88\xb5K70D", 6) ||
-            p[18] < 1 || p[18] > lastCommand || p[19]) { ++bad; return; }
+            p[18] < 1 || (p[18] > lastCommand && p[18] != 18) || p[19]) { ++bad; return; }
         ++rx;
         cancel();
         command = p[18];

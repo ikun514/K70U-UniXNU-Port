@@ -184,6 +184,11 @@ extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned lon
 static volatile uint32_t *cacheWdt;
 #if defined(ROTHKO_FAST_RESET)
 static unsigned priorTries, armedTries;
+#if defined(ROTHKO_LAB_ECM) || defined(ROTHKO_TEST_RESET)
+// The diagnostic channel does not own the watchdog or the pmsg buffer.
+// It must be possible to report an unavailable ring without overwriting it.
+static unsigned observedTries, ringState;
+#endif
 static constexpr unsigned trailerBytes = 16;
 static const char digits[] = "0123456789abcdef";
 
@@ -218,12 +223,19 @@ static uint32_t logCrc(volatile const uint32_t *words, unsigned length)
 // A previously started trace, including a partial one, is always left alone.
 static void inspectPrevious()
 {
+#if defined(ROTHKO_LAB_ECM) || defined(ROTHKO_TEST_RESET)
+    ringState = !gHeader ? 1 : gHeader[0] != 0x43474244U ? 2 :
+        gHeader[1] != gHeader[2] ? 3 : gHeader[1] > kPmsgCap ? 4 : 0;
+#endif
     if (!validLog()) { gHeader = nullptr; return; }
     const auto *words = gHeader + 3;
     const auto *bytes = reinterpret_cast<volatile const uint8_t *>(words);
     const unsigned n = gHeader[1];
     for (unsigned i = 0; i + 16 <= n; ++i) {
         if (bytes[i] != 'K' || !matches(bytes + i, ROTHKO_UFS_PREFIX "UFSIN!\n", 16)) continue;
+#if defined(ROTHKO_LAB_ECM) || defined(ROTHKO_TEST_RESET)
+        ringState = 5;
+#endif
         gHeader = nullptr;
         const auto *tail = bytes + n - trailerBytes;
         if (!matches(tail, "F44:R", 5) || tail[5] < '4' || tail[5] > '5' ||
@@ -232,6 +244,9 @@ static void inspectPrevious()
         for (unsigned j = 0; j < 8; ++j)
             if (tail[7+j] != digits[(crc >> (28 - 4*j)) & 15]) return;
         priorTries = tail[5] - '0';
+#if defined(ROTHKO_LAB_ECM) || defined(ROTHKO_TEST_RESET)
+        ringState = 6;
+#endif
         return;
     }
 }
@@ -268,6 +283,9 @@ extern "C" void rothkoObserveSlot(const uint8_t *ctl)
         ctl[13] || (ctl[14] & 128) || (ctl[14] & 15) <= (ctl[12] & 15) || ctl[15]) return;
     unsigned tries = (ctl[14] >> 4) & 7;
     if (tries > 5) return;
+#if defined(ROTHKO_LAB_ECM) || defined(ROTHKO_TEST_RESET)
+    observedTries = tries;
+#endif
     if (priorTries && tries < priorTries) {
         cacheWdt = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x1c00b000, 0x100));
         if (resetReady()) {
@@ -284,6 +302,15 @@ extern "C" void rothkoObserveSlot(const uint8_t *ctl)
         if (resetReady()) armedTries = tries;
     }
 }
+
+#if defined(ROTHKO_LAB_ECM) || defined(ROTHKO_TEST_RESET)
+extern "C" int rothkoUsbPilot(void)
+{
+    // Only the verified first attempt on unconfirmed B. The existing G3/G4,
+    // renewal and fast-reset conditions remain independent and unchanged.
+    return !frozen() && observedTries == 5;
+}
+#endif
 
 #if defined(ROTHKO_TRANSPORT_PROBE)
 #include "Mtu3Probe.h"
@@ -384,6 +411,11 @@ static void answer(Ecm &e, uint8_t *image)
             Ecm::store(e.reply+48, reload);
             Ecm::store(e.reply+52, touches);
             Ecm::store(e.reply+56, polls);
+        } else if (e.command == 18) {
+            Ecm::store(e.reply+44, observedTries);
+            Ecm::store(e.reply+48, ringState);
+            Ecm::store(e.reply+52, armedTries);
+            Ecm::store(e.reply+56, resetReady() ? 1 : 0);
 #if defined(ROTHKO_LAB_METERS)
         } else if (e.command >= 10) {
             unsigned v[4];
@@ -534,7 +566,11 @@ extern "C" void rothkoTransportAbort(void) { finishSample(); }
 
 extern "C" void rothkoTransportProbe(void)
 {
+#if defined(ROTHKO_LAB_ECM)
+    if (!rothkoUsbPilot()) return;
+#else
     if (!rothkoProbeReady()) return;
+#endif
     struct Registers {
         volatile const uint32_t *page;
         bool map(uintptr_t address) {

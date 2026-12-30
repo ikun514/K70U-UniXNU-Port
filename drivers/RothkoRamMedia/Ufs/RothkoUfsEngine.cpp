@@ -972,6 +972,12 @@ bool rothkoUfsInit(RothkoUfsLayout *out)
         if (!ok) { rothkoTransportAbort(); return false; }
         rothkoTransportProbe();
     }
+#if defined(ROTHKO_LAB_ECM)
+    else if (rothkoUsbPilot()) {
+        // USB-only fallback. Do not renegotiate UFS or touch a stale ring.
+        rothkoTransportProbe();
+    }
+#endif
 #endif
     out->os = gEngine.windows[0];
     out->systemOs = gEngine.windows[1];

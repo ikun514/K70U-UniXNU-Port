@@ -78,4 +78,7 @@ int main() {
         assert(!e.command && pos == (op == 3 ? Ecm::bytes : 0));
     }
     assert(e.rx == 3 && !e.bad);
+    b.req[18] = 18;
+    e.request(b.req, 60);
+    assert(e.command == 18 && e.rx == 4 && !e.bad);
 }

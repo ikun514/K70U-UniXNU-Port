@@ -380,7 +380,7 @@ RESET = r'''
 static uint8_t ctl[32] = {'_', 'b', 0, 0, 'B','C','A','B', 1, 2, 0, 0, 0x9e, 0, 0x5f, 0};
 static void boot(unsigned remaining) {
     regs[0] = 125; regs[1] = 51200; requests = 0;
-    gHeader = nullptr; gInited = armedTries = priorTries = sealed = 0;
+    gHeader = nullptr; gInited = armedTries = priorTries = sealed = observedTries = 0;
     cacheWdt = nullptr;
     ctl[14] = (remaining << 4) | 15;
     rothkoMapLabLog();
@@ -389,16 +389,23 @@ static void boot(unsigned remaining) {
     assert(regs[0] == 125 && regs[1] == 51200 && !regs[2] && !regs[3] && !regs[4]);
 }
 int main() {
+    page[1] = 4; page[2] = sizeof(page) - 12;
+    boot(5);
+    assert(rothkoUsbPilot() && ringState == 3 && !gHeader && !armedTries);
+    assert(!requests && page[1] == 4 && page[2] == sizeof(page) - 12);
+    boot(4);
+    assert(!rothkoUsbPilot() && !armedTries && !requests);
+    page[1] = page[2] = 0;
     unsigned fields[] = {1,4,8,9,12,13,15};
     for (unsigned idx : fields) {
         ctl[idx] ^= 128;
         boot(5);
-        assert(!armedTries && !requests);
+        assert(!armedTries && !requests && !rothkoUsbPilot());
         ctl[idx] ^= 128;
         page[1] = page[2] = 0;
     }
     boot(5);
-    assert(armedTries == 5 && !requests);
+    assert(armedTries == 5 && !requests && rothkoUsbPilot() && !ringState);
     rothkoTrace35("CLEAN", 0, 1, 0);
     assert(!requests);
     regs[1] = 0;

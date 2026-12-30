@@ -18,7 +18,7 @@ WIDTH, HEIGHT = 610, 1356
 SIZE = WIDTH * HEIGHT * 2
 OPS = {"ping": 1, "status": 2, "screen": 3, "spring": 4, "backboard": 5,
        "lsd": 6, "setup": 7, "setupwait": 8, "data": 9, "mfg": 10,
-       "cpu0": 11, "cpu4": 12, "cpu7": 13, "lvts0": 14, "lvts1": 15, "lvts2": 16, "lvts3": 17}
+       "cpu0": 11, "cpu4": 12, "cpu7": 13, "lvts0": 14, "lvts1": 15, "lvts2": 16, "lvts3": 17, "boot": 18}
 P, U, B = ct.c_void_p, ct.c_uint32, ct.c_ubyte
 
 
@@ -260,6 +260,8 @@ def execute(link, name, output=None):
         detail = " pid={} sample_s={} receive={} error={}".format(*payload)
     if name == "data":
         detail = " vst={} stage={} error={} dirs={}".format(*payload)
+    if name == "boot":
+        detail = " tries={} ring={} armed={} wdt_ready={}".format(*payload)
     if name == "mfg":
         detail = " ack={} on={} iso={} clk_dis={}".format(*payload)
     if name.startswith("cpu"):

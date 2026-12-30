@@ -14,6 +14,9 @@ void rothkoReadFailure(const char *, unsigned, uint64_t, unsigned, unsigned);
 #if defined(ROTHKO_FAST_RESET)
 #if defined(ROTHKO_TRANSPORT_PROBE)
 int rothkoProbeReady(void);
+#if defined(ROTHKO_LAB_ECM)
+int rothkoUsbPilot(void);
+#endif
 void rothkoTransportProbe(void);
 void rothkoTransportAbort(void);
 #endif
