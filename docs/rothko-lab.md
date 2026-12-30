@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46ax](#f46ax-as0-绑定与恢复)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46ay](#f46ay-首次-csf-mcu-尝试在窗口前中断)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1573,3 +1573,11 @@ ee481c0，K70U-F46at/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - CRC 正确，窗口 120.040706 秒，12 次 ACTIVE，最大间隔 10.517659 秒。八核 29 组，**严格 SMP 检查未通过**。CPU6 最后两组 timer 均为 58607，但 SGI 从 104962 增至 104972。两个匹配 IPI 的 CNTV_CTL_EL0 均为 1，剩余计数 383571882 → 343925708，差 39646174，按 13 MHz 约 3.05 秒。两次采样均未到期，符合长定时器等待，不能据此判定停核。
 - Setup PID 277 在窗口第 46.901948 秒启动，至 120 秒未退出，无 watchdog。33 次非黑提交均有 pulse，窗口第 51.649453 至 80.691615 秒，普通间隔中位 784.476 毫秒。5 次 MREAD 一致。ARP 3/3、ICMP 9/9，三次截图，第 32 帧为黑底、状态栏、底部横条和信息按钮。FTHID result=15。LVTS 有效 12 路为 32.732–35.859°C，另四路无效。
 - 策略读取 690.36 MiB/s。第 21.247 秒一次 GPT LBA 1 的 UFSERR 0x60102，之后挂载正常。KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND、NOSPACE 均为 0。Data 读 49560 块，写 56146 块。第 335 秒 ADB 恢复，350 秒 Android A 就绪，Enforcing，boot_b 全量回读匹配。13 个检查点，最新事务号 3427 → 3548。四个文件字节未变，SpringBoard 偏好对象已替换，全局偏好内容更新，四份偏好均可解析。
+
+### F46ay 首次 CSF MCU 尝试在窗口前中断
+
+4ecd871，K70U-F46ay/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 13678be2642f9ac80c08a8cfab5c3279e6fd5a55dabf526f70664d245d6bea53。仅刷 boot_b。八核、G4 x2、2 GiB 持久 Data、目标窗口 120 秒。启用 --lab-as0 和 --lab-mcu，ring=0、armed=5。
+
+- 第 70.633 秒 csfstage=5，已准备 786432 字节连续内存，GPUEB 应答成功，尚未开始激活。第 78.656 秒最后一次 WinUSB 应答。ACM 第 80.495 秒停在 SYSIO 11264，WinUSB 重连后 PING 仍超时。中断时间接近 MCU 试验入口。没有 AS0、L2 或 MCU 操作完成的回执，无法把故障归因到具体步骤。
+- 保留日志 108732 字节，无 WINDOW 和复位 CRC，未看到 panic、KSTATE、APPFAULT、APPTRAP、VMERR 或 NOSPACE。策略读取 690.59 MiB/s，GPT LBA 1 出现一次 UFSERR 0x60102，后续挂载正常，81 个共享缓存分卷均观察到读取。不能据此认定完成全窗口测试。
+- 第 544 秒 ADB 恢复，557 秒 Android A 就绪，Enforcing，boot_b 回读匹配。Data 有 13 个有效检查点，事务号 3548 → 3624，五个基线文件对象和字节均一致，四份偏好可解析。下次用独立 MCUSTEP 标记区分 L2、缓存和 MCU 操作。
