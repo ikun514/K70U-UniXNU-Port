@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46ai](#f46ai-八核-1024-mib-稀疏-data-验收)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46aj](#f46aj-八核-g4-双通道与-1024-mib-data)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1376,3 +1376,24 @@ cba9717，K70U-F46ai/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - check_smp.py 的 8 核检查通过，共 65 组快照。K70PAN、K70DAT、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 均为零。一次 UFSERR 为已知 GPT LBA 1 的 0x60102。
 - Setup PID 409 于窗口第 148.589711 秒启动，存活至第 300 秒，receive 从 452 到 867，未见退出或 0x8badf00d。SpringBoard PID 30、backboardd PID 65、lsd PID 121 均存活至结束。首个非黑帧在窗口第 154.420531 秒，距启动 252.571163 秒。33 条 MCOMMIT 均非黑、pulse=5，最后到窗口第 183.213188 秒。第 1、2、3、17、33 帧 MREAD 均 different=0。未见 F46ah 实触后的全屏非黑帧。
 - FTHID step=4 result=15，FTSCAN 10000/9946/0。22 条 FTRX 均 status=6，13 个矩阵采样峰值 5..12，按下阈值 300。无 FTSEND，本轮缺少可对应到真人操作的触点证据。
+
+### F46aj 八核 G4 双通道与 1024 MiB Data
+
+d2e827c，K70U-F46aj/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 18511bc0e11cfbb6c17254655cff9a96dc11336296536da6bc665f2a70d4f42d。仅刷 boot_b。在 F46ai 的八核、实时 ACM、1024 MiB 稀疏易失 Data、2560 MiB 物理窗口和 300 秒目标上启用 --lab-g4-x2。ADB 第 517 秒回连，第 530 秒 Android A 就绪，Enforcing。单起点 432079 字节，remaining=5，CRC 正确，尾随 0。构建机已停机留盘。
+
+**实机确认 G4 Rate A x2。** G1GOOD → G3GOOD → G4GOOD，三次 PMC 均为 1。连接通道 CRX/CTX 和切换后活动通道 LRX/LTX 均为 2。两端最高接收档位均为 5。VROK、OSPASS、SYPASS 通过。保持时钟和供电不变，未写入 UFS 数据卷。
+
+| 同一配置下的实测项 | F46ai G3 x1 | F46aj G4 x2 |
+| --- | ---: | ---: |
+| 32241 块策略读取速率 | 329.42 MiB/s | 689.56 MiB/s |
+| 策略认证 | 177329 µs | 173365 µs |
+| 第 1..81 份分卷头间隔 | 63.151597 s | 54.457638 s |
+| 启动至首个非黑帧 | 252.571163 s | 238.246304 s |
+| 已安装 Data 块峰值 | 916.00 MiB | 903.44 MiB |
+
+每项各测一次。策略读取约为上轮 2.09 倍，分卷头间隔缩短 8.694 秒，启动至首帧缩短 14.325 秒。首帧时间还包含用户态启动和调度。
+
+- WINDOW 88.718818..388.822487 秒，跨度 300.103669 秒。ACM 收到 353 包，含结束标记。30 次 ACTIVE，最大间隔 12.490741 秒。第 2、3 次由 SystemOS 读取进度触发。65 组快照通过八核校验。
+- RAMDIR2 为 1024 MiB、197 个目录。VARPAGES 峰值 231280/262144。未见 NOSPACE、K70PAN、K70DAT、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR 或 UTPEND。唯一 UFSERR 为早期 GPT LBA 1 的 0x60102。
+- Setup PID 402 于窗口第 144.005411 秒启动，存活至第 300 秒，receive 从 394 增至 943。未见退出或 0x8badf00d。SpringBoard PID 30、backboardd PID 65、lsd PID 110 同时存活。第 149.527486..178.079728 秒有 33 条非黑 MCOMMIT，均为 pulse=5。第 1、2、3、17、33 帧 MREAD 均 different=0。未观察到全屏非黑帧。
+- FTHID step=4 result=15。FTSCAN 10000/9960/0。在 22 条 FTRX 样本中，第 1024 次读包未完成，status=255，后续矩阵读包恢复，其余 21 条为 status=6。12 组 FTGRID 峰值 5..10。没有 FTSEND。保留本轮 boot_b 供真人交互复验，需对照具体手势、画面和触点事件。
