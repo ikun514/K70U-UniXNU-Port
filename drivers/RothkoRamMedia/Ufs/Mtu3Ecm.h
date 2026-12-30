@@ -8,6 +8,48 @@ extern "C" unsigned rothkoNetOutput(uint8_t *);
 extern "C" void rothkoNetStop(void);
 #endif
 namespace Rothko {
+// Snapshots are independent of pmsg budgets and USB enumeration. Only
+// fixed role IDs and counters are exported. No user pointers or buffers.
+struct LabSamples {
+    struct Row {
+        unsigned busy, values[4];
+        bool access(unsigned *v, bool publish) {
+            if (__atomic_exchange_n(&busy, 1u, __ATOMIC_ACQUIRE)) return false;
+            if (publish) __builtin_memcpy(values, v, sizeof(values));
+            else __builtin_memcpy(v, values, sizeof(values));
+            __atomic_store_n(&busy, 0u, __ATOMIC_RELEASE);
+            return true;
+        }
+        void save(unsigned a, unsigned b, unsigned c, unsigned d) {
+            unsigned v[] = {a,b,c,d};
+            access(v, true);
+        }
+    };
+    Row rows[6];
+    unsigned mode;
+    void census(uint64_t stamp, unsigned pid, uint64_t counts) {
+        const unsigned role = stamp & 255;
+        unsigned index;
+        switch (role) {
+        case 1: index = 0; break;
+        case 2: index = 1; break;
+        case 19: index = 2; break;
+        case 20: index = 3; break;
+        default: return;
+        }
+        rows[index].save(stamp >> 8, pid, counts >> 48, (counts >> 32) & 65535);
+    }
+    void setup(uint64_t stamp, unsigned sequence, uint64_t meta) {
+        rows[4].save(stamp >> 32, unsigned(stamp), sequence, meta >> 32);
+    }
+    void data(unsigned stage, unsigned error, unsigned dirs) {
+        rows[5].save(__atomic_load_n(&mode, __ATOMIC_ACQUIRE), stage, error, dirs);
+    }
+    bool read(unsigned op, unsigned *values) {
+        return op >= 4 && op <= 9 && rows[op-4].access(values, false);
+    }
+};
+
 // Private EtherType 0x88b5. One request per short OUT transfer. The host
 // supplies a cookie, never a pointer, size, filename or register address.
 struct Ecm {
@@ -48,7 +90,7 @@ struct Ecm {
     void request(const uint8_t *p, unsigned size) {
         if (size != 60 || __builtin_memcmp(p, "\x02\x4b\x37\x30\x55\x02", 6) ||
             (p[6] & 1) || __builtin_memcmp(p+12, "\x88\xb5K70D", 6) ||
-            p[18] < 1 || p[18] > 3 || p[19]) { ++bad; return; }
+            p[18] < 1 || p[18] > 9 || p[19]) { ++bad; return; }
         ++rx;
         cancel();
         command = p[18];

@@ -78,8 +78,17 @@ extern "C" void rothkoAppendLabRecord(const char *record)
     writeBytes(record, 16, kPmsgCap, false);
 }
 
+#if defined(ROTHKO_LAB_ECM)
+#include "Mtu3Ecm.h"
+static Rothko::LabSamples labSamples{};
+#endif
+
 extern "C" void rothkoHex32(const char tag3[3], uint32_t val)
 {
+#if defined(ROTHKO_LAB_ECM)
+    if (tag3[0] == 'V' && tag3[1] == 'S' && tag3[2] == 'T')
+        __atomic_store_n(&labSamples.mode, val, __ATOMIC_RELEASE);
+#endif
     static const char d[] = "0123456789abcdef";
     char buf[16] = {ROTHKO_UFS_HEX_TAG,':',tag3[0],tag3[1],tag3[2],'0','0','0','0','0','0','0','0','\n'};
     for (int i = 7; i >= 0; --i) {
@@ -371,6 +380,10 @@ static void answer(Ecm &e, uint8_t *image)
             Ecm::store(e.reply+48, reload);
             Ecm::store(e.reply+52, touches);
             Ecm::store(e.reply+56, polls);
+        } else if (e.command >= 4) {
+            unsigned v[4];
+            if (!labSamples.read(e.command, v)) e.response(3, ms, seq, 0);
+            else __builtin_memcpy(e.reply+44, v, sizeof(v));
         }
     }
 }

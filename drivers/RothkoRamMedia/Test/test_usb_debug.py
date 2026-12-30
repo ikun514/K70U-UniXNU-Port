@@ -13,6 +13,7 @@ import usb_debug as debug
 
 SOURCE = r"""
 #include "Mtu3Ecm.h"
+#include <initializer_list>
 #include <stdio.h>
 #ifdef _WIN32
 #include <io.h>
@@ -34,6 +35,17 @@ int main() {
     if (!e.command) return 2;
     e.response(0, 1234, 56, e.command == 3 ? Ecm::bytes : 0);
     if (e.command == 2) Ecm::store(e.reply + 44, 123);
+    if (e.command >= 4) {
+        LabSamples stats{};
+        for (unsigned role : {1u, 2u, 19u, 20u})
+            stats.census((27u << 8) | role, 50 + role, (8ULL << 48) | (7ULL << 32));
+        stats.setup((70ULL << 32) | 27, 222, 3ULL << 32);
+        stats.mode = 2;
+        stats.data(8, 0, 197);
+        unsigned values[4];
+        if (!stats.read(e.command, values)) return 4;
+        __builtin_memcpy(e.reply + 44, values, sizeof(values));
+    }
     do {
         e.next(image);
         if (fwrite(e.reply, 1, e.len, stdout) != e.len) return 3;
@@ -78,7 +90,10 @@ def main():
         rgb = zlib.decompress(encoded[41:-16])
         assert len(rgb) == 1356 * (1 + 610 * 3)
         assert rgb[:4] == bytes((0, 0, 32, 0))
-        print("ECM ping, status, complete frame and PNG OK")
+        for op, row in enumerate([(27, pid, 8, 7) for pid in (51, 52, 69, 70)] +
+                                 [(70, 27, 222, 3), (2, 8, 0, 197)], 4):
+            assert debug.command(link, op) == (56, 1234, row)
+        print("ECM ping, status, complete frame, PNG and six live snapshots OK")
 
 
 if __name__ == "__main__":

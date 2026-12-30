@@ -90,6 +90,11 @@ extern "C" bool native_aks_state_enabled()
 extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 {
     unsigned ticket = 0;
+#if defined(ROTHKO_LAB_ECM)
+    if (kind[0] == 'L' && same(kind, "LIVE")) labSamples.census(a, unsigned(b), c);
+    else if (kind[0] == 'S' && same(kind, "SETWAIT")) labSamples.setup(a, unsigned(b), c);
+    else if (kind[0] == 'R' && same(kind, "RAMVAR")) labSamples.data(unsigned(a), unsigned(b), unsigned(c));
+#endif
 #if defined(ROTHKO_MOBILE_DISPLAY)
     if (same(kind, "RAMVAR") && a == 8 && !b && c == 197)
         __atomic_store_n(&volatileDataReady, 1u, __ATOMIC_RELEASE);

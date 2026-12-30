@@ -675,6 +675,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The ECM data query replays the latest VST and RAMVAR counters without issuing UFS I/O.",
   "The USB transport host test under RothkoRamMedia/Test is independent of persistent storage and does not access a phone.",
   "The Android A metadata verifier limits reads to the provisioning marker and Data extent. Synthetic APFS descriptor rings exercise wraparound, foreign UUIDs, corruption and short reads.",
   "Fixed sdc93 APFS at [17409,19457) MiB with a separate 4 KiB provisioning record at 17408 MiB.",

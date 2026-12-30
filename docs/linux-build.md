@@ -640,6 +640,16 @@ ipcheck 要求收到对应 ARP 响应，再验证 32、900、1472 字节 ICMP �
 
 回到 Android A 后运行 `python scripts/entry/check_varstore.py`。工具只读 sdc93 的初始化标记、容器头与描述符环。记录最大事务号，下一次回 A 后用 `python scripts/entry/check_varstore.py --after 1176` 比较，参数换成上次实测值。校验覆盖 Fletcher 校验和、容器 UUID 和几何参数。事务号增加只能确认有新检查点落盘，需结合上述挂载记录和具体设置的读回确认持久化范围。离线测试见 `python drivers/RothkoRamMedia/Test/test_varstore.py`。
 
+F46al 之后新增 6 条只读 `console` 命令，需要包含新回包逻辑的 boot_b。以下命令返回最近一次已有采样，USB 线程不会因查询触发进程遍历或读盘。
+
+| 命令 | 返回值 |
+| --- | --- |
+| spring、backboard、lsd、setup | 最近一次 LIVE 的窗口秒数、PID、线程数和等待数 |
+| setupwait | SETWAIT 的 PID、窗口秒数、接收序号与采样错误 |
+| data | 初始化标记模式、RAMVAR 阶段、错误和目录计数 |
+
+全零表示还没有采样，旧 PID 的最近一次记录不代表进程当前存活。对比窗口秒数判断样本是否更新。可用 `python drivers/RothkoRamMedia/Test/test_usb_debug.py` 回放 6 条命令与完整截图。
+
 ### MT6989 GPU 与板级设备清单
 
 在 Android A 读取设备树和驱动公开的设备属性。`python scripts/entry/csf_inventory.py FILE` 可在主机解析自有的 mali_csffw.bin，也可把二进制输入直接送入标准输入并将 FILE 换成 `-`。工具仅输出记录和虚拟地址范围。格式参考 [Linux Panthor 固件读取器](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/panthor/panthor_fw.c)。不要将固件或设备树原始副本加入仓库。

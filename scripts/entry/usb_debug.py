@@ -16,7 +16,8 @@ HOST = bytes.fromhex("024b37305501")
 MAGIC = b"\x88\xb5K70D"
 WIDTH, HEIGHT = 610, 1356
 SIZE = WIDTH * HEIGHT * 2
-OPS = {"ping": 1, "status": 2, "screen": 3}
+OPS = {"ping": 1, "status": 2, "screen": 3, "spring": 4, "backboard": 5,
+       "lsd": 6, "setup": 7, "setupwait": 8, "data": 9}
 P, U, B = ct.c_void_p, ct.c_uint32, ct.c_ubyte
 
 
@@ -207,6 +208,8 @@ def command(link, op):
             raise ValueError("wrong reply opcode")
         if error == 1:
             raise BlockingIOError("no committed preview available yet")
+        if error == 3:
+            raise BlockingIOError("snapshot busy")
         if error:
             raise OSError("capture allocation unavailable")
         if op != OPS["screen"]:
@@ -247,6 +250,13 @@ def execute(link, name, output=None):
     detail = ""
     if name == "status":
         detail = " pages={} active={} reports={} polls={}".format(*payload)
+    if name in ("spring", "backboard", "lsd", "setup"):
+        detail = " sample_s={} pid={} threads={} waiting={}".format(
+            *("unknown" if i >= 2 and v == 65535 else v for i, v in enumerate(payload)))
+    if name == "setupwait":
+        detail = " pid={} sample_s={} receive={} error={}".format(*payload)
+    if name == "data":
+        detail = " vst={} stage={} error={} dirs={}".format(*payload)
     if name == "screen":
         if output.is_dir():
             output = output / f"preview-{time.time_ns()}-frame-{seq}.png"
@@ -275,7 +285,7 @@ def main():
             ipcheck(link)
             return
         if args.command == "console":
-            print("Commands: ping, status, screen FILE.png, ipcheck, quit")
+            print("Commands:", *OPS, "ipcheck quit (screen requires FILE.png)")
             while True:
                 try:
                     words = input("k70u> ").strip().split(maxsplit=1)
@@ -287,12 +297,12 @@ def main():
                     return
                 if words == ["ipcheck"]:
                     ipcheck(link)
-                elif words[0] in ("ping", "status"):
+                elif words[0] in OPS and words[0] != "screen" and len(words) == 1:
                     execute(link, words[0])
                 elif words[0] == "screen" and len(words) == 2 and words[1].lower().endswith(".png"):
                     execute(link, "screen", Path(words[1]))
                 else:
-                    print("Use ping, status, screen FILE.png, ipcheck or quit")
+                    print("Commands:", *OPS, "ipcheck quit (screen requires FILE.png)")
         if args.command != "watch":
             execute(link, args.command, args.output)
             return
