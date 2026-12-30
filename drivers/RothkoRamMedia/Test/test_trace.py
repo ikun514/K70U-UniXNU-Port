@@ -149,6 +149,7 @@ int main() {
     rothkoTrace35("VRERR", 1234, 0x487da, (1ULL<<56) | (9ULL<<32) | 5);
     rothkoTrace35("BIOERR", 1234, 0x487d9, (1ULL<<56) | (4ULL<<32) | 0xe00002bc);
     rothkoTrace35("VMERR", (65ULL<<32) | 1234, 0x23fbc2, (255ULL<<56) | (769ULL<<32) | 10);
+    rothkoTrace35("VARPAGES", 65536, 31400, 131072);
     rothkoTrace35("NOSPACE", (129ULL << 32) | 136, 4, 105000000);
     rothkoTrace35("ACTWAIT", (129ULL << 32) | 112, 48, (47 << 16) | (2 << 8) | 1);
     rothkoTrace35("ACTFRAME", 48, 0, 0x12340);
@@ -704,6 +705,7 @@ def run(compiler):
                             ("BIOERR", "block=0x487d9 stage=4 error=0xe00002bc"),
                             ("VMERR", "pid=65 available_pages=1234 vpage=0x23fbc2 prot=1 type=3 error=10")]:
             assert any(v.startswith(key + " us32=") and v.endswith(suffix) for v in lines), key
+        assert "VARPAGES call=65536 resident=31400 blocks=131072" in lines
         assert "NOSPACE pid=129 syscall=136 count=4 us=105000000" in lines
         assert "ACTWAIT pid=129 seconds=112 receive=48 trap=47 options=2 frames=1 error=0" in lines
         assert "ACTFRAME receive=48 index=0 pc=0x12340" in lines

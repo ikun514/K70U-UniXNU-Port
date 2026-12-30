@@ -81,6 +81,7 @@ FIELDS = {
     "SETWAIT": "pid seconds receive trap options frames error",
     "ACTWAIT": "pid seconds receive trap options frames error",
     "ACTFRAME": "receive index pc",
+    "VARPAGES": "call resident blocks",
     "NOSPACE": "pid syscall count us",
     "SETFRAME": "receive index pc",
     "LSWAIT": "pid seconds receive trap options frames error",

@@ -201,6 +201,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         c = ticket;
     } else if (same(kind, "BLKDONE")) {
         if (!a || a > 24) return 0;
+    } else if (same(kind, "VARPAGES")) {
+        static unsigned pages;
+        if (next(pages) > 72) return 0;
     } else if (same(kind, "NOSPACE")) {
         static unsigned full;
         if (next(full) > 40) return 0;
@@ -364,7 +367,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     // No raw pmsg, pointer fields, names or data supplied by applications.
     if (same(kind, "RELOAD") || same(kind, "ACTIVE") || same(kind, "CPUS") ||
         same(kind, "MCOMMIT") || same(kind, "FTHID") || same(kind, "FTSEND") ||
-        same(kind, "SYSIO"))
+        same(kind, "SYSIO") || same(kind, "VARPAGES"))
         liveEvent(kind, unsigned(a), unsigned(b));
     if (same(kind, "MREAD") || same(kind, "FTSCAN"))
         liveEvent(kind, unsigned(a), unsigned(c));

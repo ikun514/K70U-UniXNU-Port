@@ -24,10 +24,16 @@ using IOLock = int;
 #define OSDefineMetaClassAndStructors(x,y)
 #define ROTHKO_MARK(x) ((void)0)
 #define bzero(x,y) memset(x,0,y)
-#define IOMalloc malloc
-#define IOFree(x,y) ::free(x)
+static int allocationsBeforeFail = -1, outstanding;
+void *IOMalloc(size_t n) {
+    if (!allocationsBeforeFail) return nullptr;
+    if (allocationsBeforeFail > 0) --allocationsBeforeFail;
+    ++outstanding;
+    return malloc(n);
+}
+#define IOFree(x,y) (--outstanding, ::free(x))
 enum {kIOReturnSuccess, kIOReturnUnsupported, kIOReturnNotWritable, kIOReturnNotReady,
-      kIOReturnBadArgument, kIOReturnIOError, kIODirectionIn, kIODirectionOut,
+      kIOReturnBadArgument, kIOReturnNoMemory, kIOReturnIOError, kIODirectionIn, kIODirectionOut,
       kIOBlockStorageDeviceTypeKey, kIOBlockStorageDeviceTypeGeneric};
 int *IOLockAlloc(){ return (int*)calloc(1,sizeof(int)); }
 void IOLockFree(int *p){ assert(!*p); free(p); }
@@ -39,18 +45,18 @@ struct IOBlockStorageDevice {
 };
 struct IOMemoryDescriptor {
     int direction = kIODirectionOut;
-    unsigned char bytes[4096] = {};
+    unsigned char bytes[12288] = {};
     UInt64 available = 4096;
     UInt64 getLength(){return available;}
     int getDirection(){return direction;}
-    UInt64 readBytes(int,void *d,UInt64 n){memcpy(d,bytes,n);return n;}
-    UInt64 writeBytes(int,const void *s,UInt64 n){memcpy(bytes,s,n);return n;}
+    UInt64 readBytes(int off,void *d,UInt64 n){memcpy(d,bytes+off,n);return n;}
+    UInt64 writeBytes(int off,const void *s,UInt64 n){memcpy(bytes+off,s,n);return n;}
 };
 struct IOStorageCompletion {
     unsigned target=0,parameter=0;
     void (*action)(unsigned,unsigned,int,UInt64);
 };
-extern "C" unsigned rothkoVarSeed(void *,unsigned){return ROTHKO_VAR_BYTES;}
+extern "C" unsigned rothkoVarSeed(void *,unsigned);
 static int rothkoUfsRead;
 static struct {
     template<typename... Args> bool transfer(Args...){abort();}
@@ -61,7 +67,8 @@ static void absolutetime_to_nanoseconds(UInt64,UInt64*){}
 #define rothkoProgress(...) ((void)0)
 static unsigned failures;
 static void rothkoReadFailure(const char *kind, unsigned volume, UInt64, unsigned stage, unsigned code) {
-    assert(!strcmp(kind, "BIOERR") && volume == 4 && stage == 1 && code == kIOReturnBadArgument);
+    assert(!strcmp(kind, "BIOERR") && volume == 4);
+    assert((stage == 1 && code == kIOReturnBadArgument) || (stage == 5 && code == kIOReturnNoMemory));
     ++failures;
 }
 #define rothkoHex32(...) ((void)0)
@@ -69,9 +76,10 @@ static void rothkoReadFailure(const char *kind, unsigned volume, UInt64, unsigne
 MAIN = r"""
 int main(){
     static int calls;
+    static UInt64 expected = 4096;
     IOMemoryDescriptor buf;
     IOStorageCompletion done{0,0,[](unsigned,unsigned,int ret,UInt64 n){
-        assert(!ret && n==4096); ++calls;
+        assert(!ret && n==expected); ++calls;
     }};
     unsigned char app[4096]={};
     for(int slot=-1;slot<=1;++slot){
@@ -83,6 +91,16 @@ int main(){
         assert(ro.doAsyncReadWrite(&buf,0,1,nullptr,&done)==kIOReturnNotWritable);
         ro.free();
     }
+#ifdef ROTHKO_SPARSE_VAR
+    for (int i=0; i<3; ++i) {
+        allocationsBeforeFail=i;
+        RothkoRamMedia partial;
+        assert(!partial.configureVar());
+        partial.free();
+        assert(!outstanding && !gVarPages);
+    }
+    allocationsBeforeFail=-1;
+#endif
     RothkoRamMedia ram;
     assert(ram.configureVar());
     bool protect=true;
@@ -97,9 +115,31 @@ int main(){
     buf.available=4096;
     assert(failures == 5 && !calls && !io(end - 1,1));
     buf.direction=kIODirectionIn;
-    assert(!io(0,1) && buf.bytes[4095]==0);
+    assert(!io(0,1) && buf.bytes[0]==42 && buf.bytes[4095]==0);
     assert(!io(end - 1,1) && buf.bytes[4095]==17 && calls==3);
+    buf.available=expected=12288;
+    assert(!io(0,3) && buf.bytes[0]==42 && buf.bytes[4096]==0 && buf.bytes[8192]==99);
+    buf.direction=kIODirectionOut;
+    memset(buf.bytes, 31, 12288);
+#ifdef ROTHKO_SPARSE_VAR
+    assert(gVarPages==3);
+    allocationsBeforeFail=1;
+    assert(io(2,3)==kIOReturnNoMemory && calls==4 && failures==6);
+    allocationsBeforeFail=-1;
+    buf.direction=kIODirectionIn;
+    assert(!io(2,3) && buf.bytes[0]==99 && buf.bytes[4096]==0 && buf.bytes[8192]==0);
+    buf.direction=kIODirectionOut;
+#endif
+    buf.bytes[0]=8;buf.bytes[4096]=15;buf.bytes[12287]=19;
+    assert(!io(2,3) && !io(2,3));
+    buf.direction=kIODirectionIn;
+    memset(buf.bytes,0,12288);
+    assert(!io(2,3) && buf.bytes[0]==8 && buf.bytes[4096]==15 && buf.bytes[12287]==19);
     ram.free();
+    assert(!outstanding);
+#ifdef ROTHKO_SPARSE_VAR
+    assert(!gVarPages);
+#endif
 }
 """
 
@@ -160,8 +200,14 @@ def run(compiler):
     with tempfile.TemporaryDirectory() as tmp:
         cpp = Path(tmp) / "var.cpp"
         exe = cpp.with_suffix(".exe")
-        for mib in (128, 192, 256):
-            cpp.write_text(f"#define ROTHKO_VAR_BYTES {mib << 20}U\n" + HOST + body + MAIN)
+        runtime = (Path(__file__).resolve().parents[1] / "Ufs/Runtime.cpp").read_text()
+        seed = runtime[runtime.index('#if __has_include("RamVar.h")'):].rsplit("#endif", 1)[0]
+        (cpp.parent / "RamVar.h").write_text(
+            "static const struct { unsigned index; unsigned char data[4096]; } "
+            "ramPages[] = {{0,{42}},{2,{99}}};\n")
+        for mib in (128, 192, 256, 512):
+            sparse = "#define ROTHKO_SPARSE_VAR 1\n" if mib == 512 else ""
+            cpp.write_text(f"#define ROTHKO_VAR_BYTES {mib << 20}U\n" + sparse + HOST + seed + body + MAIN)
             subprocess.run([*compiler, "-std=c++17", cpp, "-o", exe], check=True)
             subprocess.run([exe], check=True)
         engine = (Path(__file__).resolve().parents[1] / "Ufs/RothkoUfsEngine.cpp").read_text()
@@ -171,7 +217,7 @@ def run(compiler):
         subprocess.run([*compiler, "-std=c++17", cpp, "-o", exe], check=True)
         subprocess.run([exe], check=True)
     print("Raw transport cache hit, collision, failed fill, reset and bounds passed")
-    print("RAM last block, overflow, short buffer and all three read-only providers passed")
+    print("RAM seed, sparse holes, allocation failures, last block, overflow, short buffer and all three read-only providers passed")
 
 
 if __name__ == "__main__":

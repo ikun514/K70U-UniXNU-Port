@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Add an opt-in 512 MiB sparse volatile Data capacity alongside 128, 192 and 256 MiB eager profiles.",
   "Stage the G3 cache header across incremental builds. Only --small-reads enables its code and allocation.",
   "Select 192 MiB of Data without --small-reads for the next 300 s eight-core boot.",
   "Keep 128 MiB as the default and select 256 MiB for the ENOSPC comparison.",
@@ -576,6 +577,7 @@ configuration = [
 ]
 procedure = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
 findings = [
+  "The optional 512 MiB Data volume needs a 1 MiB table plus installed blocks and allocator overhead. Blocks remain allocated until device teardown.",
   "The 256 MiB Data experiment allocates 128 MiB more kernel memory for the independent volatile container.",
   "One boot-lifetime 64 MiB optional untrusted data buffer for the short live G3 build, allocated after media checks.",
   "Aligned 128-byte reset slots isolate secondary PoC invalidations while retaining the same bootstrap page coverage.",
@@ -648,6 +650,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Use F45t demand allocation for 512 MiB RAM Data. Host tests cover seed, holes, failed allocation before copy and final block. Compare VARPAGES with NOSPACE and SpringBoard startup.",
   "Sample ENOSPC syscall returns by PID, code and time. Do not log paths or parameters.",
   "Compare 192 MiB volatile Data without the optional 64 MiB small-read cache to F46z and F46aa.",
   "Generate APFS capacity and volatile media size from one value. Compare 256 MiB with 128 MiB after F46z ENOSPC.",
@@ -1338,6 +1341,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "For --ram-var-mib 512, generate the 131072-block APFS seed with ROTHKO_SPARSE_VAR. Default 128 MiB is unchanged.",
   "Add 0040 to the development cache trace after 0039.",
   "Apply 0039 after 0038 in the development cache trace. Keep panic handling and spin timeouts unchanged.",
   "Stage the G3 cache header across incremental builds. Only --small-reads enables its code and allocation.",
@@ -1657,6 +1661,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "VARPAGES reports installed 4 KiB blocks and logical capacity in pmsg, with the call and installed count also sent over ACM. Maximum 72 samples.",
   "Record liveactivitiesd receive sequence and first-thread frames. Sample chronod and liveactivitiesd every 20 s. Trace ENOSPC counts without pathnames.",
   "F46ae delivered the final live WINDOW before USB removal. Allow Windows to lose the COM device during disposal.",
   "0039 takes one bounded kernel backtrace on ticket lock timeout or negative vnode use count. Report the failing CPU and advisory owner CPU or vnode tag and type. Never stream raw kernel data.",

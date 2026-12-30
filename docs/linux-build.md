@@ -358,6 +358,12 @@ LSHIWAT 记录原高水位判断使用的两个字节数。LSBAND 记录优先�
 
 VARPAGES 报告采样时已安装的页数和逻辑块数。字节成本还包括页表和分配器开销。对照 LSFOOT、LSHIWAT、LSEXIT 和 MEMORY，确认临时卷占用与进程退出的关系。没有调整系统压力阈值或进程限额。
 
+### F46ag 按需分配的 512 MiB 易失 Data
+
+在已有的 `--ram-var` 构建中加入 `--ram-var-mib 512` 即可启用。沿用 F45t 的缺页处理和读写规则，按生成的容量索引 131072 个块。128、192、256 MiB 配置仍为预分配。主机测试命令为 `python drivers/RothkoRamMedia/Test/test_vario.py clang++`。
+
+`VARPAGES` 的 resident 乘以 4096 是已安装的块所占字节数，另计 1 MiB 指针表及分配器开销。释放文件后块仍可保留，不能据此直接推算 APFS 空闲空间。ACM 上三个数字依次是调用序号、已安装块数、启动毫秒数。内存分配失败记录为 BIOERR 的卷 4、阶段 5。
+
 ### F46a 跨空洞窗口
 
 `966c370` 的 RELEASE 不含 RothkoHighMemDxe。MemoryMapLib 静态表中 24 段 Conv 合计约 1373 MiB，最大 Free 03a 为 [0x48a00000, 0x66f00000)，485 MiB。原 DarwinBoot `e27fa7b` 的 AllocateWindow 合并相邻常规段，然后从向上对齐 32 MiB 的起点加内核偏移。剩余长度不够就跳过，不调用 AllocatePages。若 GetMap 成功且没有候选，返回 EFI_OUT_OF_RESOURCES。F45q 的 768 MiB 和 F45r 的 512 MiB 都超过静态上限。两次旧启动没有记录 GetMemoryMap 或 EFI 状态码。
