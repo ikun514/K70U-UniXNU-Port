@@ -1322,17 +1322,18 @@ evidence = [
 id = "gpu"
 status = "planned"
 components = []
-paths = ["scripts/entry/csf_inventory.py", "scripts/legacy/boot_logo.*", "drivers/NativeMobileDisplay/**", "dts/rothko.dts"]
+paths = ["kits/rothko/CsfLayout.h", "kits/rothko/test_csf.cpp", "scripts/entry/csf_inventory.py", "scripts/legacy/boot_logo.*", "drivers/NativeMobileDisplay/**", "dts/rothko.dts"]
 inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["No native GPU driver selected."]
 procedure = ["Document GPU firmware, address translation and driver requirements."]
 findings = [
+  "Host staging of the Android A CSF 0.3 firmware matched all bytes across 180 ordinary pages including 12 shared pages. 64 protected pages excluded. No hardware mappings or device firmware writes.",
   "Android reports Immortalis-G720 12 cores r0p0 product 0xC870, shader mask 0x7700bb. Board CSF 0.3 has 27 records, nine mappings and one shared window. No GPU execution in XNU yet.",
   "No AGXAccelerator, AGXDevice, IOGPU or IOAccelerator match across ten snapshots.",
   "The archived boot_logo helper draws through the inherited framebuffer. Its output does not establish GPU acceleration.", "F17 models bounded matching labels after TOPLST on 24 emulated sites. The F15 drivers and hardware policy remain unchanged.", "F16 host check passed 40 top-level publication and wait markers with the F15 kernel. No peripheral or storage changes.", "F15 host build with the 283db29 callback: 93503488-byte strict fileset, 37 emulated call sites, no change to display or storage.", "The b1720a controller observation adds no MMIO stores and submits no GPU commands. b17209 preserves display routing and uses no GPU work. Only the existing display mutex and DSI START can be written. d02 only changes the DRM handoff condition. No GPU work is submitted. d01 uses DRM dumb buffers without GPU command submission. b17208 boot_logo.c uses CPU stores to boot display RAM only. It does not start the GPU or use the compositor. No native GPU driver selected."]
 completion = ["Verify a rendered frame with independent completion evidence."]
 limits = ["Provider census only. No device evidence for working gpu."]
-next_action = ["Document GPU firmware, address translation and driver requirements."]
+next_action = ["Check MFG0 power state before GPU MMIO. Establish GPUEB and translation ownership before hardware firmware staging."]
 evidence = [
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "K70U-F44n/boot.lab.bin. Two active UI processes, IOSurfaceRoot match, 367785 bytes retained CRC OK, Android A successful."},
 ]

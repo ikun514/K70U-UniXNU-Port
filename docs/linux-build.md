@@ -673,6 +673,19 @@ F46al 之后新增 6 条只读 `console` 命令，需要包含新回包逻辑的
 | 按键和背光 | mtk-kpd 在 0x1c00e000，另有 mtk-pmic-keys。lcd-backlight 报告模式 4，硬件亮度 1 到 16383 |
 | 音频 | MT6681，两个 AW882xx 节点地址 0x34 与 0x35。设备带 aw882xx_acf.bin，尚未加载校准配置或驱动扬声器。功放保持原有保护 |
 
+#### G720 固件分页回放
+
+`kits/rothko/CsfLayout.h` 从 CSF 0.3 记录按页复制普通段，短页尾部补零。记录的 VA 为 GPU 地址，不能作为 CPU 物理地址使用。受保护的地址范围保留且不复制。工具没有加载固件到设备，不分配硬件页表。
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror kits/rothko/test_csf.cpp -o test-csf
+./test-csf stdin < PRIVATE/mali_csffw.bin
+```
+
+用 Android A 机内固件经管道输入，实测 9 个映射。逐字节核对了 180 页，包括 12 个共享页。其余 64 个受保护页保持隔离。每次仅在主机内存中生成一个 4 KiB 暂存页。
+
+设备树中 GPUEB_SHARED 位于 [0x7fe70000,0x7fff0000)，长度 1536 KiB，低于当前 DarwinBoot 窗口下限 0x16c000000。该资源供 GPUEB 使用，不能把固件接口的 GPU 虚拟地址直接映射到这段内存。还需确认固件保留范围和供电时序，再测试 GPU 初始化。
+
 [参考 G610 的 GPU 路径](https://github.com/lizi600jin/hakios-xaga/blob/main/docs/GPU.md)可用于划分 CSF、用户客户端、PanVK 和 Metal 测试。另见 [UniXNU 图形移植说明](https://github.com/UniXNU/LLM-Docs)。需在本机独立验证供电、GPU 地址空间、固件握手、队列完成和像素回读。以上 Android 清单不代表 XNU 已接管这些外设。
 
 F46an 起，`boot` 返回启动控制块确认的剩余次数、pmsg 环状态、快速复位使用的剩余次数和 WDT 模式匹配结果。ring=0 表示初始化时有可追加日志，1 为映射失败，2 为签名不符，3 为起点与长度不等，4 为超长，5 为已有未确认的 F44 记录，6 为已有通过 CRC 的复位记录。wdt_ready=0 也可能表示尚未映射 WDT。
