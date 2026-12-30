@@ -192,6 +192,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46ak uses the composite lab USB ID for live ACM plus ECM. The Windows monitor matched the ACM port and captured all 307 messages sent before DTR dropped.",
   "The completion handshake runs on the final timed tick for up to 120 ms with no WDT renewal. Continue CRC reset without a host.",
   "Android FDT, rothko.dtb and ADT have affinities 0x000..0x700 at 0x100 stride. Board and ADT use four E then four P. GICR spans 0x200000 at 0x0c440000.",
   "A failed lab gear transition requests the existing guarded CRC reset without retrying I/O.",
