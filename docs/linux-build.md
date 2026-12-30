@@ -611,7 +611,7 @@ python scripts/entry/usb_debug.py watch --wait 120 --seconds 300 --output "$env:
 
 watch 每 4 秒查询一次，提供输出目录时尝试在第 1、4、20、36 帧后各保存一张。status 返回设备启动毫秒数、最近一次成功取样的帧号以及最近上报的 Data 驻留块数、ACTIVE 续期序号、FTSCAN 报告数和轮询次数。截屏使用提交成功且仍由调用方持有的 BGRA 表面，横纵各隔一个像素取样，冻结一份 RGB565 副本后传输，主机转为 610 × 1356 PNG。图像用于检查提交内容，不能证明面板物理显示。窗口结束会断开 USB。
 
-协议使用以太类型 0x88B5 与 K70D 标记。60 字节请求只有 ping、status、screen 三种操作。返回帧携带请求编号、提交序号、偏移、有效长度、总长度和设备毫秒数。客户端只保存完整且同序号的帧。此通道没有登录鉴权，接入的主机可读屏。只连接受信任的主机，截图保存在仓库外。这里尚无 IP 网络、SSH、通用内存读写或命令解释器。
+协议使用以太类型 0x88B5 与 K70D 标记。F46ak 的 60 字节请求包含 ping、status、screen 三种操作。返回帧携带请求编号、提交序号、偏移、有效长度、总长度和设备毫秒数。客户端只保存完整且同序号的帧。此通道没有登录鉴权，接入的主机可读屏。只连接受信任的主机，截图保存在仓库外。F46ak 尚无 IP 网络或 SSH。后续版本的 IPv4 与只读查询见下文。
 
 在有 C++17 编译器的主机上可运行 `python drivers/RothkoRamMedia/Test/test_usb_debug.py clang++`。该测试通过标准输入输出连接实际 C++ 报文生成器和 Python 客户端，检查请求、状态、整帧和 PNG。端点与 USB 描述符测试另见 `drivers/RothkoRamMedia/Test/ecm.cpp`。
 
@@ -699,6 +699,15 @@ F46an 起，`boot` 返回启动控制块确认的剩余次数、pmsg 环状态�
 - `mfg` 读取 SPM 的 MFG0_PWR_CON，输出两位供电确认、两位请求、隔离与时钟禁止位。[MT6989 寄存器表](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/mediatek/gpufreq/v2/include/gpufreq_reg_mt6989.h)给出基址。未读 GPU 或 MFG RPC 域。
 - `cpu0`、`cpu4`、`cpu7` 查询三个固件域的首档、使能、请求和状态。请求值不能用于推断实际运行频率。
 - `lvts0` 至 `lvts3` 各返回一个 MCU 控制器的四组 MSR 低 17 位，保留有效位。未设置传感器、时钟或温度阈值。
+
+F46an 可用下列命令每四秒观察进程及持久卷状态。进入 console 后可按需执行 `mfg`、`cpu0` 或 `lvts0` 等命令。不要同时运行两个占用 WinUSB 接口的客户端。
+
+```powershell
+python scripts/entry/usb_debug.py watch --processes --wait 120
+python scripts/entry/usb_debug.py console --lvts-cal PRIVATE/lvts.txt
+```
+
+可选的 `--lvts-cal` 读取本机 Android 驱动报告的 `10315000.lvts` 标定行，包含 `g_golden_temp` 和 16 个 MCU 通道的 `mt6989_update_coef_data`。只在本机私有目录保存这些行。输出的 mC 为主机按对应芯片系数换算的毫摄氏度。有效位为 0 或读数为 0 时显示 invalid。此功能不改变温控策略。
 
 ### MT6989 LVTS 标定回放
 

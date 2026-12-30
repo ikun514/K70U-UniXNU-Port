@@ -1396,6 +1396,7 @@ inputs = ["Battery gauge, charger, thermal and CPU clocks"]
 configuration = ["Old fixed frequency requests are disabled."]
 procedure = ["Map power domains and sensor interfaces before enabling policy."]
 findings = [
+  "The host can convert a measured MCU row using chip-specific Android coefficients. Invalid channels are reported separately.",
   "Optional --lab-meters reads fixed MT6989 SPM, CPU firmware and MCU LVTS offsets only for specific ECM requests. Host-checked register offsets.",
   "Host conversion only. All 32 LVTS coefficients matched the running Android driver. No XNU sensor reads or frequency changes.",
   "Android has three mtk-cpufreq-hw policy domains (0, 4, 7) and four MT6989 LVTS windows. MT6991 offsets and raw calibration do not transfer.",

@@ -3,6 +3,7 @@
 import argparse
 import ctypes as ct
 from pathlib import Path
+import re
 import secrets
 import struct
 import sys
@@ -246,7 +247,42 @@ def png(data):
             + chunk(b"IDAT", zlib.compress(rgb)) + chunk(b"IEND", b""))
 
 
-def execute(link, name, output=None):
+def calibration(text):
+    """Parse the local Android MT6989 TC coefficients, without retaining the log."""
+    golden, coefficients = {}, {}
+    for line in text.splitlines():
+        if "10315000.lvts:" not in line:
+            continue
+        if "g_golden_temp" in line:
+            for tc, v in re.findall(r"(\d+):(\d+)", line.split("g_golden_temp", 1)[1]):
+                if int(tc) < 4:
+                    golden[int(tc)] = int(v)
+        m = re.search(r"mt6989_update_coef_data tc\[([0-3])\]\.coeff\.a\[([0-3])\]=(\d+)", line)
+        if m:
+            tc, lane, v = map(int, m.groups())
+            coefficients[tc, lane] = v
+    if (len(golden) != 4 or len(coefficients) != 16 or
+            not all(0 < v <= 255 for v in golden.values()) or
+            not all(0 < v < 1300000 for v in coefficients.values())):
+        raise ValueError("need complete MCU coefficients from the same phone's Android LVTS driver")
+    return golden, coefficients
+
+
+def temperatures(cal, tc, samples):
+    golden, coefficients = cal
+    result = []
+    for lane, value in enumerate(samples):
+        raw = value & 65535
+        a = coefficients[tc, lane]
+        if not value & 65536 or not raw:
+            result.append(None)
+            continue
+        t = (a << 14) // raw + golden[tc] * 500 - a
+        result.append(t if -2147483648 <= t <= 2147483647 else None)
+    return result
+
+
+def execute(link, name, output=None, cal=None):
     start = time.perf_counter()
     seq, ms, payload = command(link, OPS[name])
     elapsed = (time.perf_counter()-start)*1000
@@ -268,6 +304,9 @@ def execute(link, name, output=None):
         detail = " lut0_mhz={} enable={} request={} state={}".format(*payload)
     if name.startswith("lvts"):
         detail = " msr0={} msr1={} msr2={} msr3={}".format(*payload)
+        if cal is not None:
+            readings = temperatures(cal, int(name[-1]), payload)
+            detail += " mC=" + ",".join("invalid" if t is None else str(t) for t in readings)
     if name == "screen":
         if output.is_dir():
             output = output / f"preview-{time.time_ns()}-frame-{seq}.png"
@@ -283,7 +322,12 @@ def main():
     parser.add_argument("--wait", type=float, default=0, help="seconds to wait for enumeration")
     parser.add_argument("--output", type=Path, help="PNG file, or existing directory for watch")
     parser.add_argument("--seconds", type=float, default=300, help="watch duration after open")
+    parser.add_argument("--lvts-cal", type=Path, help="local Android LVTS messages for this phone")
+    parser.add_argument("--processes", action="store_true", help="include F46an boot, Data and process samples in watch")
     args = parser.parse_args()
+    cal = calibration(args.lvts_cal.read_text(encoding="utf-8-sig", errors="replace")) if args.lvts_cal else None
+    if args.processes and args.command != "watch":
+        parser.error("--processes requires watch")
     if sys.platform != "win32":
         parser.error("WinUSB requires Windows")
     if args.command == "screen" and (not args.output or args.output.suffix.lower() != ".png"):
@@ -309,19 +353,28 @@ def main():
                 if words == ["ipcheck"]:
                     ipcheck(link)
                 elif words[0] in OPS and words[0] != "screen" and len(words) == 1:
-                    execute(link, words[0])
+                    try:
+                        execute(link, words[0], cal=cal)
+                    except BlockingIOError as exc:
+                        print(exc)
                 elif words[0] == "screen" and len(words) == 2 and words[1].lower().endswith(".png"):
                     execute(link, "screen", Path(words[1]))
                 else:
                     print("Commands:", *OPS, "ipcheck quit (screen requires FILE.png)")
         if args.command != "watch":
-            execute(link, args.command, args.output)
+            execute(link, args.command, args.output, cal=cal)
             return
         execute(link, "ping")
         until = time.monotonic() + args.seconds
         targets = [1, 4, 20, 36]
         while time.monotonic() < until:
             seq = execute(link, "status")
+            if args.processes:
+                for name in ("boot", "data", "spring", "backboard", "lsd", "setup", "setupwait"):
+                    try:
+                        execute(link, name)
+                    except BlockingIOError:
+                        continue
             if args.output and targets and seq >= targets[0]:
                 try:
                     frame = execute(link, "screen", args.output)

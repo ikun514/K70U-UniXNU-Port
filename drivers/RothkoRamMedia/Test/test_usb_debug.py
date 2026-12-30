@@ -70,6 +70,14 @@ class Loopback:
 
 
 def main():
+    rows = ["10315000.lvts: [lvts_cal] num_tc:g_golden_temp0:61 1:61 2:60 3:60"]
+    for tc in range(4):
+        for lane in range(4):
+            rows.append(f"10315000.lvts: mt6989_update_coef_data tc[{tc}].coeff.a[{lane}]=219960")
+    cal = debug.calibration("\n".join(rows))
+    samples = (0x14000, 0x13000, 0x10000, 0x4000)
+    assert debug.temperatures(cal, 0, samples) == [30500, 103820, None, None]
+    assert debug.temperatures(cal, 3, samples) == [30000, 103320, None, None]
     with tempfile.TemporaryDirectory() as directory:
         src = Path(directory) / "loop.cpp"
         exe = src.with_suffix(".exe")
