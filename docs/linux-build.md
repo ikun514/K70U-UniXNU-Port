@@ -766,7 +766,7 @@ gpueb 仅在 MFG0 上电、退出隔离且未关钟时，检查 GPUEB GPR13 是�
     c++ -std=c++17 -Wall -Wextra -Werror kits/rothko/test_gpueb.cpp -o test-gpueb
     ./test-gpueb
 
-K70U 的收、发缓冲相对 SRAM 页分别为 0xe68、0xd90，GPR13 位于 0xd50。[参考消息结构](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/mediatek/gpufreq/v2/include/gpufreq_ipi.h)中，状态区基址从第 16 字节开始，长度位于偏移 24。只使用 0x7fe70000 起的 16 KiB。MT6991 示例的 GPR13 与接收缓冲偏移不同。当前设备端仅执行只读查询。
+K70U 的收、发缓冲相对 SRAM 页分别为 0xe68、0xd90，GPR13 位于 0xd50。[参考消息结构](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/mediatek/gpufreq/v2/include/gpufreq_ipi.h)中，状态区基址从第 16 字节开始，长度位于偏移 24。只使用 0x7fe70000 起的 16 KiB。MT6991 示例的 GPR13 与接收缓冲偏移不同。F46aq 的设备端仅执行只读查询。
 
 ### 无 pmsg 时的窗口复盘
 
@@ -780,3 +780,9 @@ K70U 的收、发缓冲相对 SRAM 页分别为 0xe68、0xd90，GPR13 位于 0xd
     python -B scripts/entry/usb_summary.py "$env:TEMP/k70u-acm.txt" "$env:TEMP/k70u-watch.txt"
 
 每一项标出最后一次采样时间或已观测数量。末段增量取同一核心最后两个不同采样号之差。ACM 的 MCOMMIT 携带非黑像素数，没有 pulse 字段，缺包时首条记录也可能晚于实际首帧。USB 复盘不验证 pmsg CRC。
+
+### GPUEB 共享状态初始化
+
+F46ar 在 --lab-meters 上另加 --lab-gpueb。单独的 --lab-meters 保持只读。独立于 USB 输入，首次 B 启动中 ECM 线程运行 45 秒后尝试一次。确认 MFG0 已开启、MFG1 仍处于实测初始状态、GPR13 有值且 GPUFREQ 位空闲后，将首个 16 KiB 共享状态区清零，消费 GPR13，发送命令 0。限时轮询应答 100 ms，不重试，不接管 GPUEB 日志区，不发电源或调频命令。此实验依赖 K70U 当前固件的固定保留布局。
+
+通过 console 查询 gpustatus 和 gpuclock，或在 watch 中加 --sample gpustatus --sample gpuclock。phase 的 0、1、2、3、4、5 分别表示未开始、跳过、等待、命令号匹配、超时、应答命令不符。result_zero 只反映返回槽偏移 16 的值。需要另核对共享状态的 power_control、shaders 和频率字段。收到应答不能证明 GPU 已经上电或执行任务。

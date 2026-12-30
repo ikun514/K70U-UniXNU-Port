@@ -92,7 +92,12 @@ int main() {
     b.req[18] = 24;
     e.request(b.req, 60);
     assert(e.command == 24 && !e.bad);
-    assert(Ecm::supported(26) && Ecm::supported(34) && !Ecm::supported(35));
+    assert(Ecm::supported(26) && Ecm::supported(34) && !Ecm::supported(37));
+#if defined(ROTHKO_LAB_GPUEB)
+    assert(Ecm::supported(35) && Ecm::supported(36));
+#else
+    assert(!Ecm::supported(35));
+#endif
 #if defined(ROTHKO_LAB_METERS)
     assert(Ecm::supported(25));
 #else

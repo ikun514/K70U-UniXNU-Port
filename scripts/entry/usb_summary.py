@@ -58,6 +58,8 @@ def summary(acm, ecm):
         ("ioerrors", "ufserr vrerr bioerr nospace"), ("firstio", "volume block stage error"),
         ("setupwait", "pid sample_s receive error"), ("status", "frame active reports polls"),
         ("gpueb", "gpr13_present tx_bit rx_bit stable"),
+        ("gpustatus", "phase result_zero power_control shaders"),
+        ("gpuclock", "power_count gpu_khz stack_khz dvfs"),
     ):
         if watch[tag]:
             row = watch[tag][-1]

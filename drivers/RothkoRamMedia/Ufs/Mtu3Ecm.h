@@ -87,6 +87,9 @@ struct LabSamples {
 // supplies a cookie, never a pointer, size, filename or register address.
 struct Ecm {
     static bool supported(unsigned op) {
+#if defined(ROTHKO_LAB_GPUEB)
+        if (op == 35 || op == 36) return true;
+#endif
         if (!op || op > 34) return false;
 #if !defined(ROTHKO_LAB_METERS)
         if ((op >= 10 && op <= 21 && op != 18) || op == 25) return false;

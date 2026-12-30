@@ -21,7 +21,7 @@ OPS = {"ping": 1, "status": 2, "screen": 3, "spring": 4, "backboard": 5,
        "lsd": 6, "setup": 7, "setupwait": 8, "data": 9, "mfg": 10,
        "cpu0": 11, "cpu4": 12, "cpu7": 13, "lvts0": 14, "lvts1": 15, "lvts2": 16, "lvts3": 17, "boot": 18,
        "gpupath": 19, "gpu": 20, "volup": 21,
-       "faults": 22, "ioerrors": 23, "progress": 24, "gpueb": 25, "firstio": 26,
+       "faults": 22, "ioerrors": 23, "progress": 24, "gpueb": 25, "firstio": 26, "gpustatus": 35, "gpuclock": 36,
        **{f"core{i}": 27+i for i in range(8)}}
 P, U, B = ct.c_void_p, ct.c_uint32, ct.c_ubyte
 
@@ -319,6 +319,10 @@ def execute(link, name, output=None, cal=None):
         call, meta, timer, sgi = payload
         detail = (f" sample={call} cores={meta >> 24} step={(meta >> 8) & 255}"
                   f" fail={meta & 255} timer={timer} sgi={sgi}") if meta else " pending"
+    if name == "gpustatus":
+        detail = " phase={} result_zero={} power_control={} shaders={:#x}".format(*payload)
+    if name == "gpuclock":
+        detail = " power_count={} gpu_khz={} stack_khz={} dvfs={:#x}".format(*payload)
     if name == "gpueb":
         detail = " gpr13_present={} tx_bit={} rx_bit={} stable={}".format(*payload)
     if name == "gpupath":

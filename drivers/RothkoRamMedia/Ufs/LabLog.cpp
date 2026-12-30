@@ -84,6 +84,56 @@ static Rothko::LabSamples labSamples{};
 #if defined(ROTHKO_LAB_METERS)
 #include "BoardMeters.h"
 static Rothko::BoardMeters meters{};
+#if defined(ROTHKO_LAB_GPUEB)
+namespace {
+using G = Rothko::Gpueb;
+struct GpuStatusBus {
+    volatile uint32_t *ram, *irq, *shared;
+    G exchange;
+    bool attempted;
+
+    bool ready() const {
+        return ram && irq && shared && meters.spm && meters.powered(meters.spm[0xf04/4]);
+    }
+    uint32_t load(unsigned off) const { return ram[off/4]; }
+    uint32_t status(unsigned off) const { return irq[off/4]; }
+    void store(unsigned off, uint32_t value) { ram[off/4] = value; }
+    void signal(unsigned off, uint32_t bits) { irq[off/4] = bits; barrier(); }
+    static void barrier() { __asm__ volatile("dsb sy" ::: "memory"); }
+
+    // Single owner: the lab worker, independently of any USB request.
+    void start(uint64_t now) {
+        attempted = true;
+        unsigned path[4];
+        if (!meters.gpuPath(path) || path[0] != 0x3312 || !meters.sram || !meters.mbox) return;
+        ram = const_cast<volatile uint32_t *>(meters.sram);
+        irq = const_cast<volatile uint32_t *>(meters.mbox);
+        const uint32_t value = load(G::gpr13);
+        if (!G::present(value) || ((status(G::send) | status(G::recv)) & G::mask)) return;
+        shared = reinterpret_cast<volatile uint32_t *>(ml_io_map(G::shared, G::size));
+        if (!ready() || load(G::gpr13) != value) return;
+        // Only the first MEM_ID_GPUFREQ extent, never MEM_ID_LOG.
+        for (unsigned i = 0; i < G::size/4; ++i) shared[i] = 0;
+        barrier();
+        exchange.begin(*this, now);
+    }
+    void sample(unsigned op, unsigned *v) const {
+        const bool done = exchange.phase == G::Phase::completed && shared;
+        if (op == 35) {
+            v[0] = attempted ? 1 + unsigned(exchange.phase) : 0;
+            v[1] = done && exchange.result == 0;
+            v[2] = done ? shared[0xc4/4] : 0;
+            v[3] = done ? shared[0xd0/4] : 0;
+        } else {
+            v[0] = done ? shared[0x1c/4] : 0;
+            v[1] = done ? shared[0x44/4] : 0;
+            v[2] = done ? shared[0x48/4] : 0;
+            v[3] = done ? shared[0xcc/4] : 0;
+        }
+    }
+} gpuBus{};
+}
+#endif
 #endif
 #endif
 
@@ -430,6 +480,12 @@ static void answer(Ecm &e, uint8_t *image)
             Ecm::store(e.reply+48, ringState);
             Ecm::store(e.reply+52, armedTries);
             Ecm::store(e.reply+56, resetReady() ? 1 : 0);
+#if defined(ROTHKO_LAB_GPUEB)
+        } else if (e.command == 35 || e.command == 36) {
+            unsigned v[4];
+            gpuBus.sample(e.command, v);
+            __builtin_memcpy(e.reply+44, v, sizeof(v));
+#endif
         } else if (e.command == 22 || e.command == 23 || e.command >= 26) {
             unsigned v[4];
             if (!labSamples.read(e.command, v)) e.response(3, ms, seq, 0);
@@ -471,6 +527,11 @@ static void ecmWorker(void *, wait_result_t)
 #endif
     while (__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) && !frozen()) {
         const auto start = rothkoTraceUsec();
+#if defined(ROTHKO_LAB_GPUEB)
+        if (!gpuBus.attempted && start-begin >= 45000000 && timedPilot()) gpuBus.start(start);
+        if (gpuBus.exchange.phase == G::Phase::waiting)
+            gpuBus.exchange.poll(gpuBus, start, 100000);
+#endif
         for (unsigned i = 0; i < 160 && rothkoTraceUsec()-start < 1500; ++i) {
             if (__atomic_exchange_n(&liveBusy, 1u, __ATOMIC_ACQUIRE)) break;
             bool more = false;
