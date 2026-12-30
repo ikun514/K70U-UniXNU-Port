@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46bd](#f46bd-计算与界面完成同一窗口)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46be](#f46be-同次启动对照两种显示复制路径)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1621,3 +1621,10 @@ a8dff7e，K70U-F46bc/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - 81.954 秒再次校验 G720 写回 0x4b37305543534631、计数 1、取出 168 字节，组已终止。MCU 禁用，AS0 阶段 7、pinned=0、faults=0，GPU 软复位完成。MCUSTEP 48、state=12，power_count 和 active_count 各为 1，持有至整机复位。跳过 GPUEB 退出激活后 USB 与系统继续工作。尚未解决正常归还和功耗管理。
 - 第 88.007 秒起 120.041659 秒，复位 CRC 正确，八核 29 组快照通过。ACTIVE 最大间隔 11.387493 秒。34 次非黑提交均有脉冲，首帧在第 153.515 秒。5 次 MREAD 均一致。普通帧间隔中位 783.460 毫秒，带回读 1438.767 毫秒。Setup PID 311 从窗口第 61.719 秒存活到结束，无 watchdog。FTHID result=15，未实触。USB 截屏 3 次，无坏包或丢包。
 - 策略读取 689.15 MiB/s，LBA 1 一次 UFSERR 0x60102。KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR 为零，未见 NOSPACE。335 秒恢复 ADB，350 秒 Android A 就绪，Enforcing，boot_b 回读匹配。Data 13 个有效检查点，事务号 3856 → 4046。全局偏好文件的对象和内容变化，另外四份文件一致，四份偏好均可解析。
+
+### F46be 同次启动对照两种显示复制路径
+
+639b127，K70U-F46be/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 0836932d42a20d162348633bc2b88ea0d3506146d7ede578101766fc3e7ba8de。仅刷 boot_b。八核、G4 x2、2 GiB 持久 Data、--lab-compute、--lab-gpu-hold，加 --lab-display-ab。ring=2，按 ACM 和 WinUSB 复核，不计为 CRC 通过。
+
+- 前 24 帧交替使用从主帧缓冲逐像素读回的 mirror 和从同一份 IOSurface 向两层直写。按到达帧分类，仅计相邻序号、两帧非黑且到达帧未执行 MREAD 的间隔。前 24 帧中旧路径 10 个间隔中位数 789 毫秒，直写 10 个间隔中位数 251.5 毫秒，缩短约 68%。第 25 帧起只直写，ACM 中有 19 个连续间隔，中位数 241 毫秒。第 1、2、17、18 帧各回读两层，差异均为零。间隔包含上游等待，不能据此断言 mirror 自身用时。复算命令为 python scripts/entry/usb_summary.py ACM文件 WinUSB文件 --display-ab。
+- 窗口 88.022–208.059 秒，ACTIVE 最大间隔 11.307 秒。ACM 观察到 45 次非黑提交，首帧 147.333 秒，WinUSB 最终帧号 75。Setup PID 298 至窗口第 117 秒仍有采样。八核各有 13 份有效快照，末两份 timer、SGI 均增长。第 207.696 秒 KSTATE、APPFAULT、APPTRAP、VMERR 均为零，UFSERR 仍为 LBA 1 一次 0x60102，未见 NOSPACE。G720 固定写回和同步计数正确，GPUEB 保留至复位。
