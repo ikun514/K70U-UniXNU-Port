@@ -2,7 +2,17 @@
 
 This file is the compact, repository-relative evidence index for `porting.toml`. Large pstore, dmesg, unixnu ring and firmware captures remain in the parent K70U bring-up workspace because they are proprietary or too large for this repository.
 
-## Identity and host inputs
+## Current iPhone lab route
+
+The active target is the Redmi K70 Ultra (MT6989, Dimensity 9300+) running the iPhone18,2 V54AP profile for iOS 27.2.1 (24B156). See [the pinned reference](../iphone-reference.toml), [build instructions](linux-build.md) and [the device log](rothko-lab.md). The [UniXNU device list](https://github.com/UniXNU/UniXNU/blob/main/devices.toml) identifies this repository as rothko-ikun514. Its entry is distinct from woaphone/UniXNU-rothko.
+
+[F46bd](rothko-lab.md#f46bd-计算与界面完成同一窗口) verified a fixed Mali-G720 compute job, eight CPUs, 2 GiB persistent Data and 34 nonblack CPU-composited frames in a 120-second window. GPUEB power and active references were held until reset. Runtime idle and Metal remain open. Earlier touch interaction was confirmed in the F46ah and F46aj runs.
+
+## Historical iPadOS bring-up
+
+The following input hashes, tool versions and earlier device records describe the legacy route. Use the per-build entries in the [lab log](rothko-lab.md) for 24B156.
+
+### Identity and host inputs
 
 - Board: Xiaomi Redmi K70 Ultra (`rothko`), MediaTek MT6989 / Dimensity 9300.
 - Donor: iPad7,1 / iPadOS 17.7.11 / build 21H461.

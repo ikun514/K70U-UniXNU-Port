@@ -2,7 +2,7 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
-**[F46bb 首次 G720 实机计算](docs/rothko-lab.md#f46bb-首次-g720-实机计算)** 在 [CSF 3.6 握手](docs/rothko-lab.md#f46ba-首次完成-g720-固件握手) 后，单次 Valhall 着色器写回 0x4b37305543534631，独立同步计数为 1，命令流取完 168 字节。当前仍由 CPU 合成，Metal 尚未接入。GPUEB 退出激活后失去 USB 应答，尚未通过完整窗口。
+**[F46bb 首次 G720 实机计算](docs/rothko-lab.md#f46bb-首次-g720-实机计算)** 在 [CSF 3.6 握手](docs/rothko-lab.md#f46ba-首次完成-g720-固件握手) 后，单次 Valhall 着色器写回 0x4b37305543534631，独立同步计数为 1，命令流取完 168 字节。当前仍由 CPU 合成，Metal 尚未接入。[F46bd](docs/rothko-lab.md#f46bd-计算与界面完成同一窗口) 保留 GPUEB 激活引用到复位，计算与界面在同一次 120 秒窗口实验中通过。正常退出激活仍会失去 USB 应答。
 
 **[F46at 直接读取 G720 身份](docs/rothko-lab.md#f46at-运行时激活后读取-g720-身份)** 已在 XNU 内通过 GPUEB 申请电源和运行时激活，读取 GPU_ID 0xc8700008，随后归还两项引用。120 秒窗口 CRC 与八核 29 组采样通过。此轮仅读取硬件身份。可用[双路 USB 采样](docs/linux-build.md#无-pmsg-时的窗口复盘)在没有保留日志时检查进程、首条 UFS 错误和逐核计数。
 
