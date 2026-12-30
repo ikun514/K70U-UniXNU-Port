@@ -1,4 +1,4 @@
-"""Check an e759131 high-window handoff against one retained F44-family boot."""
+"""Check a fixed 12 GiB board high-window handoff against one retained F44-family boot."""
 import argparse
 from pathlib import Path
 
@@ -6,14 +6,15 @@ import boot_trace
 from strict_fileset import require
 
 MIB = 1 << 20
-SPAN_MIB = 2560
+SPANS = (2560, 2816)
 
 # RothkoWindow.h exports two ranges. DarwinBoot leaves the DRAMC gap alone.
 FLOOR, LIMIT = 0x16c000000, 0x220000000
 GAP, RESUME = 0x1be000000, 0x1c2000000
 
 
-def check(raw):
+def check(raw, window_mib=2560):
+    require(window_mib in SPANS, "unexpected high window")
     require(len(list(boot_trace.START.finditer(raw))) == 1, "expected one boot")
     rows = iter(boot_trace.decode(raw))
     reset = next(rows)
@@ -30,7 +31,7 @@ def check(raw):
     span = events["EFISPAN"][0]
     start, size = span["base"], span["bytes"]
     end = start + size
-    require(span["measured"] == 1 and size == SPAN_MIB * MIB and
+    require(span["measured"] == 1 and size == window_mib * MIB and
             start % 4096 == 0 and FLOOR <= start < GAP < RESUME < end <= LIMIT,
             "unexpected placement or window size")
     require(events["EFIHOLE"] == [dict(index=0, base=GAP, bytes=RESUME-GAP)],
@@ -47,4 +48,6 @@ def check(raw):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pmsg", type=Path)
-    print(check(parser.parse_args().pmsg.read_bytes()))
+    parser.add_argument("--window-mib", type=int, choices=SPANS, default=2560)
+    args = parser.parse_args()
+    print(check(args.pmsg.read_bytes(), args.window_mib))

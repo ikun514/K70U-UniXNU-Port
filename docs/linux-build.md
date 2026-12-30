@@ -374,6 +374,8 @@ F46ah 在稀疏卷的 CPU 合成测试中允许 SystemOS 成功读取进度参�
 
 [Silicium-Rothko 板级说明](https://github.com/ikun514/Silicium-Rothko/tree/e759131/Platforms/Xiaomi/rothkoPkg) 给出构建步骤。先在 Android A 核对 12 GiB 机型的 FDT、保留表和含嵌套项的 /proc/iomem。独立固件在读完输入后复测原始常规内存段，再校验当次 LK FDT 和 GCD。仅发布 [0x16c000000, 0x1be000000) 与 [0x1c2000000, 0x220000000)，避开 0x1bfffe000 的 DRAMC 保留页。禁止直接套用原 24 GiB 地址表。
 
+F46bn 的可选扩容配置使用独立固件仓库 k70u-ios27 分支 ae66897，按该版 README 在干净的 DarwinBoot 上应用板级补丁并构建 RELEASE。打包指定 `--window-mib 2816 --lab-dram-12g` 和 `SILICIUM_UEFI-ae66897-release.fd`。回退后运行 `python scripts/entry/check_memory_window.py PMSG --window-mib 2816`，同时检查 EFI 排除区与 XNU 上限。旧版 2560 MiB 沿用 e759131。两个版本各自仅接受对应的固定跨度。
+
 复用 F45s 的内核选项。打包增加 `--window-mib 2560`，指定 `SILICIUM_UEFI-e759131-release.fd`。原 ADT 追加等价于 `owned_memory_excluded_ranges=3` 的全零表、起点下限和空报告，禁用自动扩窗。表值由 DarwinBoot 根据 ExitBootServices 接受的内存图填写。0021 原样取自 UniXNU `988d8aff` 的 `profiles/os/macos-27.3-26C5035r/patches/xnu-12377/window-memory-excluded-ranges.patch`。两段都可在同一窗口内使用，本轮不接收窗口外的页。
 
 EFIRUN 是扩展前最大段起点、长度、各候选中最大的对齐后容量。EFISPAN 是选择的基址和跨度。EFIHOLE 是排除范围。核对 MEMORY 的 max_bytes 与扣除空洞后的字节数相等，并以此判断是否达到 2 GiB。再对照 LSFOOT、LSHIWAT、LSEXIT、SpringBoard 接收栈、MCTX 归属及 MSWAP / MCOMMIT。

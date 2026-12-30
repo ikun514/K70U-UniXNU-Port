@@ -613,6 +613,7 @@ configuration = [
 ]
 procedure = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
 findings = [
+  "Use ae66897 only with --window-mib 2816 --lab-dram-12g on the measured 12 GiB board. Keep e759131 for 2560 MiB. Verify the selected span and final exclusion against max_bytes.",
   "F46bl replay with scripts/entry/check_memory_window.py confirms one 64 MiB DRAMC exclusion and 156 samples at 2496 MiB. Firmware e759131 requires the fixed 2560 MiB span.",
   "F46bh and F46bi report max_bytes=2617245696 (2496 MiB). --lab-dram-12g changes the DRAM description only.",
   "A 1024 MiB sparse Data volume uses a 2 MiB index plus installed 4 KiB blocks and allocator overhead.",

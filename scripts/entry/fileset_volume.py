@@ -82,7 +82,8 @@ def app_disk(manifest):
 
 SPAN_MIB = 2560
 SPAN_FD = "e759131"
-WINDOW_MIB = (384, 512, SPAN_MIB)
+SPAN_FIRMWARE = {SPAN_MIB: SPAN_FD, 2816: "ae66897"}
+WINDOW_MIB = (384, 512, *SPAN_FIRMWARE)
 
 
 def add_ram_layout(adt, layout, window_mib=None):
@@ -93,7 +94,7 @@ def add_ram_layout(adt, layout, window_mib=None):
     # Pin the exact list of paths, permissions and owners produced from 24B156.
     digest = hashlib.sha256(raw).hexdigest()
     full = digest == "0812ccff8bf5a2ae26a2cb76666a3673299a17b3ef854269ff4dbb097afac5a1"
-    require(not full or window_mib == SPAN_MIB, "full layout requires the verified high window")
+    require(not full or window_mib in SPAN_FIRMWARE, "full layout requires a matched high window")
     if not full and digest != "c7bb8f3cd38ffbf9d75f52eb3c2435b6d35381cc6b952401fa6f51078ea7d59c":
         raise ValueError("unexpected 24B156 startup metadata")
     rows = json.loads(raw)
@@ -125,7 +126,7 @@ def add_ram_layout(adt, layout, window_mib=None):
         require(window_mib in WINDOW_MIB and not any(k.startswith("darwinboot-") for k in chosen),
                 "expected the unmodified F44 handoff")
         extra.append(("darwinboot-memory-size", struct.pack("<Q", window_mib * MIB)))
-        if window_mib == SPAN_MIB:
+        if window_mib in SPAN_FIRMWARE:
             # Match owned_memory_excluded_ranges=3. Only DarwinBoot writes
             # physical exclusions, using the final ExitBootServices map.
             extra.extend([("darwinboot-memory-floor", struct.pack("<Q", 0x16C000000)),
@@ -139,17 +140,18 @@ def add_ram_layout(adt, layout, window_mib=None):
     return result
 
 
-def lab_dram_12g(adt):
+def lab_dram_12g(adt, window_mib=SPAN_MIB):
     """Describe the measured board DRAM, without enlarging DarwinBoot's owned window."""
     read = runpy.run_path(str(ROOT / "scripts/check-iphone-adt.py"))["read_adt"]
     nodes = read(adt)
     chosen = nodes["/device-tree/chosen"]
+    require(window_mib in SPAN_FIRMWARE, "unknown 12 GiB high window")
     require(chosen.get("dram-base") == struct.pack("<Q", 0x40000000)
             and chosen.get("dram-size") == struct.pack("<Q", 0x1c0000000)
-            and chosen.get("darwinboot-memory-size") == struct.pack("<Q", SPAN_MIB * MIB)
+            and chosen.get("darwinboot-memory-size") == struct.pack("<Q", window_mib * MIB)
             and chosen.get("darwinboot-memory-floor") == struct.pack("<Q", 0x16c000000)
             and chosen.get("darwinboot-memory-excluded") == bytes(3 * 16),
-            "expected the original 2560 MiB high-window handoff")
+            "expected a matching unmodified high-window handoff")
     key = struct.pack("<32sI", b"dram-size", 8)
     old = key + chosen["dram-size"]
     require(adt.count(old) == 1, "ambiguous DRAM property")
@@ -213,7 +215,7 @@ def volume(path, files, *, sparse=False):
     return raw
 
 
-def pack(images, shim, fd, disk, *, tag="F01", span=False):
+def pack(images, shim, fd, disk, *, tag="F01", span=False, window_mib=SPAN_MIB):
     helper = runpy.run_path(str(ROOT / "scripts/build-uefi-lab.py"))
     helper["reference"](images)
     require(len(shim) == 4096 and shim[56:60] == b"ARMd" and
@@ -236,7 +238,8 @@ def pack(images, shim, fd, disk, *, tag="F01", span=False):
     version = "966c370" if tag in SPARSE_TAGS else "3e0d77d"
     if span:
         require(tag == "F44", "span requires the F44 payload")
-        version = SPAN_FD
+        require(window_mib in SPAN_FIRMWARE, "unmatched high window")
+        version = SPAN_FIRMWARE[window_mib]
     require((disk[:8] == b"K70USP01") == (tag in SPARSE_TAGS), "FAT encoding mismatch")
     token = f"k70u.uefi={version}:{tag.lower()}".encode()
     header[44:44+len(token)] = token
@@ -261,7 +264,7 @@ def main():
     cli.add_argument("--lab-dram-12g", action="store_true",
                      help="use the measured 12 GiB DRAM extent for the F46 SMP lab window")
     cli.add_argument("--window-mib", type=int, choices=WINDOW_MIB,
-                     help="384/512 contiguous or 2560 with the 12 GiB board span firmware")
+                     help="384/512 contiguous or 2560/2816 with the 12 GiB board span firmware")
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--f44", action="store_true",
                       help="F44 owner-trusted media with PID 1 cache and syscall diagnostics")
@@ -338,7 +341,9 @@ def main():
             "use an external *.offline.bin")
     tag = next((t for t in TAGS[1:] if getattr(args, t.lower())), "F01")
     version = "966c370" if tag in SPARSE_TAGS else "3e0d77d"
-    span = args.window_mib == SPAN_MIB
+    span = args.window_mib in SPAN_FIRMWARE
+    if args.window_mib == 2816:
+        require(args.lab_dram_12g, "2816 MiB needs the full 12 GiB DRAM description")
     cores = 2 if args.dual_core else args.cpus
     if args.lab_dram_12g:
         require(cores, "12 GiB lab description requires the SMP profile")
@@ -346,7 +351,7 @@ def main():
         require(span and tag == "F44" and args.ram_var, "SMP requires the F46 handoff")
         require(cores == 2 or args.lab_dram_12g, "4/8 cores require the measured 12 GiB extent")
     if span:
-        version = SPAN_FD
+        version = SPAN_FIRMWARE[args.window_mib]
     require(args.fd.name == f"SILICIUM_UEFI-{version}-release.fd", "use the matched board RELEASE FD")
     report = json.loads(args.kernel.with_suffix(".json").read_text("utf8"))
     verify(report, args.kernel)
@@ -368,7 +373,7 @@ def main():
                 "expected RAM Data kernel")
         adt = add_ram_layout(adt, args.ram_var, args.window_mib)
         if args.lab_dram_12g:
-            adt = lab_dram_12g(adt)
+            adt = lab_dram_12g(adt, args.window_mib)
         require((len(adt) > 0x4000) == (b"RAMDIR2\0" in kernel),
                 "mismatched RAM Data directory format")
     if args.display_node:
@@ -497,7 +502,7 @@ def main():
                 "non-root AppOS handoff")
     with tempfile.TemporaryDirectory() as temp:
         disk = volume(Path(temp) / "fileset.fat", files, sparse=tag in SPARSE_TAGS)
-        body = pack(args.images, args.shim.read_bytes(), args.fd.read_bytes(), disk, tag=tag, span=span)
+        body = pack(args.images, args.shim.read_bytes(), args.fd.read_bytes(), disk, tag=tag, span=span, window_mib=args.window_mib)
     with args.output.open("xb") as f:
         f.write(body)
     print(f"{tag} body {len(body)}, LZ4 {struct.unpack_from('<I', body, 8)[0]}, "
