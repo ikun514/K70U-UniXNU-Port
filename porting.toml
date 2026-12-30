@@ -856,6 +856,7 @@ next_action = [
   "Characterize LBA 1 error 0x60102 and correlate future storage failures with page-ins.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "e94c9f63b32d861b19d5a99e14afafd96e433a23", result = "K70U-F46bl/boot.lab.bin. Four union mounts and image activation passed. All twelve service exits had codesigning reason 4, launch constraint violation. Five USB resets, no login."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "087f70eb9bca3ba30ec3f83c073e6a3c24d500fa", result = "K70U-F46bh/boot.lab.bin. Data reopened, 13 valid checkpoints and newest XID 4870. No NOSPACE. One LBA 1 UFSERR."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "d06e71057fceefa63e38ce4d43ee4471be94f28b", result = "K70U-F46bf/boot.lab.bin. 13 valid checkpoints, xid 4249 to 4394, all four preferences parsed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "029647468b31da4752f01c0f366c81ab1e1c3bd4", result = "K70U-F46bd/boot.lab.bin. 13 checkpoints, xid 3856 to 4046. Global preferences changed, all four plists parse."},

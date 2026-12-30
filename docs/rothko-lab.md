@@ -1684,3 +1684,12 @@ e5c5a1c，K70U-F46bg/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - 窗口自 102.499692 秒起持续 120.040594 秒，CRC 正确（`pmsg46bk.raw` 324,348 字节），ACTIVE 12 次、最大间隔 11.021136 秒，无 NOSPACE。**严格 SMP 检查未通过**：CPU7 最后两次 timer 均停在 98552，同期 SGI 增 12（112495），定时器未屏蔽且 `remaining_ticks=2143717151`（远未到期，不能判定停核）。
 - G720 CSF 3.6（version=0x3060000）握手通过，extract=168，写回 `0x4b37305543534631`，sync=1，GPUEB 引用保留至复位。显示 `PANEL ink=51849 readback=51849 pulse=5`，MCOMMIT 49 次非黑采样（1..128 帧），47 个连续间隔中位数 **124.570 ms**，48→128 帧（80 个间隔）合计 11.172294 秒（均值 139.654 ms），无 MREAD，USB 最终帧号 211，ECM 截屏 2 次（in=22 out=35 drops=0 bad=0，两张预览均正常显示简体/繁体“向上轻扫以打开”）。Setup PID 302 自窗口 55.549759 秒存活至结束，无 watchdog。
 - 唯一 UFSERR 为早期 GPT LBA 1 的 `0x60102`（已恢复）。K70PAN、K70DAT、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 均为零。VARSTORE 重开（read_blocks=51230、written_blocks=62262）。Android A 回退后确认 `boot_b` 回读匹配，Data 13 个有效检查点，事务号 5023 → 5204，`.GlobalPreferences.plist` 变化，其余四份基线文件一致。
+
+### F46bl 第四个联合挂载与启动约束
+
+e94c9f6，K70U-F46bl/boot.lab.bin，24B156、e759131。沿用 F46bk 的八核、2560 MiB 窗口、--lab-dram-12g、G4 x2、2 GiB 持久 Data、计时 120 秒、--lab-compute、--lab-gpu-hold、--lab-keys、--lab-backlight、--lab-ssh。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 共 264 个绑定。签名镜像 SHA-256 为 8da1a63807c651b0c07713aa22f38937c611d4fc82125f5ad78233f1bb65abd9。仅刷 boot_b。
+
+- 重新打包后仅任务、合并缓存及其签名有变化，733 个原任务、服务端、shell 和授权公钥不变，旧路径包被校验器拒绝。SSHLOAD 第 2 步写入 3 项，第 3–6 步均为 error=0、stage=5。/usr/libexec 的两项可见性检查通过。12 次 SSHIMAGE 均为 step=4、error=0，随后 SSHSTART step=4、error=1，SSHEXIT 全为 status=9，原因 0x300000004。按固定 XNU bsd/sys/reason.h 解码为 OS_REASON_CODESIGNING / CODESIGNING_EXIT_REASON_LAUNCH_CONSTRAINT_VIOLATION。原 exec_check_permissions 阶段已通过。第 101、121、149、179、195 秒 USB 连接均收到 RST。服务日志为空，未见 PID 文件或主机密钥。未登录。保留约束校验，下一轮检查 process_signature 的输入与返回。
+- 首次窗口从 87.957469 秒起持续 120.042761 秒，CRC 正确。保留记录 ACTIVE 13 次，最大间隔 10.126152 秒。ACM 仅收到 12 次，单看实时流会误报 20.100 秒间隔。严格八核 29 组通过。CPU7 最后两次 timer 115678 → 118898，SGI 135805 → 136209，最后剩余 6754224 ticks。MEMORY 最大 2617245696 字节（2496 MiB）。CSF 3.6 握手、extract=168、写回 0x4b37305543534631、sync=1。
+- 首帧 150.974073 秒，49 次非黑采样，前 48 帧的 47 个连续间隔中位数 134.926 ms。USB 最终帧号 207，ECM 截屏两次，无坏包、丢包。Setup PID 323 活到窗口结束，无 watchdog。KEYHID 第 4 步 result=15，第 5 步 detail=6939。KEYSCAN 至 6000 均松开，无 KEYSEND，未验证实体按键。DSILIGHT 三次均为 3、0x800a5014，未发 DCS。
+- 早期 LBA 1 有一次 UFSERR 0x60102。K70PAN、K70DAT、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 均为零，无 NOSPACE。335 秒恢复 ADB，350 秒 Android A 就绪，Enforcing，boot_b 回读一致。Data 的 13 个有效检查点中最新事务号 5204 → 5350。全局偏好对象和内容变化，其他四项一致，四份偏好可解析。

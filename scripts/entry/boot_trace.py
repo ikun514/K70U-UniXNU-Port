@@ -425,7 +425,7 @@ def decode(log):
             words = [stamp >> 8, stamp & 255, pid, *(packed >> i & 65535 for i in (48, 32, 16, 0))]
         if kind in ("APPCALL", "LSLAST") or kind in IO_REQUESTS:
             words = [words[0], words[1], words[2] >> 32, words[2] & 0xffffffff]
-        if kind == "CHILD":
+        if kind in ("CHILD", "SSHEXIT"):
             names = "pid status namespace reason32"
             words = [words[0], words[1], words[2] >> 32, words[2] & 0xffffffff]
         for name, value in zip(names.split(), words):
