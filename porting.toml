@@ -512,11 +512,12 @@ evidence = [
 id = "cpu"
 status = "device-verified"
 components = ["ArmCpu", "MtkCpuFreq"]
-paths = ["drivers/ArmCpu/**", "drivers/MtkCpuFreq/**", "dts/rothko.dts", "scripts/check-rothko-dts.py", "scripts/check-secondary-objects.py", "scripts/android-cpu-check.c"]
+paths = ["drivers/ArmCpu/**", "drivers/MtkCpuFreq/**", "dts/rothko.dts", "scripts/check-rothko-dts.py", "scripts/check-secondary-objects.py", "scripts/android-cpu-check.c", "scripts/entry/check_smp.py"]
 inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
 findings = [
+  "check_smp.py reports the last two counter deltas per CPU, preserving the final adjacent snapshot check for both timer and SGI.",
   "Invalidate only the local 128-byte handoff slot at the first cached phase after MMU activation. Keep the original reset affinity as evidence.",
   "Capture the waiting CPU and advisory owner at a fatal ticket timeout only. Backtrace the waiting thread.",
   "The compiled 24B156 CPU entry calculates the 128-byte target offset before the two CVAC loops and stores the initial phase after them. Check both operations in order.",

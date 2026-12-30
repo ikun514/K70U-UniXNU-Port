@@ -40,6 +40,7 @@ def verify(data, count):
     require(all(int(s["timers"]) == full for s in summaries[-2:]), "incomplete final timer mask")
     cores, handoffs = events("SMPCORE"), events("SMPHAND")
     require(len(cores) == count*len(summaries), "incomplete per-CPU series")
+    stalled = []
     for i in range(count):
         rows = [r for r in cores if int(r["cpu"]) == i]
         require(len(rows) == len(summaries), f"CPU{i} missing samples")
@@ -57,9 +58,14 @@ def verify(data, count):
             series = [int(r[key]) for r in rows]
             for index, (x, y) in enumerate(zip(series, series[1:]), 1):
                 require(y >= x, f"CPU{i} {key} decreased at snapshot {index + 1} ({x} to {y})")
-            require(series[-1] > series[-2],
-                    f"CPU{i} {key} unchanged at {series[-1]} across final two snapshots")
-        print(f"CPU{i} timer {rows[0]['timer']}..{rows[-1]['timer']} SGI {rows[0]['sgi']}..{rows[-1]['sgi']}")
+            if series[-1] == series[-2]:
+                stalled.append(f"CPU{i} {key} unchanged at {series[-1]} across final two snapshots")
+        def deltas(field):
+            values = [int(row[field]) for row in rows[-3:]]
+            return "/".join(str(b-a) for a, b in zip(values, values[1:]))
+        print(f"CPU{i} timer {rows[0]['timer']}..{rows[-1]['timer']} SGI {rows[0]['sgi']}..{rows[-1]['sgi']}"
+              f" last deltas timer={deltas('timer')} SGI={deltas('sgi')}")
+    require(not stalled, ", ".join(stalled))
     print(f"{count} CPUs, {len(summaries)} snapshots, {span/1e6:.6f} s, CRC OK")
 
 
