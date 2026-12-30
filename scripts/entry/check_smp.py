@@ -24,7 +24,20 @@ def timer_state(row, ticks):
     return f"{mask}, {status}, remaining_ticks={tick['remaining_ticks']}"
 
 
-def verify(data, count):
+def check_core_samples(rows, count):
+    ordered = sorted(rows, key=lambda r: int(r["cpu"]))
+    require([int(r["cpu"]) for r in ordered] == list(range(count)),
+            "missing or duplicate per-core check")
+    for row in ordered:
+        cpu = row["cpu"]
+        require(row["signed_changed"] == row["authenticated"] == "1",
+                f"CPU{cpu} PAC round trip unconfirmed")
+        require(int(row["hz"]) == 13000000, f"CPU{cpu} unexpected counter frequency")
+        print(f"CPU{cpu} PACIA/AUTIA passed, PMU enabled={row['enabled']} "
+              f"cycle_counter={row['cc_enabled']} sample_mhz={row['sample_mhz']}")
+
+
+def verify(data, count, core_sample=False):
     require(len(START.findall(data)) == 1, "expected a single boot")
     lines = list(decode(data))
     require(lines[0] == "RESET remaining=5 crc=ok trailing=0", "incomplete first-try evidence")
@@ -33,6 +46,8 @@ def verify(data, count):
         return [dict(field.split("=", 1) for field in line.split()[1:] if "=" in field)
                 for line in lines if line.startswith(tag + " ")]
 
+    if core_sample:
+        check_core_samples(events("CORECHECK"), count)
     window = events("WINDOW")
     require([e["state"] for e in window] == ["0", "1"], "missing timed window")
     seconds = int(window[0]["seconds"])
@@ -93,8 +108,10 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("pmsg", type=Path)
     cli.add_argument("--cpus", required=True, type=int, choices=(2, 4, 8))
+    cli.add_argument("--core-sample", action="store_true",
+                     help="require one PAC round trip per CPU and report optional rate samples")
     args = cli.parse_args()
     try:
-        verify(args.pmsg.read_bytes(), args.cpus)
+        verify(args.pmsg.read_bytes(), args.cpus, args.core_sample)
     except (ValueError, KeyError) as exc:
         cli.error(str(exc))

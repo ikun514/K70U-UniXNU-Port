@@ -2,6 +2,7 @@
 import unittest
 
 from boot_trace import decode
+from check_smp import check_core_samples
 from window_summary import summary
 
 
@@ -22,6 +23,21 @@ class ServiceSummary(unittest.TestCase):
         self.assertIn("sample_mhz=2000.00", sample(0x8f))
         for flags in (0x83, 0x87, 0x8b, 0x9f, 0xaf):
             self.assertIn("sample_mhz=unknown", sample(flags))
+
+    def test_missing_or_failed_samples(self):
+        row = dict(cpu="0", signed_changed="1", authenticated="1", hz="13000000",
+                   enabled="0", cc_enabled="0", sample_mhz="unknown")
+        for rows in ([row], [row, row], [dict(row, authenticated="0"), dict(row, cpu="1")]):
+            with self.assertRaises(ValueError):
+                check_core_samples(rows, 2)
+
+    def test_light_timing(self):
+        light = ("DSILIGHT", 512, 3, 0x800a5014)
+        wait = ("DSIWAIT", 512, 3, 1300000)
+        self.assertIn("busy=1 intsta=0x800a5014 transaction_ms=100.000", replay(light, wait))
+        self.assertIn("transaction_ms=unknown", replay(light))
+        self.assertIn("transaction_ms=unknown", replay(light, wait, light))
+        self.assertIn("transaction_ms=unknown", replay(light, ("DSIWAIT", 1500, 3, 10)))
 
     def test_launch_constraint(self):
         text = replay(("SSHLOAD", 3, 0, 5), ("SSHLOAD", 4, 1, 5),

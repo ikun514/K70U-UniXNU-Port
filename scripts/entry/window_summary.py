@@ -26,6 +26,21 @@ def present_summary(rows, checked):
                 stats.append(f"{stage}_ms={median(times)/1000:.3f}")
         yield f"Present legacy={legacy} samples={len(both)} " + " ".join(stats)
 
+def backlight_summary(rows):
+    lights, waits = rows["DSILIGHT"], rows["DSIWAIT"]
+    def key(row):
+        return row["level"], row["result"]
+    matched = bool(waits) and list(map(key, lights)) == list(map(key, waits))
+    if waits and not matched:
+        yield "DSIWAIT incomplete or inconsistent timing records"
+    for i, light in enumerate(lights):
+        level, rc = key(light)
+        status = int(light["intsta"], 0)
+        elapsed = f"{int(waits[i]['ticks'])/13000:.3f}" if matched else "unknown"
+        yield (f"DSILIGHT level={level} result={rc} busy={status >> 31 & 1} "
+               f"intsta={status:#x} transaction_ms={elapsed}")
+
+
 def service_summary(rows):
     if rows["SSHLOAD"] or rows["SSHSTART"]:
         mounts = sorted({int(r["step"]) for r in rows["SSHLOAD"]
@@ -61,7 +76,7 @@ def summary(data):
         raise ValueError("expected one boot")
     tags = "K70PAN K70DAT KSTATE APPFAULT APPTRAP VMERR VRERR BIOERR UFSERR UTPEND".split()
     wanted = set(tags + "RESET WINDOW ACTIVE VARPAGES VARSTORE VARMNT RAMVAR MTU3 NOSPACE MCOMMIT MREAD MCPY MTAIL FBATTR APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
-    wanted.update("SSHLOAD SSHSTART SSHIMAGE SSHPOL SSHEXIT KEYHID KEYSEND".split())
+    wanted.update("SSHLOAD SSHSTART SSHIMAGE SSHPOL SSHEXIT KEYHID KEYSEND DSILIGHT DSIWAIT".split())
     rows = defaultdict(list)
     for line in decode(data):
         tag, _, rest = line.partition(" ")
@@ -72,6 +87,7 @@ def summary(data):
     reset = rows["RESET"]
     yield "CRC " + ("ok" if reset else "missing")
     yield from service_summary(rows)
+    yield from backlight_summary(rows)
     store = {k: int(v) for r in rows["VARSTORE"] for k, v in r.items()}
     if store:
         phase = {1: "provision", 2: "reopen"}.get(store.get("VST"), "unknown")
