@@ -145,6 +145,18 @@ static void lights()
         assert(rc == (i == 3 ? 5u : 3u));
         assert(wait.triggered == (i == 3));
     }
+    for (unsigned i = 0; i < 4; ++i) {
+        Lamp initial;
+        initial.active = 0x800a5014;
+        initial.fsm = i == 2 ? 0x800 : 0x01000008;
+        if (i == 3) initial.bank[1][0x20/4] = 1;
+        if (i == 0) initial.idleAfter = 3000;
+        assert(drainFirstFrame(initial) == (i < 2));
+        assert(initial.count == (i < 2 ? 3u : 0u));
+        assert(!initial.triggered && initial.cmd == 0x002c3909);
+        assert(bool(initial.active & busy) == (i != 0));
+        assert(firmwareHandoff(initial, i < 2));
+    }
     Lamp frame;
     frame.active = 0x800a5014;
     frame.fsm = 0x01000008;

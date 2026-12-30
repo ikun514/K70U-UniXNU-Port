@@ -113,6 +113,7 @@ FIELDS = {
     "DSIDRAIN": "level armed dbg6",
     "DSIPULSE": "level state ticks",
     "DSILIGHT": "level result intsta", "DSIWAIT": "level result ticks",
+    "VOTELVT": "worker_ms retries fault",
     "CPUVOTE": "phase mode vote4",
     "CORECHECK": "cpu flags counters",
     "KEYHID": "step result detail", "KEYSCAN": "polls mux volume_state",

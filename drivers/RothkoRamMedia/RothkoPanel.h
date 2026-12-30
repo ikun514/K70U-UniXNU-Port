@@ -88,6 +88,24 @@ template<class Ports> bool waitingData(Ports &io)
            io.dsi(0xd00) == 0x002c3909 && !io.reg(1, 0x20);
 }
 
+// Retire the one inherited type-1 transfer before the first live frame.
+// No DCS command or queue edits. The caller resumes the original submission
+// with START low, even if the same inherited state persists at the deadline.
+template<class Ports> bool drainFirstFrame(Ports &io)
+{
+    if (!firmwareHandoff(io) || !waitingData(io)) return false;
+    io.start(0);
+    io.barrier();
+    if (firmwareHandoff(io, true) && waitingData(io)) {
+        for (unsigned b = 0; b < 3; ++b) io.enable(b);
+        io.barrier();
+        const auto start = io.ticks();
+        for (unsigned i = 0; i < 250000 && (io.dsi(12) & busy); ++i)
+            if (io.ticks() - start >= rdmaTicks) break;
+    }
+    return true;
+}
+
 // N12 36 normal brightness range only. Do not enter peak HDR or panel-off.
 // One DCS transaction under the same lock as the next display submission.
 // MT6989 CMDQ0/1 are at 0xd00/0xd04, separate from VM command RAM.

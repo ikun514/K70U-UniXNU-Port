@@ -213,9 +213,17 @@ static Rothko::LabSamples labSamples{};
 #include "BoardMeters.h"
 #if defined(ROTHKO_LAB_CPU_STEP)
 #include "CpuStep.h"
+extern "C" uint64_t rothkoLaunchdTime(void);
 struct CpuVotes {
     const volatile uint32_t *support;
     volatile uint32_t *votes;
+    uint64_t origin;
+    uint64_t elapsed() const { return rothkoLaunchdTime() - origin; }
+    void pause() const {
+        auto start = elapsed();
+        for (unsigned i = 0; i < 1024 && elapsed() - start < 10; ++i)
+            __asm__ volatile("yield");
+    }
     bool ready() const { return votes && support && support[0x474/4] == 0xabcd0001; }
     unsigned read(unsigned i) const { return votes[0x200/4+i]; }
     void write(unsigned i, unsigned value) { votes[0x200/4+i] = value; }
@@ -950,7 +958,7 @@ static void ecmWorker(void *, wait_result_t)
 #if defined(ROTHKO_LAB_CPU_STEP)
     Rothko::CpuStep trial{};
     CpuVotes bus{reinterpret_cast<const volatile uint32_t *>(ml_io_map(0x0c0de000, 4096)),
-                 reinterpret_cast<volatile uint32_t *>(ml_io_map(0x0c068000, 4096))};
+                 reinterpret_cast<volatile uint32_t *>(ml_io_map(0x0c068000, 4096)), 0};
     unsigned lastPhase = ~0u;
 #endif
     auto *image = static_cast<uint8_t *>(IOMalloc(2 * Ecm::bytes));
@@ -964,12 +972,14 @@ static void ecmWorker(void *, wait_result_t)
         const auto start = rothkoTraceUsec();
 #if defined(ROTHKO_LAB_CPU_STEP)
         if (!trial.done && start-begin >= 3000000 && start-begin >= trial.next) {
+            bus.origin = begin;
             trial.tick(bus, meters.cpu, meters.mcu, start-begin, timedPilot());
             if (trial.phase != lastPhase) {
                 const bool scaling = meters.cpu && meters.cpu[0x81c/4];
                 const auto mode = unsigned(scaling) | (unsigned(bus.ready()) << 1);
                 const unsigned v = bus.ready() ? bus.read(4) : 0;
                 rothkoTrace35("CPUVOTE", trial.phase, mode, v <= 132 ? v : 255);
+                rothkoTrace35("VOTELVT", (start-begin)/1000, trial.retries, trial.fault);
                 lastPhase = trial.phase;
             }
         }

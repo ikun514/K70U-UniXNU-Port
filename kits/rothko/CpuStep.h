@@ -9,6 +9,7 @@ struct CpuStep {
     static constexpr unsigned vote = (1200000 + 25999) / 26000;
     uint64_t next = 0, changed = 0;
     unsigned prior[3]{}, samples[16]{}, warm = 0, phase = 0;
+    unsigned retries = 0, fault = 0;
     bool active = false, done = false;
 
     template<class Bus> void stop(Bus &bus, unsigned why) {
@@ -35,8 +36,21 @@ struct CpuStep {
         // At 15000 counts the hottest possible reading is below 52 C.
         bool fresh = false;
         for (unsigned j = 0; j < 16; ++j) {
-            unsigned v = mcu[(j/4)*64 + 36 + (j%4)] & 0x1ffff;
+            auto *msr = mcu + (j/4)*64 + 36 + (j%4);
+            unsigned v = *msr & 0x1ffff;
+            // A group can clear VALID during conversion. Retry only that
+            // condition, for at most 2 ms across the entire 16-sensor scan.
+            // An out-of-band raw count always fails immediately.
+            if (v >= 15000 && v <= 18000) {
+                ++retries;
+                for (unsigned k = 0; k < 256 && bus.elapsed() - us < 2000; ++k) {
+                    bus.pause();
+                    v = *msr & 0x1ffff;
+                    if (v < 15000 || v > 18000) break;
+                }
+            }
             if (v < 65536+15000 || v > 65536+18000) {
+                fault = ((j+1) << 17) | v;
                 if (active || us > 30000000) return stop(bus, 4);
                 warm = 0;
                 return;
@@ -44,6 +58,7 @@ struct CpuStep {
             fresh |= v != samples[j];
             samples[j] = v;
         }
+        fault = 0;
         if (fresh) changed = us;
         if (us - changed >= 2000000) return stop(bus, 5);
         if (active) {

@@ -392,6 +392,12 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
         } else
 #endif
         {
+#if defined(ROTHKO_LAB_BACKLIGHT)
+            if (!sequence && drainFirstFrame(live)) {
+                stopped = true;
+                rothkoTrace35("DSIDRAIN", 0, 1, live.dsi(0x160));
+            }
+#endif
             state = submit(live, true, true, stopped);
         }
 #if defined(ROTHKO_DISPLAY_AB)
