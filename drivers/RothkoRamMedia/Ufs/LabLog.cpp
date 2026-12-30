@@ -172,6 +172,7 @@ static Rothko::BoardMeters meters{};
 namespace {
 using G = Rothko::Gpueb;
 #if defined(ROTHKO_LAB_MCU)
+void mcuMark(unsigned step, unsigned value = 0);
 RothkoCsf::Interface mcuTrial{};
 volatile uint32_t *mcuDoorbell;
 unsigned mcuSteps, mcuIrq, mmuIrq, mcuEnd;
@@ -204,7 +205,12 @@ struct McuBus {
         mmuIrq |= meters.asPage[0];
         return (mcuIrq & 3) || mmuIrq;
     }
-    void control(unsigned value) { write(0x700, value); }
+    static void ready(unsigned version) { mcuMark(9, version); }
+    void control(unsigned value) {
+        mcuMark(value ? 7 : 12, value);
+        write(0x700, value);
+        mcuMark(value ? 8 : 13, status());
+    }
     unsigned status() const { return gpu[0x704/4]; }
     uint32_t load(unsigned off) const {
         // Only read after discarding the CPU copy. The window was cleaned
@@ -217,32 +223,44 @@ struct McuBus {
         auto *req = reinterpret_cast<volatile uint32_t *>(base + RothkoCsf::Interface::input);
         *req = value;
         __asm__ volatile("dc cvac, %0\n dsb sy" :: "r"(req) : "memory");
+        mcuMark(value & 1 ? 11 : 10, value);
         mcuDoorbell[0] = 1;
         barrier();
     }
     bool powerOn() {
+        mcuMark(1);
         if (!mcuDoorbell || gpu[0x160/4] || gpu[0x220/4] || fault()) return false;
         mcuSteps |= 1;
+        mcuMark(2);
         write(0x1a0, 1);
+        mcuMark(3, gpu[0x160/4]);
         if (!wait(0x160, 1, 1)) return false;
         mcuSteps |= 2;
+        mcuMark(4);
         return true;
     }
     void powerOff() {
         if (!(mcuSteps & 1) || status()) return;
+        mcuMark(17);
         write(0x1e0, 1);
         if (wait(0x160, 1, 0) && wait(0x220, 1, 0)) mcuSteps |= 32;
+        mcuMark(18, mcuSteps);
     }
     bool run() {
+        mcuMark(5, gpu[0x20/4]);
         if (!flush()) return false;
+        mcuMark(6);
         mcuSteps |= 4;
         const bool stopped = mcuTrial.boot(*this);
         fault();
         mcuEnd = status();
+        mcuMark(14, (mcuTrial.phase << 16) | mcuTrial.flags);
+        mcuMark(15, mmuIrq);
         if (!stopped || mcuEnd) return false;
         mcuSteps |= 8;
         if (!flush()) return false;
         mcuSteps |= 16;
+        mcuMark(16);
         return true;
     }
 };
@@ -277,9 +295,12 @@ struct GpuStatusBus {
 #if defined(ROTHKO_LAB_MCU)
         auto *base = static_cast<uint8_t *>(csfMemory->getBytesNoCopy());
         McuBus mcu{const_cast<volatile uint32_t *>(meters.mali), base + csfResult[2]};
+        mcuMark(0);
         if (registers.idle() && mcu.powerOn())
             asTrial.run(registers, csfRoot, [&mcu] { return mcu.run(); });
+        mcuMark(19, asTrial.phase);
         mcu.powerOff();
+        mcuMark(20, mcuSteps);
 #else
         asTrial.run(registers, csfRoot);
 #endif
@@ -614,6 +635,26 @@ struct Mtu3Bus {
 #if defined(ROTHKO_LIVE_ACM)
 static Rothko::Mtu3Log<Mtu3Bus> liveLog{};
 static unsigned liveReady, liveBusy;
+#if defined(ROTHKO_LAB_MCU)
+namespace {
+// Run in the worker, outside liveBusy. Preserve the last completed boundary
+// on the host even when the next MMIO stalls before the normal USB reply.
+void mcuMark(unsigned step, unsigned value) {
+    rothkoHex32("MGS", step);
+    rothkoHex32("MGV", value);
+    for (unsigned n = 0; n < 20; ++n) {
+        if (!__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) || frozen()) return;
+        if (!__atomic_exchange_n(&liveBusy, 1u, __ATOMIC_ACQUIRE)) {
+            const bool sent = __atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) &&
+                              liveLog.event("MCUSTEP", step, value, unsigned(rothkoTraceUsec()/1000));
+            __atomic_store_n(&liveBusy, 0u, __ATOMIC_RELEASE);
+            if (sent) { IODelay(250); return; }
+        }
+        IODelay(25);
+    }
+}
+}
+#endif
 #if defined(ROTHKO_LAB_ECM)
 extern "C" kern_return_t kernel_thread_start(void (*)(void *, wait_result_t), void *, thread_t *);
 extern "C" void thread_deallocate(thread_t);

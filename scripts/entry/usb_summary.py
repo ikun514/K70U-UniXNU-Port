@@ -31,6 +31,8 @@ def summary(acm, ecm):
     if not events or not watch.get("status"):
         raise ValueError("expected one ACM capture and one watch capture")
     yield "USB observations only, no pmsg CRC or per-frame pulse"
+    for step, value, ms in events["MCUSTEP"]:
+        yield f"MCUSTEP step={step} value={value:#x} ms={ms}"
     windows = events["WINDOW"]
     if [a for a, _, _ in windows] == [0, 1] and windows[1][2] > windows[0][2]:
         start, end = windows[0][2], windows[1][2]

@@ -830,3 +830,5 @@ USB 的 as0trial 返回 phase、pinned、checks、transcfg 和 faults。phase �
 --lab-mcu 依赖 --lab-as0。使用本机固件和已验证的共享内存布局。在 GPUEB 激活窗口内请求 L2，绑定 AS0 后执行缓存清理，核对初始版本为 0、输入偏移 0x2000、输出偏移 0x6000、组数 8、步长 0xa0。MCU_CONTROL=AUTO 后轮询版本和状态。只对已识别的 3.x 接口翻转 GLB_PING 并通知门铃 0，观察输出确认位变化。随后请求 HALT，再禁用 MCU、清理缓存、恢复 AS0、关闭 L2 并归还 GPUEB 引用。参考 [Panthor 寄存器定义](https://codebrowser.dev/linux/linux/drivers/gpu/drm/panthor/panthor_regs.h.html) 和 [固件接口](https://codebrowser.dev/linux/linux/drivers/gpu/drm/panthor/panthor_fw.h.html)。未配置作业队列。
 
 csfmcu 返回 phase、flags、version、status。阶段 0 至 7 分别为未执行、布局不符、等待、故障、启动超时、版本不符、PING 未确认、PING 应答。flags 低四位依次表示已取得版本、PING 成功、已停止、已禁用。csfpower 的 steps 低六位依次表示请求 L2、L2 就绪、启动前清理、MCU 已关闭、停止后清理和 L2 关闭。另有 GPU 和 MMU 原始中断快照以及 MCU 终态。失败时核对 as0trial 的 pinned。未确认 MCU 关闭和缓存清理前不能重用这块内存。
+
+若 USB 工作线程在一次请求中停住，ACM 可独立留下 MCUSTEP。相同的步号和值写入保留日志 MGS、MGV。每条记录只尝试有限次，最后收到的步号只能界定进度。步号 0–4 表示进入试验、检查 L2、发出上电前、上电命令后及就绪。5、6 是 AS0 绑定后及第一次缓存清理后。7、8 位于 MCU 启动命令两侧。9 记录版本，10、11 对应 PING 和 HALT 的门铃。12、13 位于禁用命令两侧，14 汇总阶段和标志，15 为 MMU 中断，16 表示退出前缓存清理完成。19 记录 AS0 处理结果，然后才是 17、18 的 L2 关电阶段，20 为退出点。未收到的标记不可推断成功。

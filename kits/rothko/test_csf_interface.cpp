@@ -16,6 +16,7 @@ struct Mock {
         assert(off == F::output);
         return ack;
     }
+    void ready(unsigned version) { assert(version == 0x030a0000); }
     void delay() {}
     bool fault() const { return scenario == 2; }
     unsigned status() const { return state; }

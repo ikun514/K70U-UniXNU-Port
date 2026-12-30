@@ -29,6 +29,7 @@ struct Interface {
             if (status == 3 || bus.fault()) { phase = fatal; break; }
             if (version && status == 1) {
                 flags |= ready;
+                bus.ready(version);
                 phase = incompatible;
                 if ((version >> 24) == 3) exchange(bus);
                 break;
