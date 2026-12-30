@@ -30,6 +30,12 @@ class MemoryWindow(unittest.TestCase):
         with self.assertRaises(ValueError):
             check(seal(BOOT), 2816)
 
+    def test_four_gib(self):
+        data = BOOT.replace(b"0xa0000000", b"0x104000000").replace(b"0x9c000000", b"0x100000000")
+        self.assertIn("max=4096 MiB", check(seal(b"W:X\n"+data), 4160))
+        with self.assertRaises(ValueError):
+            check(seal(data.replace(b"0x100000000", b"0x0")), 4160)
+
     def test_six_gib(self):
         span = BOOT.replace(b"0xa0000000", b"0x184000000")
         valid = span.replace(b"0x9c000000", b"0x180000000")

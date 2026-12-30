@@ -6,7 +6,7 @@ import boot_trace
 from strict_fileset import require
 
 MIB = 1 << 20
-SPANS = {2560: 0x220000000, 2816: 0x220000000, 6208: 0x2f4000000}
+SPANS = {2560: 0x220000000, 2816: 0x220000000, 4160: 0x274000000, 6208: 0x2f4000000}
 
 # RothkoWindow.h exports two ranges. DarwinBoot leaves the DRAMC gap alone.
 FLOOR = 0x16c000000

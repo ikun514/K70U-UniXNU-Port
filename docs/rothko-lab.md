@@ -1773,3 +1773,9 @@ df5c7f6，K70U-F46bq/boot.lab.bin，24B156、ae66897、--lab-dram-12g。18 份 I
 - Android A 实机 FDT 的 DRAM 为 [0x40000000,0x340000000)，reserve map 为空。小端 mblock_info 长 22552 字节，31 个空闲段，序号 28、29 分别为 [0xfffff000,0x1bfffe000) 和 [0x1c0000000,0x33d600000)。与 /proc/iomem 取交集后，第一段只取 0x16c000000 以上，避开低端的内核、CMA 和设备保留。第二段到 0x2f4000000 为止，低于高端首个嵌套保留 0x32d310000。四个动态池的 alloc-ranges 均结束于 0x140000000 或以下。
 - 发布前同时检查两段 mblock 空闲覆盖、rank、静态 reg、动态 alloc-ranges 和 GCD NonExistent。只在高窗口路径按 WB 映射并发布。DarwinBoot e27fa7b 每次 DescribeWindow 都复核排除表，只接受 [0x1be000000,0x1c2000000) 一个空洞。保留原低地址 UEFI 表。F44 实际使用的 RothkoUfsEngine 检查 36 位 DMA 和 DRAMC 边界，独立 NativeMtkUfs 的旧容量常量未用于此路径。
 - 主机通过 test_memory_window.py 五项检查，包括超过 32 位的长度、截断和错误排除表。旧 F46bq-r2 回放仍为 2752 MiB。实机需以 check_memory_window.py PMSG --window-mib 6208、严格八核检查和 Data 复开为准。
+
+F46br 实机首轮使用 5fb62dc 打包、df5c7f6 的预链接内核，K70U-F46br/boot.lab.bin SHA-256 为 35240464d4f67d80fc3d26220af3a74f1e92b58a1921b48f12465b29845c143a。RELEASE FD 2097152 字节，SHA-256 为 b300948244d3079014783775ca8298632dbb80b6fb98e0c831bb98318be0cd14。AVB 和 check_window_image.py 通过，已核对 B 原镜像、父链、init_boot_b 和 A 可恢复状态，仅刷 boot_b。首次观察期内没有出现 ECM，不能据此确认分配成功或判定具体故障。构建机已停机留盘。
+
+### F46bs 缩小单段映射并标记固件阶段
+
+[13bc5be](https://github.com/ikun514/Silicium-Rothko/commit/13bc5becdfd126116e6c8b503259f4237c560ade) 把第二段顶端收至 0x274000000，单段小于 4 GiB。窗口 4160 MiB、预期净值恰好 2^32 字节。保留 F46br 的排除校验。增加 W 阶段记录，P/M/F/1/2/G/A/D/E/X 分别定位发布入口、mblock、FDT、两段映射入口、发布完成、头部分配、排除验证、EBS 完成和入口跳转前。沿用已有 pmsg，仅在有效、未回绕、前缀不超过 4 KiB 且没有 F44 起点时追加，避免破坏上次 CRC。六项主机测试通过。
