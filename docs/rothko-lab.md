@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46ad](#f46ad-八核-192-mib-与故障现场采样)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46ae](#f46ae-八核长窗与-activitykit-等待)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1314,3 +1314,15 @@ fbbfaa2，K70U-F46ac/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 ACM 恢复。81 个分卷头到 86.421 秒。唯一 ACTIVE 为 96.493920 秒，WINDOW 起点为 97.201808 秒。RAMDIR2 确认 192 MiB。LAST 107.754450 秒为第 15782 次调用 361。第 22 秒仍有 81 个进程、7 个副核。最后 SYSIO 147456 次，1576877 块，忙时 42.342101 秒，串口约在窗口第 48.52 秒断开。
 
 没有 KLOCK、KVNODE、KFRAME 或 K70PAN 样本，不能得出锁持有者和阻塞调用栈。也未见 KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR 或 UTPEND。没有首帧、Setup 和实触证据。四核 F46ac 与八核 F46ad 在相同容量下的停顿相近。
+
+### F46ae 八核长窗与 ActivityKit 等待
+
+124b288，K70U-F46ae/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 81f44cc2614fb6e067a0dd10ad34495f277df5b4f5f374e8bd748dab91ba8f77。仅刷 boot_b。沿用 6e2c4cd 的内核实现。相对 F46ad 仅将易失 Data 从 192 MiB 改为 128 MiB，保留 8 核、G3 Rate A x1、实时 ACM、300 秒和 0039，关闭小块缓存。中断后重新取证时第 581 秒确认 Android A 已就绪，Enforcing，实际回连可能更早。单起点 377906 字节，remaining=5，CRC 正确，尾随 0。
+
+**首次在八核收到完整 300 秒窗口的起止消息。** WINDOW 97.161046..397.260117 秒，跨度 300.099071 秒，结束调用 316331。策略读取 330.66 MiB/s。81 个分卷头间隔 62.154885 秒。29 次 ACTIVE，最长间隔 21.250165 秒。ACM 收到 280/280 条，UEN=1，UET=11429 微秒。Windows 在收尾时设备移除，已单独处理串口释放时发生的 I/O 异常。
+
+65 组 CPUS。CPU6 交接记录为 phase=25、MPIDR 低位 0x600、PSCI 返回 0，但 affinity 仍是初始化值 0xffffffff。最后两组 CPU6 timer 从 31156 到 31572，SGI 从 328799 到 334509。F46aa 首轮也出现这一现象。check_smp.py 因 CPU6 交接不匹配而未通过，保留原判据。
+
+**SpringBoard PID 30 在第 112..300 秒的接收序号保持为 1027。** 24B156 本地共享缓存定位到 ActivityKit +0x14b74，经 BoardServices +0xf860、+0x2d568、+0xec18 进入同步 XPC 调用，最后为 mach_msg2_trap。该线程在等待回复。launchd 目录与 EXEC 标识匹配到 chronod PID 111 和 liveactivitiesd PID 129 启动过，缺少接收端持续状态，尚不能确认具体阻塞对象。第 300 秒还有 262 个进程。未观察到 Setup、MCOMMIT、MREAD 或 FTSEND，FTHID 到 step=3。
+
+没有 K70PAN、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR 或 UTPEND。唯一 UFSERR 为 GPT LBA 1 早期可恢复的 0x60102。没有采到 ENOSPC。完整窗口无法单独证明显示或触控可用。

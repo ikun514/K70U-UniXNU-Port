@@ -2,7 +2,7 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
-**[F46x 八核短测](docs/rothko-lab.md#f46x-八核短窗与跨簇中断验收)通过 80 秒窗口。** 7 个副核均完成交接，8 核的定时器与 SGI 计数均增长。实机仍缺调频温控，尚未完成八核长窗、首帧与实触验收。
+**[F46ae 八核和 G3 首次跑满 300 秒](docs/rothko-lab.md#f46ae-八核长窗与-activitykit-等待)**，CRC 正确，实时 ACM 收齐 280 条消息。CPU6 的交接记录有一项异常，严格检查未通过。SpringBoard 等待 ActivityKit 同步调用，尚未出现 Setup 和首帧。八核 80 秒的完整交接结果见 [F46x](docs/rothko-lab.md#f46x-八核短窗与跨簇中断验收)。
 
 [F46v](docs/rothko-lab.md#f46v-usb0-高速串口首次实收) 打通 MT6989 USB0 的 CDC-ACM 单向进度。[F46w](docs/rothko-lab.md#f46w-g3-单通道与实时分卷进度) 在双核下把 UFS 提到 G3 Rate A 单通道，第 1 至 81 个分卷间隔从 98.11 秒降到 62.24 秒。Windows 在回 A 前收齐 81 个分卷序号，最终复位仍以 pmsg CRC 为准。[构建与监听](docs/linux-build.md#mt6989-实时进度与多核短测)。
 
