@@ -193,6 +193,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The SSH host adapter adds no service, credentials or new trust material to the boot payload.",
   "Read the Mali firmware directory in memory. Keep the vendor image off the repository and outside boot payloads.",
   "The F46al host decodes storage counters separately from USB. The device retains the F44 boot layout.",
   "Keep existing F44 payload and policy. Add trace decode for USB IPv4 and fixed Data store counters.",
@@ -674,6 +675,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The USB transport host test under RothkoRamMedia/Test is independent of persistent storage and does not access a phone.",
   "Fixed sdc93 APFS at [17409,19457) MiB with a separate 4 KiB provisioning record at 17408 MiB.",
   "Build the network sibling with BSD types and keep the UFS engine on its existing ABI. Opt-in 2 GiB APFS varstore inside sdc93. Provision only a zero extent, verify each seed page then publish a marker. Bounds checked FUA writes, no raw LU or unmap. Host CDB tests cover all 524288 start blocks.",
   "Check both connected lane counts, host and peer gear limits before G4 Rate A x2. Host tests cover promotion, single-lane retention and stale readback.",
@@ -1332,11 +1334,12 @@ evidence = [
 id = "network"
 status = "device-verified"
 components = ["RothkoRamMedia"]
-paths = ["dts/rothko.dts", "proprietary-files.txt", "drivers/RothkoRamMedia/Ufs/Mtu3*.h", "drivers/RothkoRamMedia/Ufs/LabLog.cpp", "drivers/RothkoRamMedia/Test/ecm.cpp", "drivers/RothkoRamMedia/Test/test_usb_debug.py", "scripts/entry/usb_debug.py"]
+paths = ["dts/rothko.dts", "proprietary-files.txt", "drivers/RothkoRamMedia/Ufs/Mtu3*.h", "drivers/RothkoRamMedia/Ufs/LabLog.cpp", "drivers/RothkoRamMedia/Test/ecm.cpp", "drivers/RothkoRamMedia/Test/test_usb_debug.py", "scripts/entry/usb_debug.py", "scripts/entry/usb_ssh.py", "drivers/RothkoRamMedia/Test/test_usb_ssh.py"]
 inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controller"]
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "An OpenSSH ProxyCommand carries a single TCP stream over kue0. Synthetic peer tests only. The device-side SSH service is still missing.",
   "WinUSB ipcheck sends ARP and ICMP with 32, 900 and 1472 byte payloads to kue0. Console is a local diagnostic client.",
   "Use the BSD kpi_interface compile record for the new kue0 XNU Ethernet path. It multiplexes ARP and IPv4 alongside the private screenshot and status frames.","No radio service selected.", "Lab ECM offers private Ethernet diagnostics only. No network stack or shell."]
 evidence = [
@@ -1727,6 +1730,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "The WinUSB client supports a bounded read timeout for interleaving synchronous USB reads and writes.",
   "csf_inventory.py reports CSF section spans from private input without exporting firmware contents.",
   "Separate VST provisioning mode and cumulative VRD/VWR blocks from the MTU3 stream.",
   "Decode NIP NIN NOU NDR VST VRD VWR and VFL in the lab transport record.",

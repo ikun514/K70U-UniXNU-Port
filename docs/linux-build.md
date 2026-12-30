@@ -653,3 +653,13 @@ ipcheck 要求收到对应 ARP 响应，再验证 32、900、1472 字节 ICMP �
 | 音频 | MT6681，两个 AW882xx 节点地址 0x34 与 0x35。设备带 aw882xx_acf.bin，尚未加载校准配置或驱动扬声器。功放保持原有保护 |
 
 [参考 G610 的 GPU 路径](https://github.com/lizi600jin/hakios-xaga/blob/main/docs/GPU.md)可用于划分 CSF、用户客户端、PanVK 和 Metal 测试。另见 [UniXNU 图形移植说明](https://github.com/UniXNU/LLM-Docs)。需在本机独立验证供电、GPU 地址空间、固件握手、队列完成和像素回读。以上 Android 清单不代表 XNU 已接管这些外设。
+
+### WinUSB 上的 OpenSSH 传输测试
+
+`python drivers/RothkoRamMedia/Test/test_usb_ssh.py` 在本地模拟 USB 对端，检查握手、重传、重复包、窗口、序号回绕和连接终止。`scripts/entry/usb_ssh.py` 是独占 WinUSB 数据接口的实验性 OpenSSH ProxyCommand，只连接本机实验链路的固定 SSH 端口。其小型 TCP 客户端用于短距离直连，按序接收，最多四个在途分段，无窗口扩展，不提供路由。认证、主机密钥验证和加密由本机 OpenSSH 负责，客户端不接受密钥内容或密码参数。
+
+仅在设备端有可信 SSH 服务、已配置用户公钥并通过独立途径确认主机密钥后，才可进行以下登录验收。F46al 未随附该用户态服务。先关闭占用 ECM 的 watch 或 console，ACM 可继续监听。
+
+```powershell
+ssh -o "ProxyCommand=python -B scripts/entry/usb_ssh.py --wait 120" -o StrictHostKeyChecking=yes k70u-lab
+```

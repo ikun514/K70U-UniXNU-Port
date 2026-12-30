@@ -55,7 +55,7 @@ class Link:
         self.free = function(w, "WinUsb_Free", ct.c_int, P)
         associated = function(w, "WinUsb_GetAssociatedInterface", ct.c_int, P, B, P)
         self.alt = function(w, "WinUsb_SetCurrentAlternateSetting", ct.c_int, P, B)
-        policy = function(w, "WinUsb_SetPipePolicy", ct.c_int, P, B, U, U, P)
+        self.policy = function(w, "WinUsb_SetPipePolicy", ct.c_int, P, B, U, U, P)
         self.read = function(w, "WinUsb_ReadPipe", ct.c_int, P, B, P, U, P, P)
         self.write = function(w, "WinUsb_WritePipe", ct.c_int, P, B, P, U, P, P)
         self.ctrl, self.data = P(), P()
@@ -67,7 +67,7 @@ class Link:
             check(self.alt(self.data, 1))
             timeout = U(3000)
             for pipe in (4, 0x84):
-                check(policy(self.data, pipe, 3, 4, ct.byref(timeout)))
+                check(self.policy(self.data, pipe, 3, 4, ct.byref(timeout)))
         except BaseException:
             self.close()
             raise
@@ -79,6 +79,10 @@ class Link:
         if self.ctrl:
             self.free(self.ctrl)
         self.close_handle(self.file)
+
+    def read_timeout(self, milliseconds):
+        timeout = U(milliseconds)
+        check(self.policy(self.data, 0x84, 3, 4, ct.byref(timeout)))
 
     def send(self, frame):
         n = U()
