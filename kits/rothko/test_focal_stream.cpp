@@ -79,10 +79,27 @@ static void gridTest()
     put(628, 32767);
     put(627, 32767);
     assert(check() == Result::matrix && finger.updateGrid(p, m));
-    assert(m.index == 627 && m.x == 33*1220*8/17 && m.y == 72*2712*8/37);
+    assert(m.index == 627 && m.x == 1220*16-1 && m.y == 72*2712*8/37);
+}
+
+static void edges(unsigned pixels, unsigned nodes) {
+    using RothkoTouch::Matrix;
+    const unsigned last = pixels * 16 - 1, half = pixels * 8 / nodes;
+    assert(Matrix::edge(half, pixels, nodes) == 0);
+    assert(Matrix::edge(last - half, pixels, nodes) == last);
+    unsigned previous = 0;
+    for (unsigned i = 0; i <= last; ++i) {
+        const auto value = Matrix::edge(i, pixels, nodes);
+        assert(value >= previous && value <= last);
+        assert(value + Matrix::edge(last-i, pixels, nodes) == last);
+        if (i >= 2*half && i <= last-2*half) assert(value == i);
+        previous = value;
+    }
 }
 
 int main() {
+    edges(1220, 17);
+    edges(2712, 37);
     gridTest();
     Bus b;
     b.p.bytes[8]=0x21;

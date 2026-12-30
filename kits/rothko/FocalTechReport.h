@@ -29,6 +29,19 @@ struct Matrix {
         return v >= 32768 ? int(v) - 65536 : int(v);
     }
 
+    // Node centers omit half a cell at either end. Expand only the outer
+    // tenth of a cell inward of each end center. Keep the interior at unity
+    // gain and use the actual 15-bit HID mapping endpoints (in 1/16 px).
+    static uint16_t edge(unsigned position, unsigned pixels, unsigned nodes)
+    {
+        const unsigned last = 16 * pixels - 1;
+        const unsigned half = 8 * pixels / nodes;
+        const unsigned distance = position <= last / 2 ? position : last - position;
+        const unsigned projected = distance <= half ? 0 : 6 * (distance - half);
+        const unsigned corrected = projected < distance ? projected : distance;
+        return uint16_t(position <= last / 2 ? corrected : last - corrected);
+    }
+
     // Only called after transport, header and geometry checks. Keep one
     // compact positive cluster, rejecting isolated spikes and broad palms.
     bool locate(const uint8_t *r, bool held)
@@ -55,8 +68,8 @@ struct Matrix {
         if (neighbors < 2) return false;
         // Interpolate between node centers in 1/16 pixel units. Widen
         // before scaling so even a saturated neighborhood cannot wrap.
-        x = uint16_t(uint64_t(sx) * (1220 * 8) / (nx * sum));
-        y = uint16_t(uint64_t(sy) * (2712 * 8) / (ny * sum));
+        x = edge(unsigned(uint64_t(sx) * (1220 * 8) / (nx * sum)), 1220, nx);
+        y = edge(unsigned(uint64_t(sy) * (2712 * 8) / (ny * sum)), 2712, ny);
         return true;
     }
 };

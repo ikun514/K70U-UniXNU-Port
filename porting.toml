@@ -1005,6 +1005,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "FT3683 grid now reaches both endpoints of the 1220 by 2712 panel without scaling interior positions.",
   "Sample the held BGRA source of a successful commit at half resolution for an opt-in USB preview.",
   "Compare median observed commit intervals before attributing visible lag to input. Intervals include producer wait and display work, not just copy time.",
   "Stream the MREAD sequence and mismatch count and retain sparse late MCOMMIT observations.",
@@ -1252,6 +1253,7 @@ inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Optional --focal-probe --focal-start --focal-hid on N12 36. Only submit after IOHID binding and a valid SPI frame."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
+  "Host replay of 136 F46n pairs changed three X values (mean absolute error 11.9 to 8.0 pixels for those three). No changed Y samples. Map only the outer tenth of a cell to reach HID endpoints. Physical edge verification pending.",
   "The operator confirmed visible response to real touch on F46ah with 486 or more reports.",
   "Stream event and return code plus cumulative FTSCAN successes without coordinates.",
   "The F46s display probe retains the first-commit touch gate and independent FTSCAN quota.",
