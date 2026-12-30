@@ -74,6 +74,13 @@ static void trial(bool isolated, bool activate) {
     spm[0xf04/4] = 0xc000000c;
     rpc[0x70/4] = 0x3312;
     mali[0] = 0xc8700001;
+    mali[0x100/4] = 0x7700bb;
+    mali[0x110/4] = mali[0x120/4] = 1;
+    mali[0x300/4] = 3;
+    mali[0x14/4] = 0x2830;
+    mali[0x18/4] = 0xff;
+    mali[0x1c/4] = 5;
+    mali[0x704/4] = 2;
     Rothko::GpuIdTrial probe{};
     probe.step(bus, meters, 1);
     assert(bus.count == 1 && bus.shared[7] == 1);
@@ -87,6 +94,12 @@ static void trial(bool isolated, bool activate) {
     assert(probe.clocks[3] == unsigned(activate));
     assert(probe.state == Rothko::GpuIdTrial::finished && probe.onResult == 1 && !probe.offResult);
     assert(probe.id[0] == (isolated ? 0 : mali[0]));
+    if (!isolated && activate) {
+        assert(probe.present[0] == 0x7700bb && !probe.id[1]);
+        assert(probe.present[1] && probe.present[2] && probe.present[3] == 3);
+        assert(probe.features[0] == 0x2830 && probe.features[1] == 0xff);
+        assert(probe.features[2] == 5 && probe.features[3] == 2);
+    } else assert(!probe.present[0] && !probe.features[0]);
     probe.step(bus, meters, 5013);
     assert(!bus.pending && bus.count == (activate ? 4u : 2u) && !bus.shared[7] && !bus.shared[11]);
 }

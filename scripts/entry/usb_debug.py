@@ -23,6 +23,7 @@ OPS = {"ping": 1, "status": 2, "screen": 3, "spring": 4, "backboard": 5,
        "gpupath": 19, "gpu": 20, "volup": 21,
        "faults": 22, "ioerrors": 23, "progress": 24, "gpueb": 25, "firstio": 26, "gpustatus": 35, "gpuclock": 36,
        "gpupower": 37, "gpuid": 38, "gpuisolation": 39, "gpuactive": 40, "gpupeak": 41,
+       "gpupresent": 42, "gpummu": 43,
        **{f"core{i}": 27+i for i in range(8)}}
 P, U, B = ct.c_void_p, ct.c_uint32, ct.c_ubyte
 
@@ -320,6 +321,12 @@ def execute(link, name, output=None, cal=None):
         call, meta, timer, sgi = payload
         detail = (f" sample={call} cores={meta >> 24} step={(meta >> 8) & 255}"
                   f" fail={meta & 255} timer={timer} sgi={sgi}") if meta else " pending"
+    if name == "gpupresent":
+        detail = " shaders={:#x} tilers={:#x} l2={:#x} coherency={:#x}".format(*payload)
+    if name == "gpummu":
+        mmu, spaces, csf, mcu = payload
+        detail = (f" mmu={mmu:#x} va_bits={mmu & 255} pa_bits={(mmu >> 8) & 255}"
+                  f" as_mask={spaces:#x} csf_id={csf:#x} mcu={mcu:#x}")
     if name == "gpuactive":
         detail = " enabled={} active_result={:#x} idle_result={:#x} active_count={}".format(*payload)
     if name == "gpupeak":

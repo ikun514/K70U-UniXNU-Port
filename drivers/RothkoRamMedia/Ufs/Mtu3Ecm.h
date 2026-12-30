@@ -90,7 +90,7 @@ struct Ecm {
 #if defined(ROTHKO_LAB_GPUEB)
         if (op == 35 || op == 36) return true;
 #if defined(ROTHKO_LAB_GPU_ID)
-        if (op >= 37 && op <= 41) return true;
+        if (op >= 37 && op <= 43) return true;
 #endif
 #endif
         if (!op || op > 34) return false;

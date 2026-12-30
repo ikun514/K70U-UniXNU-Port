@@ -58,6 +58,8 @@ def summary(acm, ecm):
         ("ioerrors", "ufserr vrerr bioerr nospace"), ("firstio", "volume block stage error"),
         ("setupwait", "pid sample_s receive error"), ("status", "frame active reports polls"),
         ("gpueb", "gpr13_present tx_bit rx_bit stable"),
+        ("gpupresent", "shaders tilers l2 coherency"),
+        ("gpummu", "mmu va_bits pa_bits as_mask csf_id mcu"),
         ("gpuactive", "enabled active_result idle_result active_count"),
         ("gpupeak", "gpu_khz stack_khz dvfs active_count"),
         ("gpupower", "state on_result off_result power_count"),
@@ -71,7 +73,7 @@ def summary(acm, ecm):
             def field(key):
                 value = row[key]
                 if (key in ("gpu_id", "shaders", "mfg1", "sleep_protect", "dvfs") or
-                        tag == "gpuid" or (tag == "firstio" and key in ("block", "error"))):
+                        tag in ("gpuid", "gpupresent") or key in ("mmu", "as_mask", "csf_id", "mcu") or (tag == "firstio" and key in ("block", "error"))):
                     return hex(value)
                 return str(value)
             if tag == "gpuid":

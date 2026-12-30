@@ -35,6 +35,19 @@ struct BoardMeters {
         return true;
     }
 
+    // Only called by the same worker during its active reference, after
+    // the guarded GPU_ID read identified a G720. No external MMIO arguments.
+    void capabilities(unsigned *present, unsigned *features) const {
+        present[0] = mali[0x100/4];
+        present[1] = mali[0x110/4];
+        present[2] = mali[0x120/4];
+        present[3] = mali[0x300/4]; // coherency protocols supported
+        features[0] = mali[0x014/4]; // MMU VA and PA widths
+        features[1] = mali[0x018/4]; // address spaces
+        features[2] = mali[0x01c/4]; // CSF ID
+        features[3] = mali[0x704/4]; // MCU status
+    }
+
     bool read(unsigned op, unsigned *v) const {
         if (op == 10 && spm) {
             // MFG0_PWR_CON in the always-on sleep controller.
