@@ -1327,6 +1327,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["No native GPU driver selected."]
 procedure = ["Document GPU firmware, address translation and driver requirements."]
 findings = [
+  "BoardMeters checks MFG0 and MFG1 power plus EMI and RPC isolation before any optional core identity read. No GPU power requests.",
   "Host staging of the Android A CSF 0.3 firmware matched all bytes across 180 ordinary pages including 12 shared pages. 64 protected pages excluded. No hardware mappings or device firmware writes.",
   "Android reports Immortalis-G720 12 cores r0p0 product 0xC870, shader mask 0x7700bb. Board CSF 0.3 has 27 records, nine mappings and one shared window. No GPU execution in XNU yet.",
   "No AGXAccelerator, AGXDevice, IOGPU or IOAccelerator match across ten snapshots.",

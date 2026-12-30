@@ -54,7 +54,7 @@ struct LabSamples {
 // supplies a cookie, never a pointer, size, filename or register address.
 struct Ecm {
 #if defined(ROTHKO_LAB_METERS)
-    static constexpr unsigned lastCommand = 17;
+    static constexpr unsigned lastCommand = 21;
 #else
     static constexpr unsigned lastCommand = 9;
 #endif

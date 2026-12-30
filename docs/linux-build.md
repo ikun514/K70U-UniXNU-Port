@@ -700,6 +700,8 @@ F46an 起，`boot` 返回启动控制块确认的剩余次数、pmsg 环状态�
 - `cpu0`、`cpu4`、`cpu7` 查询三个固件域的首档、使能、请求和状态。请求值不能用于推断实际运行频率。
 - `lvts0` 至 `lvts3` 各返回一个 MCU 控制器的四组 MSR 低 17 位，保留有效位。未设置传感器、时钟或温度阈值。
 
+F46ao 的 `gpupath` 在 MFG0 两个请求和两个确认有效且未隔离、未关钟时读取 MFG1、睡眠保护和两组 EMI 保护。只有 MFG1 也满足上述条件、[MT6989 电源时序](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/mediatek/gpufreq/v2/gpufreq_mt6989.c)中的保护位均清零时，`gpu` 才读取 GPU ID。产品号匹配后才读 shader、tiler 和 L2 就绪掩码。`volup` 只读 GPIO196 的复用模式、方向及电平。上述查询均不发送电源、复位或时钟请求。
+
 F46an 可用下列命令每四秒观察进程及持久卷状态。进入 console 后可按需执行 `mfg`、`cpu0` 或 `lvts0` 等命令。不要同时运行两个占用 WinUSB 接口的客户端。
 
 ```powershell
