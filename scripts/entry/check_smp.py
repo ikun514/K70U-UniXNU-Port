@@ -10,6 +10,20 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def timer_state(row, ticks):
+    tick = ticks.get((row["call"], row["cpu"]))
+    if not tick:
+        return "unavailable"
+    if int(tick["sgi"]) != (int(row["sgi"]) & 0x1fffffff):
+        return "IPI counter changed during sample"
+    ctl = int(tick["ctl"])
+    if not ctl & 1:
+        return "disabled"
+    mask = "masked" if ctl & 2 else "unmasked"
+    status = "expired" if ctl & 4 else "pending deadline"
+    return f"{mask}, {status}, remaining_ticks={tick['remaining_ticks']}"
+
+
 def verify(data, count):
     require(len(START.findall(data)) == 1, "expected a single boot")
     lines = list(decode(data))
@@ -40,6 +54,7 @@ def verify(data, count):
     require(all(int(s["timers"]) == full for s in summaries[-2:]), "incomplete final timer mask")
     cores, handoffs = events("SMPCORE"), events("SMPHAND")
     require(len(cores) == count*len(summaries), "incomplete per-CPU series")
+    ticks = {(r["call"], r["cpu"]): r for r in events("SMPTICK")}
     stalled = []
     for i in range(count):
         rows = [r for r in cores if int(r["cpu"]) == i]
@@ -65,6 +80,11 @@ def verify(data, count):
             return "/".join(str(b-a) for a, b in zip(values, values[1:]))
         print(f"CPU{i} timer {rows[0]['timer']}..{rows[-1]['timer']} SGI {rows[0]['sgi']}..{rows[-1]['sgi']}"
               f" last deltas timer={deltas('timer')} SGI={deltas('sgi')}")
+        if ticks:
+            last = rows[-1]
+            fresh = int(last["sgi"]) > int(rows[-2]["sgi"])
+            print(f"CPU{i} timer after IPI {last['sgi']} new_in_interval={fresh}: "
+                  f"{timer_state(last, ticks)}")
     require(not stalled, ", ".join(stalled))
     print(f"{count} CPUs, {len(summaries)} snapshots, {span/1e6:.6f} s, CRC OK")
 
