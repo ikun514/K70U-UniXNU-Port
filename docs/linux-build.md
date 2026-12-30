@@ -612,3 +612,5 @@ python scripts/entry/usb_debug.py watch --wait 120 --seconds 300 --output "$env:
 watch 每 4 秒查询一次，提供输出目录时尝试在第 1、4、20、36 帧后各保存一张。status 返回设备启动毫秒数、最近一次成功取样的帧号以及最近上报的 Data 驻留块数、ACTIVE 续期序号、FTSCAN 报告数和轮询次数。截屏使用提交成功且仍由调用方持有的 BGRA 表面，横纵各隔一个像素取样，冻结一份 RGB565 副本后传输，主机转为 610 × 1356 PNG。图像用于检查提交内容，不能证明面板物理显示。窗口结束会断开 USB。
 
 协议使用以太类型 0x88B5 与 K70D 标记。60 字节请求只有 ping、status、screen 三种操作。返回帧携带请求编号、提交序号、偏移、有效长度、总长度和设备毫秒数。客户端只保存完整且同序号的帧。此通道没有登录鉴权，接入的主机可读屏。只连接受信任的主机，截图保存在仓库外。这里尚无 IP 网络、SSH、通用内存读写或命令解释器。
+
+在有 C++17 编译器的主机上可运行 `python drivers/RothkoRamMedia/Test/test_usb_debug.py clang++`。该测试通过标准输入输出连接实际 C++ 报文生成器和 Python 客户端，检查请求、状态、整帧和 PNG。端点与 USB 描述符测试另见 `drivers/RothkoRamMedia/Test/ecm.cpp`。

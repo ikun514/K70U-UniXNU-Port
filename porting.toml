@@ -1311,18 +1311,19 @@ evidence = [
 
 [[area]]
 id = "network"
-status = "planned"
-components = []
-paths = ["dts/rothko.dts", "proprietary-files.txt"]
-inputs = ["MT6639 Wi-Fi and Bluetooth controller"]
-configuration = ["No radio service selected."]
-procedure = ["Inventory bus, clocks and firmware transport."]
+status = "implemented"
+components = ["RothkoRamMedia"]
+paths = ["dts/rothko.dts", "proprietary-files.txt", "drivers/RothkoRamMedia/Ufs/Mtu3*.h", "drivers/RothkoRamMedia/Ufs/LabLog.cpp", "drivers/RothkoRamMedia/Test/ecm.cpp", "drivers/RothkoRamMedia/Test/test_usb_debug.py", "scripts/entry/usb_debug.py"]
+inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controller"]
+configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
+procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = ["No radio service selected.", "Lab ECM offers private Ethernet diagnostics only. No network stack or shell."]
 evidence = [
+  {kind = "source", reference = "drivers/RothkoRamMedia/Ufs/Mtu3Ecm.h", result = "Private EtherType 0x88B5 with three fixed messages on EP4."},
 ]
-completion = ["Demonstrate stable Wi-Fi association and Bluetooth discovery independently."]
-limits = ["No iOS 27.2.1 device evidence for this area."]
-next_action = ["Inventory bus, clocks and firmware transport."]
+completion = ["Demonstrate bidirectional ECM diagnostics and capture a submitted frame.", "Demonstrate stable Wi-Fi association and Bluetooth discovery independently."]
+limits = ["Private USB lab link only. Wi-Fi and Bluetooth remain planned."]
+next_action = ["Evaluate IP transport and an authenticated SSH service separately."]
 
 [[area]]
 id = "cellular"
@@ -1700,6 +1701,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "Use a high-resolution host counter for ECM timings and distinguish repeated captures by timestamp and actual frame number.",
   "scripts/entry/usb_debug.py uses WinUSB on the ECM interface. Check cookie, frame, offsets and length before producing a PNG.",
   "Opt-in ACM plus ECM composite with fixed ping, status and RGB565 preview requests. Decode EAL ERQ ETX EBD EFB on exit.",
   "Allow Windows COM enumeration to catch up with removal on ACM disposal. Rethrow errors on a port that remains present.",

@@ -144,7 +144,6 @@ def command(link, op):
     raise TimeoutError("ECM command expired")
 
 
-
 def png(data):
     def chunk(name, payload):
         return (struct.pack(">I", len(payload)) + name + payload
@@ -162,13 +161,15 @@ def png(data):
 
 
 def execute(link, name, output=None):
-    start = time.monotonic()
+    start = time.perf_counter()
     seq, ms, payload = command(link, OPS[name])
-    elapsed = (time.monotonic()-start)*1000
+    elapsed = (time.perf_counter()-start)*1000
     detail = ""
     if name == "status":
         detail = " pages={} active={} reports={} polls={}".format(*payload)
     if name == "screen":
+        if output.is_dir():
+            output = output / f"preview-{time.time_ns()}-frame-{seq}.png"
         output.write_bytes(png(payload))
         detail = f" bytes={len(payload)} png={output.name}"
     print(f"{name} uptime_ms={ms} frame={seq} rtt_ms={elapsed:.1f}{detail}", flush=True)
@@ -184,7 +185,7 @@ def main():
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("WinUSB requires Windows")
-    if args.command == "screen" and not args.output:
+    if args.command == "screen" and (not args.output or args.output.suffix.lower() != ".png"):
         parser.error("screen needs --output FILE.png")
     if args.command == "watch" and args.output and not args.output.is_dir():
         parser.error("watch needs an existing directory for captures")
@@ -200,7 +201,7 @@ def main():
             seq = execute(link, "status")
             if args.output and targets and seq >= targets[0]:
                 try:
-                    frame = execute(link, "screen", args.output / f"preview-{seq}.png")
+                    frame = execute(link, "screen", args.output)
                     targets = [t for t in targets if t > frame]
                 except BlockingIOError:
                     pass
