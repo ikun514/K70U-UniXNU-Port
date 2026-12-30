@@ -1758,7 +1758,7 @@ inputs = ["UEFI handoff and kernel progress markers"]
 configuration = [
   "F43b uses the F43 media tag and DEVELOPMENT BootTrace.cpp counters. The original entry experiments are archived in scripts/legacy.",
 ]
-procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and a separate firstio command."]
+procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and a separate firstio command. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
   "The WinUSB client supports a bounded read timeout for interleaving synchronous USB reads and writes.",
   "csf_inventory.py reports CSF section spans from private input without exporting firmware contents.",

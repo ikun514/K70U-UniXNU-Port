@@ -22,8 +22,8 @@ def verify(data, count):
     window = events("WINDOW")
     require([e["state"] for e in window] == ["0", "1"], "missing timed window")
     seconds = int(window[0]["seconds"])
-    require(seconds in (80, 240, 300) and int(window[1]["seconds"]) == seconds,
-            "expected a matching 80, 240 or 300 s trial")
+    require(seconds in (80, 120, 240, 300) and int(window[1]["seconds"]) == seconds,
+            "expected a matching 80, 120, 240 or 300 s trial")
     span = (int(window[1]["us32"]) - int(window[0]["us32"])) & 0xffffffff
     require(span >= seconds * 1000000, "short window")
     summaries = events("CPUS")
