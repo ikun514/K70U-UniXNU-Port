@@ -54,8 +54,72 @@ static Fake good()
     return io;
 }
 
+struct Lamp : Fake {
+    unsigned cmd = 0x002c3909, prev = 0x34567890, size = 0x8001;
+    unsigned packet = 0, triggered = 0;
+    bool ignore = false;
+    Lamp() : Fake(good()) {
+        con = 0;
+        trigger = 1;
+        layer[0][0xc0 / 4] = layer[0][0xe0 / 4] = 1;
+    }
+    unsigned dsi(unsigned off) {
+        if (off == 12) return active;
+        if (off == 0xd00) return cmd;
+        if (off == 0xd04) return prev;
+        if (off == 0x60) return size;
+        return Fake::dsi(off);
+    }
+    void dsiWrite(unsigned off, unsigned word) {
+        if (off == 12) active &= word;
+        else if (off == 0xd00) cmd = word;
+        else if (off == 0xd04) prev = word;
+        else if (off == 0x60) size = word;
+        else assert(false);
+    }
+    void start(unsigned value) {
+        trigger = value;
+        if (value && cmd == 0x00033902) {
+            assert(size == 0x8002 && !active);
+            packet = prev;
+            if (!ignore) active = 2;
+            ++triggered;
+        }
+    }
+};
+
+static void lights()
+{
+    unsigned hdr = 0, flags = 0;
+    Lamp io;
+    assert(setLight(io, 146, hdr, flags) == 1 && !io.triggered);
+    io.active = busy;
+    assert(setLight(io, 147, hdr, flags) == 3 && !io.triggered);
+    assert(firmwareHandoff(io, true) && io.cmd == 0x002c3909);
+    io.trigger = 1;
+    io.active = 2;
+    io.cmd = 0;
+    assert(setLight(io, 148, hdr, flags) == 2 && !io.triggered);
+    for (unsigned op = 147; op <= 149; ++op) {
+        Lamp panel;
+        panel.active = 2;
+        assert(setLight(panel, op, hdr, flags) == 5);
+        assert(panel.triggered == 1 && flags == 2 && panel.cmd == hdr);
+        const unsigned expected[] = {0x000251, 0xdc0551, 0xb80b51};
+        assert(panel.packet == expected[op-147]);
+        assert(panel.size == 0x8001 && panel.prev == 0x34567890);
+        assert(firmwareHandoff(panel, true));
+        assert(submit(panel, true, true, true) && firmwareHandoff(panel));
+    }
+    Lamp timeout;
+    timeout.ignore = true;
+    assert(setLight(timeout, 149, hdr, flags) == 6 && !flags && timeout.triggered == 1);
+    assert(timeout.cmd == 0x002c3909 && firmwareHandoff(timeout, true));
+}
+
 int main()
 {
+    lights();
     for (unsigned result = 1; result <= 3; ++result) {
         Fake io = good();
         io.pulse = result;

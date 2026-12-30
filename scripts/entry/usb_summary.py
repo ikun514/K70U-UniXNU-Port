@@ -74,6 +74,11 @@ def summary(acm, ecm, display_ab=False):
     for step, value, ms in events["MCUSTEP"]:
         yield f"MCUSTEP step={step} value={value:#x} ms={ms}"
     yield from csf_summary(events["MCUSTEP"])
+    for tag, first, second in (("SSHLOAD", "step", "error"), ("SSHSTART", "step", "error"),
+                               ("SSHEXIT", "pid", "status"), ("KEYHID", "step", "result"),
+                               ("KEYSEND", "mask", "error"), ("DSILIGHT", "level", "result")):
+        for a, b, ms in events[tag]:
+            yield f"{tag} {first}={a} {second}={b} ms={ms}"
     windows = events["WINDOW"]
     if [a for a, _, _ in windows] == [0, 1] and windows[1][2] > windows[0][2]:
         start, end = windows[0][2], windows[1][2]

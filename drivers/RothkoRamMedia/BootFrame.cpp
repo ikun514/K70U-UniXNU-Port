@@ -147,6 +147,7 @@ struct Ports {
     uint32_t ovl(unsigned j, unsigned off) { return units[j][off / 4]; }
     uint32_t dsi(unsigned off) { return control[off / 4]; }
     void enable(unsigned bank) { banks[bank][0x20 / 4] = 1; }
+    void dsiWrite(unsigned off, unsigned value) { control[off / 4] = value; }
     void start(unsigned value) { control[0] = value; }
     void barrier() { __asm__ volatile("dsb sy" ::: "memory"); }
     uint64_t ticks() {
@@ -272,6 +273,24 @@ bool rothkoPanelReady()
     return __atomic_load_n(&panelReady, __ATOMIC_ACQUIRE) && firmwareHandoff(live);
 }
 
+#if defined(ROTHKO_LAB_BACKLIGHT)
+static unsigned pendingLight, lightDetail, lightHeader, lightStatus;
+extern "C" bool rothkoLight(unsigned op, unsigned *result)
+{
+    if (op != 146) {
+        unsigned expected = 0;
+        if (!lightLevel(op) || !rothkoPresentationCount() ||
+            !__atomic_compare_exchange_n(&pendingLight, &expected, op, false,
+                                         __ATOMIC_RELEASE, __ATOMIC_RELAXED)) return false;
+    }
+    result[0] = lightLevel(__atomic_load_n(&pendingLight, __ATOMIC_ACQUIRE));
+    result[1] = __atomic_load_n(&lightDetail, __ATOMIC_ACQUIRE);
+    result[2] = __atomic_load_n(&lightHeader, __ATOMIC_RELAXED);
+    result[3] = __atomic_load_n(&lightStatus, __ATOMIC_RELAXED);
+    return true;
+}
+#endif
+
 // The source is held by the caller until both stores and the command submit finish.
 bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
 {
@@ -338,7 +357,20 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
         }
         checked = rothkoLaunchdTime();
 #endif
-        state = submit(live, true, true);
+        bool stopped = false;
+#if defined(ROTHKO_LAB_BACKLIGHT)
+        if (const unsigned op = __atomic_load_n(&pendingLight, __ATOMIC_ACQUIRE)) {
+            unsigned header = 0, status = 0;
+            unsigned rc = setLight(live, op, header, status);
+            stopped = rc >= 3;
+            __atomic_store_n(&lightHeader, header, __ATOMIC_RELAXED);
+            __atomic_store_n(&lightStatus, status, __ATOMIC_RELAXED);
+            __atomic_store_n(&lightDetail, (lightLevel(op) << 8) | rc, __ATOMIC_RELEASE);
+            rothkoTrace35("DSILIGHT", lightLevel(op), rc, status);
+            __atomic_store_n(&pendingLight, 0u, __ATOMIC_RELEASE);
+        }
+#endif
+        state = submit(live, true, true, stopped);
 #if defined(ROTHKO_DISPLAY_AB)
         submitted = rothkoLaunchdTime();
 #endif

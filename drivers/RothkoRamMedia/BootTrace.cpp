@@ -339,6 +339,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned jobs;
         if (next(jobs) > 96) return 0;
 #endif
+    } else if (same(kind, "DSILIGHT")) {
+        static unsigned lights;
+        if (next(lights) > 32) return 0;
     } else if (same(kind, "MCPY") || same(kind, "MTAIL")) {
         static unsigned presentation;
         if (next(presentation) > 96) return 0;
@@ -431,6 +434,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 #endif
 #if defined(ROTHKO_LAB_KEYS)
     if (same(kind, "KEYHID") || same(kind, "KEYSEND")) liveEvent(kind, unsigned(a), unsigned(b));
+#endif
+#if defined(ROTHKO_LAB_BACKLIGHT)
+    if (same(kind, "DSILIGHT")) liveEvent(kind, unsigned(a), unsigned(b));
 #endif
     bool sendCpus = same(kind, "CPUS");
 #if defined(ROTHKO_SPARSE_VAR)

@@ -107,6 +107,7 @@ FIELDS = {
     "MSEND": "pid seconds receiver depth limit msgid", "AKSPID": "pid event result",
     "AKSSTATE": "event selector result", "MSWAP": "pid check format",
     "FTPINS": "mux mode levels", "FTBUS": "step select gated",
+    "DSILIGHT": "level result intsta",
     "KEYHID": "step result detail", "KEYSCAN": "polls mux volume_state",
     "KEYSEND": "mask error polls",
     "FTHID": "step result detail", "FTRX": "sample status header",

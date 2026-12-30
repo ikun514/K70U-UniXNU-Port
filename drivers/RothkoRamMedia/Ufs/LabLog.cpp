@@ -767,6 +767,9 @@ extern "C" thread_t current_thread(void);
 extern "C" kern_return_t thread_terminate(thread_t);
 
 using Rothko::Ecm;
+#if defined(ROTHKO_LAB_BACKLIGHT)
+extern "C" bool rothkoLight(unsigned, unsigned *);
+#endif
 static unsigned previewBusy, previewSeq, pages, reload, touches, polls;
 static uint16_t *preview;
 
@@ -808,6 +811,12 @@ static void answer(Ecm &e, uint8_t *image)
             Ecm::store(e.reply+48, reload);
             Ecm::store(e.reply+52, touches);
             Ecm::store(e.reply+56, polls);
+#if defined(ROTHKO_LAB_BACKLIGHT)
+        } else if (e.command >= 146 && e.command <= 149) {
+            unsigned result[4] = {};
+            if (!rothkoLight(e.command, result)) e.reply[19] = 3;
+            else __builtin_memcpy(e.reply+44, result, sizeof(result));
+#endif
         } else if (e.command == 18) {
             Ecm::store(e.reply+44, observedTries);
             Ecm::store(e.reply+48, ringState);

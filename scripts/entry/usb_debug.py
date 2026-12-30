@@ -17,7 +17,8 @@ HOST = bytes.fromhex("024b37305501")
 MAGIC = b"\x88\xb5K70D"
 WIDTH, HEIGHT = 610, 1356
 SIZE = WIDTH * HEIGHT * 2
-OPS = {"ping": 1, "status": 2, "screen": 3, "spring": 4, "backboard": 5,
+LIGHT_PRESETS = {"dim": 147, "medium": 148, "bright": 149}
+OPS = {**LIGHT_PRESETS, "backlight": 146, "ping": 1, "status": 2, "screen": 3, "spring": 4, "backboard": 5,
        "lsd": 6, "setup": 7, "setupwait": 8, "data": 9, "mfg": 10,
        "cpu0": 11, "cpu4": 12, "cpu7": 13, "lvts0": 14, "lvts1": 15, "lvts2": 16, "lvts3": 17, "boot": 18,
        "gpupath": 19, "gpu": 20, "volup": 21,
@@ -324,6 +325,10 @@ def execute(link, name, output=None, cal=None):
         detail = " vst={} stage={} error={} dirs={}".format(*payload)
     if name == "boot":
         detail = " tries={} ring={} armed={} wdt_ready={}".format(*payload)
+    if name == "backlight" or name in LIGHT_PRESETS:
+        pending, detail, header, status = payload
+        detail = (f" pending={pending} last_level={detail >> 8} result={detail & 255}"
+                  f" cmdq0={header:#x} intsta={status:#x}")
     if name == "faults":
         detail = " kstate={} appfault={} apptrap={} vmerr={}".format(*payload)
     if name == "ioerrors":
@@ -407,7 +412,7 @@ def main():
     parser.add_argument("--health", action="store_true",
                         help="include F46ap UFS gear, window, display and failure counters in watch")
     parser.add_argument("--smp", action="store_true", help="include F46aq per-core timers and SGIs in watch")
-    parser.add_argument("--sample", action="append", choices=sorted(OPS.keys() - {"screen", "status", "ping"}),
+    parser.add_argument("--sample", action="append", choices=sorted(OPS.keys() - LIGHT_PRESETS.keys() - {"screen", "status", "ping"}),
                         help="add a read-only command to each watch cycle, repeatable")
     args = parser.parse_args()
     cal = calibration(args.lvts_cal.read_text(encoding="utf-8-sig", errors="replace")) if args.lvts_cal else None

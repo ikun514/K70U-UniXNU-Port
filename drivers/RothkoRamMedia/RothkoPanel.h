@@ -63,13 +63,61 @@ template<class Ports> bool ready(Ports &io, bool inheritedBusy = false, bool zer
 
 // F44r/s: the inherited command path reads CON=0 even after DSI_EN.
 // Reproduce RothkoDisplayDxe PushFrame only for the measured dual-layer state.
-template<class Ports> bool firmwareHandoff(Ports &io)
+template<class Ports> bool firmwareHandoff(Ports &io, bool stopped = false)
 {
-    return io.dsi(0) == 1 && io.dsi(8) == 0 && io.dsi(0x10) == 0 &&
+    return io.dsi(0) == (stopped ? 0u : 1u) && io.dsi(8) == 0 && io.dsi(0x10) == 0 &&
            io.dsi(0x14) == 0 && io.dsi(0x18) == 0x1023c &&
            io.dsi(0x1c) == 0x2c0504c4 && io.dsi(0x60) == 0x8001 &&
            io.dsi(0x6c) == 0x50000 && io.ovl(0, 0xc0) == 1 &&
            io.ovl(0, 0xe0) == 1 && ready(io, true, true);
+}
+
+// N12 36 normal brightness range only. Do not enter peak HDR or panel-off.
+// One DCS transaction under the same lock as the next display submission.
+// MT6989 CMDQ0/1 are at 0xd00/0xd04, separate from VM command RAM.
+constexpr unsigned lightLevel(unsigned op)
+{
+    return op == 147 ? 512 : op == 148 ? 1500 : op == 149 ? 3000 : 0;
+}
+
+template<class Ports> unsigned setLight(Ports &io, unsigned op, unsigned &header, unsigned &status)
+{
+    const unsigned level = lightLevel(op);
+    if (!level || !firmwareHandoff(io)) return 1;
+    header = io.dsi(0xd00);
+    status = io.dsi(12);
+    if (header != 0x002c3909) return 2;
+    const unsigned prev = io.dsi(0xd04);
+    const unsigned size = io.dsi(0x60);
+    io.start(0);
+    io.barrier();
+    auto until = io.ticks();
+    while (((status = io.dsi(12)) & busy) && io.ticks() - until < 260000) {}
+    if (status & busy) return 3;
+    // INTSTA is write-zero-to-clear. Consume only an old CMD_DONE.
+    if (status & 2) io.dsiWrite(12, status & ~2u);
+    io.barrier();
+    if (io.dsi(12) & (busy | 2)) return 4;
+    const unsigned data = 0x51 | (level & 0xff00) | ((level & 255) << 16);
+    io.dsiWrite(0xd04, data);
+    io.dsiWrite(0xd00, 0x00033902);
+    io.dsiWrite(0x60, 0x8002);
+    io.barrier();
+    io.start(1);
+    io.barrier();
+    io.start(0);
+    io.barrier();
+    until = io.ticks();
+    do {
+        status = io.dsi(12);
+        if ((status & (busy | 2)) == 2) break;
+    } while (io.ticks() - until < 260000);
+    io.dsiWrite(0xd04, prev);
+    io.dsiWrite(0xd00, header);
+    io.dsiWrite(0x60, size);
+    io.barrier();
+    // START remains low until the regular mutex and frame pulse.
+    return (status & (busy | 2)) == 2 ? 5 : 6;
 }
 
 // Use the boot picture from the selected XNU tree. Never touch stride padding.
@@ -124,11 +172,11 @@ inline unsigned mirror(const volatile uint32_t *src, volatile uint32_t *dst)
     return ink;
 }
 
-template<class Ports> unsigned submit(Ports &io, bool inheritedBusy = false, bool firmware = false)
+template<class Ports> unsigned submit(Ports &io, bool inheritedBusy = false, bool firmware = false, bool stopped = false)
 {
     io.barrier();
     if (firmware) {
-        if (!inheritedBusy || !firmwareHandoff(io)) return 0;
+        if (!inheritedBusy || !firmwareHandoff(io, stopped)) return 0;
     } else if (!ready(io, inheritedBusy)) return 0;
     bool initial = (io.dsi(12) & busy) != 0;
     if (initial && !inheritedBusy) return 0;

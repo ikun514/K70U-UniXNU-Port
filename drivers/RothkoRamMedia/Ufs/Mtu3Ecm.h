@@ -121,6 +121,9 @@ struct LabSamples {
 // supplies a cookie, never a pointer, size, filename or register address.
 struct Ecm {
     static bool supported(unsigned op) {
+#if defined(ROTHKO_LAB_BACKLIGHT)
+        if (op >= 146 && op <= 149) return true;
+#endif
 #if defined(ROTHKO_DISPLAY_AB)
         if (op >= 50 && op < 146) return true;
 #endif

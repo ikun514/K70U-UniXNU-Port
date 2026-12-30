@@ -935,3 +935,11 @@ SSHLOAD 第 2 步的 detail 为本次写入文件数，复用现有文件时可�
 定时 FT3683 HID 构建可选 --lab-keys。电源和音量减读取 MT6363 SID 4 的 PSC 状态，只确认这两键的四种边沿。音量加根据 GPIO196 复用模式选一路，模式 1 读取已使能的 KPCOL0，模式 0 仅在输入方向读取 GPIO。首次观察到松开后才启用音量加，五个一致样本覆盖至少四个 8 毫秒轮询间隔。独立 HID 设备的 Consumer 报告 2 使用掩码 2、4、8 分别代表电源、音量加、音量减，无按键时为零。
 
 KEYHID 第 3 步记录设备启动，第 4 步记录绑定，第 5 步记录 PSC 设置结果。KEYSCAN 的 volume_state 为 0 时不可用、1 为松开、2 为按下。KEYSEND 记录上报掩码和返回码。用 kits/rothko/test_keys.cpp 检查边沿合并、去重与去抖，实机还需核对每次按下和松开的事件对。
+
+### N12 36 亮度试验
+
+在已启用 --cpu-compositor、--lab-ecm 和 --fast-reset 的实验构建中增加 --lab-backlight。USB 客户端的 backlight 查询仅读取状态。dim、medium、bright 分别请求 512、1500、3000，不能用于 watch 的 --sample。每次只接受一个待执行请求，在下一次复制完源图后处理。没有新提交时请求保持 pending。
+
+N12 36 的普通亮度命令为 0x51 加高字节、低字节。对照 [MT6989 DSI 寄存器](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/drm/mediatek/mediatek_v2/mtk_dsi.c#L12569-L12578)，在同一显示锁内检查现有帧命令，等待空闲，发送两字队列并恢复原始帧队列。不涉及峰值 HDR 或关屏。
+
+DSILIGHT 和 backlight 的 result 为 1 时交接不匹配，2 为原始帧命令不匹配，3 为清除 START 后仍忙，4 为命令状态未清，5 为看到新的 CMD_DONE 且空闲，6 为等待完成超时。只有 5 提供控制器完成证据。USB 截屏来自源图，无法验证实际亮度。

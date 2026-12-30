@@ -13,6 +13,7 @@ import usb_debug as debug
 from usb_summary import csf_summary, display_intervals, summary
 
 SOURCE = r"""
+#define ROTHKO_LAB_BACKLIGHT 1
 #include "Mtu3Ecm.h"
 #include <initializer_list>
 #include <stdio.h>
@@ -36,7 +37,9 @@ int main() {
     if (!e.command) return 2;
     e.response(0, 1234, 56, e.command == 3 ? Ecm::bytes : 0);
     if (e.command == 2) Ecm::store(e.reply + 44, 123);
-    if (e.command == 24) {
+    if (e.command >= 146 && e.command <= 149) {
+        Ecm::store(e.reply + 44, e.command);
+    } else if (e.command == 24) {
         const unsigned values[4] = {4, 1, 5, 0};
         __builtin_memcpy(e.reply + 44, values, sizeof(values));
     } else if (e.command >= 4) {
@@ -99,6 +102,13 @@ def main():
         "Display mode=mirror samples=1 median_ms=789",
         "Display mode=direct samples=1 median_ms=250",
         "Display mode=steady samples=1 median_ms=240"]
+    extra = ["K70U DSILIGHT 0000001500 0000000005 0000008020",
+             "K70U SSHSTART 0000000003 0000000002 0000005080",
+             "K70U KEYHID 0000000004 0000000015 0000007010"]
+    sample = list(summary(acm + extra, watch))
+    assert "DSILIGHT level=1500 result=5 ms=8020" in sample
+    assert "SSHSTART step=3 error=2 ms=5080" in sample
+    assert "KEYHID step=4 result=15 ms=7010" in sample
     lines = list(summary(acm, watch))
     assert "elapsed_ms=120000" in lines[1]
     assert "samples=2 ready=True timer_delta=11 sgi_delta=1" in lines[-1]
@@ -141,7 +151,9 @@ def main():
         for i in range(8):
             row = (15, (8 << 24) | (i << 16) | (3 << 8), 100+i, 200+i)
             assert debug.command(link, debug.OPS[f"core{i}"]) == (56, 1234, row)
-        print("ECM frames, PNG, boot health, first UFS error and eight core snapshots OK")
+        for op in (debug.OPS["backlight"], *debug.LIGHT_PRESETS.values()):
+            assert debug.command(link, op) == (56, 1234, (op, 0, 0, 0))
+        print("ECM frames, PNG, boot health, first UFS error, eight core snapshots and brightness commands OK")
 
 
 if __name__ == "__main__":
