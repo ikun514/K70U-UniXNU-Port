@@ -32,6 +32,18 @@ volatile uint32_t rothkoDisplayHandoff[29] = {0x524b4453};
 namespace {
 #include <pexpert/AppleBoot.h>
 using namespace RothkoPanel;
+
+#if defined(ROTHKO_DISPLAY_AB)
+static unsigned frameAttribute(uintptr_t va)
+{
+    uint64_t saved, par;
+    // As in APPATTR, keep AT and PAR on the same core. Only expose Attr.
+    __asm__ volatile("mrs %0, daif\n\tmsr daifset, #7\n\t"
+                     "at s1e1r, %2\n\tisb sy\n\tmrs %1, par_el1\n\tmsr daif, %0"
+                     : "=&r"(saved), "=&r"(par) : "r"(va) : "memory");
+    return (par & 1) ? 256 : static_cast<unsigned>(par >> 56);
+}
+#endif
 struct Ports {
     volatile uint32_t *banks[4], *units[3], *control, *mm, *disp, *ovlsys, *spm;
     static volatile uint32_t *map(uintptr_t pa) {
@@ -222,6 +234,9 @@ extern "C" void rothkoBootFrame(unsigned phase)
     if (__atomic_exchange_n(&attempted, 1U, __ATOMIC_ACQ_REL)) return;
     if (firmware ? !firmwareHandoff(ports) : !ready(ports, held)) return;
     rothkoTrace35("FRAMEPATH", phase, firmware, ports.dsi(12));
+#if defined(ROTHKO_DISPLAY_AB)
+    rothkoTrace35("FBATTR", va == vinfo.v_baseaddr, frameAttribute(va), frameAttribute(va2));
+#endif
     auto *pixels = reinterpret_cast<volatile uint32_t *>(va);
     unsigned ink = render(pixels, gAppleBootPict);
     ports.barrier();

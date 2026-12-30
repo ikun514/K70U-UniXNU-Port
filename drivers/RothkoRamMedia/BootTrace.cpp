@@ -197,7 +197,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "DSISYNC") || same(kind, "DISPLAY") || same(kind, "DSIEND") || same(kind, "MIRROR") ||
                same(kind, "CHECKFB") || same(kind, "DSIMODE") || same(kind, "MUTEX") ||
                same(kind, "OVERLAY") || same(kind, "EXTENT") || same(kind, "LAYER") ||
-               same(kind, "FORMAT") || same(kind, "FBMAP") || same(kind, "FBPAGE") ||
+               same(kind, "FORMAT") || same(kind, "FBMAP") || same(kind, "FBATTR") || same(kind, "FBPAGE") ||
                same(kind, "GOP") || same(kind, "PANEL") || same(kind, "SCANOUT") ||
                same(kind, "WINDOW") || same(kind, "CENSUS") || same(kind, "REGISTRY") ||
                same(kind, "APPSTART") || same(kind, "APPCALL") || same(kind, "APPERROR") ||

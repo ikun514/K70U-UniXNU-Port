@@ -142,6 +142,7 @@ FIELDS = {
     "MUTEX": "bank mode modules", "OVERLAY": "unit enabled layers",
     "EXTENT": "unit width height", "LAYER": "index buffer pitch",
     "FORMAT": "index format offset_and_size",
+    "FBATTR": "console primary packed",
     "FBMAP": "width pitch aligned", "FBPAGE": "mismatch reserved1 reserved2",
     "GOP": "width height pitch", "SCANOUT": "boot_base_ok depth console_base_ok",
     "PANEL": "ink readback pulse",
