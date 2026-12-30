@@ -318,6 +318,11 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "FTID") || same(kind, "MBOX") || same(kind, "MREAD")) {
         static unsigned observations;
         if (next(observations) > 48) return 0;
+#if defined(ROTHKO_USB_SERVER)
+    } else if (same(kind, "SSHLOAD")) {
+        static unsigned mounts;
+        if (next(mounts) > 5) return 0;
+#endif
     } else if (same(kind, "MCPY") || same(kind, "MTAIL")) {
         static unsigned presentation;
         if (next(presentation) > 96) return 0;
@@ -403,6 +408,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     rothkoPmsgStage(kind, line);
 #if defined(ROTHKO_LIVE_ACM)
     // No raw pmsg, pointer fields, names or data supplied by applications.
+#if defined(ROTHKO_USB_SERVER)
+    if (same(kind, "SSHLOAD")) liveEvent(kind, unsigned(a), unsigned(b));
+#endif
     bool sendCpus = same(kind, "CPUS");
 #if defined(ROTHKO_SPARSE_VAR)
     // One TX FIFO. Leave alternate snapshots free for the adjacent

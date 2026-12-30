@@ -248,6 +248,7 @@ def pack(images, shim, fd, disk, *, tag="F01", span=False):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--lab-ssh", type=Path, help="same owner addon used for the USB SSH kernel")
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
     cli.add_argument("--ram-var", type=Path, metavar="LAYOUT", help="local var_input.py --layout for RAM Data")
@@ -459,6 +460,14 @@ def main():
         config = config.replace(b'window-auto=0"', b'window-auto=0' + smp.encode() + b'"')
         require(tomllib.loads(config.decode())["entry"][0]["args"].endswith(smp),
                 "CPU arguments missing from final handoff")
+    if args.lab_ssh:
+        addon = args.lab_ssh.read_bytes()
+        require(tag == "F44" and args.ram_var and b"SSHLOAD\0" in kernel and addon in kernel,
+                "USB owner package and kernel differ")
+        owner = runpy.run_path(str(ROOT / "kits/rothko/ssh/package.py"))
+        trust = owner["extend_trust"](args.deps / "core", trust, addon)
+    else:
+        require(b"SSHLOAD\0" not in kernel, "USB owner kernel needs its matching --lab-ssh addon")
     files = {"unixnu.toml": config, "Payloads/kernel.macho": kernel,
              "Payloads/kernel.macho.adt": adt, "Payloads/kernel.macho.trustcache": trust}
     if tag in SPARSE_TAGS:

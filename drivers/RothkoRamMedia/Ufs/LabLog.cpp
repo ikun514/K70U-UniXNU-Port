@@ -3,6 +3,17 @@
 #include <mach/mach_types.h>
 #include <stdint.h>
 #include "LabLog.h"
+#if defined(ROTHKO_USB_SERVER)
+extern "C" int native_ram_block_gpu_addon(const uint8_t **data, uint64_t *size)
+{
+    static const uint8_t ownerFiles[] = {
+#include "UsbOwner.inc"
+    };
+    *data = ownerFiles;
+    *size = sizeof(ownerFiles);
+    return 1;
+}
+#endif
 #if defined(ROTHKO_LAB_CSF)
 #include <IOKit/IOLib.h>
 #include <IOKit/IOBufferMemoryDescriptor.h>

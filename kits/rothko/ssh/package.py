@@ -1,0 +1,210 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+"""Build a private, opt-in UniXNU owner addon for the lab's USB interface."""
+import argparse
+import base64
+from hashlib import sha256
+from pathlib import Path
+import plistlib
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import zlib
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+CACHE_SHA256 = "9a9e20cdec169c208f323b705e4af8487199de924f158ce5dba6530de7494328"
+LABEL = "org.unixnu.rothko.dropbear"
+BASE = "/private/var/ngpu"
+STATE = "/private/var/db/rothko-ssh/keys"
+PAGE = 4096
+
+
+def check(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def public_key(data):
+    fields = data.split()
+    check(len(data.splitlines()) == 1 and len(fields) >= 2 and fields[0] == b"ssh-ed25519",
+          "supply the lab client Ed25519 public key only")
+    key = base64.b64decode(fields[1], validate=True)
+    check(len(key) == 51 and key[:19] == struct.pack(">I11sI", 11, fields[0], 32),
+          "invalid public key")
+    return b"ssh-ed25519 " + base64.b64encode(key) + b"\n"
+
+
+def plist(obj):
+    return plistlib.dumps(obj, fmt=plistlib.FMT_BINARY, sort_keys=False)
+
+
+def service():
+    sys.path.insert(0, str(ROOT / "scripts/entry"))
+    from usb_debug import PEER
+    key = "/System/Library/LaunchDaemons/" + LABEL + ".plist"
+    exe = BASE + "/bin/dropbear"
+    job = dict(Label=LABEL, Program=exe, UserName="mobile", GroupName="mobile",
+               ProgramArguments=[exe, "-F", "-w", "-R", "-p", socket.inet_ntoa(PEER) + ":2222",
+                                 "-D", BASE + "/auth", "-P", STATE + "/dropbear.pid"],
+               StandardErrorPath=STATE + "/server.log", RunAtLoad=True,
+               KeepAlive=True, ThrottleInterval=10)
+    return key, job
+
+
+def jobs(original):
+    check(sha256(original).hexdigest() == CACHE_SHA256, "expected unmodified V54AP 24B156 job cache")
+    key, job = service()
+    obj = plistlib.loads(original)
+    entries = obj["LaunchDaemons"]
+    check(len(entries) == 733 and key not in entries and
+          all(v.get("Label") != LABEL for v in entries.values()), "unexpected job set")
+    entries[key] = job
+    output = plist(obj)
+    check_copy = plistlib.loads(output)
+    check(check_copy["LaunchDaemons"].pop(key) == job and check_copy == plistlib.loads(original),
+          "job merge changed OS jobs or other metadata")
+    return plist(job), output
+
+
+def sign_cache(data):
+    # Ad-hoc data signature for this owner's new job cache only. Apple's dyld
+    # common/CodeSigningTypes.h, CS_CodeDirectory v0x20400, no executable range.
+    ident = b"org.unixnu.rothko.launchd-cache\0"
+    requirements = struct.pack(">III", 0xfade0c01, 12, 0)
+    special = sha256(requirements).digest() + bytes(32)
+    start = 88 + len(ident) + len(special)
+    hashes = b"".join(sha256(data[i:i+PAGE]).digest() for i in range(0, len(data), PAGE))
+    directory = (struct.pack(">9I4B", 0xfade0c02, start + len(hashes), 0x20400, 2, start, 88,
+                             2, len(hashes)//32, len(data), 32, 2, 0, 12)
+                 + bytes(48) + ident + special + hashes)
+    cms = struct.pack(">II", 0xfade0b01, 8)
+    end = 36 + len(directory)
+    return (struct.pack(">9I", 0xfade0cc0, end + len(requirements) + len(cms), 3,
+                        0, 36, 2, end, 0x10000, end + len(requirements))
+            + directory + requirements + cms)
+
+
+def verify(data, detached=None):
+    if detached is None:
+        magic, cpu, subtype, kind, count, span, flags = struct.unpack_from("<7I", data)
+        check((magic, cpu, subtype, kind) == (0xfeedfacf, 0x100000c, 0, 2) and flags & 0x200000,
+              "expected arm64 PIE")
+        at, sig = 32, None
+        for _ in range(count):
+            cmd, size = struct.unpack_from("<II", data, at)
+            check(size >= 8 and at + size <= span + 32, "load command extent")
+            if cmd == 0x1d:
+                pos, length = struct.unpack_from("<II", data, at+8)
+                check(sig is None and pos + length == len(data), "signature range")
+                sig = data[pos:]
+                body = data[:pos]
+            at += size
+        check(at == span + 32 and sig, "missing code signature")
+    else:
+        sig, body = detached, data
+    magic, size, n = struct.unpack_from(">III", sig)
+    check(magic == 0xfade0cc0 and size <= len(sig) and not any(sig[size:]), "signature size")
+    blobs = {}
+    for i in range(n):
+        typ, start = struct.unpack_from(">II", sig, 12 + 8*i)
+        length, = struct.unpack_from(">I", sig, start+4)
+        check(typ not in blobs and start >= 12+8*n and length >= 8 and start+length <= size,
+              "invalid signature slot")
+        blobs[typ] = sig[start:start+length]
+    cd = blobs[0]
+    magic, _, version, flags, offset, _, special, pages, limit, width, alg, _, shift = (
+        struct.unpack_from(">9I4B", cd))
+    check(magic == 0xfade0c02 and version >= 0x20000 and flags & 2 and
+          (width, alg, shift) == (32, 2, 12) and limit == len(body) and
+          pages == (limit+PAGE-1)//PAGE and offset+pages*32 == len(cd)
+          and offset >= 40+special*32, "expected an owner SHA-256/4K CodeDirectory")
+    for i in range(-special, pages):
+        chunk = body[i*PAGE:(i+1)*PAGE] if i >= 0 else blobs.get(-i)
+        expected = sha256(chunk).digest() if chunk is not None else bytes(32)
+        check(cd[offset+i*32:offset+(i+1)*32] == expected, f"bad code slot {i}")
+    return sha256(cd).hexdigest()[:40]
+
+
+def contents(server, shell, key, cache):
+    job, merged = jobs(cache)
+    signature = sign_cache(merged)
+    check(b"/private/var/db/rothko-ssh/keys/ed25519\0" in server and
+          b"authorized_keys\0" in server, "unexpected server profile")
+    return [("bin/dropbear", 0o755, server), ("shbin/sh", 0o755, shell),
+            ("auth/authorized_keys", 0o644, public_key(key)),
+            ("daemons/" + LABEL + ".plist", 0o644, job),
+            ("xpc/launchd.plist", 0o644, merged),
+            ("xpc/launchd.plist.sig", 0o644, signature)]
+
+
+def encode(files):
+    def pad(raw):
+        return raw + bytes(-len(raw) % 8)
+    body = bytearray()
+    for path, mode, raw in files:
+        name, compressed = path.encode("ascii")+b"\0", zlib.compress(raw, 9)
+        body += struct.pack("<IIQQ", len(name), mode, len(raw), len(compressed))
+        body += pad(name) + pad(compressed)
+    return struct.pack("<8sIIQ", b"NGPUADD2", len(files), 0, 24+len(body)) + body
+
+
+def validate(blob):
+    check(24 <= len(blob) <= 1 << 20 and
+          struct.unpack_from("<8sIIQ", blob) == (b"NGPUADD2", 6, 0, len(blob)), "addon header")
+    files, cursor = [], 24
+    for _ in range(6):
+        n, mode, size, packed = struct.unpack_from("<IIQQ", blob, cursor)
+        cursor += 24
+        check(1 < n <= 160 and blob[cursor+n-1] == 0 and 0 < size <= 4 << 20, "addon entry")
+        path = blob[cursor:cursor+n-1].decode("ascii")
+        cursor += (n+7) & ~7
+        stream = zlib.decompressobj()
+        raw = stream.decompress(blob[cursor:cursor+packed], size+1)
+        check(len(raw) == size and stream.eof and not stream.unused_data, "short addon file")
+        files.append((path, mode, raw))
+        cursor += (packed+7) & ~7
+    server, shell, key, job, cache, sig = [f[2] for f in files]
+    check(cursor == len(blob) and public_key(key) == key, "addon layout")
+    paths = ["bin/dropbear", "shbin/sh", "auth/authorized_keys", "daemons/"+LABEL+".plist",
+             "xpc/launchd.plist", "xpc/launchd.plist.sig"]
+    check([(p, m) for p, m, _ in files] == [(p, 0o755 if i < 2 else 0o644)
+                                            for i, p in enumerate(paths)], "unexpected addon paths")
+    key_name, expected = service()
+    restored = plistlib.loads(cache)
+    check(restored["LaunchDaemons"].pop(key_name) == plistlib.loads(job) == expected, "job mismatch")
+    normalized = plistlib.dumps(restored, fmt=plistlib.FMT_BINARY, sort_keys=True)
+    check(sha256(normalized).hexdigest() ==
+          "4612645c301ebcd2ea013f9306e024a446bdbc76237d14e20252f835ff0802c7", "OS job set changed")
+    return [verify(server), verify(shell), verify(cache, sig)]
+
+
+def extend_trust(core, original, blob):
+    hashes = validate(blob)
+    with tempfile.TemporaryDirectory() as folder:
+        source, out = Path(folder)/"apple", Path(folder)/"lab"
+        source.write_bytes(original)
+        subprocess.run([sys.executable, core / "scripts/trust-append-module.py",
+                        source, out, *hashes], check=True)
+        merged = out.read_bytes()
+    count, a, b, c, d = struct.unpack_from("<5I", merged)
+    check(count == 4 and struct.unpack_from("<4I", original) == (3, a-4, b-4, c-4)
+          and merged[a:d] == original[16:] and len(merged)-d == 24+3*24,
+          "expected three original modules and one owner module")
+    return merged
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    for opt in ("server", "shell", "public-key", "cache", "output"):
+        parser.add_argument("--"+opt, type=Path, required=True)
+    args = parser.parse_args()
+    check(not args.output.resolve().is_relative_to(ROOT), "keep owner files outside the checkout")
+    files = contents(args.server.read_bytes(), args.shell.read_bytes(), args.public_key.read_bytes(),
+                     args.cache.read_bytes())
+    blob = encode(files)
+    validate(blob)
+    with args.output.open("xb") as output:
+        output.write(blob)
+    print(f"{len(files)} owner files, {len(blob)} compressed bytes, 733 preserved jobs, 1 mobile job")

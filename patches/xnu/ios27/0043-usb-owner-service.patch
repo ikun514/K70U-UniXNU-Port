@@ -1,0 +1,95 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -8235,4 +8235,7 @@
+ uint8_t native_owner_data_seed_sha256[32];
+ char native_owner_data_device_path[64];
++#endif
++
++#if (defined(XNU_OWNER_DATA_MOUNT) && XNU_OWNER_DATA_MOUNT) || defined(ROTHKO_SSH_ADDON)
+
+ /* Boot-time read-only union views of owner-provided GPU addon content over sealed system directories, mounted after the Data mount and
+@@ -8524,4 +8527,7 @@
+ 	}
+ }
++#endif
++
++#if defined(XNU_OWNER_DATA_MOUNT) && XNU_OWNER_DATA_MOUNT
+ /* The OS cryptex where iPadOS looks for it. The root volume's entries for cryptex content are links into /System/Cryptexes/OS, which
+  * leads to /private/preboot/Cryptexes/OS; WebKit's processes are ExtensionKit extensions reached that way
+@@ -9260,4 +9266,67 @@
+ }
+
++#if defined(ROTHKO_SSH_ADDON)
++// Reuse the pinned UniXNU addon reader and its read-only union mounts.
++// Only the owner build requests this after verifying the Data volume.
++static void
++rothko_usb_service(proc_t p, user_addr_t scratch, mount_t mp)
++{
++	extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++	static const struct rothko_var_dir dirs[] = {
++		{0, 0, 0755, "ngpu"}, {0, 0, 0755, "ngpu/shbin"}, {0, 0, 0755, "ngpu/bin"},
++		{0, 0, 0755, "ngpu/daemons"}, {0, 0, 0755, "ngpu/auth"}, {0, 0, 0755, "ngpu/xpc"},
++		{0, 0, 0755, "db/rothko-ssh"}, {501, 501, 0700, "db/rothko-ssh/keys"}
++	};
++	vfs_context_t ctx = vfs_context_current();
++	for (unsigned i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
++		int err = rothko_var_directory(p, scratch + 0x100, mp, &dirs[i]);
++		char path[208] = "/private/var/";
++		strlcat(path, dirs[i].name, sizeof(path));
++		vnode_t vp = NULLVP;
++		if (!err) err = vnode_lookup(path, VNODE_LOOKUP_NOFOLLOW, &vp, ctx);
++		if (!err) {
++			struct vnode_attr va;
++			VATTR_INIT(&va);
++			VATTR_WANTED(&va, va_uid);
++			VATTR_WANTED(&va, va_mode);
++			err = vnode_getattr(vp, &va, ctx);
++			if (!err && (va.va_uid != dirs[i].uid || (va.va_mode & 07777) != dirs[i].mode))
++				err = EPERM;
++			vnode_put(vp);
++		}
++		if (err) {
++			rothkoTrace35("SSHLOAD", 1, err, i);
++			return;
++		}
++	}
++	native_gpu_addon_install(p, scratch);
++	int err = native_gpu_addon_error;
++	if (!err && (native_gpu_addon_files != 6 || native_gpu_addon_failed ||
++	    native_gpu_addon_same + native_gpu_addon_written != 6)) err = EIO;
++	rothkoTrace35("SSHLOAD", 2, err, native_gpu_addon_written);
++	if (err) return;
++
++	// Keep the original job cache visible if either prerequisite fails.
++	static const struct {
++		const char *source, *point, *existing, *added;
++	} views[] = {
++		{"/private/var/ngpu/shbin", "/bin", "/bin/ps", "/bin/sh"},
++		{"/private/var/ngpu/daemons", "/System/Library/LaunchDaemons",
++		    "/System/Library/LaunchDaemons/com.apple.backboardd.plist",
++		    "/System/Library/LaunchDaemons/org.unixnu.rothko.dropbear.plist"},
++		{"/private/var/ngpu/xpc", "/System/Library/xpc",
++		    "/System/Library/xpc/extensions.plist", "/System/Library/xpc/launchd.plist.sig"}
++	};
++	for (unsigned i = 0; i < sizeof(views) / sizeof(views[0]); i++) {
++		volatile int stage = 0, status = -1;
++		native_gpu_addon_mount(p, scratch, 0x400, views[i].source, strlen(views[i].source) + 1,
++		    views[i].point, strlen(views[i].point) + 1, views[i].existing, views[i].added,
++		    &stage, &status);
++		rothkoTrace35("SSHLOAD", i + 3, status, stage);
++		if (status || stage != 5) return;
++	}
++}
++#endif
++
+ static int
+ rothko_var_store(proc_t p, mount_t mp, const char *path, vnode_t src)
+@@ -9410,4 +9479,7 @@
+ 	err = source_error ? source_error : rothko_var_store(p, mp, store, src);
+ 	if (!err) *stage = 8;
++#if defined(ROTHKO_SSH_ADDON)
++	if (!err) rothko_usb_service(p, scratch, mp);
++#endif
+ done:
+ 	if (src) vnode_put(src);
