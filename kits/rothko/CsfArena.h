@@ -37,11 +37,17 @@ public:
     }
 
     // The caller retains the source bytes unchanged until stage() completes.
-    bool plan(const uint8_t *source, uint32_t sourceSize) {
+    bool plan(const uint8_t *source, uint32_t sourceSize, bool compute = false) {
         blob = source;
         size = sourceSize;
         tablePages = length = 0;
         if (!layout.parse(blob, size)) return false;
+        if (compute) {
+            // Fixed buffers only. Non-cacheable data, read-only command ring,
+            // writable non-executable result, read-only shader. No protected job.
+            if (!append(0x04010000, 16, 3) || !append(0x08010000, 16, 1) ||
+                !append(0x08020000, 1, 3) || !append(0x08021000, 1, 5)) return false;
+        }
         // The metadata uses 32-bit VAs, so the L0 root needs one L1.
         // Count distinct L2 and L3 pages even for unsorted segments.
         tablePages = 2;
@@ -64,6 +70,23 @@ public:
         return true;
     }
 
+    // Resolve an exact range within one ordinary segment. Offsets are
+    // relative to the beginning of the same CPU allocation as stage().
+    bool resolve(uint32_t va, unsigned count, unsigned &offset) const {
+        if (!length || !count) return false;
+        unsigned idx = tablePages;
+        for (unsigned i = 0; i < layout.count; ++i) {
+            const auto &s = layout.segments[i];
+            if (s.secure()) continue;
+            if (va >= s.start && va < s.end && count <= s.end-va) {
+                offset = idx*pageSize + (va-s.start);
+                return offset <= length && count <= length-offset;
+            }
+            idx += s.pages();
+        }
+        return false;
+    }
+
     // The firmware source is immutable and separate from the destination.
     // No cache maintenance, GPU binding, or execution is implied by success.
     template<class Attributes>
@@ -84,6 +107,16 @@ public:
             })) return true;
         __builtin_memset(cpu, 0, length);
         return false;
+    }
+private:
+    bool append(uint32_t start, unsigned n, uint32_t flags) {
+        const uint32_t end = start + n*pageSize;
+        if (layout.count >= 16 || n > 16 || end <= start) return false;
+        for (unsigned i = 0; i < layout.count; ++i)
+            if (start < layout.segments[i].end && layout.segments[i].start < end) return false;
+        layout.segments[layout.count++] = {start, end, flags, 0, 0};
+        layout.pages += n;
+        return true;
     }
 };
 } // namespace RothkoCsf

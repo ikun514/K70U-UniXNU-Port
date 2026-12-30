@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 #include "CsfArena.h"
 #include "CsfAs0.h"
+#include "CsfCompute.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -83,6 +84,26 @@ static void walk(const Layout &layout, const uint8_t *blob, unsigned size) {
                    ((s.flags & 24) == 8 ? 0x88 : 0x4c));
         }
     }
+    Arena job{};
+    Compute compute{};
+    assert(job.plan(blob, size, true) && job.bytes() <= sizeof(arena));
+    assert(job.stage(arena, tables.base, job.bytes(), As0::attributes));
+    assert(compute.prepare(job, arena));
+    Tables jt{reinterpret_cast<Tables::Page *>(arena), job.tables(), job.tables(),
+              tables.base, pageIndex+34};
+    unsigned ignored;
+    assert(!job.resolve(0x03000000, 1, ignored));
+    assert(!job.resolve(Compute::shader+4092, 8, ignored));
+    const auto exec = jt.lookup(Compute::shader);
+    const auto out = jt.lookup(Compute::result);
+    assert((exec & Tables::ro) && !(exec & Tables::xn));
+    assert((out & Tables::xn) && !(out & Tables::ro));
+    assert((jt.lookup(Compute::ring) & (Tables::ro | Tables::xn)) == (Tables::ro | Tables::xn));
+    auto *ring = reinterpret_cast<uint64_t *>(arena + compute.ringOff);
+    assert(ring[15] == 0x0400000000040001ULL && ring[20] == 0x2500000200000000ULL);
+    auto *code = reinterpret_cast<uint64_t *>(arena + compute.shaderOff);
+    assert(code[3] == 0x0091c30000000083ULL && code[0x180/8] == Compute::result + 0x100);
+    printf("compute tables=%u bytes=%u insert=%u\n", job.tables(), job.bytes(), compute.insert);
     --tables.capacity;
     assert(!tables.build(layout, attributes) && !tables.lookup(0x800000));
     tables.base = Tables::limit - pageSize;
