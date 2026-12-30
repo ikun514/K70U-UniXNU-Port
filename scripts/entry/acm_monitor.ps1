@@ -42,7 +42,16 @@ while($watch.Elapsed.TotalSeconds -lt $Timeout) {
     finally {
         # Windows can remove the USB device while Close is clearing DTR.
         try { $port.Dispose() }
-        catch [System.IO.IOException] {
+        catch {
+            # Dispose may be wrapped in a PowerShell invocation exception.
+            # The COM name can outlive its device handle during a reboot.
+            $cause = $_.Exception.GetBaseException()
+            if ($cause -isnot [System.IO.IOException] -and
+                $cause -isnot [System.ComponentModel.Win32Exception]) { throw }
+            for ($retry = 0; $retry -lt 10; $retry++) {
+                if ($name -notin [System.IO.Ports.SerialPort]::GetPortNames()) { break }
+                Start-Sleep -Milliseconds 100
+            }
             if ($name -in [System.IO.Ports.SerialPort]::GetPortNames()) { throw }
         }
     }

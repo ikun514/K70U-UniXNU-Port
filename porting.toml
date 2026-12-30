@@ -1689,6 +1689,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "Allow Windows COM enumeration to catch up with removal on ACM disposal. Rethrow errors on a port that remains present.",
   "Summarize adjacent successful presentation intervals separately for frames with and without recorded readback. Exclude sequence gaps.",
   "Decode CRX and CTX connected lanes separately from active LRX and LTX. G4GOOD follows successful readback.",
   "Report peak VARPAGES and the largest observed NOSPACE count with first time since boot.",
