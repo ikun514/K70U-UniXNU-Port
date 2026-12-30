@@ -1673,3 +1673,14 @@ e5c5a1c，K70U-F46bg/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - SSHLOAD 第 2 步复用 6 个文件，三个联合挂载均到 stage=5。PID 1 第 87.074 秒查找任务缓存。没有命中 PID 1 直接以服务路径发起的 SSHSTART。第 101、121、149、179、195 秒均收到 TCP 重置。Data 中服务日志为空，未见 PID 文件或 Ed25519 主机密钥。需要覆盖代理执行路径。此次 SSH 和按键事件来自保留日志，旧版主机 ACM 脚本未收录这两类。
 - 计时从第 87.600979 秒起持续 120.037624 秒。CRC 与八核 29 组快照通过，ACTIVE 最大间隔 10.581681 秒。G720 CSF 3.6 计算写回正确，sync=1。首帧 145.884775 秒，49 次非黑提交采样，USB 最终帧号 214，截屏 2 次。前 48 帧连续间隔中位数 134.627 毫秒。第 49 帧后减少统计，48 至 128 的 80 个间隔合计 10.207471 秒，无法独立量化节省的耗时。Setup PID 302 至窗口结束存活，无 watchdog。
 - 策略读取 691.41 MiB/s，LBA 1 一次 UFSERR 0x60102。KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 为零，无 NOSPACE。ADB 第 335 秒恢复，Android A 第 350 秒就绪，Enforcing，boot_b 回读一致。Data 13 个检查点，事务号 4871 → 5023，全局偏好变化，另四份一致，四份偏好均可解析。
+
+### F46bk 服务执行阶段与背光切换实测
+
+60947e1，K70U-F46bk/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 bf277490b9b7a61ab6b61b4382112c3f1817768093047305d3acc9a10cd21adb。仅刷 boot_b。八核、G4 x2、2 GiB 持久 Data、--lab-compute、--lab-gpu-hold、--lab-keys、--lab-ssh、--lab-backlight。ring=0。
+
+- SSHLOAD 第 2 步复用 6 个文件，第 3–5 步三个联合挂载均返回 0（stage=5）。12 次启动重试（PID 96..381）全部命中 `SSHIMAGE step=2 error=1` 和 `SSHSTART step=3 error=1`，即 `xpcproxy` 已找到 Dropbear，但在 `exec_check_permissions` 返回 `EPERM`（`SSHEXIT=0`）。对照固定上游 `profiles/os/ipados-27.0.1-24A446/patches/xnu-12377/ios-auth-compat-addon-mount.patch`，`0043` 只挂载了 `shbin`、`daemons` 和 `xpc`，尚未把 `/private/var/ngpu/bin` 联合挂载到 `/usr/libexec`，下一步将按该标准系统路径修复并复核权限与签名策略（保持现有认证与信任策略不变）。
+- DSILIGHT 三次预设（1500 → 512 → 1500）均返回 `result=3`、`intsta=0x800a5014`：拉低 `DSI_START=0` 后 `INTSTA[31]` 在 20 ms（260000 ticks）内未清零，已按保护逻辑在发送 DCS `0x51` 前中止，未改变实际亮度；画面继续正常提交。
+- KEYHID 第 3 步 result=1、第 4 步 result=15、第 5 步 result=1 detail=6939（MT6363 使能前后均为 0x1b）。KEYSCAN 1..6000（每千次采样）均为 `mux=1`、`volume_state=1`（KPCOL0 松开）。未做真人按键。触控 FTHID result=15，未实触。
+- 窗口自 102.499692 秒起持续 120.040594 秒，CRC 正确（`pmsg46bk.raw` 324,348 字节），ACTIVE 12 次、最大间隔 11.021136 秒，无 NOSPACE。**严格 SMP 检查未通过**：CPU7 最后两次 timer 均停在 98552，同期 SGI 增 12（112495），定时器未屏蔽且 `remaining_ticks=2143717151`（远未到期，不能判定停核）。
+- G720 CSF 3.6（version=0x3060000）握手通过，extract=168，写回 `0x4b37305543534631`，sync=1，GPUEB 引用保留至复位。显示 `PANEL ink=51849 readback=51849 pulse=5`，MCOMMIT 49 次非黑采样（1..128 帧），47 个连续间隔中位数 **124.570 ms**，48→128 帧（80 个间隔）合计 11.172294 秒（均值 139.654 ms），无 MREAD，USB 最终帧号 211，ECM 截屏 2 次（in=22 out=35 drops=0 bad=0，两张预览均正常显示简体/繁体“向上轻扫以打开”）。Setup PID 302 自窗口 55.549759 秒存活至结束，无 watchdog。
+- 唯一 UFSERR 为早期 GPT LBA 1 的 `0x60102`（已恢复）。K70PAN、K70DAT、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 均为零。VARSTORE 重开（read_blocks=51230、written_blocks=62262）。Android A 回退后确认 `boot_b` 回读匹配，Data 13 个有效检查点，事务号 5023 → 5204，`.GlobalPreferences.plist` 变化，其余四份基线文件一致。
