@@ -1748,3 +1748,20 @@ e94c9f6，K70U-F46bl/boot.lab.bin，24B156、e759131。沿用 F46bk 的八核、
 - PANEL 51849/51849、pulse=5，首帧 142.785915 秒。49 次非黑采样，47 个连续间隔中位数 133.326 ms，48→128 帧共 11.362303 秒。USB 末帧 211，ECM in=22 out=35 drops=0 bad=0，截屏第 19、110、204 帧，第 110 帧可见日文滑动提示。Setup PID 321 在窗口第 120 秒仍存活。KEYHID 第 4 步 result=15，第 5 步 detail=6939。KEYSCAN 至 7000 均松开，无 KEYSEND，FTHID result=15，无触控报告。CSF 3.6 握手、extract=168、写回 0x4b37305543534631、sync=1，GPUEB 保持至复位。仍为 CPU 合成。
 - SSHLOAD 复用文件，四个联合挂载成功。12 次 SSHPOL 均为 mac_error=0、csflags=0x22022301，SSHSTART step=5 返回 EPERM，SSHEXIT 均为启动约束违反。101、121、150、176、196 秒连接均被重置。日志为空，无 PID 文件或主机密钥。未对启动约束增加例外，未登录。
 - G4GOOD，策略读取 685.31 MiB/s，LBA 1 一次 UFSERR 0x60102。无 K70PAN、K70DAT、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 或 NOSPACE 记录。ADB 335 秒恢复，Android A 350 秒就绪，Enforcing，boot_b 回读一致。Data 重开，13 个有效检查点，最新事务号 5552 → 5760。全局偏好对象和内容变化，其他四项一致，四份偏好均可解析。
+
+### F46bp 窄范围 CDHash 放行与 Dropbear 首启
+
+a9b684b，K70U-F46bp/boot.lab.bin，24B156、ae66897（2816 MiB 窗口 / 2752 MiB 净上限）、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 共 264 个绑定，trust cache 3 → 4 模块（3 个 hash）。签名 SHA-256 为 9f8e2fe997a7afeced7456c91281f9690de231ce747f0cf87729b5b0fccc22fe。仅刷 boot_b。八核、G4 x2、2 GiB 持久 Data、低日志、--lab-compute、--lab-gpu-hold、--lab-keys、--lab-backlight、--lab-core-sample、--lab-ssh。
+
+- `0046-usb-ssh-constraint.patch` 仅在 `--lab-ssh` 构建下编译，保持 `no-lc` 关闭、代码签名与 trust-cache 校验不变；仅当 `CS_VALID`、可执行文件路径匹配（`/usr/libexec/dropbear` 或 `/bin/sh` 及其底层 `/private/var/ngpu/...` 路径）且 20 字节 CDHash 与编译期从已校验 `NGPUADD2` 提取的哈希完全一致时放行。SSH 保留仅公钥认证、`-w` 禁 root 与 `mobile`（uid 501）。
+- SSHLOAD 第 2–6 步全部成功，PID 96 记录 `SSHIMAGE step=4 error=0`、`SSHPOL mac_error=0 csflags=0x22022301`、`SSHLCOK pid=96 slot=1`、`SSHSTART step=6 error=0`。Dropbear 首次成功运行并监听 USB 端口 2222，在持久 Data 生成并保存 Ed25519 主机密钥，完成 SSH 密钥交换（6 个子进程均 `status=0`）。
+- 公钥认证阶段失败：离线读取 `sdc93` 上 Dropbear `server.log` 确认报错 `/private/var must be owned by user or root, and not writable by group or others`。检查 APFS inode 发现 `/private/var`（Data 卷根目录）属主为 Linux `mkapfs` 构建时的 `1001:1002`，而 `/ngpu`、`/ngpu/auth`、`/ngpu/auth/authorized_keys` 均为 `0:0`，`/db/rothko-ssh/keys` 与 `ed25519` 为 `501:501`。
+- 窗口 120.032586 秒，CRC 正确（`pmsg46bp.raw` 86,147 字节），严格八核 29 组通过，`ACTIVE=12`（max_gap 11.525794 秒），`MCOMMIT` 47 个连续间隔中位数 129.239 ms，ECM in=97 out=184 drops=0 bad=0，无 NOSPACE/KSTATE/APPFAULT/VMERR。Android A 350 秒就绪，Enforcing，`boot_b` 完整回读一致，Data 13 个检查点，事务号 5760 → 5906。
+
+### F46bq / F46bq-r2 `/private/var` 属主修复与 USB SSH 实机登录打通
+
+df5c7f6，K70U-F46bq/boot.lab.bin，24B156、ae66897、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 共 264 个绑定，trust cache 3 → 4 模块（3 个 hash）。签名 SHA-256 为 ad4c80db4c0e5e56483edfe089ac969b3b58754871c4d306ce5d96b6b120632f。仅刷 boot_b。
+
+- `0047-var-root-owner.patch` 在挂载已核验的 Data 卷后，仅当 `/private/var` 属于该卷且属主非 `0:0` 时将其修正为 `0:0`（不改权限位、不放宽 Dropbear 校验）。首轮 **F46bq** 实证 `SSHLOAD step=7 error=0 detail=1001`，重启后 `sdc93` 根目录确认持久化为 `owner=0 group=0 mode=0o40755`，`server.log` 不再出现属主告警。首轮宿主测试脚本误调用 `k.fingerprint.hex()`（Paramiko `fingerprint` 为 `str`），未发起公钥认证；窗口 120.035101 秒、CRC 正确、严格八核 29 组通过，`MCOMMIT` 47 个连续间隔中位数 **114.198 ms**，ECM in=73 out=162 drops=0 bad=0。
+- **F46bq-r2**（复用同一 `boot_b`，未重编未重刷，仅修复宿主测试脚本）：启动后 **97.6 秒** 一次通过 Ed25519 主机密钥验证与 `mobile` 公钥登录，通过 `/bin/sh`（`mksh`）执行命令返回 **`EXIT=0`、`stderr` 为空**。实测输出确认 `user=mobile home=/var/mobile shell=/bin/sh pwd=/private/var/mobile`，`/dev/disk7s1`（`2.0Gi`，已用 `1.1Gi`，可用 `936Mi`）及全部 4 个只读联合挂载（`/bin`、`/usr/libexec`、`/System/Library/LaunchDaemons`、`/System/Library/xpc`）均正常可见，`/bin/df -h` 与 `/bin/ps` 正常执行。保留日志同时捕获 `SSHLCOK pid=96 slot=1`（`dropbear`）与 `SSHLCOK pid=175 slot=2`（`/bin/sh`），`SSHEXIT status=0`。
+- F46bq-r2 窗口 120.039144 秒，CRC 正确（`pmsg46bq-r2.raw` 85,983 字节），严格八核 29 组通过，`ACTIVE=13`（max_gap 10.116991 秒），`MCOMMIT` 47 个连续间隔中位数 133.070 ms，Setup PID 306 存活至窗口结束，ECM in=38 out=61 drops=0 bad=0，K70PAN/K70DAT/KSTATE/APPFAULT/APPTRAP/VMERR/VRERR/BIOERR/UTPEND 均为零，无 NOSPACE。唯一 UFSERR 为早期 GPT LBA 1 的 `0x60102`（已恢复）。Android A 350 秒就绪，Enforcing，`boot_b` 完整回读一致，Data 12 个有效检查点，事务号 5906 → 6260。云机 `k70u-f46a-1229` 已确认 `TERMINATED`，磁盘保留。
