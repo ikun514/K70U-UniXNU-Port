@@ -656,6 +656,19 @@ ipcheck 要求收到对应 ARP 响应，再验证 32、900、1472 字节 ICMP �
 
 [参考 G610 的 GPU 路径](https://github.com/lizi600jin/hakios-xaga/blob/main/docs/GPU.md)可用于划分 CSF、用户客户端、PanVK 和 Metal 测试。另见 [UniXNU 图形移植说明](https://github.com/UniXNU/LLM-Docs)。需在本机独立验证供电、GPU 地址空间、固件握手、队列完成和像素回读。以上 Android 清单不代表 XNU 已接管这些外设。
 
+### MT6989 LVTS 标定回放
+
+`kits/rothko/Lvts.h` 按实机设备树的 AP、MCU、APU、GPU 顺序返回资源索引和测量偏移。参考 [MT6989 LVTS 驱动](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/thermal/mediatek/soc_temp_lvts.c) 的传感器顺序及 v2 公式。9 个控制器与 32 个通道的顺序不同，AP 校准索引为 24–31，APU 第二控制器仅启用通道 1。高温标定模式只影响前两个 MCU 控制器。换算要求有效位、非零采样和标定参数，返回毫摄氏度。
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror kits/rothko/test_lvts.cpp -o test-lvts
+./test-lvts
+```
+
+在 Android A 本地取驱动的 count_r 与 coeff.a，按传感器编号提供 32 个十进制计数，再提供 32 行控制器编号、通道号、系数，空格分隔，送入 `./test-lvts replay`。K70U 实测输入回放 32 项全部匹配。标定输入留在本地。此检查未启用 XNU 寄存器访问、频率请求或温度控制。
+
+Android 输入能力位同时将音量加映射到 GPIO 键和 KPD 的第 0 位。设备树 GPIO 196 低电平有效。PMIC 提供电源与音量减。接入 HID 时需避免重复上报音量加。
+
 ### WinUSB 上的 OpenSSH 传输测试
 
 `python drivers/RothkoRamMedia/Test/test_usb_ssh.py` 在本地模拟 USB 对端，检查握手、重传、重复包、窗口、序号回绕和连接终止。`scripts/entry/usb_ssh.py` 是独占 WinUSB 数据接口的实验性 OpenSSH ProxyCommand，只连接本机实验链路的固定 SSH 端口。其小型 TCP 客户端用于短距离直连，按序接收，最多四个在途分段，无窗口扩展，不提供路由。认证、主机密钥验证和加密由本机 OpenSSH 负责，客户端不接受密钥内容或密码参数。

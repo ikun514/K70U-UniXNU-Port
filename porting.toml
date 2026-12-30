@@ -1382,18 +1382,22 @@ next_action = ["Trace the playback path and required power sequencing."]
 
 [[area]]
 id = "power"
-status = "planned"
+status = "host-verified"
 components = ["MtkCpuFreq"]
-paths = ["drivers/MtkCpuFreq/**", "dts/rothko.dts"]
+paths = ["drivers/MtkCpuFreq/**", "dts/rothko.dts", "kits/rothko/Lvts.h", "kits/rothko/test_lvts.cpp"]
 inputs = ["Battery gauge, charger, thermal and CPU clocks"]
 configuration = ["Old fixed frequency requests are disabled."]
 procedure = ["Map power domains and sensor interfaces before enabling policy."]
 findings = [
+  "Host conversion only. All 32 LVTS coefficients matched the running Android driver. No XNU sensor reads or frequency changes.",
   "Android has three mtk-cpufreq-hw policy domains (0, 4, 7) and four MT6989 LVTS windows. MT6991 offsets and raw calibration do not transfer.",
   "Keep the MTK watchdog mode and length. Early sparse Data boots share the original renewal counter, deadline and minimum 10 s interval between I/O and launchd.","Old fixed frequency requests are disabled."]
 completion = ["Verify telemetry, thermal response and resume separately."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
-next_action = ["Map power domains and sensor interfaces before enabling policy."]
+next_action = ["Verify MCU controller power and live measurement validity before applying a thermal policy."]
+evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "c++ -std=c++17 kits/rothko/test_lvts.cpp -o test-lvts && ./test-lvts", result = "Checked MT6989 channel routing, calibration mode and measurement conversion. All 32 calibration coefficients also matched a local Android replay."},
+]
 
 [[area]]
 id = "packaging"
