@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46au](#f46au-g720-单元掩码和地址空间)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46av](#f46av-核对-as0-与-mfg-smmu)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1540,3 +1540,17 @@ ee481c0，K70U-F46at/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 #### F46au 回 A 后的主机页表验证
 
 从本机读取 303104 字节 CSF 0.3 固件，通过管道交给 [test_csf](linux-build.md)，未把固件写入仓库或镜像。实际布局使用 10 个页表页、180 个独立普通页，合计 778240 字节。普通页包含 12 个共享页。逐页反查地址和权限并对照原始数据通过，64 个受保护页全部未映射。测试只在主机内存运行。
+
+### F46av 核对 AS0 与 MFG SMMU
+
+7024128，K70U-F46av/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 4499e58046092eabafb2c75b1dc7893b0c0adc22b5dd04bfb140fbff41069dbe。仅刷 boot_b。八核、G4 x2、2 GiB 持久 Data、120 秒，启用 --lab-gpueb 和 --lab-gpu-id，ring=0、armed=5，未实触。
+
+- 实机设备树的 Mali 与 mfg_smmu 寄存器窗口匹配。开机第 82.755 秒 USB 读到已缓存的 AS0 快照。表基址寄存器为零，AS_STATUS=0、TRANSCFG_LO=1、FAULTSTATUS=0。按 [Panthor 寄存器定义](https://codebrowser.dev/linux/linux/drivers/gpu/drm/panthor/panthor_regs.h.html) 此时 AS0 未映射。MFG SMMU IDR0=0x080f363f，CR0、CR0ACK、GBPA 均为 0。按 [SMMUv3 位定义](https://codebrowser.dev/linux/linux/drivers/iommu/arm/arm-smmu-v3/arm-smmu-v3.h.html) 未观察到 SMMUEN、UPDATE 或 ABORT 置位。没有写入翻译配置或页表，不能据此确认 GPU 的 DMA 可达范围。
+- GPU_ID=0xc8700008、shader_present=0x7700bb、MMU_FEATURES=0x2830、AS_PRESENT=0xff、CSF_ID=0x04200412，MCU_STATUS=0。采样时共享区 GPU 和 STACK 均报 260000 kHz，active_count=1。释放后 active_count 和 power_count 均为 0，第 90.777 秒 MFG1 为 0x3312。显示仍由 CPU 合成。
+- CRC 正确，窗口 120.035601 秒，12 次 ACTIVE，最大间隔 11.105704 秒。八核共 29 组快照。**严格 SMP 检查未通过**。CPU6 与 F46au 一样在最后两组间 timer 没有增长，本次为 67384，SGI 从 105661 到 105668。前一段 timer 增加 89。其他七核末段两种中断均增长。
+- Setup PID 291 在窗口第 52.461604 秒启动，至 120 秒未退出，未触发 watchdog。33 次非黑提交都有 pulse，窗口第 56.980391 至 85.310830 秒，普通提交间隔中位 783.557 毫秒。五次 MREAD 一致。USB ARP 3/3、ICMP 9/9，三次截图均成功。第 32 帧可见状态栏、底部横条和信息按钮，主体仍为黑底。FTHID result=15。16 路 LVTS 有效，33.259–37.286°C。
+- 策略读取 690.81 MiB/s。第 21.272 秒一次 GPT LBA 1 的 UFSERR 0x60102，后续挂载正常。KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND、NOSPACE 均为 0。Data 重开，读 48496 块，写 67703 块。第 335 秒 ADB 恢复，350 秒 Android A 就绪，Enforcing，boot_b 全量回读匹配。13 个有效检查点，最新事务号 3076 → 3271。五个文件均在，四个完全一致，全局偏好发生更新，四份偏好均可解析。
+
+#### F46av 回 A 后的固件布局回放
+
+主机用 3ca2180 的 test_csf 经标准输入读取本机 CSF 0.3。页表 10 页、普通数据 180 页，按 XNU 16 KiB 粒度共需 48 页即 786432 字节。已逐页比对，12 页共享区的位置和末尾补零正确，64 页受保护范围均未映射。未启动 MCU 或执行 GPU 作业。
