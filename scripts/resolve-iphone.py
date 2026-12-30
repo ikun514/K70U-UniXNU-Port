@@ -61,6 +61,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0044-usb-service-trace.patch",
     "patches/xnu/ios27/0045-timed-runtime.patch",
     "patches/xnu/ios27/0046-usb-ssh-constraint.patch",
+    "patches/xnu/ios27/0047-var-root-owner.patch",
 )
 
 

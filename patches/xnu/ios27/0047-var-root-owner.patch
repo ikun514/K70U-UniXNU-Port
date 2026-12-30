@@ -1,0 +1,27 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9336,4 +9336,23 @@
+ 	};
+ 	vfs_context_t ctx = vfs_context_current();
++	vnode_t var_root_vp = NULLVP;
++	if (vnode_lookup("/private/var", VNODE_LOOKUP_NOFOLLOW, &var_root_vp, ctx) == 0) {
++		if (vnode_mount(var_root_vp) == mp && vnode_vtype(var_root_vp) == VDIR) {
++			struct vnode_attr va;
++			VATTR_INIT(&va);
++			VATTR_WANTED(&va, va_uid);
++			VATTR_WANTED(&va, va_gid);
++			int verr = vnode_getattr(var_root_vp, &va, ctx);
++			if (!verr && (va.va_uid != 0 || va.va_gid != 0)) {
++				uid_t old_uid = va.va_uid;
++				VATTR_INIT(&va);
++				VATTR_SET(&va, va_uid, 0);
++				VATTR_SET(&va, va_gid, 0);
++				verr = vnode_setattr(var_root_vp, &va, ctx);
++				rothkoTrace35("SSHLOAD", 7, verr, old_uid);
++			}
++		}
++		vnode_put(var_root_vp);
++	}
+ 	for (unsigned i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
+ 		int err = rothko_var_directory(p, scratch + 0x100, mp, &dirs[i]);
