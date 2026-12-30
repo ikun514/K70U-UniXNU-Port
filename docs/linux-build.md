@@ -786,3 +786,9 @@ K70U 的收、发缓冲相对 SRAM 页分别为 0xe68、0xd90，GPR13 位于 0xd
 F46ar 在 --lab-meters 上另加 --lab-gpueb。单独的 --lab-meters 保持只读。独立于 USB 输入，首次 B 启动中 ECM 线程运行 45 秒后尝试一次。确认 MFG0 已开启、MFG1 仍处于实测初始状态、GPR13 有值且 GPUFREQ 位空闲后，将首个 16 KiB 共享状态区清零，消费 GPR13，发送命令 0。限时轮询应答 100 ms，不重试，不接管 GPUEB 日志区，不发电源或调频命令。此实验依赖 K70U 当前固件的固定保留布局。
 
 通过 console 查询 gpustatus 和 gpuclock，或在 watch 中加 --sample gpustatus --sample gpuclock。phase 的 0、1、2、3、4、5 分别表示未开始、跳过、等待、命令号匹配、超时、应答命令不符。result_zero 只反映返回槽偏移 16 的值。需要另核对共享状态的 power_control、shaders 和频率字段。收到应答不能证明 GPU 已经上电或执行任务。
+
+### GPUEB 单次身份采样
+
+--lab-gpu-id 依赖 --lab-gpueb。在 ECM 工作线程启动满 60 秒后，仅当初始化已应答、共享状态与本机一致、初始引用数为 0 且 MFG1 保持关断时，发一次命令 6 请求上电。收到成功应答后复查电源、RPC 和 EMI 隔离。通过检查时只读 GPU_ID，产品号匹配才读着色器、tiler 和 L2 掩码。无论身份检查是否通过，都会请求归还已取得的电源引用。不会修改 OPP、寄存器供电时序或发起 GPU 任务。如果应答超时，不在未完成的 IPI 上叠发请求，需核对共享计数和实际电源域状态。
+
+console 中的 gpupower、gpuid、gpuisolation 查询保存的试验结果，不触发请求。gpupower 的状态 0 至 7 依次为未开始、等待上电、待释放、等待释放、结束、前提不符、超时、应答异常。gpuisolation 返回采样时的 MFG1 和总线保护状态，gpupath 返回查询当时的状态。确认关电需要同时看到释放完成、power_count 归零和实时 MFG1 再次隔离。

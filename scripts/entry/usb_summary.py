@@ -58,6 +58,9 @@ def summary(acm, ecm):
         ("ioerrors", "ufserr vrerr bioerr nospace"), ("firstio", "volume block stage error"),
         ("setupwait", "pid sample_s receive error"), ("status", "frame active reports polls"),
         ("gpueb", "gpr13_present tx_bit rx_bit stable"),
+        ("gpupower", "state on_result off_result power_count"),
+        ("gpuid", "gpu_id shaders tiler l2"),
+        ("gpuisolation", "mfg1 sleep_protect emi0 emi1"),
         ("gpustatus", "phase result_zero power_control shaders"),
         ("gpuclock", "power_count gpu_khz stack_khz dvfs"),
     ):
@@ -65,7 +68,7 @@ def summary(acm, ecm):
             row = watch[tag][-1]
             def field(key):
                 value = row[key]
-                return hex(value) if tag == "firstio" and key in ("block", "error") else str(value)
+                return hex(value) if key in ("gpu_id", "shaders", "mfg1", "sleep_protect", "dvfs") or (tag == "firstio" and key in ("block", "error")) else str(value)
             fields = " ".join(f"{key}={field(key)}" for key in keys.split() if key in row)
             yield f"{tag} samples={len(watch[tag])} last_ms={row['uptime_ms']} {fields or 'pending'}"
     for cpu in range(8):

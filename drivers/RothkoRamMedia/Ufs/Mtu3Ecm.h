@@ -89,6 +89,9 @@ struct Ecm {
     static bool supported(unsigned op) {
 #if defined(ROTHKO_LAB_GPUEB)
         if (op == 35 || op == 36) return true;
+#if defined(ROTHKO_LAB_GPU_ID)
+        if (op >= 37 && op <= 39) return true;
+#endif
 #endif
         if (!op || op > 34) return false;
 #if !defined(ROTHKO_LAB_METERS)

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-#include "Gpueb.h"
+#define ROTHKO_LAB_GPU_ID 1
+#include "BoardMeters.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -33,7 +34,58 @@ struct Bus {
     }
 };
 
+struct TrialBus {
+    G exchange{};
+    unsigned shared[64]{}, ram[1024]{}, count = 0, pending = 0;
+    bool ready() const { return true; }
+    void barrier() {}
+    uint32_t load(unsigned off) const { return ram[off/4]; }
+    void store(unsigned off, uint32_t word) { ram[off/4] = word; }
+    uint32_t status(unsigned off) const { return off == 0x78 ? pending : 0; }
+    void signal(unsigned off, uint32_t word) {
+        assert(word == 2);
+        if (off == 0x74) { pending = 0; return; }
+        assert(off == 4 && !pending && count < 2);
+        assert(load(0xd90) == 42 && load(0xd94) == 6 && load(0xda0) == 1-count);
+        assert(!load(0xda8));
+        pending = 2;
+        ram[0xe6c/4] = 6;
+        ram[0xe78/4] = shared[7] = 1-count;
+        ++count;
+    }
+};
+
+static void trial(bool isolated) {
+    TrialBus bus{};
+    bus.exchange.phase = G::Phase::completed;
+    bus.exchange.cookie = 42;
+    bus.shared[0xc4/4] = 1;
+    bus.shared[0xd0/4] = 0x7700bb;
+    Rothko::BoardMeters meters{};
+    unsigned spm[1024]{}, rpc[1024]{}, infra[1024]{}, mali[1024]{};
+    meters.spm = spm;
+    meters.rpc = rpc;
+    meters.infra = infra;
+    meters.mali = mali;
+    spm[0xf04/4] = 0xc000000c;
+    rpc[0x70/4] = 0x3312;
+    mali[0] = 0xc8700001;
+    Rothko::GpuIdTrial probe{};
+    probe.step(bus, meters, 1);
+    assert(bus.count == 1 && bus.shared[7] == 1);
+    rpc[0x70/4] = 0xc000000c;
+    if (isolated) rpc[0x48/4] = 1;
+    probe.step(bus, meters, 2);
+    probe.step(bus, meters, 3);
+    assert(probe.state == Rothko::GpuIdTrial::finished && probe.onResult == 1 && !probe.offResult);
+    assert(probe.id[0] == (isolated ? 0 : mali[0]));
+    probe.step(bus, meters, 4);
+    assert(!bus.pending && bus.count == 2 && bus.shared[7] == 0);
+}
+
 int main() {
+    trial(false);
+    trial(true);
     G g{};
     Bus b{};
     assert(!g.begin(b, 0));

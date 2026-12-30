@@ -132,6 +132,9 @@ struct GpuStatusBus {
         }
     }
 } gpuBus{};
+#if defined(ROTHKO_LAB_GPU_ID)
+Rothko::GpuIdTrial gpuTrial{};
+#endif
 }
 #endif
 #endif
@@ -481,6 +484,15 @@ static void answer(Ecm &e, uint8_t *image)
             Ecm::store(e.reply+52, armedTries);
             Ecm::store(e.reply+56, resetReady() ? 1 : 0);
 #if defined(ROTHKO_LAB_GPUEB)
+#if defined(ROTHKO_LAB_GPU_ID)
+        } else if (e.command == 37) {
+            Ecm::store(e.reply+44, unsigned(gpuTrial.state));
+            Ecm::store(e.reply+48, gpuTrial.onResult);
+            Ecm::store(e.reply+52, gpuTrial.offResult);
+            Ecm::store(e.reply+56, gpuBus.shared ? gpuBus.shared[0x1c/4] : 0);
+        } else if (e.command == 38 || e.command == 39) {
+            __builtin_memcpy(e.reply+44, e.command == 38 ? gpuTrial.id : gpuTrial.path, 16);
+#endif
         } else if (e.command == 35 || e.command == 36) {
             unsigned v[4];
             gpuBus.sample(e.command, v);
@@ -531,6 +543,10 @@ static void ecmWorker(void *, wait_result_t)
         if (!gpuBus.attempted && start-begin >= 45000000 && timedPilot()) gpuBus.start(start);
         if (gpuBus.exchange.phase == G::Phase::waiting)
             gpuBus.exchange.poll(gpuBus, start, 100000);
+#if defined(ROTHKO_LAB_GPU_ID)
+        if (start-begin >= 60000000 && gpuBus.attempted)
+            gpuTrial.step(gpuBus, meters, start);
+#endif
 #endif
         for (unsigned i = 0; i < 160 && rothkoTraceUsec()-start < 1500; ++i) {
             if (__atomic_exchange_n(&liveBusy, 1u, __ATOMIC_ACQUIRE)) break;
