@@ -17,7 +17,12 @@ alignas(pageSize) static uint8_t arena[1024*1024];
 // Use synthetic addresses above 4 GiB and a test AttrIndx. Neither is a
 // choice of device allocation, AS_MEMATTR, or SMMU configuration.
 static void walk(const Layout &layout, const uint8_t *blob, unsigned size) {
-    auto attributes = [](const Segment &) { return 0x14u; };
+    // Distinct test slots for all four firmware modes. These have no
+    // device cache semantics until AS_MEMATTR and coherency are configured.
+    auto attributes = [](const Segment &s) {
+        return 4u * static_cast<unsigned>(s.cacheMode());
+    };
+    unsigned modes[4]{};
     Tables tables{pool, 32, 0, 0x180000000ULL, 0};
     assert(tables.build(layout, attributes));
     const unsigned capacity = tables.used;
@@ -34,6 +39,8 @@ static void walk(const Layout &layout, const uint8_t *blob, unsigned size) {
             const uint64_t va = uint64_t(s.start) + j*pageSize;
             const auto desc = tables.lookup(va);
             if (s.secure()) { assert(!desc); continue; }
+            assert(((desc >> 2) & 7) == ((s.flags >> 3) & 3));
+            ++modes[static_cast<unsigned>(s.cacheMode())];
             assert((desc & Tables::pageMask) == tables.base + (capacity+pageIndex)*pageSize);
             const unsigned dataIndex = unsigned(((desc & Tables::pageMask)-tables.base)/pageSize)-capacity;
             assert(layout.stage(blob, size, i, j, page));
@@ -44,6 +51,8 @@ static void walk(const Layout &layout, const uint8_t *blob, unsigned size) {
             ++pageIndex;
         }
     }
+    printf("normal_pages none=%u cached=%u uncached_coherent=%u cached_coherent=%u\n",
+           modes[0], modes[1], modes[2], modes[3]);
     assert(pageIndex == layout.pages && !tables.lookup(1ULL << 48));
     printf("table_pages=%u mapped=%u excluded=%u total_bytes=%u\n",
            capacity, pageIndex, layout.protectedPages, (capacity+pageIndex)*pageSize);
@@ -83,7 +92,9 @@ int main(int argc, char **)
     assert(l.stage(bytes, sizeof(image), 0, 1, page) && !page[0]);
     assert(!l.stage(bytes, sizeof(image), 2, 0, page));
     // Unsorted ordinary pages within one existing 2 MiB window.
-    image[18] = 3;
+    image[6] |= 1 << 3;
+    image[12] |= 3 << 3;
+    image[18] = 3 | (2 << 3);
     image[19] = 0x830000;
     image[20] = 0x831000;
     assert(l.parse(bytes, sizeof(image)));

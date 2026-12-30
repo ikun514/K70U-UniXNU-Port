@@ -37,7 +37,7 @@ void stageCsf()
     const uint64_t pa = mem->getPhysicalSegment(0, &span);
     auto *cpu = static_cast<uint8_t *>(mem->getBytesNoCopy());
     csfResult[0] = 3;
-    // Match the host replay AttrIndx. The tables are never installed.
+    // Single test AttrIndx for CPU staging. The tables are never installed.
     if (arena.stage(cpu, pa, span, [](const RothkoCsf::Segment &) { return 0x14u; })) {
         csfResult[0] = 4;
         RothkoCsf::Tables tables{reinterpret_cast<RothkoCsf::Tables::Page *>(cpu),

@@ -45,9 +45,17 @@ def main():
     blob = sys.stdin.buffer.read() if args.file == "-" else Path(args.file).read_bytes()
     major, minor, types, maps = inspect(blob)
     print(f"CSF {major}.{minor} length={len(blob)} records={sum(types.values())} types={dict(types)}")
+    modes = ("none", "cached", "uncached-coherent", "cached-coherent")
+    counts = Counter()
     for lo, hi, flags, n in maps:
         attr = "".join(c if flags & (1 << i) else "-" for i, c in enumerate("rwx"))
-        print(f"VA [{lo:#010x},{hi:#010x}) {attr} flags={flags:#010x} data={n}")
+        mode = modes[(flags >> 3) & 3]
+        protected = bool(flags & (1 << 5))
+        target = "protected" if protected else "shared" if flags & (1 << 30) else "ordinary"
+        counts[(target, mode)] += (hi-lo)//4096
+        print(f"VA [{lo:#010x},{hi:#010x}) {attr} flags={flags:#010x} data={n} {target} cache={mode}")
+    for (target, mode), pages in sorted(counts.items()):
+        print(f"{target} cache={mode} pages={pages}")
     print(f"pages={sum((hi-lo)//4096 for lo,hi,_,_ in maps)} shared={sum(bool(f & 1<<30) for _,_,f,_ in maps)}")
 
 

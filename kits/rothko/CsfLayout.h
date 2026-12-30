@@ -7,9 +7,13 @@
 namespace RothkoCsf {
 constexpr unsigned pageSize = 4096;
 constexpr unsigned protectedFlag = 1u << 5, sharedFlag = 1u << 30;
+// CSF binary interface header, flags[4:3]. The requested cache mode is
+// distinct from the AS_MEMATTR index selected for a given interconnect.
+enum class CacheMode : uint8_t { none, cached, uncachedCoherent, cachedCoherent };
 struct Segment {
     uint32_t start, end, flags, src, length;
     unsigned pages() const { return (end-start)/pageSize; }
+    CacheMode cacheMode() const { return static_cast<CacheMode>((flags >> 3) & 3); }
     bool secure() const { return (flags & protectedFlag) != 0; }
 };
 struct Layout {

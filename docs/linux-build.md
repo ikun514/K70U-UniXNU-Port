@@ -677,7 +677,9 @@ F46al 之后新增 6 条只读 `console` 命令，需要包含新回包逻辑的
 
 `kits/rothko/CsfLayout.h` 从 CSF 0.3 记录按页复制普通段，短页尾部补零。记录的 VA 为 GPU 地址，不能作为 CPU 物理地址使用。受保护的地址范围保留且不复制。工具没有加载固件到设备，不分配硬件页表。
 
-同一测试还用 CsfTables.h 在主机内存构造四级、4 KiB 页的地址转换表，使用 F46au 的 48 位 VA 和 40 位 PA 上限。模拟基址高于 4 GiB，便于发现地址截断。普通页逐一检查起止地址、读写和执行权限、有效载荷与补零区域，受保护范围保持空洞。AttrIndx 只用于测试。实际地址、AS_MEMATTR、SMMU 及缓存维护仍需在设备端确认。
+同一测试还用 CsfTables.h 在主机内存构造四级、4 KiB 页的地址转换表，使用 F46au 的 48 位 VA 和 40 位 PA 上限。模拟基址高于 4 GiB，便于发现地址截断。普通页逐一检查起止地址、读写和执行权限、有效载荷与补零区域，受保护范围保持空洞。AttrIndx 只用于测试。F46aw 已在 XNU 验证 CPU 装载。GPU 侧地址可达性、AS_MEMATTR、SMMU 及缓存维护仍需确认。
+
+按 [Panthor 固件记录定义](https://codebrowser.dev/linux/linux/drivers/gpu/drm/panthor/panthor_fw.c.html) 解码 flags 的第 4 至 3 位。本机 164 页请求 cached，4 页请求 none，12 个共享页请求 cached-coherent，另有 64 页属于受保护范围。主机回放把四种请求分别编入不同的测试槽，逐页检查索引。F46aw 设备试验统一使用测试槽 5。两者都不能确定 GPU 实际缓存配置。
 
 ```sh
 c++ -std=c++17 -Wall -Wextra -Werror kits/rothko/test_csf.cpp -o test-csf
