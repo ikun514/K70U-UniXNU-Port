@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Add an opt-in --lab-g4-x2 transition after G3. Preserve G3 for a single connected lane.",
   "Allow --ram-var-mib 1024 for a larger volatile Data volume. Keep the default unchanged.",
   "Add an opt-in 512 MiB sparse volatile Data capacity alongside 128, 192 and 256 MiB eager profiles.",
   "Stage the G3 cache header across incremental builds. Only --small-reads enables its code and allocation.",
@@ -658,6 +659,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Check both connected lane counts, host and peer gear limits before G4 Rate A x2. Host tests cover promotion, single-lane retention and stale readback.",
   "Test the 1024 MiB sparse container through its final block. Keep on-device UFS providers read-only.",
   "Allow completed SystemOS read milestones to cover the early launchd logging wait on the 512 MiB compositor. Initial 60 s after cache part 81 only.",
   "Use F45t demand allocation for 512 MiB RAM Data. Host tests cover seed, holes, failed allocation before copy and final block. Compare VARPAGES with NOSPACE and SpringBoard startup.",
@@ -1358,6 +1360,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The G4 experiment includes the existing verified G3 path and the timed transport probe.",
   "Build a 262144-block seed using the same sparse format as the 512 MiB profile.",
   "For --ram-var-mib 512, generate the 131072-block APFS seed with ROTHKO_SPARSE_VAR. Default 128 MiB is unchanged.",
   "Add 0040 to the development cache trace after 0039.",
@@ -1679,6 +1682,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "Decode CRX and CTX connected lanes separately from active LRX and LTX. G4GOOD follows successful readback.",
   "Report peak VARPAGES and the largest observed NOSPACE count with first time since boot.",
   "Alternate live CPU slots to leave TX space for VARPAGES. Preserve both pmsg samples. IOFEED identifies ACTIVE renewals caused by SystemOS progress.",
   "VARPAGES reports installed 4 KiB blocks and logical capacity in pmsg, with the call and installed count also sent over ACM. Maximum 72 samples.",

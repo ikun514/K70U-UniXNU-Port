@@ -714,6 +714,17 @@ struct Engine {
                 return false;
             }
             ROTHKO_MARK("G3GOOD");
+#if defined(ROTHKO_LAB_G4_X2)
+            ROTHKO_MARK("G4REQ!");
+            const auto result = Rothko::tryG4x2(link);
+            if (result == Rothko::G4Result::failed) {
+                ROTHKO_MARK("G4FAIL");
+                rothkoTransportAbort();
+                return false;
+            }
+            if (result == Rothko::G4Result::promoted) ROTHKO_MARK("G4GOOD");
+            else ROTHKO_MARK("G4SKIP");
+#endif
         }
 #endif
 #if ROTHKO_UFS_WAKE

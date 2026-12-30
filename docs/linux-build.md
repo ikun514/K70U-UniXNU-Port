@@ -589,3 +589,9 @@ MAIR 记录首个缓存头时的 MAIR_EL1。0037 在用户对齐错误且 AT 成
 F46z 使用默认 128 MiB，F46aa 选择 256 MiB。F46ab 使用 `--ram-var-mib 192`，移除 `--small-reads`，将两项合计预分配恢复为 192 MiB。构建器通过 mkapfs 创建新卷，运行 apfsck，检查 NXSB 逻辑块数，将卷容量写到 UfsConfig.h，只把非零种子页打入内核。设备端整卷预分配，重启后不保留。通过 RAMDIR2 的 capacity_mib 确认实机容量。小块缓存另占 64 MiB，位于 SystemOS 校验层下方。
 
 回 A 后用 `python scripts/entry/window_summary.py PMSG` 汇总显示、Setup、触控和异常，再运行 `python scripts/entry/check_smp.py PMSG --cpus 8` 核对 CRC、开始和结束标记及各核计数。以 WINDOW 起点计首帧，检查 MCOMMIT 的 nonblack 与 pulse、MREAD 的 different，按 PID 对照 Setup 的 APPSTART、LIVE 与 CHILD。FTSEND 返回 0 表示 HID 接收报告，控件级响应仍须与操作者观察对应。
+
+### G4 双通道实验
+
+在 F46ai 的 300 秒配置下将 `--lab-g3` 换成 `--lab-g4-x2`。先按原流程验证 G3 Rate A x1，再读取 PA_CONNECTEDRXDATALANES 与 PA_CONNECTEDTXDATALANES，分别记作 CRX 和 CTX。两端连接通道均为 2 且主机及对端接收档位支持 G4 时才请求 G4 Rate A x2。任一方向只连通一条通道时记录 G4SKIP 并沿用 G3。保持时钟、供电、终端和 Rate A 不变。
+
+属性编号见 [Linux UniPro 定义](https://github.com/torvalds/linux/blob/master/include/ufs/unipro.h)。G4 的 PA_INITIAL_ADAPT 取值和使用条件参照 [UFS 核心](https://github.com/torvalds/linux/blob/master/drivers/ufs/core/ufshcd.c)与 [MediaTek 主机驱动](https://github.com/torvalds/linux/blob/master/drivers/ufs/host/ufs-mediatek.c)。仅在模式切换完成并回读收发档位、通道数、终端和速率系列匹配后记录 G4GOOD。切换或回读失败记录 G4FAIL，停止本次尝试。用策略吞吐量和 81 个分卷头的首末间隔评估实际收益。

@@ -55,7 +55,38 @@ struct GearTest {
     void record(const char *, uint32_t) {}
 };
 
+struct TwoLane {
+    unsigned lanes = 2, writes = 0, pmc = 0;
+    bool stale = false;
+    bool idle() { return true; }
+    bool get(uint16_t id, uint32_t &v) {
+        if (id == 0x1581 || id == 0x1561) v = lanes;
+        else if (id == 0x1587) v = 5;
+        else if (id == 0x1571) v = 0x11;
+        else if (id == 0x1583 || id == 0x1568) v = pmc ? 4 : 3;
+        else if (id == 0x1580 || id == 0x1560) v = pmc && !stale ? 2 : 1;
+        else v = 1;
+        return true;
+    }
+    bool peer(uint16_t id, uint32_t &v) { v = 4; return id == 0x1587; }
+    bool set(uint16_t id, uint32_t v) {
+        ++writes;
+        if (id == 0x15d4) return v == 1 && writes == 1;
+        if (id == 0x1583 || id == 0x1568) return v == 4;
+        return (id == 0x1580 || id == 0x1560) && v == 2;
+    }
+    bool power(uint32_t mode) { return ++pmc == 1 && writes == 5 && mode == 0x11; }
+    void record(const char *, uint32_t) {}
+};
+
 int main() {
+    TwoLane pair;
+    assert(Rothko::tryG4x2(pair) == Rothko::G4Result::promoted);
+    pair = {}; pair.lanes = 1;
+    assert(Rothko::tryG4x2(pair) == Rothko::G4Result::singleLane && !pair.writes);
+    pair = {}; pair.stale = true;
+    assert(Rothko::tryG4x2(pair) == Rothko::G4Result::failed);
+    puts("G4 x2 promotion, single-lane retention and lane readback passed");
     GearTest g;
     assert(Rothko::tryG3(g) && g.gear == 3);
     g = {}; g.hostMax = 2; assert(!Rothko::tryG3(g) && !g.sets);

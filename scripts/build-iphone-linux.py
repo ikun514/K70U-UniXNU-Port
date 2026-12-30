@@ -167,7 +167,8 @@ def refresh_inputs(staged, work):
     os.environ["ROTHKO_MEDIA_BUILDER"] = str(work / "trace-media" / "build.py")
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False, lab_transport_probe=False, lab_acm=False, live_acm=False, lab_g3=False, small_reads=False, ram_var_mib=128):
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False, lab_transport_probe=False, lab_acm=False, live_acm=False, lab_g3=False, small_reads=False, ram_var_mib=128, lab_g4_x2=False):
+    lab_g3 = lab_g3 or lab_g4_x2
     if small_reads:
         require(cpu_compositor and lab_g3 and live_acm,
                 "--small-reads requires the timed G3 live ACM compositor profile")
@@ -263,6 +264,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                     shutil.copyfile(ROOT / "drivers/RothkoRamMedia/Ufs/SmallReadCache.h",
                                     builder.parent / "SmallReadCache.h")
                     flags.write("#define ROTHKO_LAB_G3 1\n")
+                if lab_g4_x2:
+                    flags.write("#define ROTHKO_LAB_G4_X2 1\n")
                 if live_acm:
                     flags.write("#define ROTHKO_LIVE_ACM 1\n")
                 if lab_acm:
@@ -399,6 +402,8 @@ if __name__ == "__main__":
                         help="sample from PID 1 call 4096 for 5-30 seconds (55 max with --mobile-display, 420 with --cpu-compositor), then reset")
     parser.add_argument("--small-reads", action="store_true",
                         help="F44 G3 live lab, 64 MiB untrusted SystemOS small-read transport cache")
+    parser.add_argument("--lab-g4-x2", action="store_true",
+                        help="F44 lab, try G4 Rate A x2 after G3 if both lanes are connected")
     parser.add_argument("--lab-g3", action="store_true",
                         help="F44 lab, try G3 Rate A x1 after G1 and check both ends")
     parser.add_argument("--live-acm", action="store_true",
@@ -448,4 +453,4 @@ if __name__ == "__main__":
     probe = args.probe_media or args.sync_os or args.sample_os or args.trace_wake or args.audit_media or args.trust_media
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
           args.appos_media, args.trace_boot, args.verified_media or args.g1_media or probe,
-          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe, args.focal_start, args.focal_hid, args.lab_transport_probe, args.lab_acm, args.live_acm, args.lab_g3, args.small_reads, args.ram_var_mib)
+          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe, args.focal_start, args.focal_hid, args.lab_transport_probe, args.lab_acm, args.live_acm, args.lab_g3, args.small_reads, args.ram_var_mib, args.lab_g4_x2)

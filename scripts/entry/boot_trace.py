@@ -208,7 +208,7 @@ def decode(log):
     pattern = rb"K70U-" + tag + rb":([A-Z0-9!]{6})\n"
     yield tag.decode() + " media " + " ".join(m.decode() for m in re.findall(pattern, log))
     if tag in (b"F37", b"F38", b"F39", b"F40", b"F41", b"F42", b"F43", b"F44"):
-        for key, raw in re.findall(tag + rb":(PRE|REJ|BAD|GOT|PMC|ERR|TMO|HSG|PSG|LRX|LTX|UCL|SCB)([0-9a-f]{8})\n", log):
+        for key, raw in re.findall(tag + rb":(PRE|REJ|BAD|GOT|PMC|ERR|TMO|HSG|PSG|LRX|LTX|CRX|CTX|UCL|SCB)([0-9a-f]{8})\n", log):
             yield f"link {key.decode()}={int(raw, 16):#x}"
         usb = rb":(UPW|UCK|UXC|UFC|UID|USI|UC0|UC2|US1|US2|UP2|UDC|UPM|UCT|UCF|UTX|URX|UEP|UMC|UD0|UD1|UA1|UA2|UAP|UCS|URS|USQ|UST|UAC|USN|URQ|UEN|UET)([0-9a-f]{8})\n"
         for key, raw in re.findall(tag + usb, log):
