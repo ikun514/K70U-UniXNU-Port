@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46bi](#f46bi-首次派生进程前的诊断探针故障)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46bj](#f46bj-按键客户端与服务探针复验)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1664,3 +1664,12 @@ e5c5a1c，K70U-F46bg/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - 读取策略 692.89 MiB/s，LBA 1 一次 UFSERR 0x60102。G720 CSF 3.6 握手成功，extract=168，写回 0x4b37305543534631，sync=1。SSHLOAD 第 2 步复用全部六个文件，随后三处挂载成功。第 83.900 秒 USB 故障计数仍为零。最后一条 KEVENT 为第 84.188 秒的 call=857，随后 KSTATE、K70PAN，保留日志 CRC 正确。
 - 从本轮离线产物还原 fileset 的 com.apple.kernel，PC 对应 _copyinstr + 0x38。入口将第四参数 x3 保存在 x19，故障指令 str xzr, [x19]，ESR=0x96000045。0044 新增的服务路径采样把长度输出指针传成 NULL。a3890e2 改传局部 size_t 并匹配实际长度，147 份补丁重放通过，待复测。此轮没有验证按键、显示或 SSH 登录。
 - ADB 第 210 秒恢复，Android A 第 226 秒就绪，Enforcing，boot_b 回读一致。Data 13 个有效检查点，事务号 4870 → 4871，五份基线文件均一致。
+
+### F46bj 按键客户端与服务探针复验
+
+810fca1，K70U-F46bj/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 bdb90aa6a3c39213ff09a1de38cf27ab7043d23aee021a0893fb67b6166d823e。仅刷 boot_b。八核、G4 x2、2 GiB 持久 Data、--lab-compute、--lab-gpu-hold、--lab-keys、--lab-ssh。反汇编确认 copyinstr 长度参数指向栈上变量，已通过 F46bi 的故障点。
+
+- KEYHID 第 3 步启动成功，第 4 步 result=15，出现独立 HID 客户端。第 5 步 result=1、detail=6939，MT6363 使能读取前后均为 0x1b。KEYSCAN 首次和每千次至 6000 均为 mux=1、volume_state=1，KPCOL0 在采样时松开。没有真人按键，未验证按下、松开和系统动作。触控 FTHID result=15。
+- SSHLOAD 第 2 步复用 6 个文件，三个联合挂载均到 stage=5。PID 1 第 87.074 秒查找任务缓存。没有命中 PID 1 直接以服务路径发起的 SSHSTART。第 101、121、149、179、195 秒均收到 TCP 重置。Data 中服务日志为空，未见 PID 文件或 Ed25519 主机密钥。需要覆盖代理执行路径。此次 SSH 和按键事件来自保留日志，旧版主机 ACM 脚本未收录这两类。
+- 计时从第 87.600979 秒起持续 120.037624 秒。CRC 与八核 29 组快照通过，ACTIVE 最大间隔 10.581681 秒。G720 CSF 3.6 计算写回正确，sync=1。首帧 145.884775 秒，49 次非黑提交采样，USB 最终帧号 214，截屏 2 次。前 48 帧连续间隔中位数 134.627 毫秒。第 49 帧后减少统计，48 至 128 的 80 个间隔合计 10.207471 秒，无法独立量化节省的耗时。Setup PID 302 至窗口结束存活，无 watchdog。
+- 策略读取 691.41 MiB/s，LBA 1 一次 UFSERR 0x60102。KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 为零，无 NOSPACE。ADB 第 335 秒恢复，Android A 第 350 秒就绪，Enforcing，boot_b 回读一致。Data 13 个检查点，事务号 4871 → 5023，全局偏好变化，另四份一致，四份偏好均可解析。

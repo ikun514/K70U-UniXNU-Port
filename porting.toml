@@ -1354,6 +1354,7 @@ next_action = [
   "Verify key registration and one press/release pair per physical key, then check edge gestures.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "810fca1ac0c88e7bb4fb3d9af2f408aa90b281e0", result = "K70U-F46bj/boot.lab.bin. Dedicated HID client connected, MT6363 enable mask 0x1b, KPCOL0 idle samples through poll 6000. No physical press test."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. Operator confirmed response with obvious lag. FTSCAN 10000/9723/309. 34 down and 34 up samples without reported errors."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. FTHID result 15 and FTSCAN 10000/9960/0. Incomplete read at sample 1024, later matrix samples recovered. Interaction not established."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "cba9717d4c57e981eb89fb345b1772bbfaa96839", result = "K70U-F46ai/boot.lab.bin. FTHID step 4 result 15. FTSCAN 10000/9946/0 with no touch reports."},
@@ -1453,6 +1454,7 @@ findings = [
   "WinUSB ipcheck sends ARP and ICMP with 32, 900 and 1472 byte payloads to kue0. Console is a local diagnostic client.",
   "Use the BSD kpi_interface compile record for the new kue0 XNU Ethernet path. It multiplexes ARP and IPv4 alongside the private screenshot and status frames.","No radio service selected.", "F46al enables XNU IPv4 separately from private Ethernet diagnostics. There is no shell."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "810fca1ac0c88e7bb4fb3d9af2f408aa90b281e0", result = "K70U-F46bj/boot.lab.bin. Five TCP resets on USB port 2222, no direct service spawn observed. Two screenshots."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "087f70eb9bca3ba30ec3f83c073e6a3c24d500fa", result = "K70U-F46bh/boot.lab.bin. USB IP active, two screenshots. Six owner files staged and three mounts verified. Five TCP resets on port 2222, no SSH login."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "1c91a264faad35ff9995053da07bae5cd308413d", result = "K70U-F46ap/boot.lab.bin. Four ARP, twelve ICMP and three complete previews with missing pmsg signature."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ec4ccd0b061763b0c0bdb5aceb8337b2d0afc912", result = "K70U-F46an/boot.lab.bin. WinUSB returned 19 sets of boot, mount and process snapshots including Setup receive 990 at 297 s. Four ARP, twelve ICMP replies and three previews, no bad frames or drops."},
@@ -2036,6 +2038,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "810fca1ac0c88e7bb4fb3d9af2f408aa90b281e0", result = "K70U-F46bj/boot.lab.bin. Corrected copyinstr probe, 120.037624 s, eight CPUs and CRC passed. G720 compute confirmed, Setup survived."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "2d6c039d9092a8444744742da8ce2437ea2a0b96", result = "K70U-F46bi/boot.lab.bin. CRC OK. G720 compute succeeded before the first spawn. Kernel panic at copyinstr + 0x38 from the new USB service path probe. No graphics window."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "087f70eb9bca3ba30ec3f83c073e6a3c24d500fa", result = "K70U-F46bh/boot.lab.bin. G720 compute and eight CPU snapshot checks passed. 47 direct nonblack submission intervals, median 128.381 ms, no MREAD."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "e5c5a1c1a58ed485c100a0ed2ed9e6e4e6030ee3", result = "K70U-F46bg/boot.lab.bin. 120.041728 s CRC OK. All 96 presentation timing rows matched over USB and retained trace. Setup PID 294 alive at reset. One UFSERR on LBA 1."},
