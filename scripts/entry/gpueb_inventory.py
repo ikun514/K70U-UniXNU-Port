@@ -72,6 +72,9 @@ def inventory(tree):
     print(f"GPR13={gpr13:#x} send={tx_status:#x} recv={rx_status:#x}")
     require((gpr13, tx_status, rx_status, tx[0]) == (0x13c4fd50, 0x13c62000, 0x13c62078, 1),
             "registers disagree with K70U BoardMeters")
+    require(start + tx[1]*4 == 0x13c4fd90 and start + rx[1]*4 == 0x13c4fe68 and
+            base == 0x7fe70000 and length == 0x4000,
+            "message slots or GPUFREQ status block disagree with K70U Gpueb.h")
     print(f"mailbox [{start:#x},{start+slots*4:#x}) used={pos}/{slots} words")
     for label, (channel, offset, count) in endpoints.items():
         print(f"{label} channel={channel} word={offset} bytes={4*count} PA={start+offset*4:#x}")

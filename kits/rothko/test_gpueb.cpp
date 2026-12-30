@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#include "Gpueb.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+using G = Rothko::Gpueb;
+struct Bus {
+    uint32_t ram[1024]{}, request, reply;
+    unsigned barriers = 0, kicks = 0, clears = 0;
+    bool on = true;
+    bool ready() const { return on; }
+    void barrier() { ++barriers; }
+    uint32_t load(unsigned off) const { return ram[off/4]; }
+    void store(unsigned off, uint32_t word) {
+        assert(off == 0xd50 || (off >= 0xd90 && off < 0xdb0));
+        ram[off/4] = word;
+    }
+    uint32_t status(unsigned off) const {
+        assert(off == 0 || off == 0x78);
+        return off ? reply : request;
+    }
+    void signal(unsigned off, uint32_t value) {
+        assert(value == 2);
+        if (off == 4) {
+            assert(barriers == 1 && !kicks);
+            ++kicks;
+        } else {
+            assert(off == 0x74 && barriers == 3 && !clears);
+            ++clears;
+            reply &= ~value;
+        }
+    }
+};
+
+int main() {
+    G g{};
+    Bus b{};
+    assert(!g.begin(b, 0));
+    b.ram[0xd50/4] = 123;
+    b.reply = 2;
+    assert(!g.begin(b, 1) && b.ram[0xd50/4] == 123);
+    b.reply = 4;
+    assert(g.begin(b, 2) && b.kicks == 1 && !b.ram[0xd50/4]);
+    const uint32_t words[] = {123,0,0,0,0x7fe70000,0,16384,0};
+    assert(!memcmp(b.ram+0xd90/4, words, sizeof(words)));
+    assert(!g.begin(b, 3));
+    assert(g.poll(b, 4, 10) == G::Phase::waiting);
+    b.reply |= 2;
+    b.ram[0xe78/4] = 7;
+    assert(g.poll(b, 5, 10) == G::Phase::completed && g.result == 7);
+    assert(b.reply == 4 && b.clears == 1);
+    G late{};
+    Bus stalled{};
+    stalled.ram[0xd50/4] = 456;
+    assert(late.begin(stalled, 3));
+    assert(late.poll(stalled, 13, 10) == G::Phase::timeout);
+    stalled.reply = 2;
+    assert(late.poll(stalled, 14, 10) == G::Phase::timeout && !stalled.clears);
+    puts("K70U GPUEB initial request, reply slot, interrupt ownership and timeout OK");
+}

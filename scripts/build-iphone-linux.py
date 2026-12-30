@@ -283,7 +283,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                     shutil.copyfile(ROOT / "drivers/RothkoRamMedia/Ufs/VarStore.h", builder.parent / "VarStore.h")
                 if lab_meters:
                     flags.write("#define ROTHKO_LAB_METERS 1\n")
-                    shutil.copyfile(ROOT / "kits/rothko/BoardMeters.h", builder.parent / "BoardMeters.h")
+                    for header in ("BoardMeters.h", "Gpueb.h"):
+                        shutil.copyfile(ROOT / "kits/rothko" / header, builder.parent / header)
                 if lab_ip:
                     flags.write("#define ROTHKO_LAB_IP 1\n")
                     shutil.copyfile(ROOT / "drivers/RothkoRamMedia/Ufs/UsbNetwork.c", builder.parent / "UsbNetwork.c")

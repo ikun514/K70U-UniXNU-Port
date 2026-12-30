@@ -760,3 +760,10 @@ F46aq 的实验镜像增加三个查询。使用 console 的 firstio 查看首�
 gpueb 仅在 MFG0 上电、退出隔离且未关钟时，检查 GPUEB GPR13 是否有非空值、两次读取是否一致，以及 GPUFREQ 的收发状态位。不会输出或清除 GPR13 的内容，不发 IPI，不更改电源状态。即使存在交接值，也需单独验证固件是否应答。
 
 主机运行 python scripts/entry/gpueb_inventory.py CORE，从标准输入传入 Android A 的 /sys/firmware/fdt 原始字节。CORE 指向匹配版本的 UniXNU 仓库。只输出保留范围、表长及通道位置。按[同平台邮箱驱动](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/mediatek/gpueb/gpueb_ipi.c#L274-L298)的顺序计算发送和接收槽位。[GPUFREQ 初始化](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/mediatek/gpufreq/v2/gpufreq_v2.c#L1809-L1911)使用保留区开头的第一块作为共享状态。参考驱动在发送初始化消息前读取并清除 GPR13，需与 K70U 的实际固件核对后再接管。
+
+主机可运行以下测试核对 GPUEB 的首条消息。测试使用模拟邮箱，检查 8 个字的布局、通道忙时的行为、应答确认和超时，未在 XNU 上绑定写操作。
+
+    c++ -std=c++17 -Wall -Wextra -Werror kits/rothko/test_gpueb.cpp -o test-gpueb
+    ./test-gpueb
+
+K70U 的收、发缓冲相对 SRAM 页分别为 0xe68、0xd90，GPR13 位于 0xd50。[参考消息结构](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/mediatek/gpufreq/v2/include/gpufreq_ipi.h)中，状态区基址从第 16 字节开始，长度位于偏移 24。只使用 0x7fe70000 起的 16 KiB。MT6991 示例的 GPR13 与接收缓冲偏移不同。当前设备端仅执行只读查询。

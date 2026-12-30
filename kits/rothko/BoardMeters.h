@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 #pragma once
 #include <stdint.h>
+#include "Gpueb.h"
 
 namespace Rothko {
 // MT6989 K70U. A USB query selects an entire fixed row. Never follow an
@@ -17,8 +18,8 @@ struct BoardMeters {
         infra = io(0x1002c000);
         mali = io(0x13000000);
         gpio = io(0x10005000);
-        sram = io(0x13c4f000);
-        mbox = io(0x13c62000);
+        sram = io(Gpueb::sram);
+        mbox = io(Gpueb::doorbell);
     }
     static bool powered(uint32_t word) {
         // Both acknowledgements and requests set, isolation and clock gate clear.
@@ -74,11 +75,11 @@ struct BoardMeters {
             if (!powered(spm[0xf04/4])) return false;
             // GPUEB GPR13 is a one-shot handoff. Never clear or export its value.
             // Read only the GPUFREQ bit on the send/receive status registers.
-            const uint32_t before = sram[0xd50/4];
-            v[0] = before != 0 && before != 0xffffffffu;
-            v[1] = (mbox[0] >> 1) & 1;
-            v[2] = (mbox[0x78/4] >> 1) & 1;
-            v[3] = before == sram[0xd50/4];
+            const uint32_t before = sram[Gpueb::gpr13/4];
+            v[0] = Gpueb::present(before);
+            v[1] = (mbox[Gpueb::send/4] & Gpueb::mask) != 0;
+            v[2] = (mbox[Gpueb::recv/4] & Gpueb::mask) != 0;
+            v[3] = before == sram[Gpueb::gpr13/4];
         } else return false;
         return true;
     }
