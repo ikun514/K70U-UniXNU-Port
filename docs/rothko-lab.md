@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46az](#f46az-as0-完成位触发-mcu-误退出)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46ba](#f46ba-首次完成-g720-固件握手)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1589,3 +1589,11 @@ bc6acf4，K70U-F46az/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - ACM 在 82.020–82.025 秒记录 L2 就绪、缓存清理、MCU_CONTROL=2、MCU_STATUS=1。没有版本和 PING，随后禁用成功，阶段 3、flags=8、MMU_RAW=0x10000。AS0 恢复阶段 7，L2 关闭，steps=0x3f。最后收到步骤 20，未证实 GPUEB 归还成功。
 - 原判断将任意 MMU 中断当成故障。[Panthor](https://codebrowser.dev/linux/linux/drivers/gpu/drm/panthor/panthor_mmu.c.html#654) 将高 16 位定义为请求完成。第 16 位对应 AS0。22b10b1 保留完整快照，仅按低 16 位判断 MMU 故障，另记录 GPU 故障和归还电源的进度。此次未能证明误退出是系统停顿的唯一原因。
 - 保留日志 109307 字节，无窗口结束和复位 CRC。策略读取 690.12 MiB/s，LBA 1 一次 UFSERR 0x60102，Data 挂载成功，81 个缓存分卷都有读取。约 558 秒 Android A 就绪，Enforcing，boot_b 回读匹配。Data 13 个有效检查点，事务号 3624 → 3694。首次偏好回读中断，重读五份文件对象和字节一致，四份偏好可解析。
+
+### F46ba 首次完成 G720 固件握手
+
+ce6a508，K70U-F46ba/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 f5123b0d37509e5e266dbf2f475a574949cbefee3ebcfc5fda4c7106871f5280。仅刷 boot_b。八核、G4 x2、2 GiB 持久 Data、目标窗口 120 秒，启用 --lab-mcu。
+
+- 81.794 秒开始 GPUEB 操作。AS0 绑定后、MCU 启动前 MMU_RAW 已为 0x10000。81.806 秒 MCU_STATUS=1，首次读到版本 0x03060000。请求从 0 翻至 0x100，观察到应答后发出 0x101。阶段 7、flags=0xf，确认版本、PING、HALT 和禁用。GPU_RAW 累计 0xc0700，MMU_RAW=0x10000，AS0 故障状态为 0。
+- 组 0 两份挂起区各需 0x6c00 字节，流 0 特性为 0x7107f。退出时缓存清理、恢复 AS0 和 L2 关电完成，阶段 7、steps=0x3f。81.811 秒最后一条 MCUSTEP 为 41，已发出退出激活请求，未观察到应答和最终关电。WinUSB 超时。此轮未提交计算任务。
+- 保留日志 109691 字节，无完整窗口和复位 CRC。策略读取 690.45 MiB/s，LBA 1 一次 UFSERR 0x60102，81 个缓存分卷都有读取。545 秒恢复 ADB，560 秒 Android A 就绪，Enforcing，boot_b 回读匹配。Data 13 个有效检查点，事务号 3694 → 3757，五份文件对象和字节一致，四份偏好可解析。
