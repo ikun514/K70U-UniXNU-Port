@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46ap](#f46ap-缺少日志环签名时的完整窗口)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46aq](#f46aq-gpueb-交接状态与逐核-usb-采样)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1487,3 +1487,15 @@ ec4ccd0，K70U-F46an/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - MFG0 两次上电，第 244.972 秒的 MFG1 为 0x3312，隔离状态与 F46ao 一致，再次跳过 GPU 读取。第 341.061–357.082 秒采集 16 路有效 LVTS 读数，34.153–35.761°C。第 369.099 秒重读第 0 组有变化。
 - 第 861 秒 ADB 恢复，第 874 秒 Android A 就绪。boot_b 全量散列匹配，无 pmsg。只读检查 13 个有效检查点，最新事务号从 1960 增至 2250。五个基线文件均在，四个完全一致。.GlobalPreferences.plist 更换了对象且内容有变化，四份 plist 都能解析成字典。
 - 回 A 后使用 gpueb_inventory.py 解析实机 FDT。GPUFREQ 通道 1 的收发缓冲分别从第 4 和第 58 个字偏移开始，各 32 字节，整个邮箱已分配 88/160 个字。GPR13 位于 0x13c4fd50。共享区首项 16 KiB，内存表两项之和比预留长度多 16 KiB，不能按该表顺序将日志区映射到尾部以外。F46ap 未查询 GPR13。
+
+### F46aq GPUEB 交接状态与逐核 USB 采样
+
+794de6d，K70U-F46aq/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 419a2b1481aaaec7e9dfac6b752976ab9085a90193f1a67779454fe82962f44e。仅刷 boot_b。八核、2 GiB 持久 Data，配置 120 秒。未实触。tries=5、ring=2、armed=0、wdt_ready=1，gear=4、timed=1。以 [ACM 和 WinUSB 记录](linux-build.md#无-pmsg-时的窗口复盘)交叉核对。
+
+- 第 22.453 秒首次 ping。第 22.461 秒首次读到 UFSERR，volume=255、block=1、stage=5、error=0x60102。发生于初始 GPT 读取，sense=6，现有 UNIT ATTENTION 重试成功。第 34.498 秒 Data 已重开，VST=2、stage=8、197 个目录。81 次 RELOAD 从第 23.087 到 77.678 秒。
+- 窗口第 88.114 秒开始，第 208.149 秒结束，历时 120.035 秒。12 次 ACTIVE，最长间隔 10.495 秒。八核各有 10 组有效 USB 样本，均为 step=7、fail=0。最后两组采样号 151334 和 152480，CPU0 到 CPU7 的 timer 分别增加 63137、54436、7923、3322、2167、1450、311、2620，SGI 分别增加 699、562、480、317、212、170、91、212。没有留存 CRC，不能核验全部 SMPHAND 和最后一次 pmsg 快照。
+- 第 146.432 秒开始非黑提交，距窗口开始 58.318 秒。33 帧均有非黑像素，最后一帧在 174.408 秒，提交间隔中位数 789 毫秒。5 次 MREAD 差异均为零。FTHID result=15。第 1、19、33 帧预览传输耗时 388–441 毫秒。3 次 ARP 和 9 次 ICMP 全部成功。
+- Setup PID 304 在窗口第 67–112 秒的接收计数从 644 增至 737。最后一次错误计数采样在第 205.129 秒，UFSERR 仍为 1，KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR 和 NOSPACE 均为 0。
+- 第 62.573、110.686、163.594 秒，GPUEB GPR13 均有非空值且同次复读一致，GPUFREQ 收发位均为 0。MFG1 在第 50.542 秒仍为 0x3312。未清除交接值、发送 IPI 或给 GPU 上电。MCU LVTS 有 14 路有效，36.303–40.536°C，第 0 组有两路无效。
+- 第 761 秒 ADB 恢复，第 776 秒 Android A 就绪。全量回读 boot_b 散列匹配，未发现 pmsg。最新检查点从 2250 升至 2440，13 个有效。五个基线文件都在，四个完全一致，.GlobalPreferences.plist 对象和内容更新，四份偏好 plist 均可解析为字典。第 33 帧仍是黑底、状态栏、底部横条和信息按钮。
+- 对照本机 gpueb.ko 和 mtk_gpufreq_wrapper.ko 可见 GPR13 按 4 字节索引，发送长度 8 个字，初始化命令为 0，基址和长度分别位于偏移 16、24。共享状态区内 power_count 在 0x1c，GPU 和 STACK 频率在 0x44 和 0x48，power_control 在 0xc4，shader_present 在 0xd0。Android 的 gpufreq_status 显示双电源、GPUEB 开启、43 个工作档和 55 个签名档，shader_present=0x7700bb。这些是 Android 基准，XNU 尚未建立共享状态。
