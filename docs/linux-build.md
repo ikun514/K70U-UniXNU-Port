@@ -1004,3 +1004,14 @@ KEYHID 第 3 步记录设备启动，第 4 步记录绑定，第 5 步记录 PSC
 N12 36 的普通亮度命令为 0x51 加高字节、低字节。对照 [MT6989 DSI 寄存器](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6989/blob/oneplus/mt6989_v_15.0.2_ace5_race/kernel/kernel_device_modules-6.1/drivers/gpu/drm/mediatek/mediatek_v2/mtk_dsi.c#L12569-L12578)，在同一显示锁内检查现有帧命令，等待空闲，发送两字队列并恢复原始帧队列。不涉及峰值 HDR 或关屏。
 
 DSILIGHT 和 backlight 的 result 为 1 时交接不匹配，2 为原始帧命令不匹配，3 为清除 START 后仍忙，4 为命令状态未清，5 为看到新的 CMD_DONE 且空闲，6 为等待完成超时。只有 5 提供控制器完成证据。USB 截屏来自源图，无法验证实际亮度。
+
+### F46by 大内存回读
+
+在 F46bx 的 7744 MiB 窗口、120 秒、低日志、ECM 和逐核采样配置上增加 `--lab-ram-sweep`。关闭此选项时没有工作线程入口。ECM 工作线程启动后第 10–15 秒内只尝试启动一次独立内核线程。必须有 7680 MiB 的 XNU 上限及 4096 字节页。只使用普通分配器按 1024 页一批以 KMA_NOPAGEWAIT 取得的页，不扫描原始物理地址。目标同时持有 1,310,720 页。先写入与每个 64 位字的物理地址相关的固定值，再整链回读、比对并清零。每批检查空闲页和已用时间。低于 393,216 页或达到 26 秒就停止继续取页或读写，仍执行整链释放。并发用页可能使两次采样之间的空闲页更低。该时间预算不包含最终归还耗时。
+
+```sh
+python3 drivers/RothkoRamMedia/Test/test_ram_sweep.py cc
+python3 scripts/entry/check_memory_window.py PMSG --window-mib 7744 --sweep
+```
+
+RAMBEGIN 给出目标、起始空闲页和起始时间。RAMCHECK 依次为获得、写完、回读通过的页数。RAMBANK 按 DRAMC 空洞前后分别计数，并给出批次检查的最低空闲页。RAMEND 在归还后给出错误码、空闲页和总微秒数。错误码 1–8 依次为配置、取页预算、分配、读写预算、物理页、内容、计数、线程启动。检查器要求单次启动、正确 CRC、完整窗口和排除区、四条依次出现的记录、完整校验与合理的空闲页恢复量。空闲页差值会受系统并发活动影响。测试不强制页来自特定一侧，覆盖情况以 RAMBANK 为准。

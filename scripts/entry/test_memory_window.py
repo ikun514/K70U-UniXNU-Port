@@ -58,6 +58,24 @@ class MemoryWindow(unittest.TestCase):
         with self.assertRaises(ValueError):
             check(seal(data.replace(b"0x1e0000000", b"0xe0000000")), 7744)
 
+    def test_sweep(self):
+        data = BOOT.replace(b"0x16d004000", b"0x145004000")
+        data = data.replace(b"0xa0000000", b"0x1e4000000").replace(b"0x9c000000", b"0x1e0000000")
+        start = b"[S]RAMBEGIN: 0x0 0x140000 0x1c0000 0x55\n"
+        counts = b"[S]RAMCHECK: 0x0 0x140000 0x140000 0x140000\n"
+        banks = b"[S]RAMBANK: 0x0 0x40000 0x100000 0x80000\n"
+        end = b"[S]RAMEND: 0x0 0x0 0x1c0000 0x1234\n"
+        run = start + counts + banks + end
+        self.assertIn("sweep=5120", check(seal(data + run), 7744, True))
+        for bad in (b"", run + end, start + banks + counts + end, run[:-3],
+                    run.replace(b"0x0 0x0 0x1c", b"0x0 0x6 0x1c"),
+                    run.replace(b"0x140000\n", b"0x13ffff\n"),
+                    run.replace(b"0x40000 0x100000", b"0x90000 0xb0000"),
+                    run.replace(b"0x80000", b"0x5ffff"),
+                    run.replace(b"0x1c0000 0x1234", b"0x90000 0x1234")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                check(seal(data + bad), 7744, True)
+
     def test_bad_envelope(self):
         for raw in [BOOT, seal(START + BOOT), seal(BOOT) + b"x",
                     seal(BOOT).replace(b"0x16d", b"0x16e")]:
