@@ -839,6 +839,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "64f9b93275867cff49ca3fde5e6420bb9255323a", result = "K70U-F46au/boot.lab.bin. Data reopened at xid 3076. No NOSPACE. Single recovered LBA 1 retry. Policy read 691.91 MiB/s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ee481c0cba5114894ea08756c5b26aca33e8d144", result = "K70U-F46at/boot.lab.bin. Reopened Data reached xid 2963. Policy read 691.94 MiB/s. One recovered GPT retry."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "e384ee631a5d1ab91e820a4f15bb05696e1f1f93", result = "K70U-F46as/boot.lab.bin. Reopened at stage 8. Data xid increased from 2566 to 2814. No observed NOSPACE."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "980d42e261c1776dbee7813ae260d706eafcd57f", result = "K70U-F46ar/boot.lab.bin. 692.31 MiB/s. Reopened Data checkpoint 2566. Only the recovered LBA 1 UNIT ATTENTION. No NOSPACE."},
@@ -1350,6 +1351,7 @@ completion = ["Verify a rendered frame with independent completion evidence."]
 limits = ["F46at verifies power and identity access. GPU address translation, CSF execution and hardware rendering remain unverified."]
 next_action = ["Verify MMU capabilities and address-space ownership, then test CSF boot and queue completion with a controlled buffer."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "64f9b93275867cff49ca3fde5e6420bb9255323a", result = "K70U-F46au/boot.lab.bin. Hardware PRESENT 0x7700bb matches GPUEB. MMU 0x2830, 48-bit VA, 40-bit PA, eight address spaces, CSF ID 0x04200412, MCU disabled."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ee481c0cba5114894ea08756c5b26aca33e8d144", result = "K70U-F46at/boot.lab.bin. Runtime activation and 5 ms settling allowed a guarded direct GPU_ID read of 0xc8700008. Firmware reports 260 MHz, on and active counts returned to zero. No GPU work submitted."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "e384ee631a5d1ab91e820a4f15bb05696e1f1f93", result = "K70U-F46as/boot.lab.bin. One GPUEB power reference acquired and released. MFG1 on at 0xc001220d then back to 0x3312. RPC protection check skipped the identity read."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "980d42e261c1776dbee7813ae260d706eafcd57f", result = "K70U-F46ar/boot.lab.bin. GPUEB shared status command acknowledged. Returned shader mask 0x7700bb matches Android, power_count remains zero. No GPU power or execution."},
@@ -1945,6 +1947,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "64f9b93275867cff49ca3fde5e6420bb9255323a", result = "K70U-F46au/boot.lab.bin. CRC OK. CPU6 timer unchanged during final 3 seconds, SGI advanced by 12. Strict SMP check failed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ee481c0cba5114894ea08756c5b26aca33e8d144", result = "K70U-F46at/boot.lab.bin. 120.038005 s, CRC and 29 eight-core snapshots passed. Setup survived to the end."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "e384ee631a5d1ab91e820a4f15bb05696e1f1f93", result = "K70U-F46as/boot.lab.bin. 120.038 seconds via USB, no pmsg CRC. Per-core final timer and SGI deltas positive."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "980d42e261c1776dbee7813ae260d706eafcd57f", result = "K70U-F46ar/boot.lab.bin. CRC OK over 120.041782 s. Setup PID 300 survived, all 29 eight-core snapshots passed."},

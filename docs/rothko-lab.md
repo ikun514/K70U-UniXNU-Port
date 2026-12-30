@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46at](#f46at-运行时激活后读取-g720-身份)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46au](#f46au-g720-单元掩码和地址空间)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1527,3 +1527,12 @@ ee481c0，K70U-F46at/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - 命令 6 和 7 均收到申请 1、归还 0 的应答，先退出激活再释放电源，active_count 和 power_count 均归零。第 90.623 秒 MFG1 恢复 0x3312，SLP_PROT_EN_STA 恢复 0xfeffff90。没有直接改写时钟、调压或清除保护位。16 路 LVTS 全部有效，32.111–35.154°C。
 - 窗口 120.038005 秒，CRC 及八核 29 组快照通过。13 次 ACTIVE，最大间隔 10.092428 秒。Setup PID 300 从窗口第 53.069 秒存活到 120 秒，无退出或 watchdog。距窗口开始 57.618 秒首个非黑提交，33 次均有非黑像素和 pulse，普通提交间隔中位数 802.067 毫秒。五次 MREAD 一致，FTHID result=15，三次截图，网络无丢包和坏包。仍由 CPU 合成。
 - 策略读取 691.94 MiB/s。仅第 21.238 秒一次 GPT LBA 1 的 UFSERR 0x60102。KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND、NOSPACE 均为 0。Data 重开，读 51857 块、写 61345 块。第 335 秒 ADB 恢复，第 350 秒 Android A 就绪，Enforcing，boot_b 全量回读一致。最新检查点从 2814 升至 2963，四个基线文件相同，全局偏好更新，四份偏好均可解析。
+
+### F46au G720 单元掩码和地址空间
+
+64f9b93，K70U-F46au/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 765a5a1769beca4dde9e6794d02c99e1cb7e905707b61be24998c20a882ca3aa。仅刷 boot_b。八核、G4 x2、2 GiB 持久 Data、120 秒。启用 --lab-gpueb 和 --lab-gpu-id，ring=0、armed=5，未实触。
+
+- 直接读到 GPU_ID=0xc8700008，PRESENT 低位为 shader=0x7700bb、tiler=1、L2=1，shader 与 GPUEB 共享状态相同。三个 READY 均为 0。MMU_FEATURES=0x2830，VA 48 位、PA 40 位，AS_PRESENT=0xff，CSF_ID=0x04200412，MCU_STATUS=0，COHERENCY_FEATURES=1。采样时 active_count=1，GPU/STACK 均报 260000 kHz。退出后两个引用均归零，第 90.806 秒 MFG1 再次为 0x3312。尚未写 GPU 页表、启动 MCU 或提交渲染任务。
+- 窗口 120.037467 秒，CRC 正确，12 次 ACTIVE，最长间隔 10.584804 秒。八核 29 组快照。**严格 SMP 检查未通过**。CPU6 在窗口第 117 至 120 秒的两次采样间 timer 保持 61182，SGI 从 103936 到 103948。前一段 timer 增加 133。USB 第 205.385 秒读到的 CPU6 采样号 143383 与第 117 秒对应，终点采样号 143534。USB 较早的增量不能替代完整保留日志的最后一组，不能据此判断 CPU6 停核。
+- Setup PID 298 在窗口第 54.513 秒启动，存活至 120 秒，未观察到退出或 watchdog。窗口第 59.132 秒首个非黑提交。pmsg 中有 33 次非黑提交且都有 pulse，ACM 收到 32 条。普通提交间隔中位数 784.973 毫秒，五次 MREAD 一致。三次截图，最后一帧可见状态栏、Swipe up to open、底部横条及信息按钮，主体仍为黑底。FTHID result=15。16 路 LVTS 有效，33.761–36.737°C。
+- 策略读取 691.91 MiB/s。仅第 21.259 秒一次 GPT LBA 1 的 UFSERR 0x60102。KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND、NOSPACE 均为 0。Data 重开，读 45944 块、写 55921 块。第 335 秒 ADB 恢复，第 350 秒 Android A 就绪，Enforcing，boot_b 全量回读匹配。13 个有效检查点，最新事务号从 2963 升至 3076。五个基线文件均在，四个完全一致，全局偏好更新，四份偏好均可解析。
