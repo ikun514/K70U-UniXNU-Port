@@ -1799,3 +1799,18 @@ F46br 第 557 秒 ADB 恢复，第 573 秒 Android A Enforcing 就绪，boot_b �
 增加 --lab-cpu-step，仅用于此机的 120 秒核心采样路径。CPU4–6 的 PERF_STATE 须为 702000 kHz，硬件状态 3，LUT 包含 1200 MHz，CSRAM scaling 与 FDVFS 支持均开启，三票原值均为 27 才请求 47 个 26 MHz 单位。保持 CCI、电源、使能、PLL、电压及温控配置不变。每 250 ms 读取 16 路 MCU LVTS，连续 9 次有效并确认有更新才允许试验。本机四组 golden 均为 61、系数上界 224000，使用保守原始值范围 15000–18000。采样异常、两秒全组不变、票值被其他方更改或工作线程第 155 秒退出投票，只恢复仍等于试验值的票。
 
 CPUVOTE mode 的位 0 和 1 分别代表频率模式、FDVFS 魔数，vote4 只报告有限范围内的 CPU4 票。phase 0 等待，1 已请求，2 模式不满足，3 域不匹配，4 温度样本不符，5 数据不变，6 LUT 或旧请求不匹配，7 初始票不匹配，8 外部变化，9 结束。主机 test_cpu_step.cpp 覆盖 12 条路径。实际频率看独立 CORECHECK 采样。
+
+### F46bs 实机返回和两次固件增量构建复盘
+
+F46bs 的 RELEASE FD SHA-256 为 87fa29f3fcf756f0fb4d19ba30fa5287371902477376657fa3b91d1b6466f0bf，boot.lab.bin 为 e58f8ec4230be224f912f061bfb425d0bfac292301d95f89f3bf77dab8348e0f。556 秒 ADB、574 秒 Android A Enforcing，boot_b 全量一致。pmsg 96 字节，无 W 或 F44。Data 12 个有效检查点，xid 6260，五项未变。
+
+解包对照发现 F46br 和 F46bs 的 RothkoRamDiskDxe FFS 文件均与 ae66897 的版本完全相同，缺少 mblock_info。前者仍只发布到 0x220000000，后者的协议号与已更新的 DarwinBoot 不同，LocateProtocol 位于 W:P 前。这两次都不能用于推断 XNU 容量上限。构建时移开旧 RELEASE_CLANGDWARF 目录后重新生成。check_window_image.py 对这两档额外解开 LZMA，按各自 FFS GUID 查验两个驱动的协议号和特征串。历史 br、bs 均被拒绝，干净构建的 bu 通过。
+
+### F46bt 离屏逐行校验与 DSI 首次完成
+
+仅刷 boot_b，移植源 4a79dce，FD ae66897，K70U-F46bt/boot.lab.bin SHA-256 为 5e1ae96bc6b6ea4ce491115e0a8ee59b2a723cf2b2e4910281832004dfe0ac99。保留 24B156、原 USB SSH 与 GPU 电源引用。严格预链接、AVB、解包及板上父链检查通过。
+
+- 2816 MiB 窗口扣除 64 MiB，实测 2752 MiB。CRC 正确，严格八核 29 组，120.043380 秒。八核 PAC 均通过。PMU 短样本按核为 949.81、1022.17、925.24、1022.17、692.44、687.83、706.53、1294.36 MHz。CPUVOTE mode=3，CPU4 票 27 → 47 → 27，phase=4 表示至少一个原始采样越界或无效，不能确定是哪一路或是否过热。后续三组实时读数中有效温度 36.346–42.618 °C。没有持续提频证据。
+- check_offscreen.py 以 CRC、队列终止、extract=2480、独立 sync=1 和行保护掩码 4095 验证 G720 输出。逐行对照 16×12 BGRA8 全部 192 像素和 24 个保护值通过。PNG 从回读值导出。当前是固定计算任务，未接 IOSurface。
+- N12 继承的 START=1、DBG6 低位 8 与互斥器已释放同时出现。首次 START=0 后仅补互斥器，DSIDRAIN armed=1，DBG6 低位转 1，BUSY 消失。DCS 0x51 按 1500、512、1500 顺序均获得新的 CMD_DONE，INTSTA=0x000b5016，耗时 6.108、0.095、0.088 ms。后两次无需补触发，恢复后的提交均为状态 3，约 6.015 ms。等待 RDMA 的旧命令是先前超时的直接线索。实际亮度仍需目视确认。
+- 首次 MCOMMIT 在 143.023 秒，47 个连续间隔中位数 90.018 ms，混合了补触发前后的帧。Setup 存活至 120 秒。USB SSH exit=0，ECM 两次截屏、无丢包。早期 LBA 1 一次 UFSERR 0x60102，后续可读。335 秒 ADB，350 秒 A 就绪，Enforcing，boot_b 全量一致。Data marker、NXSB 和 UUID 通过，12 个有效检查点，xid 6260 → 6385。严格指纹比较报告 .GlobalPreferences.plist 对象与内容变化，其余四项一致。

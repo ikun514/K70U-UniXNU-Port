@@ -3,9 +3,11 @@ import argparse
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+import lzma
 import runpy
 import struct
 import tomllib
+from uuid import UUID
 
 import lz4.block
 from pyfatfs.PyFatFS import PyFatBytesIOFS
@@ -32,6 +34,34 @@ def unpack_fat(data):
     return out
 
 
+def check_publishers(fd, window_mib):
+    """Check the two linked FFS drivers, independent of the build label."""
+    # Board RELEASE layout, LZMA GUID-defined section with no vendor header.
+    marker = UUID("ee4e5898-3914-4259-9d6e-dc7bd79403cf").bytes_le + b"\x18\0\1\0"
+    at = fd.find(marker)
+    require(at >= 4 and fd[at-1] == 2 and fd.count(marker) == 1, "expected one LZMA section")
+    end = at - 4 + int.from_bytes(fd[at-4:at-1], "little")
+    require(at+20 < end <= len(fd), "bad compressed section extent")
+    stream = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE, memlimit=64*MIB)
+    fv = stream.decompress(fd[at+20:end], max_length=16*MIB)
+    require(stream.eof and not stream.unused_data, "invalid firmware volume")
+    protocol = "373bb462" if window_mib == 4160 else "373bb461"
+    interface = UUID(protocol + "-3c38-4179-a285-ab25d64abe50").bytes_le
+    for name, guid, token in (
+        ("RothkoRamDiskDxe", "27b5f6fd-07f9-4ed1-8738-57762e02c283", b"mblock_info"),
+        ("DarwinBoot", "1b64af87-8415-4b57-9b16-680d70913b9f", b"rothko-map"),
+    ):
+        # The same GUID can also occur in the firmware volume's APRIORI file.
+        key = UUID(guid).bytes_le
+        matches = [i for i in range(0, len(fv)-24, 8) if fv[i:i+16] == key and fv[i+18] == 7]
+        require(len(matches) == 1, f"expected one {name} driver")
+        pos, = matches
+        size = int.from_bytes(fv[pos+20:pos+23], "little")
+        require(24 < size < 0xffffff and pos+size <= len(fv), f"bad {name} extent")
+        driver = fv[pos+24:pos+size]
+        require(interface in driver and token in driver, f"stale or mismatched {name}")
+
+
 def check(image, window_mib, fd_sha256, cpus):
     version = SPAN_FIRMWARE[window_mib]
     label = f"k70u.uefi={version}:f44".encode()
@@ -54,6 +84,8 @@ def check(image, window_mib, fd_sha256, cpus):
     require(pos == end, "trailing payload")
     require(sha256(raw[PAGE:PAGE+2*MIB]).hexdigest() == fd_sha256.lower(),
             "embedded firmware does not match the RELEASE build")
+    if window_mib in (4160, 6208):
+        check_publishers(raw[PAGE:PAGE+2*MIB], window_mib)
     with PyFatBytesIOFS(unpack_fat(memoryview(raw)[24*MIB:])) as fs:
         adt = fs.readbytes(BASE + "Payloads/kernel.macho.adt")
         config = tomllib.loads(fs.readbytes(BASE + "unixnu.toml").decode())

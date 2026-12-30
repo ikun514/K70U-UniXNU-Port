@@ -1188,12 +1188,13 @@ findings = [
 ]
 completion = ["Demonstrate sustained updates at native resolution."]
 limits = [
-  "CPU composition. Submission intervals do not establish scanout rate or input latency. The reduced sampling cost is unmeasured on device.",
+  "CPU composition. Submission intervals do not establish scanout rate or input latency. Command completion does not confirm physical brightness.",
 ]
 next_action = [
-  "Correlate power hold, frame completion and command engine state before sending brightness DCS. Measure touch-to-display latency independently.",
+  "Check visible brightness and compare frame intervals after draining the inherited transfer. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "4a79dce88bd18a2151db0cab050edcbe6e25dc0c", result = "K70U-F46bt/boot.lab.bin. N12 RDMA drain cleared BUSY. Fresh CMD_DONE at 1500, 512 and 1500. Median 90.018 ms for 47 consecutive intervals."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "393710b99a4a34cae7347b7010fa070de511ff75", result = "K70U-F46bn/boot.lab.bin. Three brightness operations aborted before DCS with BUSY still set after 100 ms. 47 consecutive intervals at 133.326 ms median. Three ECM captures."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "e5c5a1c1a58ed485c100a0ed2ed9e6e4e6030ee3", result = "K70U-F46bg/boot.lab.bin. Both starting pages measured Attr 0x44. Steady direct intervals fell from 240.811 to 133.616 ms across boots. Four matching readbacks. Pulse 5 does not prove panel completion."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "794de6d7f9bf82caa805459bbd5b8fd5a8aa08de", result = "K70U-F46aq/boot.lab.bin. 33 observed nonblack commits. Five readbacks agree. Final preview has status bar and home indicator over black."},
@@ -1420,9 +1421,10 @@ limits = [
   "F46bc lost USB after requesting runtime idle. Later runs retained GPUEB references until reset. No GPU-composited IOSurface or Metal rendering yet.",
 ]
 next_action = [
-  "Establish repeatable offscreen output and completion fences. Isolate GPUEB idle and recovery before runtime power cycling.",
+  "Repeat offscreen verification and validate resource ownership across completion fences. Isolate GPUEB idle and recovery before runtime power cycling.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_offscreen.py PMSG", revision = "4a79dce88bd18a2151db0cab050edcbe6e25dc0c", result = "K70U-F46bt/boot.lab.bin. G720 fixed offscreen gradient. All 192 BGRA pixels and 24 row guards passed, extract 2480, sync 1. Power held."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "d06e71057fceefa63e38ce4d43ee4471be94f28b", result = "K70U-F46bf/boot.lab.bin. Fixed Valhall write and independent sync verified at 81.897 s. GPUEB references held until reset."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "639b1278396b0ca53dbb25f2ce1a0b95dc42ca57", result = "K70U-F46be/boot.lab.bin. CSF 3.6 fixed store, independent sync 1 and extract 168 confirmed before the CPU display comparison."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "029647468b31da4752f01c0f366c81ab1e1c3bd4", result = "K70U-F46bd/boot.lab.bin. CSF 3.6 compute verified before a complete 120 s UI window. GPUEB references held until reset. No normal idle confirmation."},
@@ -1537,6 +1539,7 @@ completion = ["Verify telemetry, thermal response and resume separately."]
 limits = ["F46an inherited requests of 1014000, 702000 and 1274000 kHz, state 3 per domain. F46bn PMU samples are short observations. No verified frequency control, thermal governor or resume."]
 next_action = ["Repeat per-core counter samples under sustained load and verify sensor freshness and firmware policy before frequency changes."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "4a79dce88bd18a2151db0cab050edcbe6e25dc0c", result = "K70U-F46bt/boot.lab.bin. All eight PAC checks passed. FDVFS mode 3. CPU4 vote 27 to 47, then restored on LVTS sample guard. Later PMU samples for cores 4 to 6 were 688 to 707 MHz."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py lvts0 --lvts-cal CAL", revision = "393710b99a4a34cae7347b7010fa070de511ff75", result = "K70U-F46bn/boot.lab.bin. LVTS groups 0 through 3 returned 16 valid readings at 171-184 s. Range 32.539 to 38.961 C."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ec4ccd0b061763b0c0bdb5aceb8337b2d0afc912", result = "K70U-F46an/boot.lab.bin. Read three CPU LUT heads and 16 valid MCU LVTS channels via USB. Host conversion using local trims gave 34.813 to 37.576 degrees C. No clock or trip writes."},
   {kind = "host", reference = "docs/linux-build.md", revision = "ae96289ded96aa8b54185e9fcf0530a6f77521ac", command = "c++ -std=c++17 kits/rothko/test_lvts.cpp -o test-lvts && ./test-lvts", result = "Checked MT6989 channel routing, calibration mode and measurement conversion. All 32 calibration coefficients also matched a local Android replay."},
