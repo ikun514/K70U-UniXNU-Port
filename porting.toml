@@ -116,6 +116,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "546f4e602f68042563594bf09748f262739ac106", result = "K70U-F46bm/boot.lab.bin. Low-log boot reached Setup with 87944 retained bytes. N12 scanout, 2 GiB persistent Data, CSF 3.6 store and sync passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "ea0193d1d465975408bb4cbdbe0db929357a5e72", result = "131 patches applied. Host handoff and trace tests passed. Secondary execution not yet verified."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "af246b443c256f97995b681040d1a749f95292e8", result = "130 patches applied. Host trace, display, SPI6 power and handoff tests passed. Phone verification pending."},
   {kind = "host", reference = "docs/linux-build.md", command = "zig c++ -std=c++17 -Wall -Werror kits/rothko/test_focal_spi.cpp -o TEST && TEST", revision = "4bc19e5bc46433a2eebd6bcd512b133573450648", result = "SPI6 FIFO read packets and synthetic regulator state checks passed. Trace and handoff tests passed."},
@@ -550,6 +551,7 @@ next_action = [
   "Distinguish a pending deadline and an idle IPI target from a missed interrupt using per-core progress during a sustained workload.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_smp.py PMSG --cpus 8", revision = "546f4e602f68042563594bf09748f262739ac106", result = "K70U-F46bm/boot.lab.bin. All 29 snapshots passed over 120.037943 seconds. CPU7 last timer and SGI deltas were 2099 and 42."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "e5c5a1c1a58ed485c100a0ed2ed9e6e4e6030ee3", result = "K70U-F46bg/boot.lab.bin. Eight CPUs reached step 7 in 29 snapshots. Strict SMP check failed on two equal final CPU7 timer counts. SGIs advanced by 17 with timer enabled and deadline pending."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ec4ccd0b061763b0c0bdb5aceb8337b2d0afc912", result = "K70U-F46an/boot.lab.bin. Eight cores, 65 snapshots. Final CPU6 timer unchanged at 105379 while SGI increased by ten. Strict check failed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ccddbef8e19cf83d7e9c72ddc39f664bfe9c838d", result = "K70U-F46al/boot.lab.bin. 65 snapshots passed for all eight CPUs."},
@@ -1704,6 +1706,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "546f4e602f68042563594bf09748f262739ac106", result = "K70U-F46bm/boot.lab.bin. All 12 spawns passed image activation. Pre-signature MAC error was zero. Launch constraint violation during process_signature. No SSH session."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "fbbfaa2b7f8767e733f62ea70b5577accd45d276", result = "K70U-F46ab/boot.lab.bin. Verified decompressed 8-core arguments, 12 GiB DRAM description and matching first three firmware blocks."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "280d779b7531ecabf11ca07488757f4f7b2afeb4", result = "K70U-F46x/boot.lab.bin. All 264 strict branches. 18 matching IIG copies and 10 compiled per-core slot calculations. Payload cpus=8 verified."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "c556158d5997ef60fd47574beb9d242365a78639", result = "K70U-F46w/boot.lab.bin. All 264 bindings, 18 IIG copies matched. Signed 24B156 dual-core G3 and ACM trial."},

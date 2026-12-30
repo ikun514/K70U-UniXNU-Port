@@ -1712,3 +1712,15 @@ e94c9f6，K70U-F46bl/boot.lab.bin，24B156、e759131。沿用 F46bk 的八核、
 | [native-metal-v2-ffi](https://github.com/UniXNU/NativeMetal/blob/100be55dc19f8387753a0dee00e3eee9fc9fedf5/rust/native-metal-v2-ffi/src/lib.rs#L99) | Rust 入口实例化 XnuAdrenoBackend 和 IoKitAdrenoTransport，采用 A740、PM4 和 GMEM 参数。metal-plan 有 GMEM 和 UBWC 假设。 | 保留 Metal 对象和命令语义。为 G720 单独选择资源布局、CSF 提交和完成通知。不能只替换传输层。 |
 
 验收顺序为固定离屏目标、完成栅栏与回读、可重复的电源退出，最后才接 IOSurface 与 DSI。回读要覆盖每行像素和边界保护区，并独立检查队列完成。现有 `CsfCompute.h` 只写一个 64 位常量，另由 CSF 写 sync。两者通过仍缺少图像证据。F46bc 的 runtime idle 曾造成 USB 中断，继续保留 --lab-gpu-hold。
+
+### F46bm 低日志配置与签名阶段实测
+
+546f4e6，K70U-F46bm/boot.lab.bin，24B156、e759131，签名 SHA-256 为 2a26abe6023061c3d0e546dd9bd05b0ac2893152baa2c9c6041c07dd919c4490。仅刷 boot_b。沿用 F46bl 选项，新增 --lab-low-log，单独输出目录全量构建。18 份 IIG 一致，严格预链接 0 未解析、0 存根，264 个绑定与基线相同。启用 ROTHKO_24B156、ROTHKO_N12，未定义 ROTHKO_CACHE_TRACE。0033 的 RT 覆盖收窄至 N12 两个扫描缓冲区。
+
+- SSHLOAD 复用 6 文件，3–6 步均 error=0、stage=5。按 `python scripts/entry/window_summary.py PMSG` 统计，12 次 SSHIMAGE step=4 成功，SSHPOL 均为 mac_error=0、csflags=0x22022301，SSHSTART step=5 均在 process_signature 返回 EPERM，退出状态 9、namespace=3、reason32=4（启动约束违反）。101、121、149、179、195 秒 TCP 均被重置，日志为空，无 PID 和主机密钥。owner 模块登记 CDHash 与满足 platform 启动约束是两项独立条件。目前缺少满足原约束的服务签名或部署流程。保持公钥认证和原有校验，未启用跳过约束的参数。SSH 未登录。
+- 单起点、CRC 正确、尾随 0，保留记录由 F46bl 的 326509 字节降至 87944 字节（减 73.1%）。87.909614 秒进入窗口，持续 120.037943 秒。ACTIVE 12 次，最大间隔 10.709906 秒，严格八核 29 组通过。CPU7 末段 timer 增 2099、SGI 增 42，剩余 2140153026 ticks。仅保留首个 MEMORY，2496 MiB，580121 页可用。LVTS 使用同机 Android 系数，171–183 秒四组各四个有效读数，34.069–39.226 °C。F46bl 同时段只有前三组有效（33.297–37.067 °C）。没有持续负载温控结论。
+- CSF 3.6、extract=168、写回 0x4b37305543534631、sync=1，GPUEB 保持到复位。PANEL 51849/51849、pulse=5。首帧 147.500702 秒，49 次非黑采样，47 个连续间隔中位数 130.953 ms，48→128 帧共 10.000497 秒。USB 末帧 211，ECM in=22 out=34 drops=0 bad=0。第 11、42 帧预览可见状态栏、信息按钮和底部指示条，未见滑动提示文字。Setup PID 327 末次 LIVE 在窗口第 120 秒，低日志没有启动时间和线程明细。
+- KEYHID 第 4 步 result=15、第 5 步 detail=6939，KEYSCAN 至 6000 均松开，未捕获 KEYSEND。FTHID result=15，无触控报告。DSILIGHT 1500、512、1500 仍为 3、0x800a5014，未发 DCS。两次 DSIEND 均为 650004 ticks。启动判定和 submit 各有独立的 650000 ticks（50 ms）上限。后者每 64 次读忙位检查时间，另有 250000 次轮询上限，pulse=5 不证明完成。
+- G4GOOD，策略读取 693.41 MiB/s。唯一 UFSERR 是早期 LBA 1 的 0x60102。无 K70PAN、K70DAT、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 或 NOSPACE 记录。低日志关闭的事件不能据此排除。335 秒恢复 ADB，350 秒 Android A 就绪，Enforcing，boot_b 回读一致。2 GiB Data 重开，13 个有效检查点，最新事务号 5350 → 5552。全局偏好对象及内容变化，SpringBoard 偏好对象变化但字节不变，其他三项一致，四份偏好可解析。
+
+后续 cace4bd 在主机上验证了 MT6989 空闲轮询预算。只将发亮度命令前的等待延至 100 ms，持续忙时仍禁止发送。命令完成等待保留 20 ms。测试包含 40 ms 后空闲、持续忙、时钟停滞以及 submit 的两个上限。F46bm 使用此前的 20 ms 空闲预算。
