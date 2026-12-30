@@ -539,6 +539,7 @@ next_action = [
   "Trace CPU6 reset affinity across MMU activation and verify the 300 s handoff and interrupt counters.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ec4ccd0b061763b0c0bdb5aceb8337b2d0afc912", result = "K70U-F46an/boot.lab.bin. Eight cores, 65 snapshots. Final CPU6 timer unchanged at 105379 while SGI increased by ten. Strict check failed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ccddbef8e19cf83d7e9c72ddc39f664bfe9c838d", result = "K70U-F46al/boot.lab.bin. 65 snapshots passed for all eight CPUs."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "00a6b38589540ea9aadfead37e74548db7af4a08", result = "K70U-F46ak/boot.lab.bin. CPU5 timer advanced by 376 with SGI unchanged at 215156 across the final snapshots. Strict SMP check failed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. All seven handoffs matched. CPU1 SGI stayed at 247949 during 297..300 s while its timer advanced by 378. Strict final pair failed."},
@@ -836,6 +837,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ec4ccd0b061763b0c0bdb5aceb8337b2d0afc912", result = "K70U-F46an/boot.lab.bin. VST=2, mounted with 197 directories, no NOSPACE. Xid 1857. Updated global preferences still parse. Four other sampled records unchanged."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "80336adc21c9aa07c87877da6cbf5f9b9db7c63a", result = "K70U-F46am/boot.lab.bin. Compared Android A snapshots across B boots. Valid Data checkpoint advanced from 1497 to 1599. Four preference files and the local DarwinDirectory database retained identity, creation time and bytes."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 1295 and window_summary.py PMSG", revision = "ccddbef8e19cf83d7e9c72ddc39f664bfe9c838d", result = "K70U-F46al/boot.lab.bin. Reopened the provisioned 2 GiB Data with VST=2, mount success and 197 directories. Xid advanced to 1497. Setup still sampled at 297 s. CRC OK."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 1176", revision = "ccddbef8e19cf83d7e9c72ddc39f664bfe9c838d", result = "K70U-F46al/boot.lab.bin. Reboot without flashing. Validated 13 checkpoints, newest xid advanced to 1295. No pmsg to verify mount status."},
@@ -1336,6 +1338,7 @@ completion = ["Verify a rendered frame with independent completion evidence."]
 limits = ["Provider census only. No device evidence for working gpu."]
 next_action = ["Check MFG0 power state before GPU MMIO. Establish GPUEB and translation ownership before hardware firmware staging."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ec4ccd0b061763b0c0bdb5aceb8337b2d0afc912", result = "K70U-F46an/boot.lab.bin. Read MFG0 power acknowledgements 3, isolation 0 and clock disable 0 via the SPM window. Core state not observed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG and var_input.py --inspect --spawns PMSG", revision = "54772fbb77d1e17ce2c63e52d62354b225161305", result = "K70U-F44n/boot.lab.bin. Two active UI processes, IOSurfaceRoot match, 367785 bytes retained CRC OK, Android A successful."},
 ]
 
@@ -1352,6 +1355,7 @@ findings = [
   "WinUSB ipcheck sends ARP and ICMP with 32, 900 and 1472 byte payloads to kue0. Console is a local diagnostic client.",
   "Use the BSD kpi_interface compile record for the new kue0 XNU Ethernet path. It multiplexes ARP and IPv4 alongside the private screenshot and status frames.","No radio service selected.", "F46al enables XNU IPv4 separately from private Ethernet diagnostics. There is no shell."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ec4ccd0b061763b0c0bdb5aceb8337b2d0afc912", result = "K70U-F46an/boot.lab.bin. WinUSB returned 19 sets of boot, mount and process snapshots including Setup receive 990 at 297 s. Four ARP, twelve ICMP replies and three previews, no bad frames or drops."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "scripts/entry/usb_ssh.py Stream over WinUSB", revision = "ccddbef8e19cf83d7e9c72ddc39f664bfe9c838d", result = "K70U-F46al/boot.lab.bin. Received TCP reset from the fixed SSH endpoint after first frame. No SSH service or interactive login."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ccddbef8e19cf83d7e9c72ddc39f664bfe9c838d", result = "K70U-F46al/boot.lab.bin. XNU kue0 attached with NIP=0. Four ARP and twelve ICMP echo exchanges passed with up to 1472 bytes of echo payload. NDR=0."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "00a6b38589540ea9aadfead37e74548db7af4a08", result = "K70U-F46ak/boot.lab.bin. WinUSB on the ECM IAD handled 81 requests including four full previews and multiple reopens. ERQ 81 ETX 14341 EBD 0 EFB 4. No IP stack or SSH."},
@@ -1406,6 +1410,7 @@ completion = ["Verify telemetry, thermal response and resume separately."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
 next_action = ["Verify MCU controller power and live measurement validity before applying a thermal policy."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ec4ccd0b061763b0c0bdb5aceb8337b2d0afc912", result = "K70U-F46an/boot.lab.bin. Read three CPU LUT heads and 16 valid MCU LVTS channels via USB. Host conversion using local trims gave 34.813 to 37.576 degrees C. No clock or trip writes."},
   {kind = "host", reference = "docs/linux-build.md", revision = "ae96289ded96aa8b54185e9fcf0530a6f77521ac", command = "c++ -std=c++17 kits/rothko/test_lvts.cpp -o test-lvts && ./test-lvts", result = "Checked MT6989 channel routing, calibration mode and measurement conversion. All 32 calibration coefficients also matched a local Android replay."},
 ]
 
@@ -1921,6 +1926,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ec4ccd0b061763b0c0bdb5aceb8337b2d0afc912", result = "K70U-F46an/boot.lab.bin. CRC OK over 300.095239 s. No KSTATE, APPFAULT, APPTRAP, VMERR, VRERR or BIOERR. One GPT LBA 1 UFSERR. First nonblack frame at 140.664 seconds."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "80336adc21c9aa07c87877da6cbf5f9b9db7c63a", result = "K70U-F46am/boot.lab.bin. No observed ACM or ECM enumeration and no retained pmsg. No live samples from this build. Verified the signed boot_b digest after returning to A."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ccddbef8e19cf83d7e9c72ddc39f664bfe9c838d", result = "K70U-F46al/boot.lab.bin. Window 300.100844 seconds CRC OK. Three ECM screenshots. Decode varstore mode and XNU network counters in window_summary.py."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "00a6b38589540ea9aadfead37e74548db7af4a08", result = "K70U-F46ak/boot.lab.bin. CRC OK after 300.099 s. ACM delivered 307 records before the host listener exited. ECM status worked again through 375.500 s of device uptime."},

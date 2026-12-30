@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46am](#f46am-持久设置逐文件比对)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46an](#f46an-usb-实时进程与温度查询)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1454,3 +1454,14 @@ ccddbef，K70U-F46al/boot.lab.bin。复用首次建卷时的 boot_b，未刷写�
 - Windows 观察期间没有发现新的 ACM 或 ECM 接口。未发出板级查询，回 A 后没有 pmsg，无法确认启动阶段、USB 未枚举原因或实际窗口长度。Android A 于启动约 649 秒后核对就绪，boot_b 全部读回散列匹配。
 - Android A 只读检查 13 个 APFS 检查点，最新事务号从 1497 增至 1599。对照 F46al 的本地基线，DarwinDirectory 的 recordStore.data、全局偏好、SpringBoard、系统网络及 Preferences 四份偏好 plist 的对象号、创建时间、内容摘要均相同。未操作屏幕，未测用户主动更改设置后的行为。
 - 可用 [只读检查方法](linux-build.md#xnu-usb-ipv4-和持久-data)复现。F46am 的 G4 和 USB 共同依赖可追加的 pmsg 与快速复位条件，下一版分开诊断通道与日志环。
+
+### F46an USB 实时进程与温度查询
+
+ec4ccd0，K70U-F46an/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 IIG 一致，严格预链接 0 未解析、0 存根，214 + 50 IOHIDFamily 共 264 个绑定。签名 SHA-256 为 68f93f0bbe60b36e4bac7ef34af2f6465b14ca0b64bea02214e797d656477668。仅刷 boot_b。八核、G4 x2、2 GiB 持久 Data、300 秒。仅首次尝试的 USB 诊断独立于 pmsg 追加条件。本轮 ring=0，armed=5，wdt_ready=1，没有复现不可追加的日志环。ADB 在第 514 秒恢复，第 530 秒 Android A 就绪，Enforcing。
+
+- 启动第 22.331 秒收到 ping，第 42.361 秒查询到 VST=2、RAMVAR stage=8、error=0、197 个目录。19 组实时采样，窗口第 52 秒 Setup PID 289 的接收序号为 483，第 297 秒为 990。SpringBoard、backboardd、lsd 对应 PID 30、65、116。pmsg 最后一条 Setup LIVE 在第 292 秒，独立的 USB 记录延续到 297 秒，未见进程退出或 watchdog。
+- 启动第 140.664 秒出现非黑提交，33 次提交均有非黑像素，普通提交间隔中位数 789.120 毫秒。5 次 MREAD 均一致。第 32 帧以黑底为主，能看到时间、底部横条和信息按钮。FTHID result=15，未实触。3 次截图传输耗时 386–437 毫秒。4 次 ARP、12 次 ICMP 成功，238 条诊断请求，坏包和网络丢包均为 0。
+- MFG0 ack=3、on=3、iso=0、clk_dis=0。尚未访问 GPU 寄存器。CPU0、4、7 域 LUT 首档分别是 2000、2850、3400 MHz，请求寄存器为 1014000、702000、1274000，状态均为 3。请求值不能说明实际时钟。
+- 启动第 340.846 至 356.863 秒读取 16 个 MCU LVTS 通道，有效位全部置位。使用 Android A 本机系数换算，范围为 34.813–37.576°C。第 368.875 秒重读第 0 组，四个读数均变化。未更改电压、频率、温控阈值或时钟使能。
+- 窗口 300.095239 秒，CRC 正确，ACTIVE 最大间隔 11.295 秒。八核 65 组采样，CPU6 最后两次 timer 均为 105379，SGI 从 114190 到 114200，严格 SMP 检查未通过。策略读取 692.10 MiB/s。无 KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND 或 NOSPACE。仍有一次 GPT LBA 1 的 UFSERR 0x60102。
+- Data 读 45179 块、写 67200 块，最新检查点从 1599 增至 1857。五个基线文件仍在，四个对象和内容相同，.GlobalPreferences.plist 已更新且可解析为字典。未验证人工更改设置。
