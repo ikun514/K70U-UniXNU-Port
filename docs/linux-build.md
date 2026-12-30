@@ -851,3 +851,5 @@ MCU 试验退出时，27、28 记录 GPU 状态和剩余 shader、tiler 电源�
 c++ -std=c++17 -Wall -Wextra -Werror kits/rothko/test_csf_submit.cpp -o /tmp/test_csf_submit
 /tmp/test_csf_submit
 ```
+
+可选的 --lab-gpu-hold 仅用于 --lab-compute 和限时快速复位。MCU 运行后仍执行 HALT、禁用、缓存清理、AS0 恢复和 GPU 软复位。暂时保留 GPUEB 电源和激活引用直到整机复位，跳过已观测到中断的退出激活命令。MCUSTEP 48、gpupower state=12 表示保留，两份归还结果仍为 0xffffffff。功耗可能增加，不能计作正常关电。未启用时沿用配对归还路径。

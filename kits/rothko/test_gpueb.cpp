@@ -35,6 +35,8 @@ struct Bus {
 };
 
 struct TrialBus {
+    bool ranMcu = false;
+    bool usedMcu() const { return ranMcu; }
     G exchange{};
     unsigned shared[64]{}, ram[1024]{}, count = 0, pending = 0;
     bool ready() const { return true; }
@@ -58,8 +60,9 @@ struct TrialBus {
     }
 };
 
-static void trial(bool isolated, bool activate) {
+static void trial(bool isolated, bool activate, bool hold = false) {
     TrialBus bus{};
+    bus.ranMcu = hold;
     bus.exchange.phase = G::Phase::completed;
     bus.exchange.cookie = 42;
     bus.shared[0xc4/4] = 1;
@@ -95,6 +98,13 @@ static void trial(bool isolated, bool activate) {
     probe.step(bus, meters, 2);
     probe.step(bus, meters, 3);
     probe.step(bus, meters, 5010);
+    if (hold) {
+        probe.step(bus, meters, 1005012);
+        assert(probe.state == Rothko::GpuIdTrial::held);
+        assert(bus.count == 2 && !bus.pending && bus.shared[7] && bus.shared[11]);
+        assert(probe.idleResult == ~0u && probe.offResult == ~0u);
+        return;
+    }
 #if defined(ROTHKO_LAB_MCU)
     assert(!bus.pending);
     if (activate) {
@@ -132,6 +142,9 @@ int main() {
     trial(false, false);
     trial(false, true);
     trial(true, true);
+#if defined(ROTHKO_LAB_GPU_HOLD)
+    trial(false, true, true);
+#endif
     G g{};
     Bus b{};
     assert(!g.begin(b, 0));

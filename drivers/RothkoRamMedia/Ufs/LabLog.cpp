@@ -395,6 +395,9 @@ struct GpuStatusBus {
 #endif
     }
 #endif
+#if defined(ROTHKO_LAB_GPU_HOLD)
+    bool usedMcu() const { return mcuTrial.phase >= RothkoCsf::Interface::waiting; }
+#endif
     // Single owner: the lab worker, independently of any USB request.
     void start(uint64_t now) {
         attempted = true;
@@ -902,7 +905,10 @@ static void ecmWorker(void *, wait_result_t)
             gpuTrial.step(gpuBus, meters, start);
 #if defined(ROTHKO_LAB_MCU)
             if (prev != gpuTrial.state) {
-                mcuMark(30 + unsigned(gpuTrial.state), gpuTrial.power.result);
+                // 42 is already the pre-reset snapshot.
+                const unsigned step = gpuTrial.state == Rothko::GpuIdTrial::held ?
+                                      48 : 30 + unsigned(gpuTrial.state);
+                mcuMark(step, gpuTrial.power.result);
                 if (gpuTrial.state == Rothko::GpuIdTrial::waitIdle) {
                     // Sample the mailbox from the always-on GPUEB side only.
                     // Never dereference the GPU after the idle request.
@@ -920,8 +926,9 @@ static void ecmWorker(void *, wait_result_t)
 #if defined(ROTHKO_LAB_AS0)
         if (!csfResult[0] && gpuBus.exchange.phase == G::Phase::completed &&
             gpuTrial.state == Rothko::GpuIdTrial::idle) stageCsf();
-        if (csfMemory && !asTrial.pinned && gpuTrial.state >= Rothko::GpuIdTrial::finished &&
-            gpuTrial.state <= Rothko::GpuIdTrial::badReply) {
+        const bool done = gpuTrial.state >= Rothko::GpuIdTrial::finished &&
+                          gpuTrial.state <= Rothko::GpuIdTrial::badReply;
+        if (csfMemory && !asTrial.pinned && (done || gpuTrial.state == Rothko::GpuIdTrial::held)) {
             __builtin_memset(csfMemory->getBytesNoCopy(), 0, csfResult[1]);
             csfMemory->release();
             csfMemory = nullptr;

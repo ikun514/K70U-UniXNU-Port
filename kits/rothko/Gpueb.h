@@ -78,7 +78,7 @@ public:
 // Never submit another message on top of a pending or timed-out transaction.
 struct GpuIdTrial {
     enum State : uint32_t { idle, waitOn, release, waitOff, finished, refused, noReply, badReply,
-                            waitActive, sample, deactivate, waitIdle };
+                            waitActive, sample, deactivate, waitIdle, held };
     State state = idle;
     uint32_t onResult = ~0u, offResult = ~0u, activeResult = ~0u, idleResult = ~0u;
     unsigned id[4]{}, path[4]{}, clocks[4]{}, present[4]{}, features[4]{};
@@ -89,7 +89,7 @@ struct GpuIdTrial {
     template<class Bus, class Meters>
     void step(Bus &bus, const Meters &meters, uint64_t now) {
         using Phase = Gpueb::Phase;
-        if (state >= finished && state <= badReply) return;
+        if ((state >= finished && state <= badReply) || state == held) return;
         if (state == idle) {
             if (bus.exchange.phase != Phase::completed || bus.exchange.result ||
                 !bus.ready() || bus.shared[0x1c/4] || bus.shared[0xc4/4] != 1 ||
@@ -164,6 +164,14 @@ struct GpuIdTrial {
                 }
             }
             since = now;
+#if defined(ROTHKO_LAB_GPU_HOLD)
+            // Timed lab only. F46bc stalled inside the firmware idle request
+            // after MCU use. Do not claim either reference has been returned.
+            if (activeResult == 1 && bus.usedMcu()) {
+                state = held;
+                return;
+            }
+#endif
             state = activeResult != ~0u ? deactivate : release;
 #if defined(ROTHKO_LAB_MCU)
             // The synchronous GPU trial can exceed the mailbox timeout.

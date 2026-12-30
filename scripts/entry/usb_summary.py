@@ -29,6 +29,8 @@ def csf_summary(steps):
                    f"store_confirmed={passed}")
         else:
             yield "CSF incomplete compute observations"
+    if 48 in values:
+        yield "GPUEB held_until_reset=True"
     if 41 in values:
         yield f"GPUEB release_confirmed={values.get(34) == 0} last_step={steps[-1][0]}"
 
