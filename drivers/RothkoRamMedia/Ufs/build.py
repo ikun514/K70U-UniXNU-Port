@@ -100,7 +100,10 @@ def build(tree: Path, storage: Path, output: Path):
                 for inc in ("pexpert", "osfmk"):
                     flags += ["-I", str(tree / ".cache/xnu-work" / inc)]
             if path == network:
-                flags += ["-Wno-deprecated-declarations", "-I", str(tree / ".cache/xnu-work/bsd")]
+                # Use the BSD networking ABI rather than the standalone osfmk typedefs.
+                kpi = obj.parents[1] / "bsd/DEVELOPMENT/kpi_interface.o.json"
+                record = json.loads(kpi.read_text().strip().rstrip(","))
+                flags += ["-Wno-deprecated-declarations", "-Wno-unknown-warning-option"]
             if path == base:
                 flags.append("-Wno-error=deprecated-declarations")
             cmd = compiler(record, path, dest, ["-I", str(root), "-I", str(HERE)], flags)

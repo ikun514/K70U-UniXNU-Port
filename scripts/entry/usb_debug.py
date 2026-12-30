@@ -88,7 +88,7 @@ class Link:
 
     def receive(self):
         n = U()
-        buf = ct.create_string_buffer(512)
+        buf = ct.create_string_buffer(1536)
         check(self.read(self.data, 0x84, buf, len(buf), ct.byref(n), None))
         return buf.raw[:n.value]
 
@@ -110,6 +110,79 @@ def connect(wait):
         time.sleep(.25)
 
 
+# Private link-local peers, host IDs follow the two lab MAC addresses.
+PREFIX = bytes((169, 254))
+LOCAL, PEER = PREFIX + HOST[-2:], PREFIX + DEVICE[-2:]
+ARP, IPV4 = b"\x08\x06", b"\x08\x00"
+
+
+def checksum(data):
+    words = struct.iter_unpack("!H", data + bytes(len(data) & 1))
+    value = sum(w for (w,) in words)
+    while value >> 16:
+        value = (value & 65535) + (value >> 16)
+    return 65535 - value
+
+
+def arp(reply=False):
+    dest = DEVICE if reply else b"\xff" * 6
+    body = struct.pack("!HHBBH", 1, 2048, 6, 4, 2 if reply else 1)
+    return (dest + HOST + ARP + body + HOST + LOCAL +
+            (DEVICE if reply else bytes(6)) + PEER).ljust(60, b"\0")
+
+
+def resolve(link, p):
+    if (len(p) >= 42 and p[6:14] == DEVICE + ARP and p[14:20] == arp()[14:20]
+            and p[22:32] == DEVICE + PEER and p[38:42] == LOCAL):
+        if p[20:22] == b"\0\1":
+            link.send(arp(True))
+        return p[20:22] == b"\0\2" and p[32:38] == HOST
+    return False
+
+
+def ip_packet(proto, payload):
+    head = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20+len(payload), secrets.randbits(16),
+                       0, 64, proto, 0, LOCAL, PEER)
+    packet = head[:10] + struct.pack("!H", checksum(head)) + head[12:] + payload
+    return (DEVICE + HOST + IPV4 + packet).ljust(60, b"\0")
+
+
+def ip_payload(p, proto):
+    if len(p) < 34 or p[:14] != HOST + DEVICE + IPV4 or p[14] != 0x45:
+        return None
+    size, = struct.unpack_from("!H", p, 16)
+    if (size < 20 or len(p) < size + 14 or p[23] != proto or p[26:34] != PEER + LOCAL
+            or checksum(p[14:34])):
+        return None
+    return p[34:14+size]
+
+
+def exchange(link, wire, accept):
+    start = time.perf_counter()
+    link.send(wire)
+    while time.perf_counter() - start < 5:
+        p = link.receive()
+        resolved = resolve(link, p)
+        if (resolved if accept is None else accept(p)):
+            return (time.perf_counter() - start) * 1000
+    raise TimeoutError("no matching network reply")
+
+
+def ipcheck(link):
+    print(f"ARP ok rtt_ms={exchange(link, arp(), None):.2f}", flush=True)
+    for length in (32, 900, 1472):
+        body = secrets.token_bytes(4 + length)
+        req = b"\x08\0\0\0" + body
+        req = req[:2] + struct.pack("!H", checksum(req)) + body
+
+        def match(p):
+            icmp = ip_payload(p, 1)
+            return icmp and icmp[:2] == b"\0\0" and icmp[4:] == body and not checksum(icmp)
+
+        elapsed = exchange(link, ip_packet(1, req), match)
+        print(f"ICMP echo ok payload={length} rtt_ms={elapsed:.2f}", flush=True)
+
+
 def command(link, op):
     token = secrets.randbits(32)
     link.send((DEVICE + HOST + MAGIC + struct.pack("<BxI", op, token)).ljust(60, b"\0"))
@@ -118,6 +191,9 @@ def command(link, op):
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         p = link.receive()
+        if p[12:14] in (ARP, IPV4, b"\x86\xdd"):
+            resolve(link, p)
+            continue
         if len(p) not in (60, 508) or p[:18] != HOST + DEVICE + MAGIC:
             raise ValueError("invalid Ethernet reply")
         code, error, cookie, seq, pos, n, total, ms = struct.unpack_from("<BB6I", p, 18)
@@ -178,7 +254,7 @@ def execute(link, name, output=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=[*OPS, "watch"])
+    parser.add_argument("command", choices=[*OPS, "watch", "ipcheck", "console"])
     parser.add_argument("--wait", type=float, default=0, help="seconds to wait for enumeration")
     parser.add_argument("--output", type=Path, help="PNG file, or existing directory for watch")
     parser.add_argument("--seconds", type=float, default=300, help="watch duration after open")
@@ -191,6 +267,29 @@ def main():
         parser.error("watch needs an existing directory for captures")
     link = connect(args.wait)
     try:
+        if args.command == "ipcheck":
+            ipcheck(link)
+            return
+        if args.command == "console":
+            print("Commands: ping, status, screen FILE.png, ipcheck, quit")
+            while True:
+                try:
+                    words = input("k70u> ").strip().split(maxsplit=1)
+                except EOFError:
+                    return
+                if not words:
+                    continue
+                if words == ["quit"]:
+                    return
+                if words == ["ipcheck"]:
+                    ipcheck(link)
+                elif words[0] in ("ping", "status"):
+                    execute(link, words[0])
+                elif words[0] == "screen" and len(words) == 2 and words[1].lower().endswith(".png"):
+                    execute(link, "screen", Path(words[1]))
+                else:
+                    print("Use ping, status, screen FILE.png, ipcheck or quit")
+            return
         if args.command != "watch":
             execute(link, args.command, args.output)
             return
