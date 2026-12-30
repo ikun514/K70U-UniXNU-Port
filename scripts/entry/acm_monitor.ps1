@@ -23,6 +23,7 @@ while($watch.Elapsed.TotalSeconds -lt $Timeout) {
     $port=[System.IO.Ports.SerialPort]::new($name,115200)
     $port.DtrEnable=$true
     $port.ReadTimeout=700
+    $windowEnded=$false
     try {
         $port.Open()
         Write-Output "ACM open $($watch.Elapsed.TotalSeconds)"
@@ -32,13 +33,17 @@ while($watch.Elapsed.TotalSeconds -lt $Timeout) {
                 if($line -match '^K70U (VROK OSPASS SYPASS ms=[0-9]{8}|(RELOAD|ACTIVE|CPUS|FTHID|FTSEND|FTSCAN|MREAD|MCOMMIT|WINDOW|SYSIO|VARPAGES)( [0-9]{10}){3})$'){
                     Write-Output "$($watch.Elapsed.TotalSeconds) $line"
                     if ($line.StartsWith('K70U WINDOW 0000000001 ')) {
+                        $windowEnded=$true
                         $port.DtrEnable = $false
                         break
                     }
                 }
             } catch [System.TimeoutException] {continue}
         }
-    } catch { Write-Output "ACM disconnected or unavailable $($watch.Elapsed.TotalSeconds)" }
+    } catch {
+        if (!$windowEnded) { Write-Output "ACM disconnected or unavailable $($watch.Elapsed.TotalSeconds)" }
+        else { Write-Output 'ACM closed after WINDOW end' }
+    }
     finally {
         # Windows can remove the USB device while Close is clearing DTR.
         try { $port.Dispose() }
@@ -52,7 +57,14 @@ while($watch.Elapsed.TotalSeconds -lt $Timeout) {
                 if ($name -notin [System.IO.Ports.SerialPort]::GetPortNames()) { break }
                 Start-Sleep -Milliseconds 100
             }
-            if ($name -in [System.IO.Ports.SerialPort]::GetPortNames()) { throw }
+            if ($name -in [System.IO.Ports.SerialPort]::GetPortNames()) {
+                # A stale COM registration can survive the confirmed end marker.
+                $code = if ($cause -is [System.ComponentModel.Win32Exception]) {
+                    $cause.NativeErrorCode
+                } else { $cause.HResult -band 0xffff }
+                if (!$windowEnded -or $code -notin @(433, 1167)) { throw }
+                Write-Output "ACM removed after WINDOW end, code $code"
+            }
         }
     }
     break
