@@ -389,9 +389,20 @@ static void boot(unsigned remaining) {
     assert(regs[0] == 125 && regs[1] == 51200 && !regs[2] && !regs[3] && !regs[4]);
 }
 int main() {
+    page[0] = 0;
+    boot(5);
+    assert(timedPilot() && !armedTries && !gHeader && ringState == 2);
+    regs[1] = 1;
+    assert(!timedPilot());
+    regs[1] = 51200;
+    finishSample();
+    assert(!requests && !page[0] && !page[1] && !page[2]);
+    boot(4);
+    assert(!timedPilot() && !requests && !page[0]);
+    page[0] = 0x43474244;
     page[1] = 4; page[2] = sizeof(page) - 12;
     boot(5);
-    assert(rothkoUsbPilot() && ringState == 3 && !gHeader && !armedTries);
+    assert(rothkoUsbPilot() && !timedPilot() && ringState == 3 && !gHeader && !armedTries);
     assert(!requests && page[1] == 4 && page[2] == sizeof(page) - 12);
     boot(4);
     assert(!rothkoUsbPilot() && !armedTries && !requests);

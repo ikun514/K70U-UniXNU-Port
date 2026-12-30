@@ -735,6 +735,9 @@ struct Engine {
         ROTHKO_MARK("G1REQ!");
         if (!Rothko::fastG1(link)) { ROTHKO_MARK("G1FAIL"); return false; }
         ROTHKO_MARK("G1GOOD");
+#if defined(ROTHKO_LAB_ECM)
+        rothkoHex32("HGR", 1);
+#endif
 #if defined(ROTHKO_LAB_G3)
         if (rothkoProbeReady()) {
             rothkoHex32("UCL", r32(clk, 0xc0));
@@ -745,6 +748,9 @@ struct Engine {
                 return false;
             }
             ROTHKO_MARK("G3GOOD");
+#if defined(ROTHKO_LAB_ECM)
+            rothkoHex32("HGR", 3);
+#endif
 #if defined(ROTHKO_LAB_G4_X2)
             ROTHKO_MARK("G4REQ!");
             const auto result = Rothko::tryG4x2(link);
@@ -755,6 +761,9 @@ struct Engine {
             }
             if (result == Rothko::G4Result::promoted) ROTHKO_MARK("G4GOOD");
             else ROTHKO_MARK("G4SKIP");
+#if defined(ROTHKO_LAB_ECM)
+            if (result == Rothko::G4Result::promoted) rothkoHex32("HGR", 4);
+#endif
 #endif
         }
 #endif

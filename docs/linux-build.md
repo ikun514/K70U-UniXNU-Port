@@ -690,7 +690,11 @@ c++ -std=c++17 -Wall -Wextra -Werror kits/rothko/test_csf.cpp -o test-csf
 
 F46an 起，`boot` 返回启动控制块确认的剩余次数、pmsg 环状态、快速复位使用的剩余次数和 WDT 模式匹配结果。ring=0 表示初始化时有可追加日志，1 为映射失败，2 为签名不符，3 为起点与长度不等，4 为超长，5 为已有未确认的 F44 记录，6 为已有通过 CRC 的复位记录。wdt_ready=0 也可能表示尚未映射 WDT。
 
-首次启动经已有控制块校验确认 B 槽未标成功、A 槽可恢复且剩余 5 次时，ECM 与 ACM 可以独立于 pmsg 状态启动。保留此前的 pmsg 写保护、链路提速、WDT 续期与复位条件。早于介质发现的故障仍可能没有 USB 记录。
+首次启动经已有控制块校验确认 B 槽未标成功、A 槽可恢复且剩余 5 次时，ECM 与 ACM 可以独立于 pmsg 状态启动。F46an 与 F46ao 保留此前的 pmsg 写保护、链路提速、WDT 续期与复位条件。早于介质发现的故障仍可能没有 USB 记录。
+
+F46ap 仅对已确认是第一次 B 启动、ring=2、没有先前复位记录且 WDT 模式和长度均匹配的实验环境放开 G3/G4 协商和原有定时窗口。签名不符的 pmsg 区域保持原样。没有合法日志时，armed 仍为 0，不签发 CRC，不触发快速复位。后续尝试保留原回退行为。
+
+在 `console` 中用 `progress` 核对实际完成协商的档位、是否具有完整窗口额度，以及 MREAD 总数与不一致数。用 `faults` 读取 KSTATE、APPFAULT、APPTRAP、VMERR 累计数。用 `ioerrors` 读取 UFSERR、VRERR、BIOERR、NOSPACE 累计数。计数先于日志限额判断。最后一次主机查询之后仍有未覆盖的时间，USB 采样不能替代完整 CRC。
 
 ### MT6989 只读板级查询
 

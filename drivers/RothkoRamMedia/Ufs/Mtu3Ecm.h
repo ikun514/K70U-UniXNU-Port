@@ -26,7 +26,15 @@ struct LabSamples {
         }
     };
     Row rows[6];
-    unsigned mode;
+    unsigned mode, gear, errors[8], readbacks, mismatches;
+    enum Error { kstate, appFault, appTrap, vmError, ufsError, verifyError, bioError, noSpace };
+    void error(Error index) {
+        __atomic_add_fetch(&errors[index], 1u, __ATOMIC_RELAXED);
+    }
+    void readback(bool mismatch) {
+        __atomic_add_fetch(&readbacks, 1u, __ATOMIC_RELAXED);
+        if (mismatch) __atomic_add_fetch(&mismatches, 1u, __ATOMIC_RELAXED);
+    }
     void census(uint64_t stamp, unsigned pid, uint64_t counts) {
         const unsigned role = stamp & 255;
         unsigned index;
@@ -46,6 +54,11 @@ struct LabSamples {
         rows[5].save(__atomic_load_n(&mode, __ATOMIC_ACQUIRE), stage, error, dirs);
     }
     bool read(unsigned op, unsigned *values) {
+        if (op == 22 || op == 23) {
+            for (unsigned i = 0; i < 4; ++i)
+                values[i] = __atomic_load_n(&errors[4*(op-22)+i], __ATOMIC_RELAXED);
+            return true;
+        }
         return op >= 4 && op <= 9 && rows[op-4].access(values, false);
     }
 };
@@ -95,7 +108,7 @@ struct Ecm {
     void request(const uint8_t *p, unsigned size) {
         if (size != 60 || __builtin_memcmp(p, "\x02\x4b\x37\x30\x55\x02", 6) ||
             (p[6] & 1) || __builtin_memcmp(p+12, "\x88\xb5K70D", 6) ||
-            p[18] < 1 || (p[18] > lastCommand && p[18] != 18) || p[19]) { ++bad; return; }
+            p[18] < 1 || (p[18] > lastCommand && p[18] != 18 && (p[18] < 22 || p[18] > 24)) || p[19]) { ++bad; return; }
         ++rx;
         cancel();
         command = p[18];

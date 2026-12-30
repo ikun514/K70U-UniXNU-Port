@@ -81,4 +81,15 @@ int main() {
     b.req[18] = 18;
     e.request(b.req, 60);
     assert(e.command == 18 && e.rx == 4 && !e.bad);
+    Rothko::LabSamples s{};
+    unsigned values[4];
+    s.error(Rothko::LabSamples::appTrap);
+    s.error(Rothko::LabSamples::noSpace);
+    s.readback(true);
+    s.readback(false);
+    assert(s.read(22, values) && !values[0] && !values[1] && values[2] == 1 && !values[3]);
+    assert(s.read(23, values) && values[3] == 1 && s.readbacks == 2 && s.mismatches == 1);
+    b.req[18] = 24;
+    e.request(b.req, 60);
+    assert(e.command == 24 && !e.bad);
 }

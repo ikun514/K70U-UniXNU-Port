@@ -20,7 +20,8 @@ SIZE = WIDTH * HEIGHT * 2
 OPS = {"ping": 1, "status": 2, "screen": 3, "spring": 4, "backboard": 5,
        "lsd": 6, "setup": 7, "setupwait": 8, "data": 9, "mfg": 10,
        "cpu0": 11, "cpu4": 12, "cpu7": 13, "lvts0": 14, "lvts1": 15, "lvts2": 16, "lvts3": 17, "boot": 18,
-       "gpupath": 19, "gpu": 20, "volup": 21}
+       "gpupath": 19, "gpu": 20, "volup": 21,
+       "faults": 22, "ioerrors": 23, "progress": 24}
 P, U, B = ct.c_void_p, ct.c_uint32, ct.c_ubyte
 
 
@@ -299,6 +300,12 @@ def execute(link, name, output=None, cal=None):
         detail = " vst={} stage={} error={} dirs={}".format(*payload)
     if name == "boot":
         detail = " tries={} ring={} armed={} wdt_ready={}".format(*payload)
+    if name == "faults":
+        detail = " kstate={} appfault={} apptrap={} vmerr={}".format(*payload)
+    if name == "ioerrors":
+        detail = " ufserr={} vrerr={} bioerr={} nospace={}".format(*payload)
+    if name == "progress":
+        detail = " gear={} timed={} mread={} mismatches={}".format(*payload)
     if name == "gpupath":
         detail = " mfg1={:#x} sleep_protect={:#x} emi0={} emi1={}".format(*payload)
     if name == "gpu":

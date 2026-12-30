@@ -91,7 +91,17 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 {
     unsigned ticket = 0;
 #if defined(ROTHKO_LAB_ECM)
-    if (kind[0] == 'L' && same(kind, "LIVE")) labSamples.census(a, unsigned(b), c);
+    using S = Rothko::LabSamples;
+    if (kind[0] == 'K' && same(kind, "KSTATE")) labSamples.error(S::kstate);
+    else if (kind[0] == 'A' && same(kind, "APPFAULT")) labSamples.error(S::appFault);
+    else if (kind[0] == 'A' && same(kind, "APPTRAP")) labSamples.error(S::appTrap);
+    else if (kind[0] == 'V' && same(kind, "VMERR")) labSamples.error(S::vmError);
+    else if (kind[0] == 'U' && same(kind, "UFSERR")) labSamples.error(S::ufsError);
+    else if (kind[0] == 'V' && same(kind, "VRERR")) labSamples.error(S::verifyError);
+    else if (kind[0] == 'B' && same(kind, "BIOERR")) labSamples.error(S::bioError);
+    else if (kind[0] == 'N' && same(kind, "NOSPACE")) labSamples.error(S::noSpace);
+    else if (kind[0] == 'M' && same(kind, "MREAD")) labSamples.readback(c != 0);
+    else if (kind[0] == 'L' && same(kind, "LIVE")) labSamples.census(a, unsigned(b), c);
     else if (kind[0] == 'S' && same(kind, "SETWAIT")) labSamples.setup(a, unsigned(b), c);
     else if (kind[0] == 'R' && same(kind, "RAMVAR")) labSamples.data(unsigned(a), unsigned(b), unsigned(c));
 #endif

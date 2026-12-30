@@ -90,6 +90,8 @@ static Rothko::BoardMeters meters{};
 extern "C" void rothkoHex32(const char tag3[3], uint32_t val)
 {
 #if defined(ROTHKO_LAB_ECM)
+    if (tag3[0] == 'H' && tag3[1] == 'G' && tag3[2] == 'R')
+        labSamples.gear = val;
     if (tag3[0] == 'V' && tag3[1] == 'S' && tag3[2] == 'T')
         __atomic_store_n(&labSamples.mode, val, __ATOMIC_RELEASE);
 #endif
@@ -285,6 +287,10 @@ extern "C" void rothkoObserveSlot(const uint8_t *ctl)
     if (tries > 5) return;
 #if defined(ROTHKO_LAB_ECM) || defined(ROTHKO_TEST_RESET)
     observedTries = tries;
+    // A missing DBGC signature disables every retained-log write. Keep
+    // the existing bounded pilot available on the first verified B boot.
+    if (tries == 5 && ringState == 2 && !cacheWdt)
+        cacheWdt = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x1c00b000, 0x100));
 #endif
     if (priorTries && tries < priorTries) {
         cacheWdt = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x1c00b000, 0x100));
@@ -306,11 +312,19 @@ extern "C" void rothkoObserveSlot(const uint8_t *ctl)
 #if defined(ROTHKO_LAB_ECM) || defined(ROTHKO_TEST_RESET)
 extern "C" int rothkoUsbPilot(void)
 {
-    // Only the verified first attempt on unconfirmed B. The existing G3/G4,
-    // renewal and fast-reset conditions remain independent and unchanged.
     return !frozen() && observedTries == 5;
 }
 #endif
+
+static __attribute__((unused)) bool timedPilot()
+{
+    if (frozen() || !resetReady()) return false;
+#if defined(ROTHKO_LAB_ECM) || defined(ROTHKO_TEST_RESET)
+    if (observedTries == 5 && ringState == 2 && !gHeader && !priorTries)
+        return true;
+#endif
+    return armedTries == 5;
+}
 
 #if defined(ROTHKO_TRANSPORT_PROBE)
 #include "Mtu3Probe.h"
@@ -416,6 +430,15 @@ static void answer(Ecm &e, uint8_t *image)
             Ecm::store(e.reply+48, ringState);
             Ecm::store(e.reply+52, armedTries);
             Ecm::store(e.reply+56, resetReady() ? 1 : 0);
+        } else if (e.command == 22 || e.command == 23) {
+            unsigned v[4];
+            labSamples.read(e.command, v);
+            __builtin_memcpy(e.reply+44, v, sizeof(v));
+        } else if (e.command == 24) {
+            Ecm::store(e.reply+44, labSamples.gear);
+            Ecm::store(e.reply+48, timedPilot() ? 1 : 0);
+            Ecm::store(e.reply+52, __atomic_load_n(&labSamples.readbacks, __ATOMIC_RELAXED));
+            Ecm::store(e.reply+56, __atomic_load_n(&labSamples.mismatches, __ATOMIC_RELAXED));
 #if defined(ROTHKO_LAB_METERS)
         } else if (e.command >= 10) {
             unsigned v[4];
@@ -559,7 +582,7 @@ static void testAcm()
 #endif
 extern "C" int rothkoProbeReady(void)
 {
-    return !frozen() && armedTries == 5 && resetReady() && validLog();
+    return timedPilot() && (!armedTries || validLog());
 }
 
 extern "C" void rothkoTransportAbort(void) { finishSample(); }
@@ -683,9 +706,9 @@ static void rothkoEventProgress(unsigned call, unsigned sysRequests = 0)
                                 ROTHKO_GRAPHICS_SECONDS > 210 ? 30 :
                                 ROTHKO_GRAPHICS_SECONDS > 110 ? 20 : 10;
     static_assert(budget <= 42, "CPU display sample exceeds 420 seconds");
-    const unsigned cap = resetReady() && armedTries == 5 ? budget : 3;
+    const unsigned cap = timedPilot() ? budget : 3;
 #else
-    const unsigned cap = resetReady() && armedTries == 5 ? 7 : 3;
+    const unsigned cap = timedPilot() ? 7 : 3;
 #endif
 #else
     const unsigned cap = 3;

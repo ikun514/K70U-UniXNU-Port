@@ -677,7 +677,8 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
-  "ECM boot diagnostics can start on the validated B pilot even if retained pmsg cannot be appended. UFS link promotion, watchdog and fast reset still require their original conditions.",
+  "F46ap allows the normal finite link and renewal budget with missing DBGC signature only on the verified first B attempt with matching watchdog state. Retained writes and CRC reset remain disabled in that case.",
+  "ECM boot diagnostics can start on the validated B pilot even if retained pmsg cannot be appended. F46an and F46ao retained the earlier link and watchdog conditions.",
   "The ECM data query replays the latest VST and RAMVAR counters without issuing UFS I/O.",
   "The USB transport host test under RothkoRamMedia/Test is independent of persistent storage and does not access a phone.",
   "Optional settings comparison uses the pinned APFS reader and checks the selected Data checkpoint and volume UUID. No settings bytes or fingerprints enter source control.",
