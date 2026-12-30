@@ -1,0 +1,38 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9244,14 +9244,15 @@
+ 	struct mkdir_args req = {.path = scratch, .mode = 0700};
+ 	int32_t result = 0;
+ 	if (!err) err = mkdir(p, &req, &result);
+-	if (err) return err;
++	if (err && err != EEXIST) return err;
++	const bool created = !err;
+ 	vfs_context_t ctx = vfs_context_current();
+ 	vnode_t vp = NULLVP;
+ 	err = vnode_lookup(path, VNODE_LOOKUP_NOFOLLOW, &vp, ctx);
+ 	if (err) return err;
+ 	if (vnode_mount(vp) != mp || vnode_vtype(vp) != VDIR) {
+ 		err = EXDEV;
+-	} else {
++	} else if (created) {
+ 		struct vnode_attr va;
+ 		VATTR_INIT(&va);
+ 		VATTR_SET(&va, va_uid, row->uid);
+@@ -9271,6 +9273,16 @@
+ 	int err = vnode_size(src, &length, ctx);
+ 	if (err || length != size || vnode_vtype(src) != VREG ||
+ 	    !(vfs_flags(vnode_mount(src)) & MNT_RDONLY)) return EINVAL;
++	vnode_t existing = NULLVP;
++	err = vnode_lookup(path, VNODE_LOOKUP_NOFOLLOW, &existing, ctx);
++	if (!err) {
++		int valid = vnode_mount(existing) == mp && vnode_vtype(existing) == VREG;
++		vnode_put(existing);
++		if (!valid) return EXDEV;
++		return 0;
++	}
++	if (err != ENOENT) return err;
++	err = 0;
+ 	char *data = kalloc_data(size, Z_WAITOK);
+ 	if (!data) return ENOMEM;
+ 	int resid = 0;

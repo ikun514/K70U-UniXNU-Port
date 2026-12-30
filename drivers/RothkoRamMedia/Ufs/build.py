@@ -87,6 +87,9 @@ def build(tree: Path, storage: Path, output: Path):
         if (HERE / "UfsAnchor.h").is_file():
             sources += (HERE / "verified_root.c", HERE / "xnu_crypto.c")
             c_record = json.loads((obj.parents[1] / "osfmk/DEVELOPMENT/startup.o.json").read_text().strip().rstrip(","))
+        network = HERE / "UsbNetwork.c"
+        if network.is_file() and "ROTHKO_LAB_IP" in (HERE / "UfsConfig.h").read_text():
+            sources += (network,)
         for path in sources:
             record = c_record if path.suffix == ".c" else cpp_record
             dest = root / (path.stem + ".o")
@@ -96,6 +99,8 @@ def build(tree: Path, storage: Path, output: Path):
             if path.name == "BootFrame.cpp" or path in (display, touch):
                 for inc in ("pexpert", "osfmk"):
                     flags += ["-I", str(tree / ".cache/xnu-work" / inc)]
+            if path == network:
+                flags += ["-Wno-deprecated-declarations", "-I", str(tree / ".cache/xnu-work/bsd")]
             if path == base:
                 flags.append("-Wno-error=deprecated-declarations")
             cmd = compiler(record, path, dest, ["-I", str(root), "-I", str(HERE)], flags)

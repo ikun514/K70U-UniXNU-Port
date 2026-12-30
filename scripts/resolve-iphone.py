@@ -55,6 +55,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0038-launchd-latency.patch",
     "patches/xnu/ios27/0039-panic-context.patch",
     "patches/xnu/ios27/0040-activity-reply-and-handoff.patch",
+    "patches/xnu/ios27/0041-reopen-data.patch",
 )
 
 

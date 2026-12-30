@@ -383,6 +383,9 @@ static void ecmWorker(void *, wait_result_t)
     if (image) setPreview(reinterpret_cast<uint16_t *>(image + Ecm::bytes));
     const auto begin = rothkoTraceUsec();
     bool hello = false;
+#if defined(ROTHKO_LAB_IP)
+    rothkoHex32("NIP", rothkoNetStart());
+#endif
     while (__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) && !frozen()) {
         const auto start = rothkoTraceUsec();
         for (unsigned i = 0; i < 160 && rothkoTraceUsec()-start < 1500; ++i) {
@@ -395,6 +398,9 @@ static void ecmWorker(void *, wait_result_t)
                 auto &e = liveLog.ecm;
                 if (e.pump(liveLog, image)) answer(e, image);
                 more = e.command != 0;
+#if defined(ROTHKO_LAB_IP)
+                more |= e.incoming || e.outgoing;
+#endif
             }
             __atomic_store_n(&liveBusy, 0u, __ATOMIC_RELEASE);
             if (!more) break;
@@ -441,6 +447,9 @@ static void stopLive()
     }
     rothkoHex32("UEN", (sent ? 1u : 0u) | (liveLog.acm.dtr ? 2u : 0u));
     rothkoHex32("UET", unsigned(rothkoTraceUsec()-begin));
+#if defined(ROTHKO_LAB_IP)
+    rothkoNetStop();
+#endif
     liveLog.close();
     __atomic_store_n(&liveBusy, 0u, __ATOMIC_RELEASE);
 }

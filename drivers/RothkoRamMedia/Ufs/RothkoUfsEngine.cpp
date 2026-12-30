@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// MT6989 K70U read-only UFS 4.0 transport engine (proven by F28).
+// MT6989 K70U UFS 4.0 transport. OS and policy windows remain read-only.
 // - Only EL3 SMC: MTK_SIP_UFS_CONTROL DEVICE_RESET (0xC2000276, bit 1, 0->1)
-// - Strictly read-only READ(10) restricted to verified OS & SystemOS APFS windows
-// - No writes, unmap, format, raw LU2 exposure, or unverified partition fallback
+// - Only the explicit lab varstore can issue WRITE(10) within its fixed sdc93 extent.
 #include <IOKit/IOLib.h>
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOBufferMemoryDescriptor.h>
@@ -25,6 +24,12 @@ extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned lon
 #endif
 #if ROTHKO_UFS_VERIFIED
 #include "PolicyWindow.h"
+#if defined(ROTHKO_VARSTORE)
+#include "VarStore.h"
+using Rothko::VarStore;
+static_assert(Rothko::policyOffset + Rothko::policyBlocks <= VarStore::record, "policy bounds");
+static_assert(ROTHKO_VAR_BYTES / 4096 == VarStore::count, "APFS extent");
+#endif
 Rothko::VerifiedPair rothkoMediaPolicy;
 #include "UfsAnchor.h"
 #if ROTHKO_UFS_PAGED
@@ -456,6 +461,32 @@ struct Engine {
         return true;
     }
 
+#if defined(ROTHKO_VARSTORE)
+    bool storeIo(bool write, bool meta, uint64_t block, unsigned n, void *buf)
+    {
+        if (!layoutValid || !ready || dmaBad || !buf || capBlocks <= kApprovedUnixnuLast)
+            return false;
+        uint8_t *ucd = hostPtr + kUcdOffset;
+        bzero(ucd, kUcdPayload);
+        if (!VarStore::cdb(ucd+16, write, meta, block, n)) return false;
+        unsigned bytes = n * kBlockBytes;
+        if (write) memcpy(dataPtr, buf, bytes);
+        ucd[0] = 1;
+        ucd[1] = write ? 0x20 : 0x40;
+        ucd[2] = kUserLun;
+        putBe32(ucd+12, bytes);
+        uint32_t ocs = 15;
+        uint8_t *rsp = ucd + kUpiuRespOff;
+        if (!runUtp(0, cmdType(false), write ? 0x02000000U : 0x04000000U, bytes, 5000, &ocs) ||
+            ocs || rsp[0] != 0x21 || rsp[2] != kUserLun || rsp[3] || rsp[6] || rsp[7] ||
+            (rsp[1] & 0x60U) || be32(rsp+12)) {
+            rothkoReadFailure("UFSERR", 4, block, write ? 8 : 7, (ocs << 16) | be16(rsp+6));
+            return false;
+        }
+        if (!write) memcpy(buf, dataPtr, bytes);
+        return true;
+    }
+#endif
     bool readDesc(uint8_t idn, uint8_t idx, uint8_t *out, uint32_t maxLen, uint32_t *outLen)
     {
         *outLen = 0;
@@ -994,5 +1025,63 @@ static bool fetchPolicyPage(uint32_t page, uint8_t *dst)
     }
 #endif
     return ok;
+}
+#endif
+
+#if defined(ROTHKO_VARSTORE)
+#include "RamVar.h"
+static bool storeMounted, storeFailed;
+static unsigned storeReads, storeWrites;
+
+static bool transferStore(bool write, bool meta, uint64_t block, unsigned n, void *p)
+{
+    IOLockLock(gEngine.lock);
+    bool ok = !storeFailed && gEngine.storeIo(write, meta, block, n, p);
+    if (!ok) storeFailed = true;
+    else if (write) __atomic_add_fetch(&storeWrites, n, __ATOMIC_RELAXED);
+    else __atomic_add_fetch(&storeReads, n, __ATOMIC_RELAXED);
+    IOLockUnlock(gEngine.lock);
+    return ok;
+}
+
+bool rothkoStoreOpen(unsigned char *scratch)
+{
+    if (storeMounted || !gEngine.lock || !gEngine.layoutValid || !scratch) return false;
+    static const char signature[4096] = "K70U-VAR-1/17409/2048/24B156";
+    if (!transferStore(false, true, 0, 1, scratch)) return false;
+    const bool fresh = VarStore::blank(scratch, 4096);
+    if (fresh) {
+        // Refuse a foreign volume or interrupted provisioning.
+        for (uint32_t i = 0; i < VarStore::count; i += VarStore::batch) {
+            if (!transferStore(false, false, i, VarStore::batch, scratch) ||
+                !VarStore::blank(scratch, VarStore::bytes)) return false;
+        }
+        for (const auto &page : ramPages) {
+            memcpy(scratch, page.data, 4096);
+            if (!transferStore(true, false, page.index, 1, scratch) ||
+                !transferStore(false, false, page.index, 1, scratch) ||
+                memcmp(scratch, page.data, 4096)) return false;
+        }
+    } else if (memcmp(signature, scratch, 4096)) return false;
+    if (!transferStore(false, false, 0, 1, scratch) || !VarStore::container(scratch)) return false;
+    if (fresh) {
+        memcpy(scratch, signature, 4096);
+        if (!transferStore(true, true, 0, 1, scratch) ||
+            !transferStore(false, true, 0, 1, scratch) || memcmp(signature, scratch, 4096)) return false;
+    }
+    storeMounted = true;
+    rothkoHex32("VST", fresh ? 1 : 2);
+    return true;
+}
+
+bool rothkoStoreIo(bool write, uint64_t block, unsigned n, void *p)
+{
+    return storeMounted && transferStore(write, false, block, n, p);
+}
+
+void rothkoStoreStats()
+{
+    rothkoHex32("VRD", __atomic_load_n(&storeReads, __ATOMIC_RELAXED));
+    rothkoHex32("VWR", __atomic_load_n(&storeWrites, __ATOMIC_RELAXED));
 }
 #endif

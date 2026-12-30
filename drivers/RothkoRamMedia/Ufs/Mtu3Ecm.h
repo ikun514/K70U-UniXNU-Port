@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 #pragma once
 #include <stdint.h>
+#if defined(ROTHKO_LAB_IP)
+extern "C" int rothkoNetStart(void);
+extern "C" void rothkoNetInput(const uint8_t *, unsigned);
+extern "C" unsigned rothkoNetOutput(uint8_t *);
+extern "C" void rothkoNetStop(void);
+#endif
 namespace Rothko {
 // Private EtherType 0x88b5. One request per short OUT transfer. The host
 // supplies a cookie, never a pointer, size, filename or register address.
@@ -11,6 +17,10 @@ struct Ecm {
     unsigned command = 0, token = 0, frame = 0, cursor = 0, total = 0;
     unsigned len = 0, sent = 0;
     bool drop = false;
+#if defined(ROTHKO_LAB_IP)
+    unsigned incoming = 0, outgoing = 0, done = 0;
+    uint8_t input[1516]{}, output[1516]{};
+#endif
     uint8_t mac[6]{}, reply[header+chunk]{};
     static unsigned word(const uint8_t *p) {
         uint32_t v; __builtin_memcpy(&v, p, 4); return v;
@@ -27,7 +37,14 @@ struct Ecm {
         }
     }
     void cancel() { len = sent = total = cursor = command = 0; }
-    void reset() { cancel(); epoch = notify = 0; drop = false; }
+    void reset() {
+        cancel();
+        epoch = notify = 0;
+        drop = false;
+#if defined(ROTHKO_LAB_IP)
+        incoming = outgoing = done = 0;
+#endif
+    }
     void request(const uint8_t *p, unsigned size) {
         if (size != 60 || __builtin_memcmp(p, "\x02\x4b\x37\x30\x55\x02", 6) ||
             (p[6] & 1) || __builtin_memcmp(p+12, "\x88\xb5K70D", 6) ||
@@ -83,6 +100,23 @@ struct Ecm {
         const unsigned csr = c.read(0x240);
         if (csr & (1u<<16)) {
             const unsigned n = (c.read(0x24c)>>16)&0x7ff;
+#if defined(ROTHKO_LAB_IP)
+            if (!drop && n <= mps && n <= 1514 - incoming) {
+                c.bus.receiveAt(0x340, input + incoming, n);
+                incoming += n;
+                if (n < mps) {
+                    if (incoming >= 14 && input[12] == 8 && (!input[13] || input[13] == 6))
+                        rothkoNetInput(input, incoming);
+                    else if (incoming) request(input, incoming);
+                    incoming = 0;
+                }
+            } else {
+                for (unsigned i = 0; i < n && i < mps; i += 4) (void)c.read(0x340);
+                if (!drop) ++bad;
+                drop = n >= mps;
+                incoming = 0;
+            }
+#else
             uint8_t packet[60];
             if (n == sizeof(packet) && !drop) {
                 c.bus.receiveAt(0x340, packet, n);
@@ -92,8 +126,22 @@ struct Ecm {
                 ++bad;
             }
             drop = n >= mps;
+#endif
             c.put(0x240, (csr & ~(1u<<22)) | (1u<<16));
         }
+#if defined(ROTHKO_LAB_IP)
+        // Terminate a transfer with a short packet, including a ZLP at integral MPS.
+        if (!outgoing && !command) outgoing = rothkoNetOutput(output);
+        if (outgoing) {
+            if (c.read(0x140) & 0x2010000) return false;
+            unsigned n = outgoing - done < mps ? outgoing - done : mps;
+            if (n) c.bus.send(0x340, output + done, n);
+            c.update(0x140, 1u<<22, 1u<<16);
+            done += n;
+            if (n < mps) done = outgoing = 0;
+            return false;
+        }
+#endif
         if (!command) return false;
         if (!total && !len) return true; // worker prepares the response
         if (c.read(0x140) & 0x2010000) return false;

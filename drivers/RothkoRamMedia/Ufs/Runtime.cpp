@@ -69,7 +69,7 @@ extern "C" void rothkoStartRamMedia(uintptr_t base, uintptr_t size)
 }
 
 #if ROTHKO_UFS_TRACE
-#if __has_include("RamVar.h")
+#if __has_include("RamVar.h") && !defined(ROTHKO_VARSTORE)
 #include "RamVar.h"
 #endif
 
@@ -77,7 +77,9 @@ extern "C" void rothkoStartRamMedia(uintptr_t base, uintptr_t size)
 // installed before a failed allocation. A null query returns logical capacity.
 extern "C" unsigned rothkoVarSeed(void *base, unsigned size)
 {
-#if __has_include("RamVar.h")
+#if defined(ROTHKO_VARSTORE)
+    return (!base && !size) ? ROTHKO_VAR_BYTES : 0;
+#elif __has_include("RamVar.h")
     if (base) {
 #if defined(ROTHKO_SPARSE_VAR)
         constexpr unsigned blocks = ROTHKO_VAR_BYTES / 4096;
