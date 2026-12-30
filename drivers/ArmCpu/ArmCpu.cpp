@@ -34,6 +34,7 @@ volatile uint32_t armcpu_gic_boot[8];
 volatile uint32_t armcpu_core_timer[8], armcpu_core_sgi[8];   // per logical core: architectural timer interrupts and SGI 0 taken
 volatile uint64_t armcpu_core_tick[8];
 volatile uint32_t armcpu_sample_tick;
+volatile uint64_t armcpu_core_check[8], armcpu_core_delta[8];
 static bool gSpiIpi = false;                // boot-arg armcpu-spi-ipi=1: IPIs are software-pended SPIs 1008+core routed to that core (ICC_SGI1R_EL1 generates nothing on this board)
 static bool gSelfIpi = false;               // boot-arg armcpu-self-ipi=1: every core sends itself SGI 0 from initCPU
 static bool gMmioIpi = false;
@@ -685,6 +686,45 @@ void ArmCpu::dispatch (void *target, void *, void *, int)
   static_cast<ArmCpu *> (target)->interrupt ();
 }
 
+// One observation on the first real IPI after the timed lab request.
+// Report only success bits, counter configuration and deltas. No PMU writes.
+static void rothkoCoreCheck (unsigned cpu)
+{
+  if (__atomic_load_n (&armcpu_core_check[cpu], __ATOMIC_RELAXED)) return;
+  uint64_t dfr, hz, ctrl, enable, filter;
+  __asm__ volatile ("mrs %0, id_aa64dfr0_el1\n mrs %1, cntfrq_el0" : "=r" (dfr), "=r" (hz));
+  const unsigned pmu = (dfr >> 8) & 15;
+  uint64_t flags = (hz << 32) | (pmu << 8) | 0x80;
+  // Use a fixed non-dereferenced value. Do not retain the signed value.
+  const uint64_t test = 0x4000, modifier = cpu + 1;
+  uint64_t word = test, changed;
+  __asm__ volatile ("pacia %0, %2\n cmp %0, %3\n cset %1, ne\n autia %0, %2"
+                    : "+&r" (word), "=&r" (changed) : "r" (modifier), "r" (test) : "cc");
+  flags |= changed | (word == test ? 2 : 0);
+  uint64_t delta = 0;
+  if (pmu && pmu != 15) {
+    __asm__ volatile ("mrs %0, pmcr_el0\n mrs %1, pmcntenset_el0\n mrs %2, pmccfiltr_el0"
+                      : "=r" (ctrl), "=r" (enable), "=r" (filter));
+    if (ctrl & 1) flags |= 4;
+    if (enable & (1ULL << 31)) flags |= 8;
+    if (ctrl & 8) flags |= 16;
+    if (filter & (1ULL << 31)) flags |= 32;
+    if (ctrl & 64) flags |= 64;
+    if ((flags & 60) == 12) {
+      uint64_t before, after, t0, t1, n = 8192;
+      __asm__ volatile ("isb\n mrs %0, cntvct_el0\n mrs %1, pmccntr_el0\n"
+                        "1: subs %4, %4, #1\n b.ne 1b\n"
+                        "isb\n mrs %2, pmccntr_el0\n mrs %3, cntvct_el0"
+                        : "=&r" (t0), "=&r" (before), "=&r" (after), "=&r" (t1),
+                          "+r" (n) :: "cc", "memory");
+      if (t1 > t0 && t1 - t0 <= 0xffffffffULL)
+        delta = ((t1 - t0) << 32) | uint32_t (after - before);
+    }
+  }
+  armcpu_core_delta[cpu] = delta;
+  __atomic_store_n (&armcpu_core_check[cpu], flags, __ATOMIC_RELEASE);
+}
+
 void ArmCpu::interrupt (void)
 {
   unsigned drained=0;
@@ -750,6 +790,7 @@ void ArmCpu::interrupt (void)
       const uint64_t sample = (uint64_t (armcpu_core_sgi[cpu]) << 35) |
                               ((ctl & 7) << 32) | uint32_t (tval);
       __atomic_store_n (&armcpu_core_tick[cpu], sample, __ATOMIC_RELAXED);
+      if (__atomic_load_n (&armcpu_sample_tick, __ATOMIC_RELAXED) == 2) rothkoCoreCheck (cpu);
     }
     armcpu_irq_phase=6;
     __asm__ volatile ("msr icc_eoir1_el1, %0\n isb" :: "r" (id) : "memory");

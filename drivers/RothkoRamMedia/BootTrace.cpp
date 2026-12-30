@@ -268,6 +268,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "CPUS")) {
         static unsigned summaries;
         if (next(summaries) > 72) return 0;
+    } else if (same(kind, "CORECHECK")) {
+        static unsigned checks;
+        if (a >= 8 || next(checks) > 8) return 0;
     } else if (same(kind, "SMPTICK")) {
         static unsigned ticks[8];
         const unsigned cpu = (a >> 16) & 255;
@@ -342,7 +345,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned jobs;
         if (next(jobs) > 96) return 0;
 #endif
-    } else if (same(kind, "DSILIGHT")) {
+    } else if (same(kind, "DSILIGHT") || same(kind, "DSIWAIT")) {
         static unsigned lights;
         if (next(lights) > 32) return 0;
     } else if (same(kind, "MCPY") || same(kind, "MTAIL")) {

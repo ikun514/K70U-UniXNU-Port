@@ -361,12 +361,15 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
 #if defined(ROTHKO_LAB_BACKLIGHT)
         if (const unsigned op = __atomic_load_n(&pendingLight, __ATOMIC_ACQUIRE)) {
             unsigned header = 0, status = 0;
+            const auto lightStart = live.ticks();
             unsigned rc = setLight(live, op, header, status);
+            const auto lightTicks = live.ticks() - lightStart;
             stopped = rc >= 3;
             __atomic_store_n(&lightHeader, header, __ATOMIC_RELAXED);
             __atomic_store_n(&lightStatus, status, __ATOMIC_RELAXED);
             __atomic_store_n(&lightDetail, (lightLevel(op) << 8) | rc, __ATOMIC_RELEASE);
             rothkoTrace35("DSILIGHT", lightLevel(op), rc, status);
+            rothkoTrace35("DSIWAIT", lightLevel(op), rc, lightTicks);
             __atomic_store_n(&pendingLight, 0u, __ATOMIC_RELEASE);
         }
 #endif

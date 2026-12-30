@@ -1,6 +1,7 @@
 """Replay service diagnostics with no owner package or device identifiers."""
 import unittest
 
+from boot_trace import decode
 from window_summary import summary
 
 
@@ -12,6 +13,16 @@ def replay(*rows):
 
 
 class ServiceSummary(unittest.TestCase):
+    def test_core_sample(self):
+        def sample(flags):
+            raw = b"K70U-F44:UFSIN!\n" + b"[S]CORECHECK: 0x0 0x7 0x%x 0x%x\n" % (
+                (13000000 << 32) | (6 << 8) | flags, (130 << 32) | 20000)
+            return next(s for s in decode(raw) if s.startswith("CORECHECK "))
+        self.assertIn("cpu=7 signed_changed=1 authenticated=1", sample(0x8f))
+        self.assertIn("sample_mhz=2000.00", sample(0x8f))
+        for flags in (0x83, 0x87, 0x8b, 0x9f, 0xaf):
+            self.assertIn("sample_mhz=unknown", sample(flags))
+
     def test_launch_constraint(self):
         text = replay(("SSHLOAD", 3, 0, 5), ("SSHLOAD", 4, 1, 5),
                       ("SSHIMAGE", 4, 0, 22), ("SSHPOL", 22, 0, 2),

@@ -180,7 +180,10 @@ def refresh_inputs(staged, work):
     os.environ["ROTHKO_MEDIA_BUILDER"] = str(work / "trace-media" / "build.py")
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False, lab_transport_probe=False, lab_acm=False, live_acm=False, lab_g3=False, small_reads=False, ram_var_mib=128, lab_g4_x2=False, lab_ecm=False, lab_ip=False, lab_varstore=False, lab_meters=False, lab_gpueb=False, lab_gpu_id=False, lab_csf=None, lab_as0=False, lab_mcu=False, lab_compute=False, lab_gpu_hold=False, lab_display_ab=False, lab_ssh=None, lab_keys=False, lab_backlight=False, lab_low_log=False):
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False, lab_transport_probe=False, lab_acm=False, live_acm=False, lab_g3=False, small_reads=False, ram_var_mib=128, lab_g4_x2=False, lab_ecm=False, lab_ip=False, lab_varstore=False, lab_meters=False, lab_gpueb=False, lab_gpu_id=False, lab_csf=None, lab_as0=False, lab_mcu=False, lab_compute=False, lab_gpu_hold=False, lab_display_ab=False, lab_ssh=None, lab_keys=False, lab_backlight=False, lab_low_log=False, lab_core_sample=False):
+    if lab_core_sample:
+        require(lab_meters and fast_reset and graphics_seconds,
+                "--lab-core-sample needs timed lab meters")
     if lab_low_log:
         require(matching == "trust" and fast_reset and graphics_seconds and cpu_compositor,
                 "--lab-low-log needs the timed 24B156 owner CPU display")
@@ -335,6 +338,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                     shutil.copyfile(ROOT / "drivers/RothkoRamMedia/Ufs/VarStore.h", builder.parent / "VarStore.h")
                 if lab_meters:
                     flags.write("#define ROTHKO_LAB_METERS 1\n")
+                    if lab_core_sample:
+                        flags.write("#define ROTHKO_LAB_CORE_SAMPLE 1\n")
                     if lab_gpu_id:
                         flags.write("#define ROTHKO_LAB_GPU_ID 1\n")
                     if lab_csf:
@@ -528,6 +533,8 @@ if __name__ == "__main__":
     parser.add_argument("--lab-csf", type=Path, help="stage private K70U CSF 0.3 in RAM without starting the MCU")
     parser.add_argument("--lab-gpu-id", action="store_true", help="pair GPUEB power requests around one GPU identity sample")
     parser.add_argument("--lab-gpueb", action="store_true", help="MT6989 one-shot GPUEB status init, no power commands")
+    parser.add_argument("--lab-core-sample", action="store_true",
+                        help="sample PAC round trip and already-running PMU once per core")
     parser.add_argument("--lab-meters", action="store_true", help="read-only MT6989 lab telemetry on ECM")
     parser.add_argument("--lab-ip", action="store_true", help="lab ECM Ethernet via XNU ifnet")
     parser.add_argument("--lab-varstore", action="store_true",
@@ -585,4 +592,4 @@ if __name__ == "__main__":
     probe = args.probe_media or args.sync_os or args.sample_os or args.trace_wake or args.audit_media or args.trust_media
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
           args.appos_media, args.trace_boot, args.verified_media or args.g1_media or probe,
-          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe, args.focal_start, args.focal_hid, args.lab_transport_probe, args.lab_acm, args.live_acm, args.lab_g3, args.small_reads, args.ram_var_mib, args.lab_g4_x2, args.lab_ecm, args.lab_ip, args.lab_varstore, args.lab_meters, args.lab_gpueb, args.lab_gpu_id, args.lab_csf, args.lab_as0, args.lab_mcu, args.lab_compute, args.lab_gpu_hold, args.lab_display_ab, args.lab_ssh, args.lab_keys, args.lab_backlight, args.lab_low_log)
+          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe, args.focal_start, args.focal_hid, args.lab_transport_probe, args.lab_acm, args.live_acm, args.lab_g3, args.small_reads, args.ram_var_mib, args.lab_g4_x2, args.lab_ecm, args.lab_ip, args.lab_varstore, args.lab_meters, args.lab_gpueb, args.lab_gpu_id, args.lab_csf, args.lab_as0, args.lab_mcu, args.lab_compute, args.lab_gpu_hold, args.lab_display_ab, args.lab_ssh, args.lab_keys, args.lab_backlight, args.lab_low_log, args.lab_core_sample)

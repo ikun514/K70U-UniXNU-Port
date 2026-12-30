@@ -388,6 +388,9 @@ extern volatile uint32_t armcpu_core_sgi[8], armcpu_smp_conduit;
 #if defined(ROTHKO_LAB_METERS)
 extern volatile uint64_t armcpu_core_tick[8];
 extern volatile uint32_t armcpu_sample_tick;
+#if defined(ROTHKO_LAB_CORE_SAMPLE)
+extern volatile uint64_t armcpu_core_check[8], armcpu_core_delta[8];
+#endif
 #endif
 #if defined(ROTHKO_BOOT_FRAME)
 extern volatile uint32_t armcpu_smp_call[8], rothkoSecondaryHandoff[8][32];
@@ -549,7 +552,12 @@ extern "C" void rothkoServiceSnapshot(unsigned call)
     const unsigned wanted = armcpu_smp_requested;
     if (!wanted || wanted >= 8) return;
 #if defined(ROTHKO_LAB_METERS)
+#if defined(ROTHKO_LAB_CORE_SAMPLE)
+    static unsigned published;
+    __atomic_store_n(&armcpu_sample_tick, 2u, __ATOMIC_RELAXED);
+#else
     __atomic_store_n(&armcpu_sample_tick, 1u, __ATOMIC_RELAXED);
+#endif
 #endif
     for (unsigned i = 0; i <= wanted; ++i) {
         const uint64_t meta = (uint64_t(call) << 32) | (uint64_t(wanted + 1) << 24) |
@@ -558,6 +566,11 @@ extern "C" void rothkoServiceSnapshot(unsigned call)
                       __atomic_load_n(&armcpu_core_timer[i], __ATOMIC_RELAXED),
                       __atomic_load_n(&armcpu_core_sgi[i], __ATOMIC_RELAXED));
 #if defined(ROTHKO_LAB_METERS)
+#if defined(ROTHKO_LAB_CORE_SAMPLE)
+        const auto check = __atomic_load_n(&armcpu_core_check[i], __ATOMIC_ACQUIRE);
+        if (check && !(__atomic_fetch_or(&published, 1u << i, __ATOMIC_RELAXED) & (1u << i)))
+            rothkoTrace35("CORECHECK", i, check, armcpu_core_delta[i]);
+#endif
         const auto tick = __atomic_load_n(&armcpu_core_tick[i], __ATOMIC_RELAXED);
         if (tick >> 35) rothkoTrace35("SMPTICK", meta, tick, 0);
 #endif

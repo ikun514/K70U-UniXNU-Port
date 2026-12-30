@@ -107,7 +107,8 @@ FIELDS = {
     "MSEND": "pid seconds receiver depth limit msgid", "AKSPID": "pid event result",
     "AKSSTATE": "event selector result", "MSWAP": "pid check format",
     "FTPINS": "mux mode levels", "FTBUS": "step select gated",
-    "DSILIGHT": "level result intsta",
+    "DSILIGHT": "level result intsta", "DSIWAIT": "level result ticks",
+    "CORECHECK": "cpu flags counters",
     "KEYHID": "step result detail", "KEYSCAN": "polls mux volume_state",
     "KEYSEND": "mask error polls",
     "FTHID": "step result detail", "FTRX": "sample status header",
@@ -298,6 +299,19 @@ def decode(log):
             meta, start, elapsed = words
             yield (f"PIDSLOW call={meta >> 32} syscall={meta & 0xffffffff} "
                    f"begin_us={start} elapsed_us={elapsed} end_us={start+elapsed}")
+            continue
+        if kind == "CORECHECK":
+            cpu, flags, counters = words
+            hz, version = flags >> 32, (flags >> 8) & 15
+            ticks, cycles = counters >> 32, counters & 0xffffffff
+            valid = (flags & 0xbc) == 0x8c and 0 < version < 15
+            rate = "unknown"
+            if valid and hz and ticks and cycles:
+                rate = f"{cycles * hz / ticks / 1000000:.2f}"
+            yield (f"CORECHECK cpu={cpu} signed_changed={flags & 1} authenticated={flags >> 1 & 1} "
+                   f"pmuver={version} enabled={flags >> 2 & 1} cc_enabled={flags >> 3 & 1} "
+                   f"divider={flags >> 4 & 1} exclude_el1={flags >> 5 & 1} long={flags >> 6 & 1} "
+                   f"hz={hz} ticks={ticks} cycles={cycles} sample_mhz={rate}")
             continue
         if kind == "SMPTICK":
             meta, tick, _ = words
