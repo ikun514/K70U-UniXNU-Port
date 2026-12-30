@@ -15,6 +15,7 @@ extern "C" void rothkoPreview(const void *, uint64_t, unsigned);
 #if defined(ROTHKO_DISPLAY_AB)
 extern "C" uint64_t rothkoLaunchdTime();
 #endif
+extern "C" bool rothkoSampleCommit(unsigned);
 #define ROTHKO_SCANOUT 1
 #endif
 
@@ -280,6 +281,7 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
         return false;
     }
     unsigned state = 0, ink = 0;
+    const bool sample = rothkoSampleCommit(sequence + 1);
 #if defined(ROTHKO_DISPLAY_AB)
     static uint64_t previous;
     const bool legacy = sequence < 24 && !(sequence & 1);
@@ -307,9 +309,10 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
     if (copied) {
 #if defined(ROTHKO_DISPLAY_AB)
         secondDone = rothkoLaunchdTime();
-        if (!legacy)
+        if (!legacy && sample) ink = sourceInk(source, stride);
+#else
+        if (sample) ink = sourceInk(source, stride);
 #endif
-            ink = sourceInk(source, stride);
 #if defined(ROTHKO_DISPLAY_AB)
         counted = rothkoLaunchdTime();
         if (sequence < 2 || sequence == 16 || sequence == 17) {
@@ -340,7 +343,8 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
         submitted = rothkoLaunchdTime();
 #endif
     }
-    rothkoTrace35("MCOMMIT", ++sequence, ink, state);
+    ++sequence;
+    if (sample) rothkoTrace35("MCOMMIT", sequence, ink, state);
     if (state) {
         __atomic_store_n(&presented, sequence, __ATOMIC_RELEASE);
 #if defined(ROTHKO_LAB_ECM)

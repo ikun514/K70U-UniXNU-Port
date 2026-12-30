@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "The timed iPhone build stages a single RothkoRamMedia archive for the storage, display and HID sources. --lab-keys adds a second HID device. 0044 is gated on the owner SSH experiment.",
   "Add --lab-ip and --lab-varstore to the timed lab build. Both default off.",
   "The Windows lab client and composite settings are documented in docs/linux-build.md.",
   "Optional --lab-ecm requires live ACM and CPU display submission.",
@@ -193,6 +194,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46bi returned to Android A with a sealed panic trace before the display window. boot_trace.py decodes service launch and key events.",
   "The SSH host adapter adds no service, credentials or new trust material to the boot payload.",
   "Read the Mali firmware directory in memory. Keep the vendor image off the repository and outside boot payloads.",
   "The F46al host decodes storage counters separately from USB. The device retains the F44 boot layout.",
@@ -335,10 +337,10 @@ findings = [
 ]
 completion = ["Verify handoff and storage ownership before any hardware run."]
 limits = [
-  "No confirmed XNU display output or identified reset source for the F43b fallback.",
+  "The F43b fallback source remains unknown. Later N12 output is verified in F46ah, F46aj and F46bh.",
 ]
 next_action = [
-  "Correlate the last PID 1 records with elapsed time and reset evidence while retaining the same firmware.",
+  "Confirm the timed reset trailer after the corrected owner service probe.",
 ]
 evidence = [
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ccddbef8e19cf83d7e9c72ddc39f664bfe9c838d", result = "K70U-F46al/boot.lab.bin. USB IP plus ECM and ACM active alongside the same boot authentication. Returned to Android A."},
@@ -517,6 +519,7 @@ inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
 findings = [
+  "F46al passed two 300 s windows. F46bg CPU7 had an unexpired timer with SGI progress. F46bh passed all eight cores over 120 s.",
   "check_smp.py reports the last two counter deltas per CPU, preserving the final adjacent snapshot check for both timer and SGI.",
   "Invalidate only the local 128-byte handoff slot at the first cached phase after MMU activation. Keep the original reset affinity as evidence.",
   "Capture the waiting CPU and advisory owner at a fatal ticket timeout only. Backtrace the waiting thread.",
@@ -535,9 +538,11 @@ findings = [
   "F19 returned from vfsinit and IOKitBSDInit. IOFindBSDRoot reached RDARGS and RDWAIT with IOMedia. No root selection, mount or launchd. Separate security service waits remain.", "F18 default platform registration ran configuration workers. CPUWAK CPUGOT PERFOK BSDINI IOTIME MATCHW UNLOCK VFSINI. The 4080-byte pmsg reached its trace limit. No proof of accelerator availability or root mount.", "F18 with kernel 283db29 retains default platform registration for the first time since the typed notification fix. Host emulation verified argument zero and 41 markers including configuration worker and BSD calls.", "F17 observed an IOAESAccelerator wait after boot CPU registration.", "F16 reached an unbounded IOKit matching wait during top-level publication.", "F15 completed typed notification delivery and boot CPU registration. Eight probes do not imply eight running cores.", "F15 host build with the 283db29 callback: 93503488-byte strict fileset, 37 emulated call sites, no change to display or storage.", "F14 observed a kernel exception after PLATPM in platform expert startup.", "F13 reached the candidate start call during synchronous matching.", "F12 entered the CPU registration wait in kperf_init_early.", "F11 reached VMLIM! after initiating IOKit service matching.", "F10 reached the __PRELINK_TEXT mapping update in arm_vm_prot_finalize.", "F09 reached machine_lockdown after OSKextRemoveKextBootstrap.", "F08 completed PE_init_iokit and initialize_screen after adding AAPL,phandle.", "F07 reached IRQMAP 16. The GIC node has phandle but lacks AAPL,phandle.", "F06 completed IOLibInit and reached IODeviceTreeAlloc.", "F05 entered kernel_bootstrap_thread and reached the call to PE_init_iokit.", "F04 passed arm_vm_init, established an XNU IO mapping and reached the kernel_bootstrap branch after machine_conf.", "F03 entered high-VA arm_init, completed cpu_init and reached the arm_vm_init call site.", "F02 reached the physical XNU stack and table checkpoints after the loader handoff.", "BootCpuData, first thread and the configured 13 MHz time base were checked immediately after rtclock_early_init. b1720b host readback from topology_info and the early clock reports eight configured CPUs, two clusters, boot CPU zero and a 13 MHz platform timebase. Android reports arch_timer on GICv3 INTID 27. K70U ArmCpu uses ArmCpuStartupPolicy.h and omits obsolete framebuffer markers. The shared ArmDTPlatform is linked. The host test checks the device CPU affinities, GICv3, PSCI and 13 MHz timer settings. Android measured advancing 13 MHz counters on all eight CPUs across two runs. CPU 7 required a targeted sample while awake. The matching vendor base DTB maps node names to the same eight reg values used by the generated ADT.",
 ]
 completion = ["Capture eight CPU starts and timer interrupts on the candidate."]
-limits = ["All eight CPUs verified for 80 seconds. First 300 s window completed with a CPU6 reset affinity discrepancy. No frequency or thermal control."]
+limits = [
+  "Some boots failed the final timer, SGI or handoff checks. No verified frequency or thermal control.",
+]
 next_action = [
-  "Trace CPU6 reset affinity across MMU activation and verify the 300 s handoff and interrupt counters.",
+  "Distinguish a pending deadline and an idle IPI target from a missed interrupt using per-core progress during a sustained workload.",
 ]
 evidence = [
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "e5c5a1c1a58ed485c100a0ed2ed9e6e4e6030ee3", result = "K70U-F46bg/boot.lab.bin. Eight CPUs reached step 7 in 29 snapshots. Strict SMP check failed on two equal final CPU7 timer counts. SGIs advanced by 17 with timer enabled and deadline pending."},
@@ -601,6 +606,7 @@ configuration = [
 ]
 procedure = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
 findings = [
+  "F46bh and F46bi report max_bytes=2617245696 (2496 MiB). --lab-dram-12g changes the DRAM description only.",
   "A 1024 MiB sparse Data volume uses a 2 MiB index plus installed 4 KiB blocks and allocator overhead.",
   "The optional 512 MiB Data volume needs a 1 MiB table plus installed blocks and allocator overhead. Blocks remain allocated until device teardown.",
   "The 256 MiB Data experiment allocates 128 MiB more kernel memory for the independent volatile container.",
@@ -621,9 +627,11 @@ findings = [
   "F19 returned from vfsinit and IOKitBSDInit. IOFindBSDRoot reached RDARGS and RDWAIT with IOMedia. No root selection, mount or launchd. Separate security service waits remain.", "F18 default platform registration ran configuration workers. CPUWAK CPUGOT PERFOK BSDINI IOTIME MATCHW UNLOCK VFSINI. The 4080-byte pmsg reached its trace limit. No proof of accelerator availability or root mount.", "F17 observed an IOAESAccelerator wait after boot CPU registration.", "F16 reached an unbounded IOKit matching wait during top-level publication.", "F15 completed typed notification delivery and boot CPU registration. Eight probes do not imply eight running cores.", "F15 host build with the 283db29 callback: 93503488-byte strict fileset, 37 emulated call sites, no change to display or storage.", "F14 observed a kernel exception after PLATPM in platform expert startup.", "F13 reached the candidate start call during synchronous matching.", "F12 entered the CPU registration wait in kperf_init_early.", "F11 reached VMLIM! after initiating IOKit service matching.", "F10 reached the __PRELINK_TEXT mapping update in arm_vm_prot_finalize.", "F05 entered kernel_bootstrap_thread and reached the call to PE_init_iokit.", "F04 passed arm_vm_init, established an XNU IO mapping and reached the kernel_bootstrap branch after machine_conf.", "F03 entered high-VA arm_init, completed cpu_init and reached the arm_vm_init call site.", "F02 host emulation resolved both startup mappings through the generated L1 and L2 tables. The physical pmsg address has no bootstrap identity mapping.", "F02 reached the physical XNU stack and table checkpoints after the loader handoff.", "The separate return probe used a 24 MiB bootstrap mapping. The b1720b return checks the virtual CPU entry and initial thread pointers, and restores the incoming CONTEXTIDR_EL1 before Linux. XnuPrelink 0ac4483 layout.validate accepted a 0x592c000 fileset layout at 4 KiB. This exceeds the 24 MiB native-only carrier window. K70U-b17207/boot.lab.bin returned P:087bc001. The full 0x480-byte BootArgs copy and both PE and SecureDT bounds agree. The c94ea72 threaded starts adapter lets XNU perform its own early rebases and structor setup. The boot_args copy and SecureDT bounds match on host. K70U-b17206/boot.lab.bin returned N:07e53ff1. x29 and SCTLR.M match the EL1t frame. The exception pair returned on the expected SP_EL1. b17206 host trace reaches the arm_init frame with native SCTLR.M/C enabled and the EL1t vector prefix. K70U b17205 boot_b logged S:56007205 after a high EL1h SVC, exception return and descriptor checks. The active A system recovered. K70U b17204 boot_b returned H:07000681 after XNU configured TCR, TTBR0, TTBR1 and MAIR. The diagnostic shim enabled translation and executed at a high VA. Redmi K70 Ultra b17203 boot_b recorded T:43a00601 after checking both roots and 12 pairs of bootstrap descriptors. A recovered. The original input held just 11 whole blocks. The b17203 host probe now checks 34 pages and two 12-block maps before TCR_EL1. The 12 GiB live FDT pstore reservation and ramoops boot arguments match the reserved firmware range. The inferred pmsg range is 0x480f0000 through 0x4816ffff. The rooted Android A boot reports 12 GiB. The revised system ranges do not intersect the 57 fixed reservations. Dynamic allocations remain unverified. The native build uses 4 KiB CPU pages. Android reports 4 KiB pages. The device exposes reservation names but not their ranges to the shell. Static RAM ranges span 1 GiB in the vendor DTB and 7 GiB in the public DTS. Neither qualifies the upstream 24 GB layout. PlaceImage used 23.75 MiB in a synthetic 256 MiB window. Two static low memory ranges have sufficient space before firmware allocations.",
 ]
 completion = ["Reconcile all CPU and DMA mappings without overlap."]
-limits = ["The 256 MiB window is insufficient to infer full RAM availability. The inherited 24 GiB ranges conflict with the 12 GiB target."]
+limits = [
+  "The 2560 MiB DarwinBoot span and its excluded memory remain separate from the 12 GiB hardware extent.",
+]
 next_action = [
-  "Measure resident memory and DMA allocations during dyld cache loading.",
+  "Reconcile firmware reservations, usable extents and CPU and DMA mappings before expanding the handoff.",
 ]
 evidence = [
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. 231280 of 262144 blocks installed on sparse volatile Data, 903.44 MiB."},
@@ -678,6 +686,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46bi reopened Data at XID 4871. The combined media archive now skips the RGB count for dropped display records. Storage I/O and Data bounds are unchanged.",
   "F46ap allows the normal finite link and renewal budget with missing DBGC signature only on the verified first B attempt with matching watchdog state. Retained writes and CRC reset remain disabled in that case.",
   "ECM boot diagnostics can start on the validated B pilot even if retained pmsg cannot be appended. F46an and F46ao retained the earlier link and watchdog conditions.",
   "The ECM data query replays the latest VST and RAMVAR counters without issuing UFS I/O.",
@@ -834,10 +843,10 @@ findings = [
 ]
 completion = ["Establish a verified read-only path and identify the matching root volume."]
 limits = [
-  "The verified path covers read-only OS and SystemOS on this lab device. F44b confirmed the shared-region mapping. Writable /private/var has no runtime confirmation.",
+  "Persistent 2 GiB Data is verified on the reserved lab extent. A recurring LBA 1 transport error remains.",
 ]
 next_action = [
-  "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
+  "Characterize LBA 1 error 0x60102 and correlate future storage failures with page-ins.",
 ]
 evidence = [
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "087f70eb9bca3ba30ec3f83c073e6a3c24d500fa", result = "K70U-F46bh/boot.lab.bin. Data reopened, 13 valid checkpoints and newest XID 4870. No NOSPACE. One LBA 1 UFSERR."},
@@ -1042,6 +1051,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46bh recorded 47 consecutive intervals at a median 128.381 ms. Subsequent source changes count RGB on frames 1 through 48 and every 128th through 16384. Host trace replay passed.",
   "Android lcd-backlight reports mode 4 and a hardware brightness range of 1 through 16383. No direct panel write tested.",
   "FT3683 grid now reaches both endpoints of the 1220 by 2712 panel without scaling interior positions.",
   "Sample the held BGRA source of a successful commit at half resolution for an opt-in USB preview.",
@@ -1158,9 +1168,11 @@ findings = [
 ]
 completion = ["Demonstrate sustained updates at native resolution."]
 limits = [
-  "F46p readbacks agree but do not establish hit testing. Display clients encountered late page-in failures.",
+  "CPU composition. Submission intervals do not establish scanout rate or input latency. The reduced sampling cost is unmeasured on device.",
 ]
-next_action = ["Correlate physical contact reports with frame commits and a visible menu or page change."]
+next_action = [
+  "Measure actual DSI completion and touch-to-display latency independently.",
+]
 evidence = [
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "e5c5a1c1a58ed485c100a0ed2ed9e6e4e6030ee3", result = "K70U-F46bg/boot.lab.bin. Both starting pages measured Attr 0x44. Steady direct intervals fell from 240.811 to 133.616 ms across boots. Four matching readbacks. Pulse 5 does not prove panel completion."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "794de6d7f9bf82caa805459bbd5b8fd5a8aa08de", result = "K70U-F46aq/boot.lab.bin. 33 observed nonblack commits. Five readbacks agree. Final preview has status bar and home indicator over black."},
@@ -1290,11 +1302,26 @@ evidence = [
 id = "input"
 status = "device-verified"
 components = ["NativeHidInput", "GoodixBerlin9916K"]
-paths = ["scripts/entry/key_inventory.py", "drivers/NativeHidInput/**", "kits/rothko/InputProbe.cpp", "kits/rothko/GoodixConfig.h", "kits/rothko/FocalTechReport.h", "kits/rothko/test_focaltech.cpp", "kits/rothko/FocalTechSPI.h", "kits/rothko/test_focal_spi.cpp", "kits/rothko/FocalTechStream.h", "kits/rothko/test_focal_stream.cpp", "drivers/RothkoRamMedia/RothkoTouch.cpp"]
+paths = [
+  "scripts/entry/key_inventory.py",
+  "drivers/NativeHidInput/**",
+  "kits/rothko/InputProbe.cpp",
+  "kits/rothko/GoodixConfig.h",
+  "kits/rothko/FocalTechReport.h",
+  "kits/rothko/test_focaltech.cpp",
+  "kits/rothko/FocalTechSPI.h",
+  "kits/rothko/test_focal_spi.cpp",
+  "kits/rothko/FocalTechStream.h",
+  "kits/rothko/test_focal_stream.cpp",
+  "drivers/RothkoRamMedia/RothkoTouch.cpp",
+  "kits/rothko/BoardKeys.h",
+  "kits/rothko/test_keys.cpp",
+]
 inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Optional --focal-probe --focal-start --focal-hid on N12 36. Only submit after IOHID binding and a valid SPI frame."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
+  "F46ah and F46aj had owner-confirmed touch response. MT6363 edges and GPIO196/KPCOL0 deduplication passed host tests. F46bi stopped before HID registration.",
   "Live Android FDT and input capability bits agree. MT6363 SID4 maps power to 116 and home to volume down (114). GPIO196 active low and keypad slot 0 both advertise volume up (115). XNU key edges still need verification.",
   "Host replay of 136 F46n pairs changed three X values (mean absolute error 11.9 to 8.0 pixels for those three). No changed Y samples. Map only the outer tenth of a cell to reach HID endpoints. Physical edge verification pending.",
   "The operator confirmed visible response to real touch on F46ah with 486 or more reports.",
@@ -1316,8 +1343,12 @@ findings = [
   "No matching IOHIDDevice, IOHIDEventService or AppleMultitouchDevice. Android reports focaltech_ts.",
   "Android reports SPI6 on GICv3 INTID 303 and FocalTech on mtk-eint 4. Android binds focaltech_ts on spi6.0 with ten slots. DTBO specifies 100 units per pixel and a 15 MHz SPI ceiling. The legacy Goodix initialization is unsuitable for this unit. Input remains disabled."]
 completion = ["Verify UI hit targets and key wake across lock cycles."]
-limits = ["Single finger only. F46p includes a user client and physical reports during commits. No clear menu or page response. Edge gestures and wet-screen behavior remain unverified."]
-next_action = ["Test a physical tap on a visible button and an upward swipe during continuous commits. Check event service clients and dispatch if HID succeeds without a visible response."]
+limits = [
+  "Single finger with visible lag. Edge accuracy, physical keys and wake remain unverified.",
+]
+next_action = [
+  "Verify key registration and one press/release pair per physical key, then check edge gestures.",
+]
 evidence = [
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. Operator confirmed response with obvious lag. FTSCAN 10000/9723/309. 34 down and 34 up samples without reported errors."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. FTHID result 15 and FTSCAN 10000/9960/0. Incomplete read at sample 1024, later matrix samples recovered. Interaction not established."},
@@ -1352,6 +1383,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. Display composition still uses the CPU."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "F46ba verified CSF handshaking. F46bb and F46bh executed a fixed Valhall store and observed the sync value. The rendered-frame completion criterion remains open.",
   "Host replay reserves a fixed compute ring, read-only executable shader and separate writable result page in 933888 bytes. Submission and readback pending. MCUSTEP emits bounded ACM and retained markers around L2, AS0, cache and MCU operations. The host GPUEB transport test checks the eight-word status request and the K70U receive offset. Optional --lab-gpueb initializes status in the first 16 KiB of GPUEB_SHARED. --lab-gpu-id pairs firmware power and optional runtime-active requests around one guarded identity sample.",
   "gpuas0 and gpusmmu report cached translation state with no table pointer export. After a successful active identity read, gpupresent and gpummu expose cached hardware masks and address-space capabilities. The gpuid masks show READY, while gpustatus reports shader_present. The GPUEB inventory resolves named IPI offsets from the live FDT. The gpueb query exposes only GPR13 presence, stability and GPUFREQ channel status bits.",
   "BoardMeters checks MFG0 and MFG1 power plus EMI and RPC isolation before any optional core identity read. Only the opt-in trial requests firmware power.",
@@ -1361,8 +1393,12 @@ findings = [
   "No AGXAccelerator, AGXDevice, IOGPU or IOAccelerator match across ten snapshots.",
   "The archived boot_logo helper draws through the inherited framebuffer. Its output does not establish GPU acceleration.", "F17 models bounded matching labels after TOPLST on 24 emulated sites. The F15 drivers and hardware policy remain unchanged.", "F16 host check passed 40 top-level publication and wait markers with the F15 kernel. No peripheral or storage changes.", "F15 host build with the 283db29 callback: 93503488-byte strict fileset, 37 emulated call sites, no change to display or storage.", "The b1720a controller observation adds no MMIO stores and submits no GPU commands. b17209 preserves display routing and uses no GPU work. Only the existing display mutex and DSI START can be written. d02 only changes the DRM handoff condition. No GPU work is submitted. d01 uses DRM dumb buffers without GPU command submission. b17208 boot_logo.c uses CPU stores to boot display RAM only. It does not start the GPU or use the compositor. No native GPU driver selected."]
 completion = ["Verify a rendered frame with independent completion evidence."]
-limits = ["F46ax confirms AS0 binding and restoration. GPU reads of the staged memory, CSF execution and hardware rendering remain unverified."]
-next_action = ["Check MCU startup, PING response, halt and L2 shutdown on the staged CSF allocation."]
+limits = [
+  "F46bc lost USB after requesting runtime idle. Later runs retained GPUEB references until reset. No GPU-composited IOSurface or Metal rendering yet.",
+]
+next_action = [
+  "Establish repeatable offscreen output and completion fences. Isolate GPUEB idle and recovery before runtime power cycling.",
+]
 evidence = [
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "d06e71057fceefa63e38ce4d43ee4471be94f28b", result = "K70U-F46bf/boot.lab.bin. Fixed Valhall write and independent sync verified at 81.897 s. GPUEB references held until reset."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "639b1278396b0ca53dbb25f2ce1a0b95dc42ca57", result = "K70U-F46be/boot.lab.bin. CSF 3.6 fixed store, independent sync 1 and extract 168 confirmed before the CPU display comparison."},
@@ -1389,11 +1425,25 @@ evidence = [
 id = "network"
 status = "device-verified"
 components = ["RothkoRamMedia"]
-paths = ["dts/rothko.dts", "proprietary-files.txt", "drivers/RothkoRamMedia/Ufs/Mtu3*.h", "drivers/RothkoRamMedia/Ufs/LabLog.cpp", "drivers/RothkoRamMedia/Test/ecm.cpp", "drivers/RothkoRamMedia/Test/test_usb_debug.py", "scripts/entry/usb_debug.py", "scripts/entry/usb_ssh.py", "drivers/RothkoRamMedia/Test/test_usb_ssh.py", "kits/rothko/ssh/**"]
+paths = [
+  "dts/rothko.dts",
+  "proprietary-files.txt",
+  "drivers/RothkoRamMedia/Ufs/Mtu3*.h",
+  "drivers/RothkoRamMedia/Ufs/LabLog.cpp",
+  "drivers/RothkoRamMedia/Test/ecm.cpp",
+  "drivers/RothkoRamMedia/Test/test_usb_debug.py",
+  "scripts/entry/usb_debug.py",
+  "scripts/entry/usb_ssh.py",
+  "drivers/RothkoRamMedia/Test/test_usb_ssh.py",
+  "kits/rothko/ssh/**",
+  "kits/rothko/ssh/**",
+  "scripts/entry/usb_ssh.py",
+]
 inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controller"]
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "USB IPv4, diagnostic commands and screenshots work. F46bh returned five TCP resets on port 2222. F46bi failed in the launch probe.",
   "An OpenSSH ProxyCommand carries a single TCP stream over kue0. Synthetic handshake and data tests passed. The real device returned a TCP reset on the SSH endpoint. No device-side SSH login yet.",
   "WinUSB ipcheck sends ARP and ICMP with 32, 900 and 1472 byte payloads to kue0. Console is a local diagnostic client.",
   "Use the BSD kpi_interface compile record for the new kue0 XNU Ethernet path. It multiplexes ARP and IPv4 alongside the private screenshot and status frames.","No radio service selected.", "F46al enables XNU IPv4 separately from private Ethernet diagnostics. There is no shell."]
@@ -1407,8 +1457,12 @@ evidence = [
   {kind = "source", reference = "drivers/RothkoRamMedia/Ufs/Mtu3Ecm.h", result = "Private EtherType 0x88B5 with three fixed messages on EP4."},
 ]
 completion = ["Demonstrate bidirectional ECM diagnostics and capture a submitted frame.", "Demonstrate stable Wi-Fi association and Bluetooth discovery independently."]
-limits = ["Private USB lab link only. Wi-Fi and Bluetooth remain planned."]
-next_action = ["Evaluate IP transport and an authenticated SSH service separately."]
+limits = [
+  "Private USB only. SSH login, Wi-Fi and Bluetooth remain unverified.",
+]
+next_action = [
+  "Confirm the corrected launch probe and identify the first failure before attempting mobile login.",
+]
 
 [[area]]
 id = "cellular"
@@ -1473,6 +1527,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The iPhone Linux builder selects the lab archive and optional HID and USB owner inputs. F46bi passed strict prelink. The default package.sh path is still unavailable.",
   "Include 0041 to preserve existing Data directories and DarwinDirectory recordStore when reopening the same provider.",
   "Stage Mtu3Ecm.h only in the live lab composite profile.",
   "The G4 experiment includes the existing verified G3 path and the timed transport probe.",
@@ -1797,6 +1852,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "F46bi matched the faulting instruction to copyinstr + 0x38 in the SSH probe. a3890e2 supplied the length output. Patch replay passed, pending device verification.",
   "SMPTICK records the local timer state at the latest IPI for each core.",
   "The WinUSB client supports a bounded read timeout for interleaving synchronous USB reads and writes.",
   "csf_inventory.py reports CSF section spans from private input without exporting firmware contents.",

@@ -170,7 +170,13 @@ int main() {
     rothkoTrace35("MCPY", 3, (100ULL<<32)|400, 50);
     rothkoTrace35("MTAIL", 3, 820, 4);
     rothkoTrace35("MREAD", 1, 200, 0);
+    for (unsigned i = 0; i <= 16512; ++i)
+        assert(rothkoSampleCommit(i) == ((i >= 1 && i <= 48) ||
+                                        (i >= 128 && i <= 16384 && i % 128 == 0)));
     rothkoTrace35("MCOMMIT", 1, 200, 5);
+    rothkoTrace35("MCOMMIT", 49, 201, 5);
+    rothkoTrace35("MCOMMIT", 128, 202, 5);
+    rothkoTrace35("MCOMMIT", 16512, 203, 5);
     rothkoTrace35("APPMAP", 65, 0x0c0804ff00bb44ffULL, 0x307);
     rothkoTrace35("APPSTART", 20, 210, 372);
     rothkoTrace35("CHILD", 210, 9, (10ULL << 32) | 0x8badf00d);
@@ -760,6 +766,8 @@ def run(compiler):
         assert "MTAIL sequence=1 legacy=1 gap_us=0 check_us=820 tail_us=4" in lines
         assert "MREAD sequence=1 nonblack=200 different=0" in lines
         assert "MCOMMIT sequence=1 nonblack=200 pulse=5 us32=1234" in lines
+        assert "MCOMMIT sequence=128 nonblack=202 pulse=5 us32=1234" in lines
+        assert sum(line.startswith("MCOMMIT ") for line in lines) == 2
         assert "APPMAP pid=65 mair=0x0c0804ff00bb44ff dram=1 managed=1 page_wimg=0x7" in lines
         assert "MAIR mair=0x0c0804ff00bb44ff" in lines
         assert "APPSTART role=Setup pid=210 syscall=372 us32=1234" in lines

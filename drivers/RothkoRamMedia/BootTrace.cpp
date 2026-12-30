@@ -87,6 +87,13 @@ extern "C" bool native_aks_state_enabled()
 }
 #endif
 
+// One producer increments the sequence under the display copy lock.
+// Share the sampling decision so dropped records cost no full RGB pass.
+extern "C" bool rothkoSampleCommit(unsigned sequence)
+{
+    return sequence && (sequence <= 48 || (!(sequence % 128) && sequence <= 16384));
+}
+
 extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 {
     unsigned ticket = 0;
@@ -357,13 +364,14 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned sends, openers;
         if (next(same(kind, "MSEND") ? sends : openers) > 48) return 0;
     } else if (same(kind, "MOBILE") || same(kind, "MCLIENT") || same(kind, "AKSSTATE") ||
-               same(kind, "MSWAP") || same(kind, "MCOMMIT")) {
-        static unsigned init, clients, aks, swaps, commits;
+               same(kind, "MSWAP")) {
+        static unsigned init, clients, aks, swaps;
         unsigned &budget = same(kind, "MOBILE") ? init : same(kind, "MCLIENT") ? clients :
-            same(kind, "AKSSTATE") ? aks : same(kind, "MSWAP") ? swaps : commits;
-        const unsigned n = next(budget);
-        if (n > 48 && (!same(kind, "MCOMMIT") || n % 128 || n > 16384)) return 0;
-        if (same(kind, "MCOMMIT")) ticket = static_cast<unsigned>(rothkoTraceUsec());
+            same(kind, "AKSSTATE") ? aks : swaps;
+        if (next(budget) > 48) return 0;
+    } else if (same(kind, "MCOMMIT")) {
+        if (!rothkoSampleCommit(unsigned(a))) return 0;
+        ticket = static_cast<unsigned>(rothkoTraceUsec());
     } else if (same(kind, "APPFAULT") || same(kind, "APPATTR") || same(kind, "APPTRAP") || same(kind, "APPESR") ||
                same(kind, "APPSTACK") || same(kind, "APPFRAME")) {
         static unsigned traps;
