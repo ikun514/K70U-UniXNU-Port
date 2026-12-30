@@ -664,7 +664,7 @@ evidence = [
 id = "storage"
 status = "device-verified"
 components = ["SoftwareAES", "RamBlock", "AppleKeyStoreState", "VerifiedRoot", "NativeMtkUfs", "NativeAES", "NativeRamBlock", "RothkoRamMedia"]
-paths = ["drivers/RothkoRamMedia/**", "experiments/f27-f34/f34-final/**", "scripts/entry/stage_verified.py", "patches/xnu/ios27/0003-optional-appos-media.patch", "scripts/build-iphone-linux.py", "scripts/entry/fileset_volume.py", "drivers/NativeMtkUfs/**", "drivers/NativeAES/**", "drivers/NativeRamBlock/**", "drivers/NativeKeyStoreEvents/**", "board.toml", "package/**"]
+paths = ["drivers/RothkoRamMedia/**", "experiments/f27-f34/f34-final/**", "scripts/entry/stage_verified.py", "scripts/entry/check_varstore.py", "patches/xnu/ios27/0003-optional-appos-media.patch", "scripts/build-iphone-linux.py", "scripts/entry/fileset_volume.py", "drivers/NativeMtkUfs/**", "drivers/NativeAES/**", "drivers/NativeRamBlock/**", "drivers/NativeKeyStoreEvents/**", "board.toml", "package/**"]
 inputs = ["UFS4 controller, root volume and read-only policy"]
 configuration = [
   "The lab device uses a dedicated unixnu partition (sdc93), with OS and SystemOS over read-only UFS and AppOS in RAM. The signed policy bundle begins at offset 16128 MiB in unixnu.",
@@ -676,6 +676,7 @@ procedure = [
 ]
 findings = [
   "The USB transport host test under RothkoRamMedia/Test is independent of persistent storage and does not access a phone.",
+  "The Android A metadata verifier limits reads to the provisioning marker and Data extent. Synthetic APFS descriptor rings exercise wraparound, foreign UUIDs, corruption and short reads.",
   "Fixed sdc93 APFS at [17409,19457) MiB with a separate 4 KiB provisioning record at 17408 MiB.",
   "Build the network sibling with BSD types and keep the UFS engine on its existing ABI. Opt-in 2 GiB APFS varstore inside sdc93. Provision only a zero extent, verify each seed page then publish a marker. Bounds checked FUA writes, no raw LU or unmap. Host CDB tests cover all 524288 start blocks.",
   "Check both connected lane counts, host and peer gear limits before G4 Rate A x2. Host tests cover promotion, single-lane retention and stale readback.",
@@ -832,6 +833,7 @@ next_action = [
   "Identify missing executables and Data dependencies during child startup. Verify service readiness separately from successful spawn calls.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 1176", revision = "ccddbef8e19cf83d7e9c72ddc39f664bfe9c838d", result = "K70U-F46al/boot.lab.bin. Reboot without flashing. Validated 13 checkpoints, newest xid advanced to 1295. No pmsg to verify mount status."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "ccddbef8e19cf83d7e9c72ddc39f664bfe9c838d", result = "K70U-F46al/boot.lab.bin. Provisioned sdc93 Data only within the reserved extent. Mounted 2 GiB with 197 directories. Post-reset checks found 13 valid NXSB checkpoints through xid 1176."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "00a6b38589540ea9aadfead37e74548db7af4a08", result = "K70U-F46ak/boot.lab.bin. G4 x2 policy read 690.23 MiB/s. Peak 235343 of 262144 sparse blocks. No NOSPACE. One early GPT LBA 1 status 0x60102."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "d2e827c966a7dba9f8940f6292929f4434ff9a5d", result = "K70U-F46aj/boot.lab.bin. G4 Rate A x2, 691.51 MiB/s policy read. Peak 929.60 MiB of sparse backing. No ENOSPC observed."},

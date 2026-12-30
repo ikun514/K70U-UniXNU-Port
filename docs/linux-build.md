@@ -638,6 +638,8 @@ ipcheck 要求收到对应 ARP 响应，再验证 32、900、1472 字节 ICMP �
 
 用 boot_trace.py 查看 VARSTORE。VST=1 为首次建卷，VST=2 为重开，VRD、VWR 是累计读写块数，包含首次初始化，VFL 为打开失败。status 的 pages 只统计易失卷驻留页，在此模式下为零。验收需要跨重启观察 VST=2、VARMNT 成功、RAMVAR 完成及用户进程恢复。定时复位可能丢失尚在文件系统缓存中的修改。
 
+回到 Android A 后运行 `python scripts/entry/check_varstore.py`。工具只读 sdc93 的初始化标记、容器头与描述符环。记录最大事务号，下一次回 A 后用 `python scripts/entry/check_varstore.py --after 1176` 比较，参数换成上次实测值。校验覆盖 Fletcher 校验和、容器 UUID 和几何参数。事务号增加只能确认有新检查点落盘，需结合上述挂载记录和具体设置的读回确认持久化范围。离线测试见 `python drivers/RothkoRamMedia/Test/test_varstore.py`。
+
 ### MT6989 GPU 与板级设备清单
 
 在 Android A 读取设备树和驱动公开的设备属性。`python scripts/entry/csf_inventory.py FILE` 可在主机解析自有的 mali_csffw.bin，也可把二进制输入直接送入标准输入并将 FILE 换成 `-`。工具仅输出记录和虚拟地址范围。格式参考 [Linux Panthor 固件读取器](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/panthor/panthor_fw.c)。不要将固件或设备树原始副本加入仓库。

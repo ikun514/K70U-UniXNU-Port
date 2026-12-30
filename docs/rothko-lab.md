@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46al](#f46al-usb-ipv4-与持久-data-首次建卷)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46al 重启](#f46al-重启后的检查点)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1430,3 +1430,9 @@ ccddbef，K70U-F46al/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - 实测 sdc93 起点为 LU2 的 123907840 号 4 KiB 块，SHNGROOT 两卷终点为 16121 MiB。机内策略保留在 16128 MiB。Android A 对 [17408,19457) MiB 分段只读校验，结果均为全零。驱动复查空卷后初始化，VST=1，VARMNT error=0，RAMVAR stage=8，197 个目录。VRD=552567，VWR=353811，均为累计 4 KiB 传输块数。未见 NOSPACE。回 A 后标记、NXSB、容量与容器 UUID 正确，13 个通过 Fletcher 校验的 NXSB 检查点中最大事务号为 1176。
 - 8 核 G4 x2，策略读取 689.91 MiB/s。窗口 300.100844 秒，65 组快照通过严格 SMP 检查，CRC 正确。ACTIVE 最大间隔 12.289 秒。启动第 247.196 秒出现非黑帧，33 次非黑提交，5 次 MREAD 一致。Setup PID 423 在窗口第 150.275 秒启动，300 秒仍存活。FTHID result=15，未实触。
 - 未见 KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、UTPEND。早期 GPT LBA 1 一次 UFSERR 0x60102。回到 Android A，boot_b 散列匹配。
+
+### F46al 重启后的检查点
+
+ccddbef，K70U-F46al/boot.lab.bin。回读确认 boot_b 与首次建卷的签名镜像一致，复用原槽，未刷写。ADB 于第 635 秒恢复，Android A 在第 647 秒就绪。未观察到 ACM 或 ECM，回 A 时没有 pmsg，console 中没有 K70U 或 XNU 标记。无法确认最远启动阶段和复位原因。
+
+`python scripts/entry/check_varstore.py --after 1176` 只读核对标记、容器头和 UUID，通过校验的检查点仍有 13 个，最大事务号从 1176 升至 1295。说明有新事务落盘。本轮缺少 VST、挂载和用户进程记录，尚未证明具体设置保留。
