@@ -10,7 +10,7 @@ def summary(data):
     if len(START.findall(data)) != 1:
         raise ValueError("expected one boot")
     tags = "K70PAN K70DAT KSTATE APPFAULT APPTRAP VMERR VRERR BIOERR UFSERR UTPEND".split()
-    wanted = set(tags + "RESET WINDOW ACTIVE MCOMMIT MREAD APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
+    wanted = set(tags + "RESET WINDOW ACTIVE VARPAGES NOSPACE MCOMMIT MREAD APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
     rows = defaultdict(list)
     for line in decode(data):
         tag, _, rest = line.partition(" ")
@@ -40,6 +40,18 @@ def summary(data):
     if len(times) > 1:
         gap = max(b - a for a, b in zip(times, times[1:]))
         yield f"ACTIVE count={len(times)} max_gap={gap/1e6:.6f}s"
+
+    pages = rows["VARPAGES"]
+    if pages:
+        peak = max(int(r["resident"]) for r in pages)
+        yield f"VARPAGES peak={peak}/{pages[-1]['blocks']} blocks ({peak/256:.2f} MiB)"
+    full = rows["NOSPACE"]
+    if full:
+        first = min(int(r["us"]) for r in full)
+        count = max(int(r["count"]) for r in full)
+        yield f"NOSPACE at_least={count} first_boot_time={first/1e6:.6f}s"
+    elif pages:
+        yield "NOSPACE not observed"
 
     commits = rows["MCOMMIT"]
     visible = [r for r in commits if int(r["nonblack"]) and int(r["pulse"])]

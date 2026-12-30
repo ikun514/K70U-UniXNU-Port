@@ -360,6 +360,8 @@ VARPAGES 报告采样时已安装的页数和逻辑块数。字节成本还包�
 
 ### F46ag 按需分配的 512 MiB 易失 Data
 
+F46ai 增加 `--ram-var-mib 1024`，逻辑容量 262144 个 4 KiB 块，指针表占 2 MiB。与 512 MiB 版共用稀疏分配和看门狗策略，重启后丢弃。用 window_summary.py 对照峰值与首次 NOSPACE 的启动时间。
+
 在已有的 `--ram-var` 构建中加入 `--ram-var-mib 512` 即可启用。沿用 F45t 的缺页处理和读写规则，按生成的容量索引 131072 个块。128、192、256 MiB 配置仍为预分配。主机测试命令为 `python drivers/RothkoRamMedia/Test/test_vario.py clang++`。
 
 `VARPAGES` 的 resident 乘以 4096 是已安装的块所占字节数，另计 1 MiB 指针表及分配器开销。释放文件后块仍可保留，不能据此直接推算 APFS 空闲空间。ACM 上三个数字依次是调用序号、已安装块数、启动毫秒数。内存分配失败记录为 BIOERR 的卷 4、阶段 5。

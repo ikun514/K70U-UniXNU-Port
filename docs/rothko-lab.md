@@ -1,6 +1,6 @@
 # K70U 实验机记录 · F27 起
 
-最新实测见 [F46ag](#f46ag-稀疏-data-实测与首次续期后停顿)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
+最新实测见 [F46ah](#f46ah-八核-300-秒完整窗口全屏非黑帧与-512-mib-触顶)，早期启动基线见 [F43b](#f43b)。早期入口探针、F01–F26 与分区变更前的测量见[历史归档](archive/rothko-lab-f01-f26.md)。
 
 ## F27–F34 只读 UFS 与首次执行
 
@@ -1349,6 +1349,8 @@ c676430，K70U-F46ag/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 
 81 个分卷头收齐，末次 86.194 秒。WDT mode=125、length=51200。唯一 ACTIVE 在 96.213595 秒，WINDOW 从 96.885090 秒开始。PID 1 最后一次调用 #15794 为 107.056665 秒的 bsdthread_terminate 入口。SpringBoard PID 30 从第 7 到 22 秒停在 receive=24。去掉共享缓存偏移，13 个非零地址与 F46af 的同序号栈相同，包含 SBSystemAppMain → SBLogTelemetrySignposts → os_log_create → mach_make_memory_entry_64 → mach_msg2_trap。仅凭接收栈无法确定锁持有者。
 
+SystemOS 仍在读，最后 SYSIO 为 147456 次、1576739 块、忙时 42.090429 秒。该采样距 ACTIVE 约 23.017 秒。ACM 断开距 ACTIVE 约 49.22 秒，与硬件双阶段超时吻合，尚缺复位源。未见 Setup、帧提交、FTSEND、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、UTPEND。一次 UFSERR 为已知 GPT 0x60102。
+
 ### F46ah 八核 300 秒完整窗口、全屏非黑帧与 512 MiB 触顶
 
 源码 581a275，K70U-F46ah/boot.lab.bin，24B156、e759131、--lab-dram-12g。八核、G3 Rate A x1、实时 ACM、300 秒目标、2560 MiB 窗口、512 MiB 按需稀疏易失 Data。离线载荷 49,885,184 字节（`0dd522ca...227f`），签名镜像 SHA-256 为 `15b7e53b0679ed4ca3671109851fcae42f85a061772c3029cf277acf1ef74ccb`。仅刷 boot_b。ADB 第 526 秒恢复，Android A 第 538 秒就绪，Enforcing。单起点 433,213 字节，remaining=5，CRC 正确，尾随 0。云机保持 TERMINATED（留盘）。
@@ -1362,4 +1364,4 @@ c676430，K70U-F46ag/boot.lab.bin，24B156、e759131、--lab-dram-12g。18 份 I
 - **触控**：`FTVOLT 0/12/13`、`FTSTART 3/8738/17` 与 `4/3/1`、`FTID 0/54/131`、`FTHID 1/208/1 → 2/0/0 → 3/1/1 → 4/15/0`（`client_seen=True`）。`reports_at_least=486`，`FTSEND` 采样 33 次按下、32 次抬起、0 错误（`FTSCAN` 最后 `10000/9587/486`）。
 - **关键遗留问题：512 MiB 稀疏 Data 仍于 240.222 秒触顶。** `VARPAGES` 从启动时的 `29` 页涨至 `127,723` 页（`239.446s`），最终停在 `128,385 / 131,072` 块（约 `501.5 / 512 MiB`，`VARFULL=0`）；随后 `NOSPACE` 自 `240.222285s` 起累计达到 `65,536+` 次（首条 `pid=181 syscall=486`，后续 `pid=130 / 110 / 40` 等）。下一轮需扩大稀疏易失 Data 上限（如 `1024 MiB`）或推进限定区间的持久 Data 卷，并结合真人实触验证 UI 响应。
 
-SystemOS 仍在读，最后 SYSIO 为 147456 次、1576739 块、忙时 42.090429 秒。该采样距 ACTIVE 约 23.017 秒。ACM 断开距 ACTIVE 约 49.22 秒，与硬件双阶段超时吻合，尚缺复位源。未见 Setup、帧提交、FTSEND、KSTATE、APPFAULT、APPTRAP、VMERR、VRERR、UTPEND。一次 UFSERR 为已知 GPT 0x60102。
+机主确认本轮有实际触摸，画面变化能与操作对应。IOFEED 显示第 2、3 次 ACTIVE 分别由第 81920、147456 次成功 SystemOS 读取触发，随后恢复由 launchd 活动续期。

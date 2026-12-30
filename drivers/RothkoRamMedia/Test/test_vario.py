@@ -205,8 +205,8 @@ def run(compiler):
         (cpp.parent / "RamVar.h").write_text(
             "static const struct { unsigned index; unsigned char data[4096]; } "
             "ramPages[] = {{0,{42}},{2,{99}}};\n")
-        for mib in (128, 192, 256, 512):
-            sparse = "#define ROTHKO_SPARSE_VAR 1\n" if mib == 512 else ""
+        for mib in (128, 192, 256, 512, 1024):
+            sparse = "#define ROTHKO_SPARSE_VAR 1\n" if mib in (512, 1024) else ""
             cpp.write_text(f"#define ROTHKO_VAR_BYTES {mib << 20}U\n" + sparse + HOST + seed + body + MAIN)
             subprocess.run([*compiler, "-std=c++17", cpp, "-o", exe], check=True)
             subprocess.run([exe], check=True)

@@ -29,13 +29,13 @@ def ram_var(media, mib=128):
         raise ValueError("unexpected blank RAM volume")
     with (media / "UfsConfig.h").open("a", encoding="ascii", newline="\n") as config:
         config.write(f"#define ROTHKO_VAR_BYTES {size}U\n")
-        if mib == 512:
+        if mib in (512, 1024):
             config.write("#define ROTHKO_SPARSE_VAR 1\n")
     with (media / "RamVar.h").open("x", encoding="ascii", newline="\n") as out:
         out.write("static const struct { unsigned index; unsigned char data[4096]; } ramPages[] = {\n")
         for i in range(blocks):
             page = disk[i*4096:(i+1)*4096]
-            if any(page):
+            if page != bytes(4096):
                 out.write("{%d,{%s}},\n" % (i, ",".join(map(str, page))))
         out.write("};\n")
 
