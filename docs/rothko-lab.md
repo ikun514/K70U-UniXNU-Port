@@ -1700,3 +1700,15 @@ e94c9f6，K70U-F46bl/boot.lab.bin，24B156、e759131。沿用 F46bk 的八核、
 
 - e759131 的 `Platforms/Xiaomi/rothkoPkg/DarwinBoot-window.patch` 高窗口分支检查 floor=0x16c000000、size=0xa0000000、3 项排除容量和关闭自动选择。`Drivers/RothkoRamDiskDxe/RothkoWindow.h` 给出的两段为 [0x16c000000,0x1be000000) 和 [0x1c2000000,0x220000000)。实测 [0x16d004000,0x20d004000) 跨过 64 MiB DRAMC 保留区。修改 dram-size 不会扩大这两段。
 - 候选跨度 2816 MiB 在相同基址时止于 0x21d004000。若仍只有该空洞，净上限为 2752 MiB。这是地址计算，尚无固件分配证据。需要在独立 Silicium 仓库复核 FDT、GCD、最终 EFI 内存图与基址变化，配套更新打包器的固件版本和尺寸检查，再做实机回读。本轮保留 e759131 和原窗口。
+
+#### NativeMetal 接入前的源码核对
+
+固定 UniXNU 988d8aff 的 `drivers/NativeMetal` 指向 [100be55d](https://github.com/UniXNU/NativeMetal/tree/100be55dc19f8387753a0dee00e3eee9fc9fedf5)。这里只核对源码，未在手机上运行 Metal。
+
+| 位置 | 耦合点 | G720 需要保留或拆分的部分 |
+| --- | --- | --- |
+| [air_to_nir.cpp](https://github.com/UniXNU/NativeMetal/blob/100be55dc19f8387753a0dee00e3eee9fc9fedf5/cpp/air-to-nir/src/air_to_nir.cpp#L491) | AirToNirLowerer 接收 ir3_compiler。第 514、11536 行用 ir3_get_compiler_options 构建 NIR。 | 复用 AIR 解析。将目标编译选项作为输入，检查资源和系统值的转换，给 Mesa Valhall 提供独立编译入口。 |
+| [air_to_nir_cabi.cpp](https://github.com/UniXNU/NativeMetal/blob/100be55dc19f8387753a0dee00e3eee9fc9fedf5/cpp/air-to-nir/src/air_to_nir_cabi.cpp#L254) | C 接口创建 IR3 上下文，公开接口包含 compile_air_entry_to_ir3。 | 在 NIR 阶段分流，分别处理着色器元数据、描述符和目标代码。 |
+| [native-metal-v2-ffi](https://github.com/UniXNU/NativeMetal/blob/100be55dc19f8387753a0dee00e3eee9fc9fedf5/rust/native-metal-v2-ffi/src/lib.rs#L99) | Rust 入口实例化 XnuAdrenoBackend 和 IoKitAdrenoTransport，采用 A740、PM4 和 GMEM 参数。metal-plan 有 GMEM 和 UBWC 假设。 | 保留 Metal 对象和命令语义。为 G720 单独选择资源布局、CSF 提交和完成通知。不能只替换传输层。 |
+
+验收顺序为固定离屏目标、完成栅栏与回读、可重复的电源退出，最后才接 IOSurface 与 DSI。回读要覆盖每行像素和边界保护区，并独立检查队列完成。现有 `CsfCompute.h` 只写一个 64 位常量，另由 CSF 写 sync。两者通过仍缺少图像证据。F46bc 的 runtime idle 曾造成 USB 中断，继续保留 --lab-gpu-hold。
