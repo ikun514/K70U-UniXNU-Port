@@ -193,6 +193,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Read the Mali firmware directory in memory. Keep the vendor image off the repository and outside boot payloads.",
   "The F46al host decodes storage counters separately from USB. The device retains the F44 boot layout.",
   "Keep existing F44 payload and policy. Add trace decode for USB IPv4 and fixed Data store counters.",
   "F46ak uses the composite lab USB ID for live ACM plus ECM. The Windows monitor matched the ACM port and captured all 307 messages sent before DTR dropped.",
@@ -1010,6 +1011,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Android lcd-backlight reports mode 4 and a hardware brightness range of 1 through 16383. No direct panel write tested.",
   "FT3683 grid now reaches both endpoints of the 1220 by 2712 panel without scaling interior positions.",
   "Sample the held BGRA source of a successful commit at half resolution for an opt-in USB preview.",
   "Compare median observed commit intervals before attributing visible lag to input. Intervals include producer wait and display work, not just copy time.",
@@ -1259,6 +1261,7 @@ inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Optional --focal-probe --focal-start --focal-hid on N12 36. Only submit after IOHID binding and a valid SPI frame."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
+  "Android binds mtk-kpd at 0x1c00e000 and mtk-pmic-keys. Per-key routing needs verification.",
   "Host replay of 136 F46n pairs changed three X values (mean absolute error 11.9 to 8.0 pixels for those three). No changed Y samples. Map only the outer tenth of a cell to reach HID endpoints. Physical edge verification pending.",
   "The operator confirmed visible response to real touch on F46ah with 486 or more reports.",
   "Stream event and return code plus cumulative FTSCAN successes without coordinates.",
@@ -1310,11 +1313,12 @@ evidence = [
 id = "gpu"
 status = "planned"
 components = []
-paths = ["scripts/legacy/boot_logo.*", "drivers/NativeMobileDisplay/**", "dts/rothko.dts"]
+paths = ["scripts/entry/csf_inventory.py", "scripts/legacy/boot_logo.*", "drivers/NativeMobileDisplay/**", "dts/rothko.dts"]
 inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["No native GPU driver selected."]
 procedure = ["Document GPU firmware, address translation and driver requirements."]
 findings = [
+  "Android reports Immortalis-G720 12 cores r0p0 product 0xC870, shader mask 0x7700bb. Board CSF 0.3 has 27 records, nine mappings and one shared window. No GPU execution in XNU yet.",
   "No AGXAccelerator, AGXDevice, IOGPU or IOAccelerator match across ten snapshots.",
   "The archived boot_logo helper draws through the inherited framebuffer. Its output does not establish GPU acceleration.", "F17 models bounded matching labels after TOPLST on 24 emulated sites. The F15 drivers and hardware policy remain unchanged.", "F16 host check passed 40 top-level publication and wait markers with the F15 kernel. No peripheral or storage changes.", "F15 host build with the 283db29 callback: 93503488-byte strict fileset, 37 emulated call sites, no change to display or storage.", "The b1720a controller observation adds no MMIO stores and submits no GPU commands. b17209 preserves display routing and uses no GPU work. Only the existing display mutex and DSI START can be written. d02 only changes the DRM handoff condition. No GPU work is submitted. d01 uses DRM dumb buffers without GPU command submission. b17208 boot_logo.c uses CPU stores to boot display RAM only. It does not start the GPU or use the compositor. No native GPU driver selected."]
 completion = ["Verify a rendered frame with independent completion evidence."]
@@ -1365,7 +1369,8 @@ paths = ["dts/rothko.dts", "proprietary-files.txt"]
 inputs = ["Board codec, DSP and speaker routing"]
 configuration = ["No audio driver selected."]
 procedure = ["Trace the playback path and required power sequencing."]
-findings = ["No audio driver selected."]
+findings = [
+  "MT6989 plus MT6681 and two AW882xx smart amplifiers on the Android device. Preserve board-specific ACF, monitor, temperature, excursion and current protections before enabling output.","No audio driver selected."]
 completion = ["Demonstrate controlled output and stream teardown."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
 next_action = ["Trace the playback path and required power sequencing."]
@@ -1379,6 +1384,7 @@ inputs = ["Battery gauge, charger, thermal and CPU clocks"]
 configuration = ["Old fixed frequency requests are disabled."]
 procedure = ["Map power domains and sensor interfaces before enabling policy."]
 findings = [
+  "Android has three mtk-cpufreq-hw policy domains (0, 4, 7) and four MT6989 LVTS windows. MT6991 offsets and raw calibration do not transfer.",
   "Keep the MTK watchdog mode and length. Early sparse Data boots share the original renewal counter, deadline and minimum 10 s interval between I/O and launchd.","Old fixed frequency requests are disabled."]
 completion = ["Verify telemetry, thermal response and resume separately."]
 limits = ["No iOS 27.2.1 device evidence for this area."]
@@ -1721,6 +1727,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage."]
 findings = [
+  "csf_inventory.py reports CSF section spans from private input without exporting firmware contents.",
   "Separate VST provisioning mode and cumulative VRD/VWR blocks from the MTU3 stream.",
   "Decode NIP NIN NOU NDR VST VRD VWR and VFL in the lab transport record.",
   "Use a high-resolution host counter for ECM timings and distinguish repeated captures by timestamp and actual frame number.",

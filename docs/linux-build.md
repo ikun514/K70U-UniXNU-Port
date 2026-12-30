@@ -637,3 +637,19 @@ ipcheck 要求收到对应 ARP 响应，再验证 32、900、1472 字节 ICMP �
 首次引导检查标记和整个卷区均为空，按编译时生成的空卷逐页写入和回读，最后写入标记。若标记缺失且卷区已有内容，驱动拒绝自动重建。重开时验证标记、NXSB、容器 UUID 和容量，挂载路径核对卷 UUID 以及介质父对象。0041 在目录已存在时检查类型和挂载点，保留已有目录属性与 DarwinDirectory 记录。每次 WRITE(10) 都带 FUA，批次最多 32 块，失败后停止该次引导的后续卷传输。未启用格式化、UNMAP 或通用 LU 写入。
 
 用 boot_trace.py 查看 VARSTORE。VST=1 为首次建卷，VST=2 为重开，VRD、VWR 是累计读写块数，包含首次初始化，VFL 为打开失败。status 的 pages 只统计易失卷驻留页，在此模式下为零。验收需要跨重启观察 VST=2、VARMNT 成功、RAMVAR 完成及用户进程恢复。定时复位可能丢失尚在文件系统缓存中的修改。
+
+### MT6989 GPU 与板级设备清单
+
+在 Android A 读取设备树和驱动公开的设备属性。`python scripts/entry/csf_inventory.py FILE` 可在主机解析自有的 mali_csffw.bin，也可把二进制输入直接送入标准输入并将 FILE 换成 `-`。工具仅输出记录和虚拟地址范围。格式参考 [Linux Panthor 固件读取器](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/panthor/panthor_fw.c)。不要将固件或设备树原始副本加入仓库。
+
+| 实机项目 | 已核实内容 |
+| --- | --- |
+| GPU | Android gpuinfo 报告 Immortalis-G720，12 核 r0p0，产品 0xC870，可用掩码 0x7700BB。寄存器从 0x13000000 开始，跨度 0x480000。JOB、MMU、GPU、EVENT、PWR 和 GPUEB_MBOX1 对应设备树 SPI 667、666、665、668、669、673 |
+| GPUEB | SRAM 0x13c00000，mbox0 0x13c4fd80，send 0x13c62000，recv 0x13c62078。MFG RPC 0x13f90000，MFG SMMU 0x13a00000。双供电域，GPU 与 STACK 各有 43 个工作档位 |
+| CSF | 303104 字节，格式 0.3，27 个记录，9 个映射共 244 页。可执行区 [0x00800000,0x00820000)，共享区 [0x04000000,0x0400c000)，另有受保护映射。这里是固件虚拟地址 |
+| CPU | performance-domain0/1/2 分别在 0x0c0dd360、0x0c0dd480、0x0c0dd5a0，跨度均为 0x120。Android policy0/4/7 的最高档为 2000、2850、3400 MHz |
+| LVTS | 四段各 4 KiB，基址 0x10315000、0x10316000、0x19004000、0x13ff0000。需核对本机标定和各域供电 |
+| 按键和背光 | mtk-kpd 在 0x1c00e000，另有 mtk-pmic-keys。lcd-backlight 报告模式 4，硬件亮度 1 到 16383 |
+| 音频 | MT6681，两个 AW882xx 节点地址 0x34 与 0x35。设备带 aw882xx_acf.bin，尚未加载校准配置或驱动扬声器。功放保持原有保护 |
+
+[参考 G610 的 GPU 路径](https://github.com/lizi600jin/hakios-xaga/blob/main/docs/GPU.md)可用于划分 CSF、用户客户端、PanVK 和 Metal 测试。另见 [UniXNU 图形移植说明](https://github.com/UniXNU/LLM-Docs)。需在本机独立验证供电、GPU 地址空间、固件握手、队列完成和像素回读。以上 Android 清单不代表 XNU 已接管这些外设。
