@@ -607,7 +607,7 @@ evidence = [
 id = "memory"
 status = "implemented"
 components = ["RamBlock"]
-paths = ["scripts/entry/check_memory_window.py", "scripts/entry/test_memory_window.py", "dts/rothko.dts", "drivers/NativeRamBlock/**", "configs/rothko_defconfig"]
+paths = ["scripts/entry/check_window_image.py", "scripts/entry/check_memory_window.py", "scripts/entry/test_memory_window.py", "dts/rothko.dts", "drivers/NativeRamBlock/**", "configs/rothko_defconfig"]
 inputs = ["Reserved memory, kernel page size and DMA mappings"]
 configuration = [
   "F43b uses a 4 KiB arm64e kernel and a bounded UEFI placement window.",
