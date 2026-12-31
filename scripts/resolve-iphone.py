@@ -74,6 +74,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0057-rothko-ls-lookups.patch",
     "patches/xnu/ios27/0058-rothko-ls-rename.patch",
     "patches/xnu/ios27/0059-rothko-over-program.patch",
+    "patches/xnu/ios27/0060-rothko-app-lookups.patch",
 )
 
 
