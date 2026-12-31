@@ -3,7 +3,7 @@ import unittest
 
 from boot_trace import decode
 from check_smp import check_all_votes, check_core_samples, check_timed_vote, check_vote_trial
-from usb_summary import summary as usb_summary
+from usb_summary import csf_summary, summary as usb_summary
 from window_summary import summary
 
 
@@ -15,6 +15,18 @@ def replay(*rows):
 
 
 class ServiceSummary(unittest.TestCase):
+    def test_acm_paired_jobs(self):
+        def result(extract, sync, phase=6, guards=0xffffff):
+            pairs = [(50,0),(55,extract),(57,1),(58,0x43534631),(59,0x4b373055),
+                     (60,sync),(61,phase),(62,0xffffff),(63,guards)]
+            return " ".join(csf_summary([(k,v,i) for i,(k,v) in enumerate(pairs)]))
+        for extract, count in [(480,1),(992,3)]:
+            self.assertIn("final_tile_confirmed=True scanout_requires_gpu1=True", result(extract,count))
+            self.assertIn("final_tile_confirmed=False",result(extract,count,guards=0xfffffe))
+        self.assertIn("store_confirmed=False",result(992,1))
+        self.assertIn("store_confirmed=False",result(992,3,phase=7))
+        self.assertIn("gradient_confirmed=True",result(224,1))
+
     def test_damage(self):
         events = [("WINDOW",120,4096,0), ("GTILE",1,768,768)]
         for i in range(1,49):
