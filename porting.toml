@@ -208,6 +208,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Decode MDIRTY counters separately from GPU overlay writes. No image or sampled pixels are needed.",
   "MDIRTY records the frame number, bytes written per layer and elapsed copy time through the barrier.",
   "Check matching GPU1 and pmsg with the same stream profile, including all three GSCAN events while references are held.",
   "Append GSTEP and GSTREAM IDs without changing existing GPU1 fields or returning source pixels.",
@@ -561,6 +562,7 @@ inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
 findings = [
+  "Report avoided CPU store bytes across both layers, explicitly excluding overlays, DSI traffic and display-side reads.",
   "F46cm started at worker 7761 ms and restored at 155131 ms. Report the 147370 ms duration on failure without widening the accepted 149000..151000 ms interval.",
   "The 35-vote middle cluster trial completed 150.228 s once. Warm repeat showed restoration on USB only. Repeat with a sealed trace at comparable starting temperatures before selecting a default.",
   "F46cg adds --lab-cpu-mid-900 to test the middle cluster at 35 votes after F46cf encountered the LVTS guard. The 39-vote baseline and thermal thresholds are unchanged.",
@@ -1733,6 +1735,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The existing window_summary.py reports differential copy timing when all 48 sampled frames are present.",
   "Build and CLI expose --lab-damage for the timed CPU compositor. No change to existing profiles.",
   "Use check_surface.py PMSG --stream --match-usb GPU1 to validate the optional live queue workload.",
   "The opt-in surface stream bundles CsfStream.h with the existing reviewed shader. No new firmware or GPU mappings.",
@@ -2083,6 +2086,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Fifteen host service tests pass. Missing BUSY acknowledgements, fallback, malformed counts and a skipped refresh after a GPU tile suppress the store savings result.",
   "The host panel test passed full, identical and partially changed images. Three changed bursts wrote 144 bytes per layer. AArch64 test cross-compiled, device bandwidth not yet measured.",
   "Two surface and four offscreen tests passed, including removal of each individual stream record, counter reuse, invalid masks and stale results.",
   "Decode per-frame extract and sync counts, stream completion and failure stage. Windows Zig C++ passed the stream fault model and the original surface, queue and USB capture tests.",

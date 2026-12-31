@@ -7,6 +7,34 @@ from statistics import median
 from boot_trace import START, decode
 
 
+def damage_summary(rows):
+    """Count CPU stores only. GPU overlays and DSI transfers are separate."""
+    if not rows["MDIRTY"]:
+        return
+    size = 1220*2712*4
+    copies = rows["MDIRTY"]
+    commits = rows["MCOMMIT"][:48]
+    expected = list(range(1,49))
+    if ([int(r["sequence"]) for r in copies] != expected or
+            [int(r["sequence"]) for r in commits] != expected or
+            any(int(r["pulse"]) != 3 for r in commits)):
+        yield "MDIRTY incomplete sample or missing BUSY cycle"
+        return
+    written = [int(r["bytes_per_layer"],0) for r in copies]
+    times = [int(r["copy_us"]) for r in copies]
+    if 0xffffffff in written:
+        yield "MDIRTY fallback to full writes, no comparison"
+        return
+    refresh = {0, *(int(r["sequence"]) for r in rows["GTILE"])}
+    if (any(x<0 or x>size or x%16 for x in written) or min(times)<=0 or
+            any(written[i]!=size for i in refresh if 0<=i<len(written))):
+        yield "MDIRTY invalid sample or missing full refresh"
+        return
+    saved = 2*(len(written)*size-sum(written))
+    yield (f"MDIRTY samples=48 full={written.count(size)} unchanged={written.count(0)} "
+           f"avoided_cpu_store_bytes={saved} median_copy_ms={median(times)/1000:.3f}")
+
+
 def present_summary(rows, checked):
     tails = {r["sequence"]: r for r in rows["MTAIL"]}
     for legacy in ("1", "0"):
@@ -90,7 +118,7 @@ def summary(data):
     if len(START.findall(data)) != 1:
         raise ValueError("expected one boot")
     tags = "K70PAN K70DAT KSTATE APPFAULT APPTRAP VMERR VRERR BIOERR UFSERR UTPEND".split()
-    wanted = set(tags + "RESET WINDOW ACTIVE VARPAGES VARSTORE VARMNT RAMVAR MTU3 NOSPACE MCOMMIT MREAD MCPY MTAIL FBATTR APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
+    wanted = set(tags + "RESET WINDOW ACTIVE VARPAGES VARSTORE VARMNT RAMVAR MTU3 NOSPACE MCOMMIT MDIRTY GTILE MREAD MCPY MTAIL FBATTR APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
     wanted.update("CPUVOTE VOTELVT VOTERAW DSIDRAIN".split())
     wanted.update("SSHLOAD SSHSTART SSHIMAGE SSHPOL SSHEXIT KEYHID KEYSEND DSILIGHT DSIWAIT DSIPATH DSIGATE DSIPULSE".split())
     rows = defaultdict(list)
@@ -223,6 +251,7 @@ def summary(data):
     if cycles:
         yield (f"Nonblack BUSY cycles samples={len(cycles)} "
                f"median_ms={median(cycles)/1000:.3f}")
+    yield from damage_summary(rows)
     yield from present_summary(rows, checked)
 
     starts = {r["pid"]: r for r in rows["APPSTART"] if r["role"] == "Setup"}

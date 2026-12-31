@@ -15,6 +15,17 @@ def replay(*rows):
 
 
 class ServiceSummary(unittest.TestCase):
+    def test_damage(self):
+        events = [("WINDOW",120,4096,0), ("GTILE",1,768,768)]
+        for i in range(1,49):
+            events.extend([("MDIRTY",i,13234560 if i<=2 else 0,1000), ("MCOMMIT",i,1,3)])
+        self.assertIn("full=2 unchanged=46 avoided_cpu_store_bytes=1217579520", replay(*events))
+        self.assertIn("MDIRTY incomplete", replay(*events[:-1]))
+        events[4] = ("MDIRTY",2,16,1000)
+        self.assertIn("missing full refresh", replay(*events))
+        events[4] = ("MDIRTY",2,0xffffffff,1000)
+        self.assertIn("MDIRTY fallback", replay(*events))
+
     def test_usb_cpu_observations(self):
         acm = ["K70U WINDOW 0000000000 0000000000 0000000010"]
         watch = ["status uptime_ms=10", "cpu4 uptime_ms=11 request=910000",
