@@ -58,6 +58,13 @@ For the F46do workload with mmap backing, check for two retained mappings,
 three reuses on the destination and two releases in MSYNCMAP. Compare
 sync-to-device, GPU wait and sync-from-device independently.
 
+Use local logs only. Omit `--reuse` on the F46do baseline. This profile
+checks the mmap smoke workload and excludes IOSurface and display timings.
+
+```sh
+python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse
+```
+
 ## Remaining Next Steps
 
 1. Generate `iPhoneOS27.2` `.tbd` stubs from the `24B156` dyld shared cache (`Foundation`, `CoreFoundation`, `Metal`, `IOSurface`, `IOKit`, `libobjc`, `libSystem`) and link `NativeMaliMetalV2.bundle` for `v12` using `patches/native-mali-v12/0001..0003`, `~/mesa-61a4146/build-v12` static archives, and `RothkoMaliCsfTransport.hpp`.
