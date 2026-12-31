@@ -20,7 +20,7 @@ class ServiceSummary(unittest.TestCase):
             pairs = [(50,0),(55,extract),(57,1),(58,0x43534631),(59,0x4b373055),
                      (60,sync),(61,phase),(62,0xffffff),(63,guards)]
             return " ".join(csf_summary([(k,v,i) for i,(k,v) in enumerate(pairs)]))
-        for extract, count in [(480,1),(992,3)]:
+        for extract, count in [(480,1),(992,3),(6368,24)]:
             self.assertIn("final_tile_confirmed=True scanout_requires_gpu1=True", result(extract,count))
             self.assertIn("final_tile_confirmed=False",result(extract,count,guards=0xfffffe))
         self.assertIn("store_confirmed=False",result(992,1))

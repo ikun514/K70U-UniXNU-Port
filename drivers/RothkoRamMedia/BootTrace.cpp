@@ -5,6 +5,11 @@ extern "C" void rothkoPmsgStage(const char *, const char *);
 namespace {
 using Word = unsigned long long;
 static unsigned faults, calls, resumes, failures, events;
+#if defined(ROTHKO_LAB_GPU_RECYCLE)
+static constexpr unsigned streamSwaps = 24;
+#else
+[[maybe_unused]] static constexpr unsigned streamSwaps = 3;
+#endif
 
 static unsigned next(unsigned &counter)
 {
@@ -415,19 +420,19 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "GSOURCE") || same(kind, "GBLEND") || same(kind, "GWAIT")) {
         static unsigned surfaces;
 #if defined(ROTHKO_LAB_GPU_STREAM)
-        if (next(surfaces) > 9) return 0;
+        if (next(surfaces) > 3*streamSwaps) return 0;
     } else if (same(kind, "GCORES")) {
         static unsigned coreMasks;
         if (next(coreMasks)>1) return 0;
     } else if (same(kind, "GWORK")) {
         static unsigned timings;
-        if (next(timings)>3) return 0;
+        if (next(timings)>streamSwaps) return 0;
     } else if (same(kind, "GOVER")) {
         static unsigned overlays;
-        if (next(overlays)>3) return 0;
+        if (next(overlays)>streamSwaps) return 0;
     } else if (same(kind, "GSTEP") || same(kind, "GSTREAM")) {
         static unsigned steps;
-        if (next(steps) > 4) return 0;
+        if (next(steps) > streamSwaps+1) return 0;
 #else
         if (next(surfaces) > 3) return 0;
 #endif
@@ -451,7 +456,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "GTILE") || same(kind, "GSCAN")) {
         static unsigned tileRecords;
 #if defined(ROTHKO_LAB_GPU_STREAM)
-        if (next(tileRecords) > 6) return 0;
+        if (next(tileRecords) > 2*streamSwaps) return 0;
 #else
         if (next(tileRecords) > 2) return 0;
 #endif
@@ -503,10 +508,10 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 #if defined(ROTHKO_LAB_DAMAGE)
     } else if (same(kind, "MBLIT")) {
         static unsigned blits;
-        if (next(blits) > 3) return 0;
+        if (next(blits) > streamSwaps) return 0;
     } else if (same(kind, "MBAND")) {
         static unsigned bands;
-        if (next(bands) > 3) return 0;
+        if (next(bands) > streamSwaps) return 0;
     } else if (same(kind, "MDIRTY")) {
         static unsigned copies;
         if (next(copies) > 48) return 0;

@@ -70,9 +70,24 @@ struct Bus {
         us+=1000;
         if (!ready || !queue.frames[ready-1].available || queue.frames[ready-1].retired) return;
         if (test==1 && ready==2) return;
+        if (ready>=3 && ready<C::frames) {
+            // An early swap must not overwrite either old slot.
+            offer(ready+1);
+            assert(!queue.frames[ready].offered && job.source(ready).frame==ready-1);
+            if (test==12 && ready==3) return;
+        }
         assert(queue.retire(job,ready) && !queue.retire(job,ready));
         if (ready==1 && test==2) return;
-        if (ready<C::frames) offer(ready+1);
+        if (ready<C::frames) {
+            if (test==13 && ready==3) return; // old ready bit is still set
+            offer(ready+1);
+            if (ready>=3) {
+                assert(job.source(ready).frame==ready+1);
+                offer(ready-1);
+                assert(job.source(ready).frame==ready+1);
+                assert(!queue.retire(job,ready-1));
+            }
+        }
     }
     bool publish(const C &c) { return c.publish(memory,sizeof(memory)); }
     bool stage(const FrameStream &q,const C &c,unsigned i) {
@@ -116,6 +131,7 @@ struct Bus {
                 memcpy(p,&v,4);
             }
         }
+        if (test==14 && n==C::frames) store(C::offset(23,C::pairs),0);
         if (test==7 && n==2) store(0x200,0);
         if (test==9 && n==2) store(C::offset(23,C::pairs-1),0);
     }
@@ -144,6 +160,16 @@ struct Bus {
     void confirm(unsigned seq,unsigned end,unsigned count,unsigned rows,unsigned guards) {
         assert(seq==++ready && count==seq && end==pos && flushed==seq);
         assert(rows==0xffffff && guards==rows);
+        const unsigned i=seq-1;
+        const auto &tile=job.source(i);
+        assert(tile.frame==seq && tile.top==0 && tile.left==0);
+        assert(uint32_t(queue.pixels(i)[Tile::h/2*C::pairs+8])==tile.expected(16,Tile::h/2));
+#if defined(ROTHKO_LAB_GPU_OVER)
+        const unsigned center=Tile::h/2*C::width+16;
+        assert(tile.input()[center]==(0xff000000u|i*0x123456u));
+        assert((tile.input()[center+Tile::count]>>24)==96+(i<2 ? i : 2)*64);
+        assert(tile.expected(16,Tile::h/2)!=tile.input()[center]);
+#endif
     }
     bool stream(S &s,const C &c) { return queue.run(*this,s,c); }
 };
@@ -197,7 +223,9 @@ int main() {
         memset(frame,0,sizeof(frame));
     }
 #endif
-    for (unsigned test=0;test<=11;++test) {
+    constexpr unsigned failures=C::frames>3 ? 14 : 11;
+    static_assert(C::slots==3);
+    for (unsigned test=0;test<=failures;++test) {
         auto storage = std::make_unique<Bus>();
         Bus &b = *storage;
         b.setup(test);
@@ -206,31 +234,24 @@ int main() {
         submit.verify(b,b.job);
         assert(submit.terminated == (test!=8));
         if (!test) {
-            assert(submit.phase==S::completed && submit.extract==992 && submit.count==3);
+            assert(submit.phase==S::completed && submit.extract==C::tileStart*C::frames+C::imageBytes && submit.count==C::frames);
 #if defined(ROTHKO_LAB_GPU_ALL_CORES)
             assert(submit.peakReady==0x30000 && submit.seen==0x30001);
 #endif
-            assert(b.views==4 && b.queue.completed==3 && b.ready==3 && b.bells==7);
+            assert(b.views==C::frames+1 && b.queue.completed==C::frames &&
+                   b.ready==C::frames && b.bells==C::frames+4);
             assert(!b.queue.allRetired());
-            assert(!b.queue.retire(b.job,4) && !b.queue.allRetired());
-            assert(b.queue.retire(b.job,3) && b.queue.allRetired());
-            for (unsigned i=0;i<3;++i)
-                assert(uint32_t(b.queue.frames[i].pixels[Tile::h/2*C::pairs+8])==
-                       b.job.source(i).expected(16,Tile::h/2));
-#if defined(ROTHKO_LAB_GPU_OVER)
-            for (unsigned i=0;i<3;++i) {
-                const auto &tile=b.job.source(i);
-                assert(tile.left==0 && tile.top==0);
-                const unsigned center=Tile::h/2*C::width+16;
-                assert(tile.input()[center]==(0xff000000u|i*0x123456u));
-                assert((tile.input()[center+Tile::count]>>24)==96+i*64);
-                assert(tile.expected(16,Tile::h/2)!=tile.input()[center]);
-            }
-#endif
+            assert(!b.queue.retire(b.job,C::frames+1) && !b.queue.allRetired());
+            assert(b.queue.retire(b.job,C::frames) && b.queue.allRetired());
+            assert(b.job.surface.frame==1);
+        } else if (test>11) {
+            assert(submit.phase==S::failed && !b.queue.allRetired());
+            assert(b.queue.reason==(test==12 ? 6u : test==13 ? 1u : 5u));
+            assert(b.ready==(test==14 ? C::frames-1 : 3u));
         } else {
             assert(submit.phase==S::failed && b.queue.completed<2 && b.pos<=736);
             assert(!b.queue.frames[2].available);
         }
     }
-    puts("Three swaps in one CSG and eleven failure paths passed");
+    printf("%u swaps in one CSG and %u failure paths passed\n",C::frames,failures);
 }

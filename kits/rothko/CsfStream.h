@@ -3,15 +3,19 @@
 #include "CsfSubmit.h"
 
 namespace RothkoCsf {
-// One active CSG, no wrap. Sources and verified results are immutable once
-// published. Only the MCU worker touches the GPU or its scratch allocation.
+// One active CSG. Commands never wrap. Reuse CPU images only after display
+// retirement. Per-swap signals are single-use even when the images rotate.
 struct FrameStream {
     using C = Compute;
     static constexpr unsigned limit = C::frames;
+    static constexpr unsigned budgetUs = limit==3 ? 450000 : 4000000;
+    static_assert(limit<=24 && C::slots==3);
     struct Frame {
-        uint64_t pixels[C::height*C::pairs]{};
-        unsigned available = 0, retired = 0;
+        unsigned offered = 0, available = 0, retired = 0;
     } frames[limit]{};
+    uint64_t images[C::slots][C::height*C::pairs]{};
+    uint64_t *pixels(unsigned i) { return images[C::slot(i)]; }
+    const uint64_t *pixels(unsigned i) const { return images[C::slot(i)]; }
     unsigned completed = 0, reason = 0;
 
     // Only the worker knows its start time. Gate the first crop before
@@ -37,16 +41,25 @@ struct FrameStream {
             return;
         }
         const unsigned i = index(job,seq);
-        if (i && i < limit && __atomic_load_n(&frames[i-1].retired,__ATOMIC_ACQUIRE))
+        if (!i || i>=limit || __atomic_load_n(&frames[i].offered,__ATOMIC_ACQUIRE) ||
+            !__atomic_load_n(&frames[i-1].retired,__ATOMIC_ACQUIRE)) return;
+        auto &next = job.more[C::slot(i)-1];
+        if (i>=C::slots) {
+            if (!__atomic_load_n(&frames[i-2].retired,__ATOMIC_ACQUIRE) ||
+                !next.published() || next.frame+2!=seq) return;
+            __atomic_store_n(&next.ready,0u,__ATOMIC_RELEASE);
+        }
 #if defined(ROTHKO_LAB_GPU_OVER)
-            job.more[i-1].offer(p,bytes,stride,seq,&job.source(i-1),i);
+        const bool ok = next.offer(p,bytes,stride,seq,&job.source(i-1),i);
 #else
-            job.more[i-1].offer(p,bytes,stride,seq);
+        const bool ok = next.offer(p,bytes,stride,seq);
 #endif
+        if (ok) __atomic_store_n(&frames[i].offered,1u,__ATOMIC_RELEASE);
     }
     bool retire(const C &job, unsigned seq) {
         const unsigned i = index(job,seq);
         if (i >= limit || !__atomic_load_n(&frames[i].available,__ATOMIC_ACQUIRE) ||
+            __atomic_load_n(&frames[i].retired,__ATOMIC_ACQUIRE) ||
             job.source(i).frame != seq) return false;
         return !__atomic_exchange_n(&frames[i].retired,1u,__ATOMIC_RELEASE);
     }
@@ -65,6 +78,7 @@ struct FrameStream {
     bool stage(uint8_t *cpu, unsigned bytes, const C &job, unsigned i) const {
         if (!cpu || (uintptr_t(cpu)&7) || !i || i >= limit || i != completed ||
             !__atomic_load_n(&frames[i-1].retired,__ATOMIC_ACQUIRE) ||
+            !__atomic_load_n(&frames[i].offered,__ATOMIC_ACQUIRE) ||
             !job.source(i).published() || job.source(i).frame != job.surface.frame+i ||
             !job.resultOff || (job.resultOff&4095) || job.resultOff > bytes ||
             bytes-job.resultOff < Arena::resultBytes || !job.publish(cpu,bytes,i)) return false;
@@ -79,7 +93,7 @@ struct FrameStream {
         if (reason || completed || !job.surface.published() || s.extract != job.end()) return false;
         const auto start = b.now();
         auto good = [&]() {
-            return b.now()-start < 450000 && b.status() == 1 && !b.fault() &&
+            return b.now()-start < budgetUs && b.status() == 1 && !b.fault() &&
                    !(b.load(Submit::so) >> 30);
         };
         for (unsigned i=0; i<limit; ++i) {
@@ -87,12 +101,12 @@ struct FrameStream {
             const unsigned end = (i+1)*C::tileStart + C::imageBytes;
             reason = 1;
             if (i) {
-                for (unsigned n=0; !src.published(); ++n) {
+                for (unsigned n=0; !__atomic_load_n(&frames[i].offered,__ATOMIC_ACQUIRE); ++n) {
                     if (n >= 450 || !good()) return false;
                     b.pause();
                 }
                 reason = 2;
-                if (!good() || src.frame != job.surface.frame+i ||
+                if (!good() || !src.published() || src.frame != job.surface.frame+i ||
                     b.read64(job.groupOff+0xf000) != s.extract ||
                     b.read64(job.resultOff+0x108) != i || !b.stage(*this,job,i) ||
                     !good() || !s.submit(b,job,end)) return false;
@@ -113,7 +127,7 @@ struct FrameStream {
                 b.read64(job.resultOff+0x100) != C::expected) return false;
             reason = 5;
             auto expected = [&](unsigned x, unsigned y) { return src.expected(x,y); };
-            if (!s.readImage(b,job,frames[i].pixels,expected) || !good()) return false;
+            if (!s.readImage(b,job,pixels(i),expected) || !good()) return false;
             const uint64_t checked = b.now();
             if (synced < s.insertedAt || checked < synced) return false;
             b.work(src.frame, synced-s.insertedAt, checked-synced);
@@ -128,7 +142,7 @@ struct FrameStream {
             }
             reason = 6;
             for (unsigned n=0; !__atomic_load_n(&frames[i].retired,__ATOMIC_ACQUIRE); ++n) {
-                if (n >= 64 || !good()) return false;
+                if (n >= (limit==3 ? 64u : 180u) || !good()) return false;
                 b.pause();
             }
             ++completed;

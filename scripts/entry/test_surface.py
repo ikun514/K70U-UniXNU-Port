@@ -36,6 +36,36 @@ class SurfaceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             history(trace(rows),2,4)
 
+    def test_recycle(self):
+        rows = []
+        for i in range(1,25):
+            rows += [("MSWAP",65,0,0x42475241), ("MQUEUE",1,1,0), ("GSOURCE",i,1600,1)]
+            if i==1:
+                rows += [("GREF",31,0,0), ("GREF",38,1,0), ("GREF",39,1,1)]
+            rows += [("GWORK",i,245,195), ("GSTEP",i,224+256*i,i),
+                     ("GBLEND",i,0xffffff,0xffffff), ("GOVER",i,min(224,32+64*i),100),
+                     ("GWAIT",i,0,3), ("GTILE",i,14640,14640), ("MCOMMIT",i,43000,3),
+                     ("GSCAN",i,1,1)]
+        rows += [("GSTREAM",24,0,1400000), ("GCORES",12,0x7700bb,0x7700bb),
+                 ("GFENCE",168,1,1), ("GAPPEND",256,224,480),
+                 ("GFIRST",168,0x4b37305543534630,1), ("GQUEUE",6368,1,6),
+                 ("GRESULT",0x4b37305543534631,24,0xffffff), ("GPRE",0x86,0x87,0x100),
+                 ("GRESET",256,0,0), ("GASEND",1,0,0), ("GQUIET",63,7,0),
+                 ("GREF",40,1,1), ("GREF",41,1,0), ("GREF",32,1,0),
+                 ("GREF",33,0,0), ("GREF",34,0,0)]
+        def check(items):
+            return records(usb(items), True, True, True, True)[1:]
+        self.assertEqual(check(rows),(1,24))
+        with self.assertRaises(ValueError):
+            records(usb(rows),True,True,True)
+        for key in (("GSCAN",4),("GWORK",15),("GCORES",12),("GBLEND",24)):
+            with self.assertRaises(ValueError):
+                check([r for r in rows if r[:2]!=key])
+        for t in [("GOVER",4,96,100), ("GSTEP",24,6368,22),
+                  ("GTILE",19,14639,14640), ("GSTREAM",24,0,4000000)]:
+            with self.assertRaises(ValueError):
+                check([t if r[:2]==t[:2] else r for r in rows])
+
     def test_stream(self):
         rows = []
         for i in range(1,4):

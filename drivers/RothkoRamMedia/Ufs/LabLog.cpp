@@ -457,7 +457,7 @@ struct McuBus {
         // readImage verified both planes. Count actual changed output
         // pixels without logging either source or any pixel values.
         const auto &crop = csfJob.source(count-1);
-        const auto *pixels = frameStream.frames[count-1].pixels;
+        const auto *pixels = frameStream.pixels(count-1);
         unsigned changed = 0;
         for (unsigned k=0; k<crop.count; ++k)
             changed += uint32_t(pixels[k/2]>>((k&1)*32)) != crop.input()[k];
@@ -1778,7 +1778,7 @@ const uint64_t *rothkoTakeSurface(const void *p, uint64_t bytes, uint64_t stride
     x = crop.left;
     y = crop.top;
 #if defined(ROTHKO_LAB_GPU_STREAM)
-    return frameStream.frames[i].pixels;
+    return frameStream.pixels(i);
 #else
     return rothkoTakeTile();
 #endif

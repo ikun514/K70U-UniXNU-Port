@@ -30,7 +30,7 @@ def damage_summary(rows):
         seq = int(band["sequence"])
         tile = [r for r in rows["GTILE"] if int(r["sequence"])==seq]
         scan = [r for r in rows["GSCAN"] if int(r["sequence"])==seq]
-        if (seq in remembered or len(remembered)>=3 or seq not in expected or
+        if (seq in remembered or len(remembered)>=24 or seq not in expected or
                 len(tile)!=1 or len(scan)!=1 or int(scan[0]["mask"])!=1 or int(scan[0]["complete"])!=1 or
                 int(tile[0]["primary"])!=14640 or int(tile[0]["packed"])!=14640 or
                 int(band["pixels"])!=14640 or not 0<=int(band["nonblack"])<=size//4 or

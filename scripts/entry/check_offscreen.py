@@ -134,7 +134,7 @@ def compare_buffer(rgb, data):
                 raise ValueError(f"candidate mismatch at ({x},{y})")
 
 
-def check_power(raw, expected, *, stream=False, client=False):
+def check_power(raw, expected, *, stream=False, client=False, swaps=3):
     """Check a sealed F46bw or later capture after readback(raw)."""
     events = []
     retired = []
@@ -189,7 +189,9 @@ def check_power(raw, expected, *, stream=False, client=False):
         refs(40, 1, 1)
         running = ("GREF", (39, 1, 1))
         reset = ("GREF", (40, 1, 1))
-        allowed = [[running, running, final] for final in (running, reset)] if stream else [[reset]]
+        if swaps not in (3,24):
+            raise ValueError("unsupported stream length")
+        allowed = [[running]*(swaps-1)+[final] for final in (running, reset)] if stream else [[reset]]
         if retired not in allowed:
             raise ValueError("release did not follow retirement")
         refs(41, 1, None)

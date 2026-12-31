@@ -126,9 +126,20 @@ struct Compute {
     static_assert(width == RothkoTile::SurfaceTile::w && dispatchHeight == RothkoTile::SurfaceTile::h);
     RothkoTile::SurfaceTile surface{};
 #if defined(ROTHKO_LAB_GPU_STREAM)
+#if defined(ROTHKO_LAB_GPU_RECYCLE)
+#if !defined(ROTHKO_LAB_GPU_BAND)
+#error "Recycling requires the two-plane band"
+#endif
+    static constexpr unsigned frames = 24;
+#else
     static constexpr unsigned frames = 3;
-    RothkoTile::SurfaceTile more[frames-1]{};
-    const RothkoTile::SurfaceTile &source(unsigned i) const { return i ? more[i-1] : surface; }
+#endif
+    // Retain the admission snapshot, then alternate the other two slots.
+    // The previous source remains available while staging its successor.
+    static constexpr unsigned slots = 3;
+    static constexpr unsigned slot(unsigned i) { return i ? 1+(i-1)%2 : 0; }
+    RothkoTile::SurfaceTile more[slots-1]{};
+    const RothkoTile::SurfaceTile &source(unsigned i) const { return i ? more[slot(i)-1] : surface; }
     static_assert(tileStart * frames + imageBytes < uniformBase && imageBytes < tileStart);
 #endif
     bool bindSurface(uint8_t *cpu, unsigned size) const {

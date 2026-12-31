@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
-"""Check one-shot or three-frame blends of privately retained IOSurface crops."""
+"""Check one-shot or consecutive blends of privately retained IOSurface crops."""
 import argparse
 from pathlib import Path
 
 from check_offscreen import START, GPU_TAGS, check_fence, check_power, decode, timing
 
 
-def stream_range(events, over=False, band=False):
+def stream_range(events, over=False, band=False, count=3):
     size = 14640 if band else 384 if over else 768
     names = [name for name, _ in events]
+    if count==24 and ("GCORES" not in names or "GWORK" not in names):
+        raise ValueError("missing recycled stream measurements")
     if "GCORES" in names:
         if (not band or [n for n in names if n in ("GSTREAM","GCORES","GFENCE")] !=
                 ["GSTREAM","GCORES","GFENCE"]):
@@ -19,9 +21,9 @@ def stream_range(events, over=False, band=False):
             raise ValueError("invalid shader-ready masks")
     if "GWORK" in names:
         work = [(name, data) for name, data in events if name in ("GSOURCE", "GWORK", "GSTEP")]
-        if [name for name,_ in work] != ["GSOURCE", "GWORK", "GSTEP"]*3:
+        if [name for name,_ in work] != ["GSOURCE", "GWORK", "GSTEP"]*count:
             raise ValueError("incomplete dispatch timing")
-        for i in range(3):
+        for i in range(count):
             src, timed, step = (row for _, row in work[3*i:3*i+3])
             if (src["sequence"] != timed["sequence"] or timed["sequence"] != step["sequence"]
                     or timed["submit_to_sync_us"] < 0 or timed["flush_check_us"] < 0
@@ -29,12 +31,12 @@ def stream_range(events, over=False, band=False):
                 raise ValueError("invalid per-swap dispatch timing")
     if over:
         stages = [(name, data) for name, data in events if name in ("GBLEND","GOVER","GWAIT")]
-        if [name for name, _ in stages] != ["GBLEND", "GOVER", "GWAIT"]*3:
-            raise ValueError("expected three verified source-over stages")
-        for i in range(3):
+        if [name for name, _ in stages] != ["GBLEND", "GOVER", "GWAIT"]*count:
+            raise ValueError("expected consecutive verified source-over stages")
+        for i in range(count):
             blend, layer, wait = (data for _, data in stages[3*i:3*i+3])
             if (layer["sequence"] != blend["sequence"] or wait["sequence"] != layer["sequence"]
-                    or layer["alpha"] != 96+64*i or not 0 <= layer["changed"] <= size
+                    or layer["alpha"] != 96+64*min(i,2) or not 0 <= layer["changed"] <= size
                     or (not i and not layer["changed"])):
                 raise ValueError("invalid source-over opacity or changed pixel count")
     elif "GOVER" in names:
@@ -42,22 +44,22 @@ def stream_range(events, over=False, band=False):
     # Exclude unrelated ordinary swaps before and after the selected frames.
     keys = "GSOURCE GSTEP GBLEND GWAIT GTILE GSCAN".split()
     tail = "GSTREAM GFENCE GAPPEND GFIRST GQUEUE GRESULT GPRE GRESET GASEND GQUIET".split()
-    if ("GPIXEL" in names or [n for n in names if n in keys] != keys*3 or
-            [n for n in names if n in keys[:3]+tail] != keys[:3]*3+tail):
+    if ("GPIXEL" in names or [n for n in names if n in keys] != keys*count or
+            [n for n in names if n in keys[:3]+tail] != keys[:3]*count+tail):
         raise ValueError("stream dispatches or final shutdown missing or reordered")
     summary = events[names.index("GSTREAM")][1]
-    if (summary["completed"] != 3 or summary["reason"] or not 0 < summary["elapsed_us"] < 450000 or
+    if (summary["completed"] != count or summary["reason"] or not 0 < summary["elapsed_us"] < (450000 if count==3 else 4000000) or
             events[names.index("GFIRST")][1] != dict(extract=168, marker=0x4b37305543534630, sync=1) or
-            events[names.index("GQUEUE")][1] != dict(extract=992, terminated=1, phase=6) or
-            events[names.index("GRESULT")][1] != dict(marker=0x4b37305543534631, sync=3, guards=0xffffff)):
+            events[names.index("GQUEUE")][1] != dict(extract=256*count+224, terminated=1, phase=6) or
+            events[names.index("GRESULT")][1] != dict(marker=0x4b37305543534631, sync=count, guards=0xffffff)):
         raise ValueError("stream duration, queue termination or final readback failed")
     path = [(n, row) for n, row in events if n in keys or n in ("MSWAP", "MQUEUE", "MCOMMIT")]
     pos = next(i for i, (n, _) in enumerate(path) if n == "GSOURCE")
     first = path[pos][1]["sequence"]
-    if pos < 2 or not 1 <= first <= 46:
+    if pos < 2 or not 1 <= first <= 49-count:
         raise ValueError("stream outside display sampling window")
     last_time = 0
-    for i in range(3):
+    for i in range(count):
         seq = first+i
         part = path[pos-2+9*i:pos+7+9*i]
         if [n for n, _ in part] != ["MSWAP","MQUEUE",*keys[:-1],"MCOMMIT","GSCAN"]:
@@ -74,10 +76,13 @@ def stream_range(events, over=False, band=False):
                 frame.get("us32",0) <= last_time or scan != dict(sequence=seq, mask=1, complete=1)):
             raise ValueError(f"stream swap {seq} lacks a matched dispatch and retirement")
         last_time = frame["us32"]
-    return first, first+2
+    return first, first+count-1
 
 
-def records(raw, stream=False, over=False, band=False):
+def records(raw, stream=False, over=False, band=False, recycle=False):
+    if recycle and not band:
+        raise ValueError("--recycle requires --band")
+    count = 24 if recycle else 3
     if band and not over:
         raise ValueError("--band requires --over")
     if over and not stream:
@@ -88,12 +93,12 @@ def records(raw, stream=False, over=False, band=False):
             not usb and (len(START.findall(raw)) != 1 or not rows[0].startswith("RESET "))):
         raise ValueError("expected a single sealed capture")
     check_fence(raw, append=True)
-    check_power(raw, "released", stream=stream)
+    check_power(raw, "released", stream=stream, swaps=count)
     selected = [line for line in rows if line.split()[0] in GPU_TAGS]
     events = [(line.split()[0], {k: int(v, 0) for k,v in (item.split("=") for item in line.split()[1:])})
               for line in selected]
     if stream:
-        return selected, *stream_range(events, over, band)
+        return selected, *stream_range(events, over, band, count)
     names = [name for name, _ in events]
     if "GWORK" in names or "GSTREAM" in names or "GSTEP" in names or "GOVER" in names:
         raise ValueError("use --stream for multi-frame captures")
@@ -137,10 +142,10 @@ def records(raw, stream=False, over=False, band=False):
 
 
 def history(raw, first, last):
-    """Validate the three post-overlay snapshots against their own swaps."""
+    """Validate post-overlay snapshots against their own swaps."""
     from collections import defaultdict
     from window_summary import damage_summary
-    if raw.startswith(b"GPU1") or last-first!=2:
+    if raw.startswith(b"GPU1") or last-first not in (2,23):
         raise ValueError("band history requires a PMSG stream")
     rows = defaultdict(list)
     tags = ("MDIRTY","GTILE","MBLIT","MBAND","MCOMMIT","GSCAN")
@@ -154,7 +159,7 @@ def history(raw, first, last):
         seq = int(data["sequence"])
         if first<=seq<=last or name in ("MBAND","MBLIT"):
             events.append((seq,name))
-    path = [t for t in tags if t!="MBLIT" or rows["MBLIT"]]
+    path = [t for t in tags if t!="MBLIT" or rows["MBLIT"] or last-first==23]
     if events!=[(i,t) for i in range(first,last+1) for t in path]:
         raise ValueError("missing or reordered band history")
     summary = list(damage_summary(rows))
@@ -172,15 +177,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture", type=Path)
     parser.add_argument("--match-usb", type=Path)
-    parser.add_argument("--stream", action="store_true", help="require all three swaps on one CSG")
+    parser.add_argument("--recycle", action="store_true", help="require 24 consecutive band swaps")
+    parser.add_argument("--stream", action="store_true", help="require all swaps on one CSG")
     parser.add_argument("--band", action="store_true", help="require 1220x12 output on each swap")
-    parser.add_argument("--over", action="store_true", help="verify a three-swap premultiplied crossfade")
+    parser.add_argument("--over", action="store_true", help="verify a premultiplied crossfade")
     parser.add_argument("--core-limit", type=int, choices=(1,12), help="require the recorded compute request")
-    parser.add_argument("--history", action="store_true", help="require three retained band updates in PMSG")
-    parser.add_argument("--work", action="store_true", help="require three timed dispatches")
+    parser.add_argument("--history", action="store_true", help="require all retained band updates in PMSG")
+    parser.add_argument("--work", action="store_true", help="require all timed dispatches")
     args = parser.parse_args()
     raw = args.capture.read_bytes()
-    rows, src, dst = records(raw, args.stream, args.over, args.band)
+    rows, src, dst = records(raw, args.stream, args.over, args.band, args.recycle)
     if args.core_limit and (not args.band or not any(
             line.startswith(f"GCORES limit={args.core_limit} ") for line in rows)):
         raise ValueError("missing or different compute core request")
@@ -195,7 +201,7 @@ def main():
         usb = args.match_usb.read_bytes()
         if raw.startswith(b"GPU1") or not usb.startswith(b"GPU1"):
             raise ValueError("expected pmsg and USB")
-        other, _, _ = records(usb, args.stream, args.over, args.band)
+        other, _, _ = records(usb, args.stream, args.over, args.band, args.recycle)
         if other[-1] != "GREF step=34 power=0 active=0" or rows[:len(other)] != other:
             raise ValueError("USB prefix differs or lacks power release")
         print(f"All {len(other)} GPU and display events through POWER_OFF match USB")

@@ -19,8 +19,13 @@ struct SurfaceTile {
     // On the first swap the backdrop is black. Retain the original crop for
     // the display-side freshness check and next frame, never the IOSurface.
     bool stage(const SurfaceTile *previous, unsigned step) {
-        if (step>=3 || bool(previous)!=bool(step)) return false;
-        const unsigned alpha = 96+step*64;
+#if defined(ROTHKO_LAB_GPU_RECYCLE)
+        constexpr unsigned steps = 24;
+#else
+        constexpr unsigned steps = 3;
+#endif
+        if (step>=steps || bool(previous)!=bool(step)) return false;
+        const unsigned alpha = 96+(step<2 ? step : 2)*64;
         for (unsigned i=0; i<count; ++i) {
             layers.pixels[i] = previous ? previous->pixels[i] : 0xff000000;
             unsigned fg = alpha<<24;

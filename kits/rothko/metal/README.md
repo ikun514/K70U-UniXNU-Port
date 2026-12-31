@@ -278,6 +278,23 @@ the single sample with the most ready bits during queue polling. This
 includes the marker dispatch. Neither mask measures active instructions.
 Without --core-limit the checker also accepts earlier band captures.
 
+### Reusing the display buffers
+
+Add --lab-gpu-recycle to the band profile for 24 consecutive swaps.
+Keep the admission image in slot zero and alternate slots one and two
+for the remaining 23. Each dispatch needs a new offered signal, a checked
+readback and a display retirement. The command offsets never wrap.
+The first three alpha values are 96, 160 and 224. Hold 224 for the
+remaining frames. The entire run has a four-second limit.
+
+~~~sh
+python scripts/entry/check_surface.py PMSG --stream --over --band --recycle --core-limit 12 --work --history --match-usb GPU1
+~~~
+
+This checks 24 distinct retirements and all 48 startup commits. The last
+queue offset must be 6368. Capture size and the 32 ms per-swap display
+wait limit are unchanged.
+
 ## Isolate bitmap creation for Preferences
 
 F46cq reached the resize branch in _IconServices_SwiftUI, then trapped
