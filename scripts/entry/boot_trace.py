@@ -17,6 +17,9 @@ SERVICES = (
 ROLES = ("unknown", "SpringBoard", "backboardd", "WindowServer", "mobileactivationd",
          "securityd", "keybagd", "runningboardd", "watchdogd", "trustd", "notifyd",
          "logd", "coreauthd", "usermanagerd", "configd", "launchservicesd", "mediaserverd", "xpcproxy", "applekeystored", "lsd", "Setup", "liveactivitiesd", "chronod")
+APP_PATHS = ("unknown", "migrators", "system-app-info", "system-app-plugin", "ls-plugin",
+             "trigger", "staged", "calculator", "calculator-info", "applications",
+             "migration-pref", "data-migration-pref")
 APP_IMAGES = ("unknown", "SpringBoard", "datamigrator", "migrationpluginwrapper",
               "datamigratorhelper", "installcoordinationd", "installd",
               "MobileInstallationHelperService", "Preferences")
@@ -206,6 +209,7 @@ FIELDS = {
     "KSTATE": "pc lr esr", "VMSTART": "user_bits kernel_bits tg0",
     "VARVOL": "attempt observed matches", "VARMNT": "error flags reserved",
     "APPSEED": "stage error bytes", "APPFILES": "dirs files failed",
+    "APPLOOK": "path pid result",
     "APPMIG": "phase error rollback", "APPEXEC": "service error pid",
     "VARPATH": "mountpoint device store", "VMABI": "user_bits kernel_bits tg0",
     "SSHPOL": "pid mac_error csflags",
@@ -488,6 +492,10 @@ def decode(log):
                 radix = "#018x"
             if name == "target" and kind in IO_REQUESTS:
                 fields.append("target=" + (IO_CLASSES[value] if value < len(IO_CLASSES) else "unknown"))
+            elif kind == "APPLOOK" and name == "path":
+                if not 0 < value < len(APP_PATHS):
+                    raise ValueError("invalid migration path index")
+                fields.append("path=" + APP_PATHS[value])
             elif kind == "APPEXEC" and name == "service":
                 if not 0 < value < len(APP_IMAGES):
                     raise ValueError("invalid application image index")
@@ -509,7 +517,7 @@ def decode(log):
                                 ("no_match", words[1] & ~words[2])):
                 found = [name for i, name in enumerate(SERVICES) if bits & (1 << i)]
                 fields.append(field + "=" + (",".join(found) or "-"))
-        if ticket and kind in ("WINDOW", "MCOMMIT", "APPSTART", "CHILD", "APPEXEC"):
+        if ticket and kind in ("WINDOW", "MCOMMIT", "APPSTART", "CHILD", "APPEXEC", "APPLOOK"):
             fields.append(f"us32={ticket}")
         yield label + " " + " ".join(fields)
     while marker:

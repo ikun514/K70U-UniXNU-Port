@@ -274,6 +274,10 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "FDVOTE") || same(kind, "FDAPPLY") || same(kind, "FDRESET")) {
         static unsigned frequencyRecords;
         if (next(frequencyRecords) > 24) return 0;
+    } else if (same(kind, "APPLOOK")) {
+        static unsigned lookups[11];
+        if (!a || a > 11 || next(lookups[a-1]) > 6) return 0;
+        ticket = static_cast<unsigned>(rothkoTraceUsec());
     } else if (same(kind, "APPEXEC")) {
         // Keep the eight services independent of the high volume task quota.
         static unsigned images[8];

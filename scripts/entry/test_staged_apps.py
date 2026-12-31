@@ -30,6 +30,10 @@ class Staging(unittest.TestCase):
         base = REUSED + [("APPMIG", 3, 0, 0)]
         control = ("APPEXEC", 1, 0, 30)
         report = check(capture(base + [control, ("APPEXEC", 6, 2, 111)]), True, True)
+        event = capture(base + [control, ("APPLOOK", 3, 126, 2)])
+        self.assertIn("path=system-app-plugin pid=126 result=2", check(event, True, True))
+        with self.assertRaises(ValueError):
+            check(capture(base + [control, ("APPLOOK", 12, 126, 0)]), True, True)
         self.assertIn("skipped request", report)
         self.assertIn("service=installd error=2 pid=111", report)
         for records in ([], [("APPEXEC", 1, 5, 30)], [control, ("APPEXEC", 9, 0, 101)]):

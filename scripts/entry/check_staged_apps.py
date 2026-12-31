@@ -27,7 +27,7 @@ def check(raw, migration=False, services=False):
         raise ValueError("missing, repeated or reordered staging records")
     action = ""
     if services:
-        images = [row for row in rows if row.startswith("APPEXEC ")]
+        images = [row for row in rows if row.startswith(("APPEXEC ", "APPLOOK "))]
         if not any(row.startswith("APPEXEC service=SpringBoard error=0 ") for row in images):
             raise ValueError("missing successful SpringBoard image control")
         action = "\n" + "\n".join(images)

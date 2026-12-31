@@ -66,6 +66,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0049-rothko-staged-apps.patch",
     "patches/xnu/ios27/0050-rothko-app-migration.patch",
     "patches/xnu/ios27/0051-app-service-trace.patch",
+    "patches/xnu/ios27/0052-app-lookups.patch",
 )
 
 
