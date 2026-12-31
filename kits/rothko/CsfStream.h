@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#pragma once
+#include "CsfSubmit.h"
+
+namespace RothkoCsf {
+// One active CSG, no wrap. Sources and verified results are immutable once
+// published. Only the MCU worker touches the GPU or its scratch allocation.
+struct FrameStream {
+    using C = Compute;
+    static constexpr unsigned limit = C::frames;
+    struct Frame {
+        uint64_t pixels[C::height*C::pairs]{};
+        unsigned available = 0, retired = 0;
+    } frames[limit]{};
+    unsigned completed = 0, reason = 0;
+
+    static unsigned index(const C &job, unsigned seq) {
+        if (!job.surface.published() || seq < job.surface.frame) return limit;
+        const unsigned i = seq - job.surface.frame;
+        return i < limit ? i : limit;
+    }
+    void offer(C &job, const void *p, uint64_t bytes, uint64_t stride, unsigned seq) {
+        if (!job.surface.published()) {
+            if (seq <= 49-limit) job.surface.offer(p,bytes,stride,seq);
+            return;
+        }
+        const unsigned i = index(job,seq);
+        if (i && i < limit && __atomic_load_n(&frames[i-1].retired,__ATOMIC_ACQUIRE))
+            job.more[i-1].offer(p,bytes,stride,seq);
+    }
+    bool retire(const C &job, unsigned seq) {
+        const unsigned i = index(job,seq);
+        if (i >= limit || !__atomic_load_n(&frames[i].available,__ATOMIC_ACQUIRE) ||
+            job.source(i).frame != seq) return false;
+        return !__atomic_exchange_n(&frames[i].retired,1u,__ATOMIC_RELEASE);
+    }
+
+    // Called after the preceding dispatch's SYNC_ADD, GPU flush, readback
+    // and display retirement. Leave counters, guards and live code intact.
+    bool stage(uint8_t *cpu, unsigned bytes, const C &job, unsigned i) const {
+        if (!cpu || (uintptr_t(cpu)&7) || !i || i >= limit || i != completed ||
+            !__atomic_load_n(&frames[i-1].retired,__ATOMIC_ACQUIRE) ||
+            !job.source(i).published() || job.source(i).frame != job.surface.frame+i ||
+            !job.resultOff || (job.resultOff&4095) || job.resultOff > bytes ||
+            bytes-job.resultOff < 4096 || !job.publish(cpu,bytes,i)) return false;
+        auto *out = cpu+job.resultOff;
+        for (unsigned y=0; y<C::height; ++y)
+            __builtin_memcpy(out+C::offset(y,0), job.source(i).pixels+y*C::width, C::width*4);
+        return true;
+    }
+
+    template<class Bus>
+    bool run(Bus &b, Submit &s, const C &job) {
+        if (reason || completed || !job.surface.published() || s.extract != job.end()) return false;
+        const auto start = b.now();
+        auto good = [&]() {
+            return b.now()-start < 450000 && b.status() == 1 && !b.fault() &&
+                   !(b.load(Submit::so) >> 30);
+        };
+        for (unsigned i=0; i<limit; ++i) {
+            const auto &src = job.source(i);
+            const unsigned end = (i+1)*C::tileStart + C::imageBytes;
+            reason = 1;
+            if (i) {
+                for (unsigned n=0; !src.published(); ++n) {
+                    if (n >= 450 || !good()) return false;
+                    b.pause();
+                }
+                reason = 2;
+                if (!good() || src.frame != job.surface.frame+i ||
+                    b.read64(job.groupOff+0xf000) != s.extract ||
+                    b.read64(job.resultOff+0x108) != i || !b.stage(*this,job,i) ||
+                    !good() || !s.submit(b,job,end)) return false;
+            }
+            reason = 3;
+            for (unsigned n=0;; ++n) {
+                if (n >= 2000 || !good()) return false;
+                const uint64_t count = b.read64(job.resultOff+0x108);
+                if (count == i+1) break;
+                if (count != i) return false;
+                b.delay();
+            }
+            reason = 4;
+            if (!b.flush() || !good() || s.extract != end ||
+                b.read64(job.groupOff+0xf000) != end ||
+                b.read64(job.resultOff+0x108) != i+1 ||
+                b.read64(job.resultOff+0x100) != C::expected) return false;
+            reason = 5;
+            auto expected = [&](unsigned x, unsigned y) { return src.expected(x,y); };
+            if (!s.readImage(b,job,frames[i].pixels,expected) || !good()) return false;
+            b.confirm(src.frame,end,i+1,s.rows,s.guards);
+            __atomic_store_n(&frames[i].available,1u,__ATOMIC_RELEASE);
+            reason = 6;
+            for (unsigned n=0; !__atomic_load_n(&frames[i].retired,__ATOMIC_ACQUIRE); ++n) {
+                if (n >= 64 || !good()) return false;
+                b.pause();
+            }
+            ++completed;
+        }
+        reason = 0;
+        return true;
+    }
+};
+} // namespace RothkoCsf

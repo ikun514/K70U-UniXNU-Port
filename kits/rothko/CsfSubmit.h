@@ -134,7 +134,13 @@ struct Submit {
                 }
 #endif
             }
-            if (ready && submit(b, job, job.insert)) phase = extracted;
+            if (ready && submit(b, job, job.insert)) {
+#if defined(ROTHKO_LAB_GPU_STREAM)
+                phase = b.stream(*this, job) ? extracted : failed;
+#else
+                phase = extracted;
+#endif
+            }
         }
         if (b.status() == 1 && !b.fault()) {
             b.put(gi, groupReq & ~7u);
@@ -142,6 +148,29 @@ struct Submit {
             terminated = wait(b, go, 7, 0);
         }
     }
+    template<class Bus, class Expected>
+    bool readImage(Bus &b, const Compute &job, uint64_t *dst, Expected expected) {
+        using C = Compute;
+#if defined(ROTHKO_LAB_GPU_SURFACE)
+        if (!job.surface.published()) return false;
+#endif
+        rows = guards = 0;
+        for (unsigned y = 0; y < C::height; ++y) {
+            const unsigned row = job.resultOff+C::offset(y,0);
+            if (b.read64(row-8) == C::guard &&
+                b.read64(row+C::width*4) == C::guard) guards |= 1u << y;
+            bool match = true;
+            for (unsigned p = 0; p < C::pairs; ++p) {
+                const auto pair = b.read64(row+p*8);
+                dst[y*C::pairs+p] = pair;
+                if (uint32_t(pair) != expected(2*p,y) ||
+                    uint32_t(pair >> 32) != expected(2*p+1,y)) match = false;
+            }
+            if (match) rows |= 1u << y;
+        }
+        return rows == (1u << C::height)-1 && guards == rows;
+    }
+
     // CPU checks only after the GPU cache clean. Reaching the end of the
     // stream alone is insufficient evidence of a shader write.
     template<class Bus>
@@ -157,27 +186,19 @@ struct Submit {
                 firstValue != Compute::firstExpected ||
                 firstCount != 1) return;
         }
-        if (phase != extracted || !terminated || sync != 1 || value != Compute::expected) return;
-        if (job.offscreen) {
-            using C = Compute;
-#if defined(ROTHKO_LAB_GPU_SURFACE)
-            if (!job.surface.published()) return;
+#if defined(ROTHKO_LAB_GPU_STREAM)
+        constexpr unsigned target = Compute::frames;
+#else
+        constexpr unsigned target = 1;
 #endif
-            rows = guards = 0;
-            for (unsigned y = 0; y < C::height; ++y) {
-                const unsigned row = job.resultOff+C::offset(y,0);
-                if (b.read64(row-8) == C::guard &&
-                    b.read64(row+C::width*4) == C::guard) guards |= 1u << y;
-                bool match = true;
-                for (unsigned p = 0; p < C::pairs; ++p) {
-                    const auto pair = b.read64(row+p*8);
-                    pixels[y*C::pairs+p] = pair;
-                    if (uint32_t(pair) != job.expectedPixel(2*p,y) ||
-                        uint32_t(pair >> 32) != job.expectedPixel(2*p+1,y)) match = false;
-                }
-                if (match) rows |= 1u << y;
-            }
-            if (rows != (1u << C::height)-1 || guards != rows) return;
+        if (phase != extracted || !terminated || sync != target || value != Compute::expected) return;
+        if (job.offscreen) {
+#if defined(ROTHKO_LAB_GPU_STREAM)
+            auto expected = [&](unsigned x, unsigned y) { return job.source(Compute::frames-1).expected(x,y); };
+#else
+            auto expected = [&](unsigned x, unsigned y) { return job.expectedPixel(x,y); };
+#endif
+            if (!readImage(b, job, pixels, expected)) return;
         }
         phase = completed;
     }

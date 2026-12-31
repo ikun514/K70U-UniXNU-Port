@@ -44,6 +44,10 @@ static Rothko::GpuCapture gpuCapture{};
 #endif
 #if defined(ROTHKO_LAB_COMPUTE)
 #include "CsfSubmit.h"
+#if defined(ROTHKO_LAB_GPU_STREAM)
+#include "CsfStream.h"
+static RothkoCsf::FrameStream frameStream{};
+#endif
 #if defined(ROTHKO_LAB_GPU_TILE)
 #include "ScanoutTile.h"
 static_assert(RothkoCsf::Compute::width == RothkoTile::width &&
@@ -57,7 +61,7 @@ const uint64_t *rothkoTakeSurface(const void *, uint64_t, uint64_t, unsigned, un
 #if defined(ROTHKO_LAB_GPU_RELEASE)
 static unsigned tileRetired;
 static bool resetAcknowledged;
-void rothkoTileRetired();
+void rothkoTileRetired(unsigned);
 #endif
 // The verified pixels live in the static Submit object, never in the
 // subsequently freed GPU arena. Publish once after a clean shutdown.
@@ -360,6 +364,33 @@ struct McuBus {
         __asm__ volatile("dc ivac, %0\n dsb sy" :: "r"(p) : "memory");
         return *p;
     }
+#if defined(ROTHKO_LAB_GPU_STREAM)
+    static void pause() { IOSleep(1); }
+    static uint64_t now() { return rothkoLaunchdTime(); }
+    bool stage(const RothkoCsf::FrameStream &frames, const RothkoCsf::Compute &job, unsigned i) {
+        using C = RothkoCsf::Compute;
+        auto *cpu = base - csfResult[2];
+        if (!csfMemory || csfResult[0] != 5 ||
+            !frames.stage(cpu, csfResult[1], job, i)) return false;
+        const unsigned offset = job.ringOff + C::tileStart*(i+1);
+        cleanToPoc(cpu+job.resultOff+512,4096-512);
+        cleanToPoc(cpu+offset,C::imageBytes);
+        for (unsigned k=0; k<C::imageBytes/8; ++k)
+            if (read64(offset+8*k) != job.tail[k]) return false;
+        rothkoTrace35("GSOURCE", job.source(i).frame, job.source(i).visible, 1);
+        return read64(job.groupOff+0xf000) == i*C::tileStart + C::imageBytes;
+    }
+    static void confirm(unsigned seq, unsigned extract, unsigned count, unsigned rows, unsigned guards) {
+        rothkoTrace35("GSTEP", seq, extract, count);
+        rothkoTrace35("GBLEND", seq, rows, guards);
+    }
+    bool stream(RothkoCsf::Submit &s, const RothkoCsf::Compute &job) {
+        const auto start = now();
+        const bool ok = frameStream.run(*this, s, job);
+        rothkoTrace35("GSTREAM", frameStream.completed, frameStream.reason, now()-start);
+        return ok;
+    }
+#endif
     void onPing() {
         mcuMark(50);
         csfSubmit.run(*this, csfJob);
@@ -457,7 +488,9 @@ struct McuBus {
 #endif
         rothkoTrace35("GQUEUE", csfSubmit.extract, csfSubmit.terminated, csfSubmit.phase);
         rothkoTrace35("GRESULT", csfSubmit.value, csfSubmit.count, csfSubmit.guards);
-#if defined(ROTHKO_LAB_GPU_SURFACE)
+#if defined(ROTHKO_LAB_GPU_STREAM)
+        // Per-dispatch GBLEND was recorded before each release to the display.
+#elif defined(ROTHKO_LAB_GPU_SURFACE)
         // Never log source pixels, computed colors or coordinates.
         rothkoTrace35("GBLEND", csfJob.surface.frame, csfSubmit.rows, csfSubmit.guards);
 #else
@@ -1203,8 +1236,14 @@ static void ecmWorker(void *, wait_result_t)
                 if (gpuBus.shared)
                     rothkoTrace35("GREF", step, gpuBus.shared[0x1c/4], gpuBus.shared[0x2c/4]);
 #if defined(ROTHKO_LAB_GPU_SURFACE)
-                if (step == 40 && surfaceVerified && resetAcknowledged)
+                if (step == 40 && surfaceVerified && resetAcknowledged) {
+#if defined(ROTHKO_LAB_GPU_STREAM)
+                    if (frameStream.completed == frameStream.limit && !frameStream.reason)
+                        __atomic_store_n(&tileRetired, 1u, __ATOMIC_RELEASE);
+#else
                     __atomic_store_n(&tileReady, 1u, __ATOMIC_RELEASE);
+#endif
+                }
 #endif
                 if (gpuTrial.state == Rothko::GpuIdTrial::waitIdle) {
                     // Sample the mailbox from the always-on GPUEB side only.
@@ -1537,13 +1576,25 @@ static void rothkoLastCall(uint32_t ticket, uint32_t code, uint32_t error)
 #if defined(ROTHKO_LAB_GPU_SURFACE)
 void rothkoOfferSurface(const void *p, uint64_t bytes, uint64_t stride, unsigned seq)
 {
+#if defined(ROTHKO_LAB_GPU_STREAM)
+    frameStream.offer(csfJob,p,bytes,stride,seq);
+#else
     csfJob.surface.offer(p, bytes, stride, seq);
+#endif
 }
 
 const uint64_t *rothkoTakeSurface(const void *p, uint64_t bytes, uint64_t stride,
                                   unsigned seq, unsigned &x, unsigned &y)
 {
+#if defined(ROTHKO_LAB_GPU_STREAM)
+    const unsigned i = frameStream.index(csfJob,seq);
+    if (i >= frameStream.limit) return nullptr;
+    const auto &crop = csfJob.source(i);
+    const auto *done = &frameStream.frames[i].available;
+#else
     const auto &crop = csfJob.surface;
+    const auto *done = &tileReady;
+#endif
     if (!crop.published() || crop.frame != seq) return nullptr;
     // The lab worker is independent of the display work loop. Yield only
     // on the single swap that published the source. Never spin on a GPU.
@@ -1552,13 +1603,17 @@ const uint64_t *rothkoTakeSurface(const void *p, uint64_t bytes, uint64_t stride
         void pause() const { IOSleep(1); }
     } clock;
     unsigned elapsed;
-    const bool ready = crop.awaitResult(clock, &tileReady, seq, elapsed);
+    const bool ready = crop.awaitResult(clock, done, seq, elapsed);
     const bool stillCurrent = ready && crop.matches(p, bytes, stride);
     rothkoTrace35("GWAIT", seq, elapsed, unsigned(ready) | (unsigned(stillCurrent) << 1));
     if (!stillCurrent) return nullptr;
-    x = csfJob.surface.left;
-    y = csfJob.surface.top;
+    x = crop.left;
+    y = crop.top;
+#if defined(ROTHKO_LAB_GPU_STREAM)
+    return frameStream.frames[i].pixels;
+#else
     return rothkoTakeTile();
+#endif
 }
 #endif
 
@@ -1570,8 +1625,13 @@ const uint64_t *rothkoTakeTile()
 #endif
 
 #if defined(ROTHKO_LAB_GPU_RELEASE)
-void rothkoTileRetired()
+void rothkoTileRetired(unsigned seq)
 {
+#if defined(ROTHKO_LAB_GPU_STREAM)
+    frameStream.retire(csfJob,seq);
+#else
+    (void)seq;
     __atomic_store_n(&tileRetired, 1u, __ATOMIC_RELEASE);
+#endif
 }
 #endif

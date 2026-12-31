@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#define ROTHKO_LAB_GPU_STREAM 1
+#include "CsfStream.h"
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+
+using namespace RothkoCsf;
+using S = Submit;
+using C = Compute;
+using Tile = RothkoTile::SurfaceTile;
+static constexpr unsigned stride = 4992;
+static unsigned char frame[stride*Tile::lines];
+struct Bus {
+    C job{};
+    FrameStream queue{};
+    alignas(4096) uint8_t memory[0x22000]{};
+    unsigned pages[0x8000/4]{}, pos=0, us=0, flushed=0, ready=0, test=0, bells=0;
+    void offer(unsigned seq) {
+        uint32_t pixel=seq*0x123456;
+        memcpy(frame+12*stride+16*4,&pixel,4);
+        queue.offer(job,frame,sizeof(frame),stride,seq);
+    }
+    void setup(unsigned scenario) {
+        test=scenario;
+        job.offscreen=true;
+        job.insert=job.end();
+        job.ringOff=0x10000;
+        job.resultOff=0x20000;
+        job.tail[0]=1;
+        job.tail[C::imageBytes/8-1]=0x2500000200000000ULL;
+        offer(1);
+        for (unsigned y=0; y<C::height; ++y) {
+            store(C::offset(y,0)-8,C::guard);
+            store(C::offset(y,C::pairs),C::guard);
+        }
+        assert(job.bindSurface(memory,sizeof(memory)));
+        put(0,0x03060000); put(0x1004,0x4003000); put(0x1008,0x4007000);
+        put(0x100c,0x6c00); put(0x1010,0x6c00); put(0x1014,8); put(0x1018,12);
+        put(0x1040,0x7107f); put(0x1044,0x4003400); put(0x1048,0x4007200);
+        assert(!queue.retire(job,1) && !job.publish(memory,sizeof(memory),C::frames));
+    }
+    void store(unsigned offset,uint64_t value) {
+        memcpy(memory+job.resultOff+offset,&value,8);
+    }
+    void put(unsigned off,unsigned x) { assert(off<sizeof(pages)); pages[off/4]=x; }
+    unsigned load(unsigned off) { assert(off<sizeof(pages)); return pages[off/4]; }
+    unsigned cores() { return 0x7700bb; }
+    unsigned shaderReady() { return 1; }
+    unsigned status() { return 1; }
+    bool fault() { return test==8 && flushed==1; }
+    unsigned now() { return us; }
+    void delay() { us+=10; }
+    void pause() {
+        us+=1000;
+        if (!ready || !queue.frames[ready-1].available || queue.frames[ready-1].retired) return;
+        if (test==1 && ready==2) return;
+        assert(queue.retire(job,ready) && !queue.retire(job,ready));
+        if (ready==1 && test==2) return;
+        if (ready<C::frames) offer(ready+1);
+    }
+    bool publish(const C &c) { return c.publish(memory,sizeof(memory)); }
+    bool stage(const FrameStream &q,const C &c,unsigned i) {
+        if (test==3) memory[c.ringOff+c.end()]=1;
+        if (test==4) memory[c.ringOff+512]=1;
+        return q.stage(memory,sizeof(memory),c,i);
+    }
+    void insert(const C &,unsigned end) {
+        assert(end==(!pos?168:pos==168?480:pos+256));
+        pos=end;
+    }
+    void ring() {
+        ++bells;
+        put(S::out,load(S::in));
+        put(S::out+8,load(S::in+8));
+        put(S::go,load(S::gi));
+        put(S::go+8,load(S::gi+8));
+        if (!(load(S::gi)&7)) return;
+        put(S::so,1);
+        if (pos==168) {store(0x140,C::firstExpected); store(0x148,1);}
+        if (pos<480) return;
+        const unsigned n=pos/256;
+        store(0x100,C::expected);
+        store(0x108,n==2 && test==5 ? 3 : n==2 && test==6 ? 1 : n);
+        for (unsigned y=0; y<C::height; ++y) {
+            for (unsigned x=0; x<C::width; ++x) {
+                auto *p=memory+job.resultOff+C::offset(y,x/2)+(x%2)*4;
+                uint32_t v;
+                memcpy(&v,p,4);
+                assert(v==job.source(n-1).pixels[y*C::width+x]);
+                v=job.source(n-1).expected(x,y);
+                memcpy(p,&v,4);
+            }
+        }
+        if (test==7 && n==2) store(0x200,0);
+        if (test==9 && n==2) store(C::offset(23,15),0);
+    }
+    uint64_t read64(unsigned off) {
+        if (off==0xf000) return pos;
+        uint64_t v;
+        assert(off>=job.resultOff && off+8<=sizeof(memory));
+        memcpy(&v,memory+off,8);
+        return v;
+    }
+    bool flush() { return ++flushed!=2 || test!=10; }
+    void confirm(unsigned seq,unsigned end,unsigned count,unsigned rows,unsigned guards) {
+        assert(seq==++ready && count==seq && end==pos && flushed==seq);
+        assert(rows==0xffffff && guards==rows);
+    }
+    bool stream(S &s,const C &c) { return queue.run(*this,s,c); }
+};
+
+int main() {
+    for (unsigned test=0;test<=10;++test) {
+        Bus b{};
+        b.setup(test);
+        S submit{};
+        submit.run(b,b.job);
+        submit.verify(b,b.job);
+        assert(submit.terminated == (test!=8));
+        if (!test) {
+            assert(submit.phase==S::completed && submit.extract==992 && submit.count==3);
+            assert(b.queue.completed==3 && b.ready==3 && b.bells==7);
+            for (unsigned i=0;i<3;++i)
+                assert(uint32_t(b.queue.frames[i].pixels[12*16+8])==b.job.source(i).expected(16,12));
+        } else {
+            assert(submit.phase==S::failed && b.queue.completed<2 && b.pos<=736);
+            assert(!b.queue.frames[2].available);
+        }
+    }
+    puts("Three swaps in one CSG and ten failure paths passed");
+}

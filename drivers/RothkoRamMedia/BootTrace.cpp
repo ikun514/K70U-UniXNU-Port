@@ -377,7 +377,14 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 #if defined(ROTHKO_LAB_GPU_PAIR)
     } else if (same(kind, "GSOURCE") || same(kind, "GBLEND") || same(kind, "GWAIT")) {
         static unsigned surfaces;
+#if defined(ROTHKO_LAB_GPU_STREAM)
+        if (next(surfaces) > 9) return 0;
+    } else if (same(kind, "GSTEP") || same(kind, "GSTREAM")) {
+        static unsigned steps;
+        if (next(steps) > 4) return 0;
+#else
         if (next(surfaces) > 3) return 0;
+#endif
     } else if (same(kind, "GAPPEND")) {
         static unsigned append;
         if (next(append) > 1) return 0;
@@ -394,7 +401,11 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         if (next(gpuRecords) > 194) return 0;
     } else if (same(kind, "GTILE") || same(kind, "GSCAN")) {
         static unsigned tileRecords;
+#if defined(ROTHKO_LAB_GPU_STREAM)
+        if (next(tileRecords) > 6) return 0;
+#else
         if (next(tileRecords) > 2) return 0;
+#endif
     } else if (same(kind, "GPRE")) {
         static unsigned sleepRecords;
         if (next(sleepRecords) > 1) return 0;

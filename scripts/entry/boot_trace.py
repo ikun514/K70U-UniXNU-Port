@@ -113,6 +113,7 @@ FIELDS = {
     "MSEND": "pid seconds receiver depth limit msgid", "AKSPID": "pid event result",
     "AKSSTATE": "event selector result", "MSWAP": "pid check format",
     "FTPINS": "mux mode levels", "FTBUS": "step select gated",
+    "GSTEP": "sequence extract count", "GSTREAM": "completed reason elapsed_us",
     "GWAIT": "sequence elapsed_us flags",
     "GSOURCE": "sequence visible bound", "GBLEND": "sequence rows guards",
     "GFENCE": "extract sync polls", "GAPPEND": "offset written target", "GFIRST": "extract marker sync",

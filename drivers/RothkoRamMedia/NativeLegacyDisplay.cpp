@@ -45,7 +45,7 @@ void native_aks_opened() { rothkoTrace35("AKSPID", proc_selfpid(), 2, 0); }
 void native_aks_call(uint32_t selector, int32_t rc) { rothkoTrace35("AKSSTATE", 3, selector, (uint32_t)rc); }
 }
 #if defined(ROTHKO_LAB_GPU_RELEASE)
-void rothkoTileRetired();
+void rothkoTileRetired(unsigned);
 #endif
 bool rothkoPanelReady();
 bool rothkoPresent(const void *, uint64_t, uint64_t, unsigned &);
@@ -392,7 +392,7 @@ public:
             if (tile) {
                 rothkoTrace35("GSCAN", tile, mask, 1);
 #if defined(ROTHKO_LAB_GPU_RELEASE)
-                rothkoTileRetired();
+                rothkoTileRetired(tile);
 #endif
             }
 #endif

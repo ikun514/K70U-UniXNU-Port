@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Optional --lab-gpu-stream requires --lab-gpu-surface. The default remains unchanged.",
   "155 ordered patches replay on the pinned XNU tree including 0052. APPLOOK requires development boot tracing and 24B156.",
   "Require the tested paired blend profile before enabling --lab-gpu-surface. Keep the 120 second automatic return and existing power release checks.",
   "--lab-gpu-blend requires the existing paired AIR and release profile. The original write-only AIR shader remains the default for --lab-gpu-pair.",
@@ -206,6 +207,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Append GSTEP and GSTREAM IDs without changing existing GPU1 fields or returning source pixels.",
   "Candidate layout reserves two MiB before Data. The existing unixnu and flashinfo records, GPT header padding and zero tail are immutable in the offline comparison.",
   "Host-side SMP reporting now includes the recorded CPU vote boundaries when a timing requirement fails.",
   "Expose the source wait through the existing numeric USB and pmsg decoders. No pixel data is added.",
@@ -756,6 +758,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The lab worker waits for a bounded sequence of three display retirements. No additional storage transfer or address range is exposed.",
   "An offline array comparison allows only header checksums, the userdata last LBA and proposed entry 94 to differ. Synthetic 1, 64, 128 and 256 GiB cases pass. Live layout and the 2 GiB driver authorization are unchanged.",
   "In surface mode BootTrace admits one additional numeric GWAIT record for the source sequence, elapsed microseconds and completion flags.",
   "Read-only APFS migration inspection compares regenerated and saved validated preferences byte for byte without reporting their contents.",
@@ -1163,6 +1166,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "The stream model exercised three independent immutable IOSurface snapshots, per-frame guarded readback, ordered retirement and ten injected failures. No frame reuses an earlier display result.",
   "A single publishing swap yields to the worker after copying both layers. No other swap waits or consumes that crop. The display falls back to ordinary copies on timeout or changed RGB. Host tests cover delayed completion, frozen clock, expiry and unrelated swaps.",
   "The display thread publishes one copied crop and never lends its IOSurface pointer to the worker. The ordinary copy continues. Only an unchanged source region can consume the verified tile after GPU shutdown and acknowledgment. Compare both pitches at 1:1 and require a complete DSI pulse.",
   "The optional AIR blend preloads a two-color BGRA checkerboard in the existing guarded tile before AS0 publication. Host tests check each source channel and independent truncated average. Scanout still displays a one-shot probe.",
@@ -1525,6 +1529,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "The optional stream appends fixed 224-byte commands at 256-byte boundaries on CS0. EXTRACT 480/736/992, cumulative sync 1/2/3, cache flush, guard and full image checks are required before each publication. Device behavior pending.",
   "The live surface trial checks the independent worker completion on its original frame, with up to 32 one-millisecond sleeps and rejection at 32000 us elapsed. Host validated only, unsuitable for continuous acceleration.",
   "The optional --lab-gpu-surface path copies a nonuniform 32 by 24 opaque crop before GPU activation. A single worker loads the guarded result page before AS0 publication. Check every output with independent bytewise arithmetic and suppress GPIXEL. Host checks include mutation rejection and actual paired dispatch emulation. Device result pending.",
   "Optional --lab-gpu-blend uses a reviewed 512-byte Valhall read/write program, one 64-bit load/store per pair of opaque pixels. LLVM 14 matches all 768 channel averages and guards on an oversized grid. The pinned Mesa requires invalidating dominance after SSBO bounds lowering inserts a load phi. F46cl verified this fixed blend on device.",
@@ -1619,6 +1624,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "The fixed GPU1 capture admits three source and display records per kind plus numeric dispatch and stream summaries. It still seals on final reference release only.",
   "Append GWAIT to the GPU1 tag table without renumbering existing records. The capture still seals only after both GPUEB references reach zero.",
   "GSOURCE and GBLEND carry sequence, counts and masks only. The optional live blend emits no GPIXEL payload over GPU1 or pmsg. The separate opt-in preview still reads the source surface.",
   "The settled preview option uses existing WinUSB status and screen operations with no device protocol changes.",
@@ -1721,6 +1727,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The opt-in surface stream bundles CsfStream.h with the existing reviewed shader. No new firmware or GPU mappings.",
   "The capacity script accepts paired 13-block LU2 extracts for offline validation, without requiring a device connection.",
   "The CPU timing diagnostic uses existing VOTELVT fields and changes no kernel flags or image contents.",
   "Same-frame admission only affects the opt-in surface trial. The default build and synthetic workloads do not wait.",
@@ -2068,6 +2075,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Decode per-frame extract and sync counts, stream completion and failure stage. Windows Zig C++ passed the stream fault model and the original surface, queue and USB capture tests.",
   "Four capacity tests pass, including recomputed CRCs after unauthorized metadata and boundary mutations. This cannot verify recovery, filesystem shrink or power-loss behavior.",
   "Fourteen host service summary tests pass, including diagnosis of F46cm delayed admission. Replay still reports both the short trial and the independent restoration result.",
   "Require GWAIT flags 3 after reset acknowledgement, below the deadline and immediately before GTILE. Reject stale frames and mismatched sources. Surface and four offscreen host tests passed.",

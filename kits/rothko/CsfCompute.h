@@ -88,6 +88,12 @@ struct Compute {
 #if defined(ROTHKO_LAB_GPU_SURFACE)
     static_assert(width == RothkoTile::SurfaceTile::w && height == RothkoTile::SurfaceTile::h);
     RothkoTile::SurfaceTile surface{};
+#if defined(ROTHKO_LAB_GPU_STREAM)
+    static constexpr unsigned frames = 3;
+    RothkoTile::SurfaceTile more[frames-1]{};
+    const RothkoTile::SurfaceTile &source(unsigned i) const { return i ? more[i-1] : surface; }
+    static_assert(tileStart * frames + imageBytes < uniformBase && imageBytes < tileStart);
+#endif
     bool bindSurface(uint8_t *cpu, unsigned size) const {
         if (!surface.published() || !cpu || (uintptr_t(cpu) & 7) || !paired() ||
             (resultOff & 4095) || !resultOff || resultOff > size || size-resultOff < 4096) return false;
@@ -116,11 +122,22 @@ struct Compute {
 #if defined(ROTHKO_LAB_GPU_PAIR)
     // Hold the second stream outside the GPU mapping until the first sync.
     uint64_t tail[imageBytes/8]{};
-    bool publish(uint8_t *cpu, unsigned size) const {
+    bool publish(uint8_t *cpu, unsigned size, unsigned slot = 0) const {
+#if defined(ROTHKO_LAB_GPU_STREAM)
+        if (slot >= frames) return false;
+#else
+        if (slot) return false;
+#endif
         if (!paired() || !cpu || (uintptr_t(cpu) & 7) || (ringOff & 4095) ||
             ringOff > size || size-ringOff < 65536 || insert != end() ||
             !tail[0] || tail[imageBytes/8-1] != 0x2500000200000000ULL) return false;
-        auto *dst = reinterpret_cast<volatile uint64_t *>(cpu + ringOff + tileStart);
+        auto *dst = reinterpret_cast<volatile uint64_t *>(cpu + ringOff + tileStart*(slot+1));
+        // Padding between INSERTs must be zero (CS NOPs).
+        if (slot) {
+            const auto *pad = dst - (tileStart-imageBytes)/8;
+            for (unsigned i = 0; i < (tileStart-imageBytes)/8; ++i)
+                if (pad[i]) return false;
+        }
         for (unsigned i = 0; i < imageBytes/8; ++i)
             if (dst[i]) return false;
         for (unsigned i = 0; i < imageBytes/8; ++i) dst[i] = tail[i];
