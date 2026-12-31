@@ -9,7 +9,15 @@
 using namespace RothkoCsf;
 
 #if defined(ROTHKO_LAB_GPU_OVER)
-#include "OverCommand.h"
+#include "OverExternal.h"
+#include <initializer_list>
+struct Arguments {
+    unsigned version, selector;
+    unsigned asyncWakePort, asyncReferenceCount, scalarInputCount, scalarOutputCount;
+    unsigned structureInputSize, structureOutputSize, structureOutputDescriptorSize;
+    void *asyncReference, *structureInputDescriptor, *structureOutputDescriptor;
+    void *structureVariableOutputData, *structureInput, *structureOutput;
+};
 static void commandTests(const Arena &arena, uint8_t *cpu, const uint8_t *bg,
                          const uint8_t *fg, const uint64_t (&reference)[24][18]) {
     using Q = OverCommand;
@@ -44,12 +52,32 @@ static void commandTests(const Arena &arena, uint8_t *cpu, const uint8_t *bg,
         unsigned bytes=4;
         assert(!q.method(RothkoOverSubmit,&input,sizeof(input),&output,bytes) && !bytes);
         assert(!q.method(999,&input,sizeof(input),nullptr,bytes));
-        assert(q.method(RothkoOverSubmit,&input,sizeof(input),nullptr,bytes) && !bytes);
+        Arguments a{};
+        a.version=2; a.selector=RothkoOverSubmit;
+        a.structureInput=&input; a.structureInputSize=sizeof(input);
+        for (auto field:{&Arguments::asyncWakePort,&Arguments::asyncReferenceCount,
+                         &Arguments::scalarInputCount,&Arguments::scalarOutputCount,
+                         &Arguments::structureOutputDescriptorSize}) {
+            auto bad=a;
+            bad.*field=1;
+            assert(!overExternal(q,a.selector,bad,2));
+            assert(!bad.scalarOutputCount && !bad.structureOutputDescriptorSize);
+        }
+        for (auto field:{&Arguments::asyncReference,&Arguments::structureInputDescriptor,
+                         &Arguments::structureOutputDescriptor,&Arguments::structureVariableOutputData}) {
+            auto bad=a;
+            bad.*field=&input;
+            assert(!overExternal(q,a.selector,bad,2));
+        }
+        assert(!overExternal(q,a.selector,a,1) && !overExternal(q,1,a,2));
+        assert(overExternal(q,a.selector,a,2) && !a.structureOutputSize);
         assert(!q.method(RothkoOverSubmit,&input,sizeof(input),nullptr,bytes));
         auto status=[&]() {
             uint32_t code=~0u;
-            unsigned n=sizeof(code);
-            assert(q.method(RothkoOverStatus,nullptr,0,&code,n) && n==sizeof(code));
+            Arguments query{};
+            query.version=2; query.selector=RothkoOverStatus;
+            query.structureOutput=&code; query.structureOutputSize=sizeof(code);
+            assert(overExternal(q,query.selector,query,2) && query.structureOutputSize==sizeof(code));
             return code;
         };
         assert(status()==RothkoOverPending);
@@ -99,9 +127,11 @@ static void commandTests(const Arena &arena, uint8_t *cpu, const uint8_t *bg,
         assert(status()==RothkoOverReady);
         bytes=sizeof(output);
         assert(!q.method(RothkoOverTake,&input,sizeof(input),&output,bytes) && !bytes);
-        bytes=sizeof(output);
-        assert(q.method(RothkoOverTake,nullptr,0,&output,bytes) && bytes==sizeof(output));
-        assert(!q.method(RothkoOverTake,nullptr,0,&output,bytes) && !bytes);
+        Arguments read{};
+        read.version=2; read.selector=RothkoOverTake;
+        read.structureOutput=&output; read.structureOutputSize=sizeof(output);
+        assert(overExternal(q,read.selector,read,2) && read.structureOutputSize==sizeof(output));
+        assert(!overExternal(q,read.selector,read,2) && !read.structureOutputSize);
         assert(output.tag==73 && output.version==1 && output.width==32 && output.height==12);
         for (unsigned y=0; y<12; ++y)
             assert(!memcmp(output.pixels+y*32,reference[y]+1,128));
