@@ -1,0 +1,482 @@
+diff --git a/cache/include/nm_valhall_cache.hpp b/cache/include/nm_valhall_cache.hpp
+index a73d522..a4c97f1 100644
+--- a/cache/include/nm_valhall_cache.hpp
++++ b/cache/include/nm_valhall_cache.hpp
+@@ -37,10 +37,10 @@ void nm_sha256(const void *data, size_t len, uint8_t out[32]);
+ std::string nm_sha256_hex(const uint8_t digest[32]);
+ 
+ struct NmValhallCacheKeyInput {
+-    uint32_t gpu_id = NM_MALI_GPU_ID_VIOLIN_G925;
+-    uint32_t gpu_variant = NM_MALI_VARIANT_VIOLIN_G925;
+-    uint32_t arch = NM_MALI_ARCH_G925;
+-    uint32_t core_count = NM_MALI_CORES_VIOLIN_G925;
++    uint32_t gpu_id = NM_MALI_TARGET_GPU_ID;
++    uint32_t gpu_variant = NM_MALI_TARGET_VARIANT;
++    uint32_t arch = NM_MALI_TARGET_ARCH;
++    uint32_t core_count = NM_MALI_TARGET_CORES;
+     uint64_t gpu_features = NM_MALI_FEATURES_VIOLIN_G925;
+     uint8_t air_sha256[32] = {};
+     std::string entry_name;
+@@ -151,9 +151,9 @@ enum class NmValhallCacheLookupSource : uint32_t {
+ class NmValhallDiskCache {
+ public:
+     explicit NmValhallDiskCache(std::string cache_dir,
+-                                uint32_t expected_gpu_id = NM_MALI_GPU_ID_VIOLIN_G925,
+-                                uint32_t expected_gpu_variant = NM_MALI_VARIANT_VIOLIN_G925,
+-                                uint32_t expected_arch = NM_MALI_ARCH_G925,
++                                uint32_t expected_gpu_id = NM_MALI_TARGET_GPU_ID,
++                                uint32_t expected_gpu_variant = NM_MALI_TARGET_VARIANT,
++                                uint32_t expected_arch = NM_MALI_TARGET_ARCH,
+                                 size_t max_mem_entries = 2048u);
+ 
+     const std::string &cache_dir() const { return cache_dir_; }
+diff --git a/cache/src/nm_valhall_cache.cpp b/cache/src/nm_valhall_cache.cpp
+index d561646..c54b450 100644
+--- a/cache/src/nm_valhall_cache.cpp
++++ b/cache/src/nm_valhall_cache.cpp
+@@ -828,7 +828,7 @@ NmValhallCacheKeyInput nm_valhall_key_input_from_hash(
+     NmValhallCacheKeyInput in{};
+     in.gpu_id = opts.gpu_id;
+     in.gpu_variant = opts.gpu_variant;
+-    in.arch = NM_MALI_ARCH_G925;
++    in.arch = NM_MALI_TARGET_ARCH;
+     in.core_count = opts.core_count;
+     in.gpu_features = opts.gpu_features;
+     if (air_sha256) {
+@@ -951,7 +951,7 @@ NmValhallCacheKeyInput nm_valhall_key_input_from_module(
+     NmValhallCacheKeyInput in{};
+     in.gpu_id = opts.gpu_id;
+     in.gpu_variant = opts.gpu_variant;
+-    in.arch = NM_MALI_ARCH_G925;
++    in.arch = NM_MALI_TARGET_ARCH;
+     in.core_count = opts.core_count;
+     in.gpu_features = opts.gpu_features;
+     sha256_final(c, in.air_sha256);
+@@ -1242,7 +1242,7 @@ bool NmValhallDiskCache::write_to_disk(const NmValhallCacheKey &key,
+     hdr.gpu_id = expected_gpu_id_;
+     hdr.gpu_variant = expected_gpu_variant_;
+     hdr.arch = expected_arch_;
+-    hdr.core_count = NM_MALI_CORES_VIOLIN_G925;
++    hdr.core_count = NM_MALI_TARGET_CORES;
+     hdr.valhall_bytes_len = static_cast<uint32_t>(prog.valhall_bytes.size());
+     const size_t total_disk_fau_records =
+         prog.reflection.fau_imms.size() + prog.reflection.fau_push_ranges.size();
+diff --git a/compiler/include/nm_mali_compiler.h b/compiler/include/nm_mali_compiler.h
+index 2206cec..7911b9a 100644
+--- a/compiler/include/nm_mali_compiler.h
++++ b/compiler/include/nm_mali_compiler.h
+@@ -17,6 +17,23 @@ static constexpr uint32_t NM_MALI_ARCH_G925            = 13u;
+ static constexpr uint32_t NM_MALI_CORES_VIOLIN_G925    = 16u;
+ static constexpr uint64_t NM_MALI_FEATURES_VIOLIN_G925 = 0xFu;
+ 
++static constexpr uint32_t NM_MALI_GPU_ID_ROTHKO_G720   = 0xC8700008u; /* Arch 12.8.0, variant 4 */
++static constexpr uint32_t NM_MALI_VARIANT_ROTHKO_G720  = 4u;
++static constexpr uint32_t NM_MALI_ARCH_G720            = 12u;
++static constexpr uint32_t NM_MALI_CORES_ROTHKO_G720    = 12u;
++
++#if defined(PAN_ARCH) && (PAN_ARCH == 12)
++static constexpr uint32_t NM_MALI_TARGET_GPU_ID        = NM_MALI_GPU_ID_ROTHKO_G720;
++static constexpr uint32_t NM_MALI_TARGET_VARIANT       = NM_MALI_VARIANT_ROTHKO_G720;
++static constexpr uint32_t NM_MALI_TARGET_ARCH          = NM_MALI_ARCH_G720;
++static constexpr uint32_t NM_MALI_TARGET_CORES         = NM_MALI_CORES_ROTHKO_G720;
++#else
++static constexpr uint32_t NM_MALI_TARGET_GPU_ID        = NM_MALI_GPU_ID_VIOLIN_G925;
++static constexpr uint32_t NM_MALI_TARGET_VARIANT       = NM_MALI_VARIANT_VIOLIN_G925;
++static constexpr uint32_t NM_MALI_TARGET_ARCH          = NM_MALI_ARCH_G925;
++static constexpr uint32_t NM_MALI_TARGET_CORES         = NM_MALI_CORES_VIOLIN_G925;
++#endif
++
+ /* Mali Valhall Shader Resource Table (SRT) ABI (tables 0..11 and 60..63 are immediate-addressable) */
+ static constexpr uint32_t NM_MALI_SRT_TABLE_STAGE0     = 0u; /* Buffers 0..30, VA tbl 31, Tex 32..159, Smp 160..175, Inline 176..254, DummySmp 255 */
+ static constexpr uint32_t NM_MALI_SRT_TABLE_STORAGE    = 1u; /* Dual-use (read_write) storage textures at slot tex_index (0..127) when !fs_desc_set_1 */
+@@ -168,9 +185,9 @@ struct NmLinkedFunctionCacheEntry {
+ };
+ 
+ struct NmMaliCompileOptions {
+-    uint32_t gpu_id = NM_MALI_GPU_ID_VIOLIN_G925;
+-    uint32_t gpu_variant = NM_MALI_VARIANT_VIOLIN_G925;
+-    uint32_t core_count = NM_MALI_CORES_VIOLIN_G925;
++    uint32_t gpu_id = NM_MALI_TARGET_GPU_ID;
++    uint32_t gpu_variant = NM_MALI_TARGET_VARIANT;
++    uint32_t core_count = NM_MALI_TARGET_CORES;
+     uint64_t gpu_features = NM_MALI_FEATURES_VIOLIN_G925;
+     bool allow_fp16 = true;
+     bool fs_desc_set_1 = false;
+diff --git a/compiler/src/va_nir_passes.cpp b/compiler/src/va_nir_passes.cpp
+index a1384cf..9b5eb34 100644
+--- a/compiler/src/va_nir_passes.cpp
++++ b/compiler/src/va_nir_passes.cpp
+@@ -610,15 +610,15 @@ unsigned mali_glsl_type_size(const struct glsl_type *type, bool /*bindless*/) {
+ void ensure_glsl_types_initialized() {
+     static const bool s_inited = []() {
+         glsl_type_singleton_init_or_ref();
+-        (void)pan_get_compiler_flags(13u);
++        (void)pan_get_compiler_flags(NM_MALI_TARGET_ARCH);
+         /* S3-4: Pre-warm nir_shader_create + pan_preprocess_nir once under C++11 thread-safe
+          * static init so frozen Mesa's relaxed DEBUG_GET_ONCE_* (u_debug.h:448) has zero
+          * ARM64 weak-ordering cold-init races across parallel compiler frontends! */
+-        const nir_shader_compiler_options *nir_opts = pan_get_nir_shader_compiler_options(13u, MESA_SHADER_COMPUTE, false);
++        const nir_shader_compiler_options *nir_opts = pan_get_nir_shader_compiler_options(NM_MALI_TARGET_ARCH, MESA_SHADER_COMPUTE, false);
+         if (nir_opts) {
+             nir_builder b = nir_builder_init_simple_shader(MESA_SHADER_COMPUTE, nir_opts, "nm_s3_4_prewarm");
+             if (b.shader) {
+-                pan_preprocess_nir(b.shader, 13u);
++                pan_preprocess_nir(b.shader, NM_MALI_TARGET_ARCH);
+                 ralloc_free(b.shader);
+             }
+         }
+diff --git a/compiler/src/va_pipeline.cpp b/compiler/src/va_pipeline.cpp
+index 7521829..9c052a5 100644
+--- a/compiler/src/va_pipeline.cpp
++++ b/compiler/src/va_pipeline.cpp
+@@ -574,7 +574,6 @@ NmMaliCompileResult nm_mali_compile_air_module(const nm::air::AirModule &mod,
+     nir_opt_find_array_copies(nir);
+     nir_opt_copy_prop_vars(nir);
+     nir_opt_dead_write_vars(nir);
+-    nir_split_var_copies(nir);
+     nir_lower_var_copies(nir);
+     nir_opt_combine_stores(nir, nir_var_all);
+     nir_lower_vars_to_ssa(nir);
+@@ -583,7 +582,6 @@ NmMaliCompileResult nm_mali_compile_air_module(const nm::air::AirModule &mod,
+     if (stage == MESA_SHADER_VERTEX || stage == MESA_SHADER_FRAGMENT) {
+         nir_lower_io_vars_to_temporaries(nir, nir_shader_get_entrypoint(nir), nir_var_shader_out);
+         nir_lower_global_vars_to_local(nir);
+-        nir_split_var_copies(nir);
+         nir_lower_var_copies(nir);
+         nir_lower_vars_to_ssa(nir);
+     }
+diff --git a/compiler/tests/test_mali_air_to_valhall.cpp b/compiler/tests/test_mali_air_to_valhall.cpp
+index 8cbafb2..63c7a8b 100644
+--- a/compiler/tests/test_mali_air_to_valhall.cpp
++++ b/compiler/tests/test_mali_air_to_valhall.cpp
+@@ -195,8 +195,13 @@ bool check_common(const char *name, const NmMaliCompileResult &res) {
+                      name, res.status, res.air_status, res.error_detail.c_str());
+         return false;
+     }
++#if defined(PAN_ARCH) && (PAN_ARCH == 12)
++    if (res.reflection.arch != NM_MALI_ARCH_G720 ||
++        res.reflection.model_name.find("G720") == std::string::npos) {
++#else
+     if (res.reflection.arch != NM_MALI_ARCH_G925 ||
+         res.reflection.model_name.find("G925") == std::string::npos) {
++#endif
+         std::fprintf(stderr, "[FAIL] %s: unexpected model=%s arch=%u\n",
+                      name, res.reflection.model_name.c_str(), res.reflection.arch);
+         return false;
+diff --git a/csf-mali/include/nm_mali_csf.h b/csf-mali/include/nm_mali_csf.h
+index 2845f9a..10bd378 100644
+--- a/csf-mali/include/nm_mali_csf.h
++++ b/csf-mali/include/nm_mali_csf.h
+@@ -20,6 +20,14 @@ extern "C" {
+ #define NM_MALI_CSF_GPU_ID_VIOLIN_G925   0xD8300015u
+ #define NM_MALI_CSF_VARIANT_VIOLIN_G925  4u
+ #define NM_MALI_CSF_ARCH_G925            13u
++#define NM_MALI_CSF_GPU_ID_ROTHKO_G720   0xC8700008u
++#define NM_MALI_CSF_VARIANT_ROTHKO_G720  4u
++#define NM_MALI_CSF_ARCH_G720            12u
++#if defined(PAN_ARCH) && (PAN_ARCH == 12)
++#define NM_MALI_CSF_TARGET_ARCH          NM_MALI_CSF_ARCH_G720
++#else
++#define NM_MALI_CSF_TARGET_ARCH          NM_MALI_CSF_ARCH_G925
++#endif
+ #define NM_MALI_CSF_REG_COUNT_V13        128u
+ #define NM_MALI_CSF_KERN_REG_COUNT_V13   4u
+ #define NM_MALI_CSF_MAX_RTS              4u
+diff --git a/csf-mali/src/csf_v13_fb_load.c b/csf-mali/src/csf_v13_fb_load.c
+index 6ee0f65..dc1646c 100644
+--- a/csf-mali/src/csf_v13_fb_load.c
++++ b/csf-mali/src/csf_v13_fb_load.c
+@@ -1411,7 +1411,11 @@ __attribute__((visibility("hidden"))) int32_t prepare_render_pass_descs(NmMaliGp
+     fb_layout.tile_z_budget_B = pan_query_optimal_z_tib_size(PAN_ARCH, model);
+     GENX(pan_select_fb_tile_size)(&fb_layout);
+ 
++#if PAN_ARCH >= 13
+     const bool hsr_active = params->enable_hsr_prepass && pan_fb_can_pipeline_zs(&fb_layout);
++#else
++    const bool hsr_active = false;
++#endif
+ 
+     struct pan_fb_load fb_load;
+     memset(&fb_load, 0, sizeof(fb_load));
+@@ -1577,7 +1581,11 @@ __attribute__((visibility("hidden"))) int32_t prepare_render_pass_descs(NmMaliGp
+                 rc = emit_fb_load_dcd(arena, &fb_layout, &fb_load, &zkey,
+                                       &params->preload_zs_shader, active_color_mask, rt_nm_fmts, &dcds[1]);
+                 if (rc != NM_MALI_CSF_OK) return rc;
++#if PAN_ARCH >= 13
+                 frame_shaders.modes[1] = MALI_PRE_POST_FRAME_SHADER_MODE_PREPASS_ALWAYS;
++#else
++                frame_shaders.modes[1] = MALI_PRE_POST_FRAME_SHADER_MODE_EARLY_ZS_ALWAYS;
++#endif
+             }
+         }
+     }
+diff --git a/csf-mali/src/csf_v13_submit.c b/csf-mali/src/csf_v13_submit.c
+index 94416d6..784b2be 100644
+--- a/csf-mali/src/csf_v13_submit.c
++++ b/csf-mali/src/csf_v13_submit.c
+@@ -1477,7 +1477,11 @@ static int32_t emit_single_idvs_draw(NmMaliGpuArena *arena,
+         cs_move64_to(vtb, cs_sr_reg64(vtb, IDVS, OQ), eff_oq_va);
+     }
+     if (!ceu_regs_live) {
++#if PAN_ARCH >= 13
+         cs_move32_to(vtb, cs_sr_reg32(vtb, IDVS, LINE_WIDTH), f32_to_u32(1.0f));
++#else
++        cs_move32_to(vtb, cs_sr_reg32(vtb, IDVS, PRIMITIVE_SIZE), f32_to_u32(1.0f));
++#endif
+         cs_move32_to(vtb, cs_sr_reg32(vtb, IDVS, GLOBAL_ATTRIBUTE_OFFSET), 0u);
+     } else if (cross_rp_first) {
+         cache->rp_reg_elided_moves += 2u;
+@@ -1581,6 +1585,7 @@ static int32_t emit_single_idvs_draw(NmMaliGpuArena *arena,
+             cfg.write_mask = rt_written_mask;
+             cfg.no_shader_depth_read = true;
+             cfg.no_shader_stencil_read = true;
++#if PAN_ARCH >= 13
+             cfg.hsr_can_cull = can_hsr_cull;
+             cfg.hsr_can_be_culled = can_hsr_be_culled;
+             cfg.z_write_or_stencil = z_or_s_write;
+@@ -1588,6 +1593,13 @@ static int32_t emit_single_idvs_draw(NmMaliGpuArena *arena,
+             cfg.hsr_update_operation = (shader_modifies_coverage || late_zs_update)
+                 ? MALI_HSR_UPDATE_LATE : MALI_HSR_UPDATE_EARLY;
+             cfg.hsr_prepass_kill_operation = MALI_HSR_PREPASS_KILL_FOLLOW_HSR_UPDATE;
++#else
++            (void)can_hsr_cull;
++            (void)can_hsr_be_culled;
++            (void)z_or_s_write;
++            (void)shader_modifies_coverage;
++            (void)late_zs_update;
++#endif
+         }
+         dcd0_u32 = dcd0.opaque[0];
+         dcd1_u32 = dcd1.opaque[0];
+@@ -1617,6 +1629,11 @@ static int32_t emit_single_idvs_draw(NmMaliGpuArena *arena,
+             struct mali_primitive_flags_packed tiler_flags;
+             pan_pack(&tiler_flags, PRIMITIVE_FLAGS, cfg) {
+                 cfg.draw_mode = draw_mode;
++#if PAN_ARCH < 13
++                cfg.point_size_array_format = (is_points && vs->vs_writes_point_size)
++                    ? MALI_POINT_SIZE_ARRAY_FORMAT_FP16
++                    : MALI_POINT_SIZE_ARRAY_FORMAT_NONE;
++#endif
+                 cfg.primitive_index_enable = fs->fs_reads_primitive_id;
+                 cfg.primitive_index_override = false;
+                 cfg.layer_index_enable = false;
+diff --git a/csf-mali/tests/test_csf_mali_v13.cpp b/csf-mali/tests/test_csf_mali_v13.cpp
+index fbd11b7..c5db323 100644
+--- a/csf-mali/tests/test_csf_mali_v13.cpp
++++ b/csf-mali/tests/test_csf_mali_v13.cpp
+@@ -99,7 +99,11 @@ std::string decode_cs_v13(MmapArena &sim,
+     regs_out[126] = 0xCAFE0126u;
+     regs_out[127] = 0xCAFE0127u;
+ 
++#if defined(PAN_ARCH) && (PAN_ARCH == 12)
++    pandecode_interpret_cs(ctx, cs_gpu_va, cs_bytes, NM_MALI_CSF_GPU_ID_ROTHKO_G720, regs_out);
++#else
+     pandecode_interpret_cs(ctx, cs_gpu_va, cs_bytes, NM_MALI_CSF_GPU_ID_VIOLIN_G925, regs_out);
++#endif
+     pandecode_next_frame(ctx); /* closes dump_stream cleanly */
+     pandecode_destroy_context(ctx);
+ 
+@@ -1171,10 +1175,17 @@ bool test_hsr_prepass_v13() {
+ 
+     NmMaliCsfRenderPassOut rp_out{};
+     int32_t rc = nm_mali_csf_emit_render_pass_cs(&sim.arena, &hw, &rp, &rp_out);
++#if defined(PAN_ARCH) && (PAN_ARCH == 12)
++    if (rc != NM_MALI_CSF_OK || rp_out.hsr_prepass_active) {
++        std::fprintf(stderr, "[FAIL] test_hsr_prepass_v12: expected hsr=0 rc=%d hsr_active=%d\n", rc, (int)rp_out.hsr_prepass_active);
++        return false;
++    }
++#else
+     if (rc != NM_MALI_CSF_OK || !rp_out.hsr_prepass_active) {
+         std::fprintf(stderr, "[FAIL] test_hsr_prepass_v13: rc=%d hsr_active=%d\n", rc, (int)rp_out.hsr_prepass_active);
+         return false;
+     }
++#endif
+ 
+     uint32_t vt_regs[128], frag_regs[128];
+     std::string vt_txt = decode_cs_v13(sim, 0, nullptr, 0, nullptr,
+@@ -1185,9 +1196,14 @@ bool test_hsr_prepass_v13() {
+                                          "12b_hsr_prepass_frag", frag_regs);
+     if (!check_clean_decode("12a_hsr_prepass_vt", vt_txt, vt_regs)) return false;
+     if (!check_clean_decode("12b_hsr_prepass_frag", frag_txt, frag_regs)) return false;
++#if defined(PAN_ARCH) && (PAN_ARCH == 12)
++    if (!require_substrings("12b_hsr_prepass_frag", frag_txt, {
++            "Z Write Enable: true",
++#else
+     if (!require_substrings("12b_hsr_prepass_frag", frag_txt, {
+             "HSR",
+             "Z Write Enable: true",
++#endif
+         })) return false;
+ 
+     std::printf("[PASS] 12/15 hsr_prepass_v13: Hardware HSR Prepass active & DCD_FLAGS_2 cull bits decoded clean\n");
+@@ -1685,9 +1701,14 @@ bool test_phase5_unified_chained_batch() {
+         std::fprintf(stderr, "[FAIL] test_17: emit_batch_cs rc=%d\n", rc);
+         return false;
+     }
++#if defined(PAN_ARCH) && (PAN_ARCH == 12)
++    const uint32_t expect_hsr = 0u;
++#else
++    const uint32_t expect_hsr = 1u;
++#endif
+     if (bout.compute_op_count != 2u || bout.render_pass_count != 2u ||
+         bout.total_draw_count != 5u || bout.intra_flush_count != 3u ||
+-        bout.hsr_pass_count != 1u || bout.dedup_desc_hits < 18u) {
++        bout.hsr_pass_count != expect_hsr || bout.dedup_desc_hits < 18u) {
+         std::fprintf(stderr, "[FAIL] test_17: unexpected batch stats c=%u r=%u d=%u fl=%u hsr=%u dedup=%u\n",
+                      bout.compute_op_count, bout.render_pass_count, bout.total_draw_count,
+                      bout.intra_flush_count, bout.hsr_pass_count, bout.dedup_desc_hits);
+@@ -1713,7 +1734,9 @@ bool test_phase5_unified_chained_batch() {
+             "RUN_FRAGMENT.tile_order=zorder",
+             "FINISH_FRAGMENT.frag_end",
+             "AFBC RGB Color Render Target 0:",
++#if !defined(PAN_ARCH) || (PAN_ARCH >= 13)
+             "HSR Prepass Enable: true",
++#endif
+         })) return false;
+ 
+     std::printf("[PASS] 17/20 phase5_unified_chained_batch: 4 ops (2 Compute + 2 RenderPass, 5 draws) -> 1 unified CS (%uB, 3 FLUSH_CACHE2, dedup=%u) decoded clean\n",
+diff --git a/objc/NativeMaliMetalV2/NMMDeviceQueue.mm b/objc/NativeMaliMetalV2/NMMDeviceQueue.mm
+index 3cf5e47..2700e33 100644
+--- a/objc/NativeMaliMetalV2/NMMDeviceQueue.mm
++++ b/objc/NativeMaliMetalV2/NMMDeviceQueue.mm
+@@ -62,6 +62,14 @@ using namespace nmv2::detail;
+     enc->_impl = _impl->new_compute_encoder(dispatchType == MTLDispatchTypeConcurrent);
+     return enc;
+ }
++#if defined(PAN_ARCH) && (PAN_ARCH == 12)
++static constexpr uint32_t kNmv2ScanoutW = 1220u;
++static constexpr uint32_t kNmv2ScanoutH = 2712u;
++#else
++static constexpr uint32_t kNmv2ScanoutW = 3200u;
++static constexpr uint32_t kNmv2ScanoutH = 2136u;
++#endif
++
+ - (NmRenderPassDescriptor)_buildRenderPassDescriptor:(MTLRenderPassDescriptor *)rpd {
+     NmRenderPassDescriptor pass{};
+     pass.default_width = static_cast<uint32_t>(rpd.renderTargetWidth);
+@@ -114,7 +122,7 @@ using namespace nmv2::detail;
+             pass.colors[i] = std::move(cd);
+             if (i == 0u && !_posterTargetTex) {
+                 NMV2Texture *nt = (NMV2Texture *)ca.texture;
+-                if (nt->_iosurface && nt.width == 3200u && nt.height == 2136u &&
++                if (nt->_iosurface && nt.width == kNmv2ScanoutW && nt.height == kNmv2ScanoutH &&
+                     getprogname() && strstr(getprogname(), "Poster") != nullptr) {
+                     _posterTargetTex = nt;
+                 }
+@@ -740,7 +748,8 @@ static char sNmv2MemoryReleaseKey;
+     setenv("CA_ALLOW_EDR_MIRRORING", "0", 1);
+     CFPreferencesSetAppValue(CFSTR("CAEnableFramebufferCompression"), kCFBooleanFalse, kCFPreferencesCurrentApplication);
+     CFPreferencesSetAppValue(CFSTR("CAEnableIOSurfaceCompression"), kCFBooleanFalse, kCFPreferencesCurrentApplication);
+-#if defined(__arm64e__)
++#if defined(__arm64e__) && !defined(NM_TARGET_IOS_24B156)
++    /* Hardcoded 24A446 QuartzCore shared-cache offsets: NEVER run on 24B156 or other builds. */
+     if (void *start = dlsym(RTLD_DEFAULT, "CARenderServerStart")) {
+         const uintptr_t slide = reinterpret_cast<uintptr_t>(ptrauth_strip(start, ptrauth_key_function_pointer)) - 0x1846dce88ULL;
+         const float one = 1.0f, never = 1e30f;
+@@ -831,6 +840,13 @@ static char sNmv2MemoryReleaseKey;
+             if (isBackboarddProcess()) {
+                 /* Burst cap 96/224 MiB covers 3x scanouts + Wallpaper/SB/Spotlight; after 4s burst cooldown + 16s idle
+                  * trims down to 20/96 MiB warm floor -> backboardd steady-state RSS stays < 300 MiB without swipe thrash. */
++#if defined(PAN_ARCH) && (PAN_ARCH == 12)
++                /* K70U 7.5 GiB XNU window: cap idle IOSurface LRU well below Jetsam threshold. */
++                _dev->set_iosurface_idle_limits(32u, 96ULL * 1024ULL * 1024ULL);
++                _dev->set_iosurface_idle_trim_policy(8000000ULL, 8u, 48ULL * 1024ULL * 1024ULL, 2000000ULL);
++                _dev->set_deep_idle_ttl_us(12000000ULL);
++                _dev->set_warn_trim_policy(1000000ULL, 4u, 24ULL * 1024ULL * 1024ULL, 32u, 4ULL * 1024ULL * 1024ULL);
++#else
+                 _dev->set_iosurface_idle_limits(96u, 224ULL * 1024ULL * 1024ULL);
+                 /* C4-4: 6s per-BO TTL (12s deep-stale >1 MiB guaranteed well before +22s!) + 4/24 MiB warm floor
+                  * while keeping 4s burst cooldown so active 120 Hz scroll/Spotlight has 0 fault regressions. */
+@@ -845,6 +861,7 @@ static char sNmv2MemoryReleaseKey;
+                 _dev->set_iosurface_idle_trim_policy(14000000ULL, 8u, 48ULL * 1024ULL * 1024ULL, 4000000ULL);
+                 _dev->set_deep_idle_ttl_us(16000000ULL);
+                 _dev->set_warn_trim_policy(1000000ULL, 8u, 48ULL * 1024ULL * 1024ULL, 64u, 8ULL * 1024ULL * 1024ULL);
++#endif
+             } else {
+                 _dev->set_iosurface_idle_limits(64u, 128ULL * 1024ULL * 1024ULL);
+                 _dev->set_iosurface_idle_trim_policy(12000000ULL, 8u, 48ULL * 1024ULL * 1024ULL, 3000000ULL);
+@@ -861,10 +878,18 @@ static char sNmv2MemoryReleaseKey;
+                 if (memCapEn && smoothPoolEn) {
+                     /* Burst headroom 512/64 MiB small + 48/320 MiB large prevents active 488K fault thrashing;
+                      * 4s burst cooldown + 15s TTL trims back to 64 MiB / 12 MiB warm floor at idle (<300 MiB RSS). */
++#if defined(PAN_ARCH) && (PAN_ARCH == 12)
++                    /* K70U 7.5 GiB window: bounded BO pools. */
++                    _backend->set_small_pool_limits(128u, 24ULL * 1024ULL * 1024ULL);
++                    _backend->set_large_pool_limits(16u, 96ULL * 1024ULL * 1024ULL);
++                    _backend->set_gpu_only_pool_limits(16u, 64ULL * 1024ULL * 1024ULL,
++                                                       128u, 16ULL * 1024ULL * 1024ULL);
++#else
+                     _backend->set_small_pool_limits(512u, 64ULL * 1024ULL * 1024ULL);
+                     _backend->set_large_pool_limits(48u, 320ULL * 1024ULL * 1024ULL);
+                     _backend->set_gpu_only_pool_limits(48u, 192ULL * 1024ULL * 1024ULL,
+                                                        256u, 32ULL * 1024ULL * 1024ULL);
++#endif
+                     _backend->set_idle_trim_policy(14000000ULL,
+                                                    8u, 48ULL * 1024ULL * 1024ULL,
+                                                    64u, 8ULL * 1024ULL * 1024ULL,
+@@ -1728,8 +1753,13 @@ static void nmv2OnDyldImageAdd(const struct mach_header *mh, intptr_t vmaddr_sli
+     /* Phase 5 P5-4: Scope DPU RCH9 scanout fencing strictly to real display scanout surfaces
+      * (3200x2136 or 2136x3200 on violin), matching Stage-9D PanVK and avoiding wasted scanout
+      * fences on small offscreen render-target IOSurfaces. */
++#if defined(PAN_ARCH) && (PAN_ARCH == 12)
++    const bool is_display_size = (td.width == 1220u && td.height == 2712u) ||
++                                 (td.width == 2712u && td.height == 1220u);
++#else
+     const bool is_display_size = (td.width == 3200u && td.height == 2136u) ||
+                                  (td.width == 2136u && td.height == 3200u);
++#endif
+     const bool is_scanout = isBackboarddProcess() && td.render_target && is_display_size &&
+                             nm::mali::rt::nm_format_is_display_scanout(td.format);
+     CFRetain(iosurface);
+diff --git a/runner-ios/include/xring_mali_transport.hpp b/runner-ios/include/xring_mali_transport.hpp
+index 9e149df..69ae00f 100644
+--- a/runner-ios/include/xring_mali_transport.hpp
++++ b/runner-ios/include/xring_mali_transport.hpp
+@@ -30,7 +30,11 @@ using darwin_cf_dict_t    = void *;
+ static constexpr uint32_t kDarwinIoMapAnywhere     = 0x00000001u;
+ static constexpr uint32_t kDarwinIoMapWriteCombine = 0x00000400u; /* kIOMapWriteCombineCache (DEC-024 / PRJ-069) */
+ static constexpr uint32_t kDarwinIoMapWcAnywhere   = kDarwinIoMapAnywhere | kDarwinIoMapWriteCombine; /* 0x401 */
++#if defined(PAN_ARCH) && (PAN_ARCH == 12)
++static constexpr uint64_t kHostWcPageBytes         = 4096ULL;  /* MT6989 K70U 4 KiB pages */
++#else
+ static constexpr uint64_t kHostWcPageBytes         = 16384ULL;
++#endif
+ static constexpr uint32_t kXringMaliMethodSyncWrittenAliases = 25u; /* opt-pack-v4 kernel selector 25 */
+ static constexpr uint32_t kXringMaliMethodSyncDirtyAliases   = 26u; /* opt-pack-v4 kernel selector 26 */
+ static constexpr kern_return_t kDarwinIOReturnBadArgument = static_cast<kern_return_t>(0xE00002C2u);
+diff --git a/runtime/src/nm_mali_device.cpp b/runtime/src/nm_mali_device.cpp
+index 7051ffa..46c8fc9 100644
+--- a/runtime/src/nm_mali_device.cpp
++++ b/runtime/src/nm_mali_device.cpp
+@@ -821,8 +821,10 @@ NmMaliDevice::NmMaliDevice(std::shared_ptr<INmMaliBackend> backend, std::string
+       cache_(std::move(cache_dir),
+              backend_->hw_props().gpu_id,
+              backend_->hw_props().gpu_variant,
+-             NM_MALI_CSF_ARCH_G925),
+-      name_("ARM Immortalis-G925 MC16 (NativeMaliMetalV2)"),
++             NM_MALI_CSF_TARGET_ARCH),
++      name_(NM_MALI_CSF_TARGET_ARCH == 12u
++                ? "ARM Immortalis-G720 MC12 (NativeMaliMetalV2)"
++                : "ARM Immortalis-G925 MC16 (NativeMaliMetalV2)"),
+       bindless_alive_(std::make_shared<std::atomic<bool>>(true)) {
+     scanout_pin_ring_.set_enabled(false);
+     const char *env_no_chain = std::getenv("NM_MALI_DISABLE_CB_CHAIN");
+diff --git a/runtime/tests/test_nm_mali_runtime.cpp b/runtime/tests/test_nm_mali_runtime.cpp
+index 1c2b7df..ea85d8d 100644
+--- a/runtime/tests/test_nm_mali_runtime.cpp
++++ b/runtime/tests/test_nm_mali_runtime.cpp
+@@ -629,9 +629,14 @@ bool run_full_runtime_suite(const std::string &cache_dir) {
+         CHECK(cb->commit_and_wait(err), err.c_str());
+         CHECK(be->last_decoded().find("Plane type: AFBC") != std::string::npos &&
+               be->last_decoded().find("AFBC RGB Color Render Target 0:") != std::string::npos &&
++#if defined(PAN_ARCH) && (PAN_ARCH == 12)
++              be->last_decoded().find("HSR Prepass Enable: false") != std::string::npos,
++              "AFBC 16x16 (no HSR on v12) pandecode verification failed");
++#else
+               be->last_decoded().find("HSR Prepass Enable: true") != std::string::npos &&
+               be->last_decoded().find("HSR Can Cull: true") != std::string::npos,
+               "AFBC 16x16 + HSR Prepass pandecode verification failed");
++#endif
+     }
+     std::printf("[PASS] 7/10 runtime_afbc_16x16_and_hsr_prepass: AFBC tex + AFBC RT + HSR Prepass pandecoded clean\n");
+ 
