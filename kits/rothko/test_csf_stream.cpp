@@ -19,7 +19,7 @@ struct Bus {
     void offer(unsigned seq) {
         uint32_t pixel=seq*0x123456;
         memcpy(frame+(Tile::h/2)*stride+16*4,&pixel,4);
-        queue.offer(job,frame,sizeof(frame),stride,seq);
+        queue.offer(job,frame,sizeof(frame),stride,seq,seq==1 ? 60000100 : 140000101);
     }
     void setup(unsigned scenario) {
         test=scenario;
@@ -29,6 +29,13 @@ struct Bus {
         job.resultOff=0x20000;
         job.tail[0]=1;
         job.tail[C::imageBytes/8-1]=0x2500000200000000ULL;
+        offer(1);
+        assert(!job.surface.published());
+        queue.arm(100);
+        assert(!queue.accepts(99) && !queue.accepts(60000099));
+        assert(queue.accepts(60000100) && queue.accepts(140000099));
+        queue.offer(job,frame,sizeof(frame),stride,1,140000100);
+        assert(!job.surface.published());
         offer(1);
         for (unsigned y=0; y<C::height; ++y) {
             store(C::offset(y,0)-8,C::guard);

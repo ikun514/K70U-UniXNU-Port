@@ -1174,6 +1174,9 @@ static void ecmWorker(void *, wait_result_t)
     auto *image = static_cast<uint8_t *>(IOMalloc(2 * Ecm::bytes));
     if (image) setPreview(reinterpret_cast<uint16_t *>(image + Ecm::bytes));
     const auto begin = rothkoTraceUsec();
+#if defined(ROTHKO_LAB_GPU_STREAM)
+    frameStream.arm(begin);
+#endif
     bool hello = false;
 #if defined(ROTHKO_LAB_RAM_SWEEP)
     bool sweepStarted = false;
@@ -1227,7 +1230,11 @@ static void ecmWorker(void *, wait_result_t)
         // Bind once, before powering the GPU. The display never maps this arena.
         if (!surfaceBound && csfMemory && csfResult[0] == 5 && csfJob.surface.published() &&
             gpuTrial.state == Rothko::GpuIdTrial::idle && timedPilot() &&
+#if defined(ROTHKO_LAB_GPU_STREAM)
+            frameStream.accepts(start)) {
+#else
             start-begin >= 60000000 && start-begin < 140000000) {
+#endif
             auto *cpu = static_cast<uint8_t *>(csfMemory->getBytesNoCopy());
             surfaceBound = csfJob.bindSurface(cpu, csfResult[1]);
             if (surfaceBound) cleanToPoc(cpu + csfJob.resultOff, 4096);
@@ -1628,7 +1635,7 @@ static void rothkoLastCall(uint32_t ticket, uint32_t code, uint32_t error)
 void rothkoOfferSurface(const void *p, uint64_t bytes, uint64_t stride, unsigned seq)
 {
 #if defined(ROTHKO_LAB_GPU_STREAM)
-    frameStream.offer(csfJob,p,bytes,stride,seq);
+    frameStream.offer(csfJob,p,bytes,stride,seq,rothkoTraceUsec());
 #else
     csfJob.surface.offer(p, bytes, stride, seq);
 #endif

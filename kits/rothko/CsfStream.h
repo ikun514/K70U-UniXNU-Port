@@ -14,13 +14,25 @@ struct FrameStream {
     } frames[limit]{};
     unsigned completed = 0, reason = 0;
 
+    // Only the worker knows its start time. Gate the first crop before
+    // touching pixels so a late SpringBoard start cannot stall scanout.
+    static constexpr uint64_t warmup = 60000000, deadline = 140000000;
+    uint64_t opensAt = 0;
+    void arm(uint64_t workerBegin) {
+        __atomic_store_n(&opensAt, workerBegin + warmup, __ATOMIC_RELEASE);
+    }
+    bool accepts(uint64_t now) const {
+        const auto start = __atomic_load_n(&opensAt, __ATOMIC_ACQUIRE);
+        return start && now >= start && now-start < deadline-warmup;
+    }
     static unsigned index(const C &job, unsigned seq) {
         if (!job.surface.published() || seq < job.surface.frame) return limit;
         const unsigned i = seq - job.surface.frame;
         return i < limit ? i : limit;
     }
-    void offer(C &job, const void *p, uint64_t bytes, uint64_t stride, unsigned seq) {
+    void offer(C &job, const void *p, uint64_t bytes, uint64_t stride, unsigned seq, uint64_t now) {
         if (!job.surface.published()) {
+            if (!accepts(now)) return;
             if (seq <= 49-limit) job.surface.offer(p,bytes,stride,seq);
             return;
         }
