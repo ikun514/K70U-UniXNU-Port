@@ -2254,3 +2254,32 @@ python scripts/entry/window_summary.py PMSG
 python scripts/entry/check_surface.py PMSG --stream
 python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12555 --staged-apps --migration-state --validate-plists
 ~~~
+
+### F46cp 三帧送显后关电
+
+源码 `290bb97ca5ebc53b70d79d8f778c9cdde05c94af`，UEFI `23052cf`，24B156 arm64e 4 KiB，7744 MiB 窗口。沿用 F46co 参数，增加 `--lab-damage`。第三份结果校验后结束命令组，释放供电前仍要收到全部三次显示确认。仅更新 boot_b，332 秒后 ADB 返回，347 秒 Android A 就绪，回读匹配，SELinux Enforcing。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46cp.offline.bin | 62a6a195dbbed8222ee183e4a0b79984ce892c3bedb8a5186759369cf24e48f5 |
+| K70U-F46cp/boot.lab.bin | daad295efc9cbe8fa83ba031a6586a2f1f3ba5ec1c4746d52172beb68e18dd08 |
+
+| 帧 | 输入非黑像素 | EXTRACT | 累积同步计数 | 两层匹配像素 | MCOMMIT 秒 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 103 | 480 | 1 | 768 / 768 | 124.284867 |
+| 2 | 292 | 736 | 2 | 768 / 768 | 124.414460 |
+| 3 | 292 | 992 | 3 | 768 / 768 | 124.484232 |
+
+- PMSG 与 USB GPU1 截至 POWER_OFF 的 189 条事件一致。每帧 48 个边界值及 GSCAN 通过。GSTREAM completed=3、reason=0，耗时 224051 微秒，包含等帧时间。三次 GWAIT 均为零，只表示 CPU 复制后无需再等。GREF 34 为 0/0。G720 只将实时 IOSurface 的 32×24 区域与测试渐变混合，CPU 负责桌面合成与两层写入。
+- 第四帧全量建立历史，第五帧开始按块比较。前 48 帧每层合计写入 53105728 字节，两层省去 1164306304 字节写入（91.64%），不含历史维护开销。第 5 至 48 帧复制耗时中位数 17.216 ms。47 个 BUSY 周期间隔中位数 45.741 ms，F46co 为 38.227 ms。两次启动负载不同，尚无加速结论。
+- 窗口 120.033087 秒，CRC 正确。八核 29 份快照，CPU4 投票 27 → 35 → 27，5 GiB 扫描通过。USB 在 201.857 秒记录到第 311 帧、342 份输入报告。源图预览可见桌面和应用资源库，菜单和键盘一度重叠。Preferences 三次 exec 成功，未确认稳定进入设置或触摸到显示延迟。
+- 最早一次 LBA 1 的 0x60102 仍在，随后 Data 挂载成功，最新有效事务 12871。datamigrator、installd、MobileInstallationHelperService 和 installcoordinationd 均有 exec。迁移偏好与备份相同，触发文件和五个暂存应用仍在，未证实安装。
+
+~~~sh
+python scripts/entry/check_surface.py PMSG --stream --match-usb GPU1
+python scripts/entry/window_summary.py PMSG
+python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid-900
+python scripts/entry/check_memory_window.py PMSG --window-mib 7744 --sweep
+python scripts/entry/check_staged_apps.py PMSG --migration --services
+python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12715 --staged-apps --migration-state --validate-plists
+~~~

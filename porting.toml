@@ -949,12 +949,13 @@ findings = [
 ]
 completion = ["Establish a verified read-only path and identify the matching root volume."]
 limits = [
-  "Persistent 2 GiB Data is verified on the reserved lab extent. A recurring LBA 1 transport error remains.",
+  "Persistent 2 GiB Data is verified on the reserved lab extent. A recurring LBA 1 transport error remains. The 256 GiB layout is offline only. No device repartitioning has been tested.",
 ]
 next_action = [
-  "Characterize LBA 1 error 0x60102 and correlate future storage failures with page-ins.",
+  "Characterize LBA 1 error 0x60102. Verify recovery filesystem tools, data preservation and rollback before changing the dual-boot layout.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12715 --staged-apps --migration-state --validate-plists", revision = "290bb97ca5ebc53b70d79d8f778c9cdde05c94af", result = "K70U-F46cp/boot.lab.bin. xid 12871, five staged apps, unchanged migration preferences and trigger still present."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12555 --staged-apps --migration-state --validate-plists", revision = "fdd18b5332ed9384ec6cd05b19100b74a9115b7e", result = "K70U-F46co/boot.lab.bin. xid 12715 and five intact staged apps, migration trigger remained."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12348 --staged-apps --migration-state --validate-plists", revision = "9ebdff82239e3a63dd4378aeb1d68f35cf884688", result = "K70U-F46cn/boot.lab.bin. xid 12555, all five bundles staged, identical preferences and trigger still present."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12196 --staged-apps --migration-state --validate-plists", revision = "08e82de44811b102de637b4de2a95901e1343a14", result = "K70U-F46cm/boot.lab.bin. xid 12348, five staged bundles intact. Regenerated migration preferences identical to saved copy, trigger still present."},
@@ -1309,12 +1310,13 @@ findings = [
 ]
 completion = ["Demonstrate sustained updates at native resolution."]
 limits = [
-  "CPU composition. Submission intervals do not establish scanout rate or input latency. Command completion does not confirm physical brightness.",
+  "CPU desktop composition. F46cp reduced writes but did not establish faster presentation. Submission intervals do not establish scanout rate or input latency. Command completion does not confirm physical brightness.",
 ]
 next_action = [
-  "Check visible brightness and compare frame intervals after draining the inherited transfer. Measure touch-to-display latency independently.",
+  "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "290bb97ca5ebc53b70d79d8f778c9cdde05c94af", result = "K70U-F46cp/boot.lab.bin. 48 samples, 1164306304 bytes of dual scanout stores avoided. Median interval 45.741 ms over 47 pairs."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "fdd18b5332ed9384ec6cd05b19100b74a9115b7e", result = "K70U-F46co/boot.lab.bin. Three matched pairs of 768 pixels and three GSCAN acknowledgements. Median 38.227 ms over 47 intervals. CPU desktop composition."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_surface.py PMSG --match-usb GPU1", revision = "9ebdff82239e3a63dd4378aeb1d68f35cf884688", result = "K70U-F46cn/boot.lab.bin. 18426 us wait. Both copies matched 768 pixels in frame 1. DSI pulse 3 and GSCAN complete. Median 52.396 ms across 47 intervals."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "08e82de44811b102de637b4de2a95901e1343a14", result = "K70U-F46cm/boot.lab.bin. 48 nonblack BUSY cycles, 38.593 ms median. Lock screen at 102. GPU result did not reach scanout."},
@@ -1508,6 +1510,7 @@ next_action = [
   "Verify key registration and one press/release pair per physical key, then check edge gestures.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "290bb97ca5ebc53b70d79d8f778c9cdde05c94af", result = "K70U-F46cp/boot.lab.bin. At least 342 HID reports, 32 sampled downs and ups each, no sampled errors. Source previews reached App Library."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "720f4ef6b500a4b4048ca13166bf7c4ae1417740", result = "K70U-F46cl/boot.lab.bin. 103 HID reports with 12 sampled down and up pairs, no sample errors. Preferences image activated at 157.925518 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "7146f9f64ebe1198b117df0609748f3867e95824", result = "K70U-F46ck/boot.lab.bin. HID client and polls, zero touch reports. No unlock verification in this window."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "51b60354f8b587a7192cdae57c5c8a76223fe4c6", result = "K70U-F46cj/boot.lab.bin. 117 HID reports, 18 down and 18 up samples without reported errors, two power key pairs. USB frame 127 showed SpringBoard."},
@@ -1574,12 +1577,13 @@ findings = [
   "The archived boot_logo helper draws through the inherited framebuffer. Its output does not establish GPU acceleration.", "F17 models bounded matching labels after TOPLST on 24 emulated sites. The F15 drivers and hardware policy remain unchanged.", "F16 host check passed 40 top-level publication and wait markers with the F15 kernel. No peripheral or storage changes.", "F15 host build with the 283db29 callback: 93503488-byte strict fileset, 37 emulated call sites, no change to display or storage.", "The b1720a controller observation adds no MMIO stores and submits no GPU commands. b17209 preserves display routing and uses no GPU work. Only the existing display mutex and DSI START can be written. d02 only changes the DRM handoff condition. No GPU work is submitted. d01 uses DRM dumb buffers without GPU command submission. b17208 boot_logo.c uses CPU stores to boot display RAM only. It does not start the GPU or use the compositor. No native GPU driver selected."]
 completion = ["Verify a rendered frame with independent completion evidence."]
 limits = [
-  "Unpaired L2 power on the old MCU path can still stall GPUEB. Use the timed AIR release profile for this board. F46ca verified an AIR-generated tile with CPU staging. Direct GPU writes to IOSurface and general Metal composition remain open.",
+  "Unpaired L2 power on the old MCU path can still stall GPUEB. Use the timed AIR release profile for this board. F46cp verified only three 32x24 blends with CPU staging. Direct GPU writes to IOSurface and general Metal composition remain open.",
 ]
 next_action = [
-  "Publish the second command stream only after the live first fence. Recheck its contents before INSERT and verify display retirement and power release.",
+  "Extend verified live work beyond three test tiles to useful surface processing. Keep per-frame validation, bounded shutdown and CPU fallback.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_surface.py PMSG --stream --match-usb GPU1", revision = "290bb97ca5ebc53b70d79d8f778c9cdde05c94af", result = "K70U-F46cp/boot.lab.bin. All 189 events match, three live crops, both layers and all guards pass. Group completed in 224051 us, three scan acknowledgements and GREF 34 at 0/0."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "fdd18b5332ed9384ec6cd05b19100b74a9115b7e", result = "K70U-F46co/boot.lab.bin. Three live crops on one CSG, EXTRACT 480/736/992 with counters 1/2/3 and all masks. Third retirement missed the group deadline at 450859 us. GREF 48 held both references, no USB seal."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_surface.py PMSG --match-usb GPU1", revision = "9ebdff82239e3a63dd4378aeb1d68f35cf884688", result = "K70U-F46cn/boot.lab.bin. Frame 1 real 32x24 blend. All 768 device comparisons and 48 guards passed, 174 events match through GPUEB 0/0. One frame only."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "08e82de44811b102de637b4de2a95901e1343a14", result = "K70U-F46cm/boot.lab.bin. Real IOSurface 1, 223 nonblack pixels, both masks 0xffffff. First commit preceded reset acknowledgement. Missing GTILE and GSCAN, GREF 48 held 1/1, no USB seal."},
@@ -2308,6 +2312,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_staged_apps.py PMSG --migration --services", revision = "290bb97ca5ebc53b70d79d8f778c9cdde05c94af", result = "K70U-F46cp/boot.lab.bin. Migration and installation services executed. Three successful Preferences execs without proof of usable app UI."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_staged_apps.py PMSG --migration --services", revision = "08e82de44811b102de637b4de2a95901e1343a14", result = "K70U-F46cm/boot.lab.bin. APPLOOK saw applications and migration-pref twice each. No plugin execution established."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_staged_apps.py PMSG --migration --services", revision = "720f4ef6b500a4b4048ca13166bf7c4ae1417740", result = "K70U-F46cl/boot.lab.bin. SpringBoard, datamigrator, installd, MobileInstallationHelperService, installcoordinationd and Preferences image activation returned zero. No proof of plugin dispatch or registration."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "810fca1ac0c88e7bb4fb3d9af2f408aa90b281e0", result = "K70U-F46bj/boot.lab.bin. Corrected copyinstr probe, 120.037624 s, eight CPUs and CRC passed. G720 compute confirmed, Setup survived."},
