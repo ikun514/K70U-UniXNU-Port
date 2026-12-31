@@ -2,11 +2,21 @@
 
 面向 **Redmi K70 至尊版**（`rothko`，天玑 9300+ / MT6989）的 UniXNU 移植。目标为 iOS 27.2.1（24B156），参考机型 `iPhone18,2`（V54AP），采用 arm64e、4 KiB 页和 `phone` 界面配置。
 
+## 当前进度
+
+[**F46ch-r2 桌面实测**](docs/rothko-lab.md#f46ch-无密码状态sls3首进-ios-2721-桌面与-settings)　已在 K70U 上用手势进入 iOS 27.2.1 桌面，打开小组件、Spotlight、键盘和设置。当前桌面只有 Settings 和 Phone，部分图标缺失。两轮调档均因温控保护提前结束。
+
+**图形路径**　G720 已执行固定的 AIR 测试程序。F46ch-r2 验证了 768 个像素、48 个行保护值、双层回读和 GPU 关电。桌面仍由 CPU 合成。最新的 [F46ci 同队列双提交实验](docs/rothko-lab.md#f46ci-同队列双提交预检)已通过主机和手机 Android 用户态测试，仍需在 XNU 下验证第二次提交。
+
+[构建与验收](docs/linux-build.md#f46ci-同一-cs0-的两次提交) · [实验记录](docs/rothko-lab.md) · [设备配置](board.toml) · [适配记录](porting.toml)
+
+## 早期实验
+
 **[F46bg 控制台映射实测](docs/rothko-lab.md#f46bg-主层映射与双层属性实测)** 两层起始页均读到 0x44。相同直写阶段的提交间隔中位数从 F46bf 的 240.811 降至 133.616 毫秒。四次回读一致。120 秒窗口 CRC 通过，CPU7 最后两次 timer 相同，严格 SMP 检查未通过。
 
 **[F46bf 显示复制实测](docs/rothko-lab.md#f46bf-双缓冲直写与分段计时)** 在同次启动中交替测试，普通帧提交间隔中位数从 769.916 降至 246.574 毫秒。默认从同一份 IOSurface 向两层直写，跳过逐帧主缓冲读回。四次抽检两层一致，八核 120 秒窗口 CRC 通过。尚未测量优化后的手势延迟。
 
-**[F46bb 首次 G720 实机计算](docs/rothko-lab.md#f46bb-首次-g720-实机计算)** 在 [CSF 3.6 握手](docs/rothko-lab.md#f46ba-首次完成-g720-固件握手) 后，单次 Valhall 着色器写回 0x4b37305543534631，独立同步计数为 1，命令流取完 168 字节。当前仍由 CPU 合成，Metal 尚未接入。[F46bd](docs/rothko-lab.md#f46bd-计算与界面完成同一窗口) 保留 GPUEB 激活引用到复位，计算与界面在同一次 120 秒窗口实验中通过。正常退出激活仍会失去 USB 应答。
+**[F46bb 首次 G720 实机计算](docs/rothko-lab.md#f46bb-首次-g720-实机计算)** 在 [CSF 3.6 握手](docs/rothko-lab.md#f46ba-首次完成-g720-固件握手) 后，单次 Valhall 着色器写回 0x4b37305543534631，独立同步计数为 1，命令流取完 168 字节。当前仍由 CPU 合成，Metal 尚未接入。[F46bd](docs/rothko-lab.md#f46bd-计算与界面完成同一窗口) 保留 GPUEB 激活引用到复位，计算与界面在同一次 120 秒窗口实验中通过。当时退出激活会失去 USB 应答。后续 [F46cf](docs/linux-build.md#f46cf-独立的-gpu-提交与关电记录) 已在限定配置下验收引用归还。
 
 **[F46at 直接读取 G720 身份](docs/rothko-lab.md#f46at-运行时激活后读取-g720-身份)** 已在 XNU 内通过 GPUEB 申请电源和运行时激活，读取 GPU_ID 0xc8700008，随后归还两项引用。120 秒窗口 CRC 与八核 29 组采样通过。此轮仅读取硬件身份。可用[双路 USB 采样](docs/linux-build.md#无-pmsg-时的窗口复盘)在没有保留日志时检查进程、首条 UFS 错误和逐核计数。
 
@@ -120,7 +130,7 @@ python scripts/verify-rothko.py --profile .reference-iphone.toml
 
 ## 联发科移植参考
 
-当前主线固定为 UniXNU 和 iOS 27.2.1（24B156）。以下项目可在线或在独立的只读参考目录查阅，不加入构建依赖。已验证 FT3683 触控、SMP 和 MTU3 实时调试，后续评估 USB 网络与 SSH、持久 Data、背光和 Immortalis-G720。
+当前主线固定为 UniXNU 和 iOS 27.2.1（24B156）。以下项目可在线或在独立的只读参考目录查阅，不加入构建依赖。已实测 FT3683 触控、SMP、MTU3 传输、USB 网络与 SSH、持久 Data、背光和 Immortalis-G720 固定计算任务。各项限制见实验记录。
 
 - [songyingqi12321/mtk-dimensity-ios-xnu](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu) 的 [MT6991 板级源码](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/tree/6ddd719779eae66210d6b30e01802710fe269f31/patches/xnu-12377/added/bsd/dev/board) 可对照 `mtk_pmif.c` 的事务顺序、`mtk_i2c.c` 的 FIFO 限制、`buttons_mtk.c` 的 GPIO 和 PMIC 按键采样。GT7 的 `s3910_mtk.c` 用 GPIO 模拟 SPI。K70U 的 N12 36 使用硬件 SPI6 和 FocalTech，寄存器、引脚、供电和中断均以 MT6989 实机设备树及对应驱动为准。已对照 `usb_mtk.c` 的 CDC-ACM 与 CDC-ECM。后续可查 `cpufreq_mtk.c`、`lvts_mtk.c`、`audio_mtk.c`。GPU 可对照 `mali.c` 和 [BoardMali.cpp](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/blob/6ddd719779eae66210d6b30e01802710fe269f31/patches/xnu-12377/added/iokit/Kernel/BoardMali.cpp) 的 CSF 服务边界。
 - [Dracen-W/MaliMetal](https://github.com/Dracen-W/MaliMetal) 的 [用户态栈](https://github.com/Dracen-W/MaliMetal/tree/2c5840d3bcd362c18a70868f2f7f84d5cef356bf) 可参考 Metal 前端、metal2vulkan 和 PanVK 的接口。该版本面向 Mali-G52 Bifrost v7，G720 的 CSF 提交、同步、缓存一致性和 24B156 兼容性仍需独立验证。

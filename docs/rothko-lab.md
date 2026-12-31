@@ -2077,7 +2077,28 @@ bd7fcf4，iOS 27.2.1 / 24B156，23052cf RELEASE FD。18 份 IIG、严格预链�
 **当前边界与已知现象：**
 - **桌面仅显示 2 个应用（`Settings`、`Phone`）**：`core` 已有 `patches/xnu-12377/zzy-staged-system-apps.patch`（`staged-apps=1`）用于将 OS 卷 `/private/var/staged_system_apps` 拷入 Data，当前 K70U 构建尚未启用。
 - **`Settings` 视觉瑕疵**：`frame=203` 中各行左侧图标呈蓝色虚线 `[?]` 占位符，底部 `Privacy & Security` 过渡帧与 `Search` 条短暂重叠；`frame=198` 启动过渡帧出现短暂白屏横线撕裂。
-- **调档与 GPU**：两轮 `F46ch` 因温控保护提前退票（未跑满 150s），本轮未复跑 `check_offscreen.py`。
+- **调档与 GPU**：两轮 `F46ch` 因温控保护提前退票（未跑满 150s），首次整理时未复跑 `check_offscreen.py`，r2 补验见下文。
 - **设备状态**：手机已自动回到 Android A（Enforcing），`boot_b` 全量回读与 `F46ch` 签名镜像一致，Data 13 个有效检查点且 `check_varstore.py` 校验通过。
 
 **F46ch-r2 GPU 补验**　从 Android A 读取本轮保留的 pmsg，`boot_b` 仍与上面的签名镜像一致。用 `check_offscreen.py PMSG --air --scanout --power released --timing --compare-bgra tile.bgra` 验证，CRC 正确、无尾随字节，单次 EXTRACT=224，sync=1，768 像素和 48 个行保护值全部匹配。首次非黑提交为第 1 帧（126.449393 s），两层各回读 12288 像素，BUSY 周期完成，GREF 34 为 0/0。47 个相邻间隔中位数为 79.375 ms。仅有 pmsg 证据，未补取当轮 USB 记录。
+
+### F46ci 同队列双提交预检
+
+源码 [04c6223](https://github.com/ikun514/K70U-UniXNU-Port/commit/04c62233468075f1be5066c29dcb99853b47b531)。[构建选项与验收命令](linux-build.md#f46ci-同一-cs0-的两次提交)。本节记录 CPU 执行的布局测试和总线模型测试。XNU 下的真机提交需要单独的启动记录。
+
+| 环境 | 验证结果 |
+| --- | --- |
+| Windows，Zig 0.14.1 | `test_csf` 和 `test_csf_submit` 在窄图、宽图、单 AIR 和双提交配置下通过。双提交模型覆盖首段超时与越界、第二段回退与停滞、流错误、标记错误以及独立计数缺失和重复。 |
+| 日志 | `python -m unittest discover -s scripts/entry` 共 32 项通过，`test_trace.py` 通过。BootTrace 低日志模型在 pmsg 和 GPU1 分别保留 195 条计算记录，最后一条 GPIXEL 的 pair 为 382。旧版 F46cg 两路 362 条事件仍匹配。 |
+| K70U，Android A，普通 shell | ARM64 静态程序读取本机 `/vendor/firmware/mali_csffw.bin`，识别 9 段、180 个普通页、64 个排除页、12 个共享页。计算布局使用 11 个表页，共 933888 字节。`test_csf_submit`、`test_gpu_capture`、`test_csf_shutdown` 和 `test_scanout_tile` 均通过。测试只写进程内存，临时程序已移除。 |
+
+ARM64 测试使用以下参数交叉编译，保留 assert。仅对 `csf` 传入参数 `stdin` 并从本机固件重定向标准输入。它打印的 `insert=168` 来自最先执行的基本计算布局，随后断言双提交终点为 480。该值没有读取硬件 EXTRACT。
+
+```sh
+for t in csf csf_submit gpu_capture csf_shutdown scanout_tile; do
+  zig c++ -target aarch64-linux-musl -static -std=c++17 -Wall -Wextra -Werror \
+    -DROTHKO_LAB_GPU_TILE=1 -DROTHKO_LAB_GPU_AIR=1 -DROTHKO_LAB_GPU_PAIR=1 \
+    -DROTHKO_LAB_GPU_RELEASE=1 -fno-exceptions -fno-rtti -O1 -UNDEBUG \
+    kits/rothko/test_$t.cpp -o /tmp/android-ci-$t || exit 1
+done
+```
