@@ -2102,3 +2102,18 @@ for t in csf csf_submit gpu_capture csf_shutdown scanout_tile; do
     kits/rothko/test_$t.cpp -o /tmp/android-ci-$t || exit 1
 done
 ```
+
+### F46ci 同队列双提交实测
+
+[da4859b](https://github.com/ikun514/K70U-UniXNU-Port/commit/da4859bf8b3fd2b28a0811b1ed7693e223ddfbd4)，UEFI 23052cf，24B156，八核，4 KiB，7744 MiB 窗口。严格预链接缺失与存根均为 0，264 个分支与基线相同。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46ci.offline.bin | 9876b3b98069f4c63ab1ed800ce1c302fb0558fbc3f3fc771977e58e00040071 |
+| K70U-F46ci/boot.lab.bin | e311cd6fb7adf0ad14b3033054850b59a200418b65d0817dae74bc637af8dc6f |
+
+- 真机 CS0 在同一次上电中消费首段 168 字节，再从对齐位置 256 执行第二段 224 字节。两个独立标记和计数 1 均在 HALT、清缓存后读回。此次两段已预先放入环形缓冲，尚无运行中等待完成的证据。
+- 第二段 AIR 生成的 32×24 BGRA8 与参考输出逐像素一致，48 个行保护值完整。第一个 IOSurface 交换的两份扫描缓冲各匹配 12288 个像素，DSI 状态 3，图块已退场。GPUEB 引用均归零。pmsg 和 WinUSB 直到 POWER_OFF 共 361 条事件一致。
+- 第一帧非黑提交在 127.430793 秒，前 48 个提交均完成 BUSY 周期。相邻间隔中位数 72.859 ms，仅覆盖该段。USB 第 61 帧为锁屏，最后一次状态为第 72 帧、0 份触摸报告。未在本轮复验解锁。桌面合成仍走 CPU。
+- 120.035586 秒窗口 CRC 正确，八核 29 次快照，5 GiB 内存校验完成。唯一 UFSERR 在最早的 GPT LBA 1 读取，stage 5、0x60102，sense 6 后重试成功。VST 2、VARMNT error 0 flags 24、RAMVAR 8/0/197。Data 有效检查点 13 个，最新 xid 从 11565 增至 11712。四个设置字典可解析，GlobalPreferences 与 SpringBoard 偏好对象和内容有变化，其余三项指纹一致。
+- 仅刷 boot_b。自动回到 Android A，ADB 332 秒，系统就绪 347 秒，SELinux Enforcing，boot_b 完整读回匹配。复验见[构建与验收](linux-build.md#f46ci-同一-cs0-的两次提交)。

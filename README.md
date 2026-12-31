@@ -6,7 +6,7 @@
 
 [**F46ch-r2 桌面实测**](docs/rothko-lab.md#f46ch-无密码状态sls3首进-ios-2721-桌面与-settings)　已在 K70U 上用手势进入 iOS 27.2.1 桌面，打开小组件、Spotlight、键盘和设置。当前桌面只有 Settings 和 Phone，部分图标缺失。两轮调档均因温控保护提前结束。
 
-**图形路径**　G720 已执行固定的 AIR 测试程序。F46ch-r2 验证了 768 个像素、48 个行保护值、双层回读和 GPU 关电。桌面仍由 CPU 合成。最新的 [F46ci 同队列双提交实验](docs/rothko-lab.md#f46ci-同队列双提交预检)已通过主机和手机 Android 用户态测试，仍需在 XNU 下验证第二次提交。
+**图形路径**　[F46ci 真机双提交](docs/rothko-lab.md#f46ci-同队列双提交实测)在 XNU 下用 G720 同一条 CS0 队列先写标记，再执行 AIR 测试程序。两次完成计数均为 1，768 个像素和两份显示缓冲读回匹配，GPU 已关电。桌面仍由 CPU 合成。
 
 [构建与验收](docs/linux-build.md#f46ci-同一-cs0-的两次提交) · [实验记录](docs/rothko-lab.md) · [设备配置](board.toml) · [适配记录](porting.toml)
 
