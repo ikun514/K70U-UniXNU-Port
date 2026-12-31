@@ -138,9 +138,14 @@ same tools and SDK as the mobile shell, specifying a new output path.
 python kits/rothko/metal/build_icon.py --zig "$zig" --lld "$lld" --sdk "$sdk" --output /tmp/rothko-icon
 ~~~
 
-The tool only builds the executable. When run as a separate mobile process,
-space 0 is DeviceRGB, 1 is sRGB and 2 is Display P3. Each halfpoints value
-is twice the requested point size. Compare direct, wrapper, canvas and the
-resulting image dimensions. Exit 4 includes any missing or empty result.
+Run the executable as a separate mobile process. It checks method argument
+and return types before calling the framework (exit 3 for unsupported types).
+The 70 cases cover DeviceRGB, sRGB and Display P3 BGRA8, extended linear
+sRGB and Display P3 RGBA16F, grayscale and alpha. Each halfpoints value is
+twice the requested point size. At 29.5 points and 3x, compare both 88 and
+89 pixels. The wrapper must produce a square of either size. Compare the
+actual input and output bitmap flags and bit depths. Exit 4 includes missing
+source formats, failed direct calls and unexpected wrapper dimensions.
+A missing source alone cannot establish a wrapper failure.
 A passing matrix leaves the actual Preferences descriptor and process
 environment untested.
