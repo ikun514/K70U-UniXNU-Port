@@ -2309,3 +2309,33 @@ python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12871 -
 ~~~
 
 最后一项只从 Android A 读取项目 Data，需保留对应的系统崩溃报告。仅比较本次记录内的进程号、信号、异常地址和全部已采集栈帧。重名旧报告不能单独证明当前启动遇到了相同问题。
+
+### F46cr G720 实时画面混合
+
+源码 `5986bf1c747e1b2dd9fe96350263a7f782114686`，UEFI `23052cf`，在 F46cq 的配置上启用 `--lab-gpu-over`。仅更新 boot_b。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46cr.offline.bin | 001eef954daae01f26913435ef98082ffe1a6ba3859a13c9f777ebe27a836f5a |
+| K70U-F46cr/boot.lab.bin | 24dbc9fe46616a1733797a544f9c6b3bd1f903471d1314cbfb34aac4f3e61965 |
+
+取同一位置的 32×12 像素。首帧背景为黑色，后两帧背景取上一次提交时保存的原始画面。CPU 给当前 IOSurface 的 RGB 预乘指定透明度。G720 在独立工作页上做 source-over。CPU 校验、回写并送显。此路径仅测试三次小区域淡入，尚未接入系统图层合成或应用 Metal 请求。
+
+| 帧 | 前景 alpha（满值 255） | 与背景不同的输出像素 | 复制后额外等待 |
+| --- | ---: | ---: | ---: |
+| 1 | 96 | 47 | 0 µs |
+| 2 | 160 | 89 | 0 µs |
+| 3 | 224 | 86 | 0 µs |
+
+- 每帧核对 384 个结果、384 个只读前景像素、48 个边界值及两份送显副本。三次派发完成，GSTREAM reason=0，耗时 272347 µs，含等待后续画面的时间。零额外等待不代表 GPU 零耗时。
+- PMSG 与 USB GPU1 截至关电的 191 条显示及 GPU 事件一致。GREF 34 的 power 和 active 均为零。首帧非黑提交在 126.622000 秒。前 48 次提交跨度 3.084715 秒，47 个间隔中位数 40.159 ms，第 5 至 48 帧复制耗时中位数 20.418 ms。没有测量触摸延迟，也没有证明性能提升。
+- 窗口 120.039225 秒，CRC 正确。八核 29 份快照，CPU4 投票 27 → 35 → 27，5 GiB 扫描通过。0054 成功记录一次共享缓存布局。未操作设置，不能据此判定闪退已修复。
+- 启动早期 LBA 1 一次 0x60102。335 秒 ADB 返回，347 秒 Android A 就绪，boot_b 完整回读匹配，SELinux Enforcing。Data 最新有效事务 13208，四份设置字典可读。迁移触发文件仍在，五个应用的身份与可执行文件摘要匹配，均留在暂存区。
+
+~~~sh
+python scripts/entry/check_surface.py PMSG --stream --over --match-usb GPU1
+python scripts/entry/window_summary.py PMSG
+python scripts/entry/check_memory_window.py PMSG --window-mib 7744 --sweep
+python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid-900
+python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 13074 --migration-state --staged-apps --validate-plists
+~~~
