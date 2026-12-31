@@ -69,3 +69,29 @@ Add --lab-gpu-blend to the paired AIR release profile. Check with
 --blend --pair --append --air --scanout --power released --compare-bgra blend.bgra.
 The input is synthetic and opaque. This test does not sample a desktop
 surface or implement general Metal blending.
+
+## NativeMaliMetal compute dispatch on the host
+
+Use NativeMaliMetal revision `a353fdb9656be66bffd669381cb12099e7bcc1c0` next
+to the device repository. From the device repository run
+
+~~~sh
+zig c++ -std=c++20 -Wall -Wextra -Werror -UNDEBUG \
+  -I../NativeMaliMetal/csf-mali/include kits/rothko/metal/test_dispatch.cpp \
+  -o /tmp/rothko-dispatch
+/tmp/rothko-dispatch
+~~~
+
+`BlendDispatch.h` reads the upstream hardware, shader, dispatch and binding
+structures. The caller must provide the actual reviewed 512-byte G720 program
+and a slot-zero binding at the already compiled address. The adapter checks
+both the default and explicit 8 by 4 local sizes, with two by six groups.
+It rejects other binaries, G925, partial grids, offsets, dynamic resources
+and repeated dispatches. It clears the output on failure.
+
+The seven words start at word 17 of the existing 224-byte command sequence.
+The earlier marker initializes the endpoint and the unit Z dimension. The
+independent completion increment follows the dispatch. The host test checks
+the words against constants and a fresh synthetic arena. These words cannot
+run as a standalone stream. There is no IOKit upload or application Metal
+backend in this adapter.

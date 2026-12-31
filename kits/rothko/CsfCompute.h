@@ -144,6 +144,24 @@ struct Compute {
         return true;
     }
 #endif
+#if defined(ROTHKO_LAB_GPU_AIR)
+    // Shared with the host NativeMaliMetal adapter. The compiled tile owns
+    // a fixed buffer and local shape. Never emit a partial dispatch.
+    template<class Emit>
+    static bool emitAir(Emit &emit, unsigned gx, unsigned gy, unsigned gz,
+                        unsigned lx, unsigned ly, unsigned lz) {
+        if (gx != pairs/8 || gy != height/4 || gz != 1 || lx != 8 || ly != 4 || lz != 1)
+            return false;
+        emit(1, 16, shader + 0x120);
+        emit(1, 8, 0); // no FAU constants
+        emit(2, 33, ((ly-1) << 10) | (lx-1));
+        emit(2, 37, gx);
+        emit(2, 38, gy);
+        emit(4, 0, (4 << 16) | 1);
+        emit(3, 0, 8 << 16);
+        return true;
+    }
+#endif
     bool prepare(const Arena &a, uint8_t *cpu, bool gradient = false) {
         insert = 0;
         offscreen = gradient;
@@ -227,13 +245,7 @@ struct Compute {
                 code[binary/8+i] = airTile[i];
             code[0x120/8] = code[0x100/8] | (0x680ULL << 32);
             code[0x128/8] = shader + binary;
-            emit(1, 16, shader + 0x120);
-            emit(1, 8, 0); // no FAU constants
-            emit(2, 33, (3 << 10) | 7); // local 8 x 4 x 1
-            emit(2, 37, 2);
-            emit(2, 38, 6); // 2 x 6 x 1 groups, two pixels per invocation
-            emit(4, 0, (4 << 16) | 1);
-            emit(3, 0, 8 << 16);
+            if (!emitAir(emit,2,6,1,8,4,1)) return false;
 #else
             // Second program, same register footprint. Mesa Valhall encoding:
             // combine column and row uniforms, advance red for pixel 2.
