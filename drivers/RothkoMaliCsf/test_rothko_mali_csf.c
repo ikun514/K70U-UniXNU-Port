@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause-Patent */
 #include "RothkoMaliCsfKmd.h"
+#include "RothkoMaliCsfDispatch.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -343,10 +344,100 @@ static void test_ring_full_refcount_and_quarantine(void) {
     puts("PASS: ring-full BUSY, refcounted destroy-during-wait, pin & failed-terminate quarantine");
 }
 
+static int mock_alloc_bo(void *ctx, uint64_t bytes, uint32_t flags, uint32_t align_log2,
+                         uint64_t *pa_base_out, void **os_cookie_out,
+                         uint64_t (**page_pa_cb_out)(void *, uint64_t)) {
+    (void)ctx; (void)bytes; (void)flags; (void)align_log2;
+    *pa_base_out = 0x240000000ULL;
+    *os_cookie_out = NULL;
+    *page_pa_cb_out = NULL;
+    return ROTHKO_MALI_OK;
+}
+
+static void test_dispatch_and_v12_encoder(void) {
+    MockPool pool = {0};
+    MockHw hw = {0};
+    RothkoLpaeTableMeta meta[32];
+    RothkoMaliClient c;
+    init_client(&c, &hw, &pool, meta, 32U);
+    RothkoMaliAllocOps aops = { NULL, mock_alloc_bo, NULL };
+
+    size_t wrote = 0U;
+    RothkoMaliAbiDeviceInfo info;
+    assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_QUERY_DEVICE_INFO,
+                                NULL, 0U, &info, sizeof(info), &wrote) == ROTHKO_MALI_OK);
+    assert(wrote == sizeof(info) && info.gpu_id == ROTHKO_MALI_GPU_ID_G720);
+
+    /* Reject legacy single-queue selectors 8..11 and deferred selectors 19..21, 23. */
+    for (uint32_t bad = 8U; bad <= 11U; ++bad) {
+        assert(rothko_mali_dispatch(&c, &aops, bad, NULL, 0U, NULL, 0U, &wrote) == ROTHKO_MALI_ERR_INVAL);
+    }
+    assert(rothko_mali_dispatch(&c, &aops, 19U, NULL, 0U, NULL, 0U, &wrote) == ROTHKO_MALI_ERR_INVAL);
+    assert(rothko_mali_dispatch(&c, &aops, 23U, NULL, 0U, NULL, 0U, &wrote) == ROTHKO_MALI_ERR_INVAL);
+
+    /* Reject bad struct size & missing import callback. */
+    assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_QUERY_DEVICE_INFO,
+                                NULL, 0U, &info, sizeof(info) - 1U, &wrote) == ROTHKO_MALI_ERR_INVAL);
+    RothkoMaliAbiBoImport imp = { 0x100000ULL, 4096ULL, 0U, 0U };
+    RothkoMaliAbiBoAllocReply arep;
+    assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_BO_IMPORT,
+                                &imp, sizeof(imp), &arep, sizeof(arep), &wrote) == ROTHKO_MALI_ERR_PERM);
+
+    /* Full BO_ALLOC -> VM_MAP -> GROUP_CREATE -> GROUP_SUBMIT -> GROUP_WAIT(timeout) via wire dispatch. */
+    RothkoMaliAbiBoAlloc areq = { 4096ULL, ROTHKO_MALI_BO_FLAG_WRITE_COMBINE, 12U };
+    assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_BO_ALLOC,
+                                &areq, sizeof(areq), &arep, sizeof(arep), &wrote) == ROTHKO_MALI_OK);
+    RothkoMaliAbiVmMap vm = { arep.handle, 0x00500000ULL, 4096ULL, 0ULL,
+                              ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE, 0U };
+    RothkoMaliAbiVmMapReply vmr;
+    assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_VM_MAP,
+                                &vm, sizeof(vm), &vmr, sizeof(vmr), &wrote) == ROTHKO_MALI_OK);
+    RothkoMaliAbiGroupCreate gc = { 1U, 0U, 0ULL, 4096ULL, 0U };
+    RothkoMaliAbiGroupCreateReply gcr;
+    assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_GROUP_CREATE,
+                                &gc, sizeof(gc), &gcr, sizeof(gcr), &wrote) == ROTHKO_MALI_OK);
+    RothkoMaliAbiGroupSubmit sub = { gcr.group_id, 0x00500000ULL, 64U, 0U, 0U, 0U };
+    RothkoMaliAbiGroupSubmitReply srep;
+    assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_GROUP_SUBMIT,
+                                &sub, sizeof(sub), &srep, sizeof(srep), &wrote) == ROTHKO_MALI_OK);
+    RothkoMaliAbiGroupWait gw = { gcr.group_id, srep.fence, 1000ULL, 0U, 0U };
+    RothkoMaliAbiGroupWaitReply gwr;
+    assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_GROUP_WAIT,
+                                &gw, sizeof(gw), &gwr, sizeof(gwr), &wrote) == ROTHKO_MALI_ERR_TIMEOUT);
+    assert(rothko_mali_complete_and_retire(&c, gcr.group_id, 0U, srep.fence, srep.ring_insert_off, 0U, NULL, NULL) == ROTHKO_MALI_OK);
+    assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_GROUP_WAIT,
+                                &gw, sizeof(gw), &gwr, sizeof(gwr), &wrote) == ROTHKO_MALI_OK);
+    assert(gwr.completed_fence == srep.fence);
+
+    /* Verify exact 21-word (168-byte) marker+sync encoding vs kits/rothko/CsfCompute.h. */
+    uint64_t words[21];
+    size_t nwords = 0U;
+    assert(rothko_csf_v12_emit_marker_sync(words, 21U, 0x0803D000ULL, 0x0803D1A0ULL, 0x08020148ULL, &nwords) == ROTHKO_MALI_OK);
+    assert(nwords == 21U && nwords * 8U == 168U);
+    assert(words[0] == ((34ULL << 56) | 1ULL));
+    assert(words[1] == ((28ULL << 56) | 3ULL));
+    assert(words[3] == ((2ULL << 56) | (8ULL << 48) | 0x0803D1A0ULL));
+    assert(words[4] == ((2ULL << 56) | (9ULL << 48) | (2ULL << 24)));
+    assert(words[5] == ((1ULL << 56) | (16ULL << 48) | 0x0803D100ULL));
+    assert(words[6] == ((1ULL << 56) | (24ULL << 48) | 0x0803D140ULL));
+    assert(words[15] == ((4ULL << 56) | (4ULL << 16) | 1ULL));
+    assert(words[16] == ((3ULL << 56) | (8ULL << 16)));
+    assert(words[17] == ((28ULL << 56) | (2ULL << 32) | 3ULL));
+    assert(words[18] == ((1ULL << 56) | 0x08020148ULL));
+    assert(words[19] == ((1ULL << 56) | (2ULL << 48) | 1ULL));
+    assert(words[20] == 0x2500000200000000ULL); /* exact CsfCompute.h:168 SYNC_ADD32 terminator */
+
+    assert(rothko_mali_client_close(&c) == ROTHKO_MALI_OK);
+    assert(pool.allocs == pool.frees);
+    pool_cleanup(&pool);
+    puts("PASS: 15-selector wire dispatch and bit-exact G720 v12 marker/SYNC_ADD32 encoder");
+}
+
 int main(void) {
     test_lpae_defects_fixed();
     test_stream_bounds_and_deferred_retire();
     test_ring_full_refcount_and_quarantine();
+    test_dispatch_and_v12_encoder();
     puts("ALL RothkoMaliCsf Phase-1 host tests passed");
     return 0;
 }

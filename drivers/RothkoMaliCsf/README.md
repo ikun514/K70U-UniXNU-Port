@@ -9,14 +9,16 @@ Decouples the future general-purpose GPU user-client ABI from `drivers/RothkoRam
 - `RothkoMaliCsfABI.h` — v1 wire ABI (`15` Phase-1 selectors aligned with `XringMaliCsfABI` v2 slots `1..7`, `12..18`, `22` for `NativeMetal`'s `GpuBackendPrimitives`). Keeps MT6989 `MEMATTR = 0x4C88` (`idx 1 = NC`, never `Xring`'s `idx 5`), `TRANSCFG = 0x420001C6`, `303104 B` firmware, `13 MHz` timestamp clock, and `4 KiB` page alignment.
 - `RothkoMaliCsfLpae.{h,c}` — 48-bit VA / 40-bit PA 4-level `4 KiB` LPAE page tables: strict `TYPE_TABLE` validation, forbids `r=0,w=0` (`AP=00`) and write-only mappings, forbids silent L3 overwrites, and reclaims empty child tables bottom-up.
 - `RothkoMaliCsfKmd.{h,c}` — client BO/VMA/group/CSG lifecycle: group refcounting across unlocked submit/wait, per-BO and per-VMA in-flight fence deferred retire, strict `stream_addr`/`stream_size` single-readable-VMA bounds, `ROTHKO_MALI_ERR_BUSY` on full rings (never overwrites), CSG slot pin checks, and failed-terminate quarantine (never frees backing pages on timeout).
+- `RothkoMaliCsfDispatch.{h,c}` — strict 15-selector `IOExternalMethod`-shaped wire dispatcher (rejecting reserved selectors `8..11`, `19..21`, `>22` and mismatched struct sizes) plus hardware-verified G720 `v12` CSF 3.6 instruction encoders matching `kits/rothko/CsfCompute.h` bit-for-bit (`0x2500000200000000ULL` `SYNC_ADD32` terminator).
 - `test_rothko_mali_csf.c` — host unit test suite covering all invariants above.
 
 ## Host Test
 
 ```sh
-zig cc -std=c11 -Wall -Wextra -Werror \
+zig cc -std=c11 -Wall -Wextra -Werror -fsanitize=undefined \
   drivers/RothkoMaliCsf/RothkoMaliCsfLpae.c \
   drivers/RothkoMaliCsf/RothkoMaliCsfKmd.c \
+  drivers/RothkoMaliCsf/RothkoMaliCsfDispatch.c \
   drivers/RothkoMaliCsf/test_rothko_mali_csf.c \
   -o /tmp/test_rothko_mali_csf && /tmp/test_rothko_mali_csf
 ```
