@@ -1155,3 +1155,13 @@ python scripts/entry/check_staged_apps.py PMSG
 ~~~
 
 APPSEED 阶段 1 检查源与空间，4 准备临时目录，10 到 14 对应上面五个包，5 检查总量并发布，6 写标记。2 表示首次成功，3 表示已有标记。已有 Data 可能已经走完首次迁移，需另查系统安装容器、桌面注册和应用启动。暂存成功不能证明应用可用。
+
+### 稀疏 APFS 种子验证
+
+在 Linux 上将实验构建使用的 mkapfs 与 apfsck 加入 PATH，选择支持稀疏文件和 SEEK_DATA、SEEK_HOLE 的临时目录。
+
+~~~sh
+ROTHKO_SPARSE_APFS_TEST=1 python3 drivers/RothkoRamMedia/Test/test_stage.py
+~~~
+
+空卷 2 GiB 提取 18 个非零页，最大页号 2277，索引和内容与全卷顺序扫描完全相同。空卷 256 GiB 通过 apfsck，提取 35 个非零页，最大页号 27997。两者均验证 NXSB、容器和卷 UUID。测试只创建临时文件。Linux 工具和生成器验证通过，当前手机内核仍使用 2 GiB，尚未验证 256 GiB 卷在设备上的挂载或读写。

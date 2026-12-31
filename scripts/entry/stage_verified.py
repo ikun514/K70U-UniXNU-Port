@@ -1,4 +1,6 @@
 """Stage a read-only UFS build outside the checkout without rewriting driver sources."""
+import errno
+import os
 from pathlib import Path
 import shutil
 import struct
@@ -11,10 +13,61 @@ DRIVER = ROOT / "drivers/RothkoRamMedia"
 MODES = {"sync": "F39", "sample": "F40", "wake": "F41", "audit": "F42", "trust": "F44"}
 
 
+def seed_pages(path, size, container, volume):
+    """Extract validated nonzero pages without materializing a sparse APFS image."""
+    step = 4096
+    zero = bytes(step)
+    sparse = hasattr(os, "SEEK_DATA") and hasattr(os, "SEEK_HOLE")
+    pages = []
+    with path.open("rb", buffering=0) as f:
+        fd = f.fileno()
+        if not size or size % step or os.fstat(fd).st_size != size:
+            raise ValueError("unexpected blank APFS size")
+        at = 0
+        while at < size:
+            end = size
+            if sparse:
+                try:
+                    start = os.lseek(fd, at, os.SEEK_DATA)
+                except OSError as exc:
+                    if exc.errno == errno.ENXIO:
+                        break
+                    if exc.errno not in (errno.EINVAL, errno.ENOTSUP):
+                        raise
+                    sparse = False
+                else:
+                    hole = os.lseek(fd, start, os.SEEK_HOLE)
+                    if not at <= start < hole <= size:
+                        raise ValueError("invalid APFS extent")
+                    at = start // step * step
+                    end = (hole + step - 1) // step * step
+            if end - at > 2 << 30:
+                raise ValueError("large APFS seeds require sparse extent support")
+            f.seek(at)
+            while at < end:
+                n = min(end-at, 1 << 20)
+                data = f.read(n)
+                if len(data) != n:
+                    raise ValueError("short APFS seed read")
+                for i in range(0, n, step):
+                    page = data[i:i+step]
+                    if page != zero:
+                        pages.append(((at+i)//step, page))
+                at += n
+    if not pages or pages[0][0] != 0:
+        raise ValueError("missing initial superblock")
+    header = pages[0][1]
+    uid = uuid.UUID(volume).bytes
+    if (struct.unpack_from("<4sIQ", header, 32) != (b"NXSB", step, size//step)
+            or header[72:88] != uuid.UUID(container).bytes
+            or not any(page[32:36] == b"APSB" and uid in page for _, page in pages)):
+        raise ValueError("unexpected blank APFS volume")
+    return pages
+
+
 def ram_var(media, mib=128):
     """Store only nonzero pages of the fresh volatile volume in the build."""
     size = mib << 20
-    blocks = size // 4096
     container = "7ad6bd15-57cf-4a67-8800-8386fe888123"
     volume = "11d026ae-d2ce-41fb-bdc3-61ad7a156e55"
     with tempfile.TemporaryDirectory(dir=media) as tmp:
@@ -23,20 +76,15 @@ def ram_var(media, mib=128):
             f.truncate(size)
         subprocess.run(["mkapfs", "-s", "-L", "Data", "-U", container, "-u", volume, path], check=True)
         subprocess.run(["apfsck", path], check=True)
-        disk = path.read_bytes()
-    if (len(disk) != size or struct.unpack_from("<4sIQ", disk, 32) != (b"NXSB", 4096, blocks)
-            or disk[72:88] != uuid.UUID(container).bytes or uuid.UUID(volume).bytes not in disk):
-        raise ValueError("unexpected blank RAM volume")
+        pages = seed_pages(path, size, container, volume)
     with (media / "UfsConfig.h").open("a", encoding="ascii", newline="\n") as config:
         config.write(f"#define ROTHKO_VAR_BYTES {size}U\n")
         if mib in (512, 1024, 2048):
             config.write("#define ROTHKO_SPARSE_VAR 1\n")
     with (media / "RamVar.h").open("x", encoding="ascii", newline="\n") as out:
         out.write("static const struct { unsigned index; unsigned char data[4096]; } ramPages[] = {\n")
-        for i in range(blocks):
-            page = disk[i*4096:(i+1)*4096]
-            if page != bytes(4096):
-                out.write("{%d,{%s}},\n" % (i, ",".join(map(str, page))))
+        for i, page in pages:
+            out.write("{%d,{%s}},\n" % (i, ",".join(map(str, page))))
         out.write("};\n")
 
 

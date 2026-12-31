@@ -1,14 +1,63 @@
 """Exercise all Linux media profiles offline, without a toolchain or real public key."""
+import os
 from pathlib import Path
 import runpy
+import struct
+import subprocess
 import tempfile
 import unittest
+import uuid
 
 ROOT = Path(__file__).resolve().parents[3]
 builder = runpy.run_path(str(ROOT / "scripts/build-iphone-linux.py"))["trace_builder"]
+seed_pages = runpy.run_path(str(ROOT / "scripts/entry/stage_verified.py"))["seed_pages"]
 
 
 class Staging(unittest.TestCase):
+    @unittest.skipUnless(os.getenv("ROTHKO_SPARSE_APFS_TEST") == "1", "requires Linux mkapfs, apfsck and sparse storage")
+    def test_linux_apfs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "blank.apfs"
+            container = "ec33ae88-75b3-46db-a4b2-cc9836607c21"
+            volume = "494a59af-2014-46b5-b96a-a2942e2a7bee"
+            for size in (2 << 30, 256 << 30):
+                with path.open("wb") as f:
+                    f.truncate(size)
+                subprocess.run(["mkapfs", "-s", "-L", "Data", "-U", container, "-u", volume, path], check=True)
+                subprocess.run(["apfsck", path], check=True)
+                pages = seed_pages(path, size, container, volume)
+                indices = [index for index, _ in pages]
+                self.assertEqual(indices, sorted(set(indices)))
+                self.assertLess(indices[-1], size//4096)
+                if size == 2 << 30:
+                    with path.open("rb") as f:
+                        reference = [(i, page) for i in range(size//4096)
+                                     if (page := f.read(4096)) != bytes(4096)]
+                    self.assertEqual(pages, reference)
+                print(f"APFS bytes={size} nonzero_pages={len(pages)} last={indices[-1]}")
+
+    def test_nonzero_seed_pages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "empty.apfs"
+            size = (1 << 20) + 8192
+            container, volume = uuid.uuid4(), uuid.uuid4()
+            header = bytearray(4096)
+            struct.pack_into("<4sIQ", header, 32, b"NXSB", 4096, size//4096)
+            header[72:88] = container.bytes
+            tail = bytearray(4096)
+            tail[32:36] = b"APSB"
+            tail[240:256] = volume.bytes
+            with path.open("wb") as f:
+                f.write(header)
+                f.seek(size-4096)
+                f.write(tail)
+            self.assertEqual(seed_pages(path, size, str(container), str(volume)),
+                             [(0, header), (size//4096-1, tail)])
+            for length, first, second in ((size-4096, container, volume),
+                                          (size, volume, container), (size, container, container)):
+                with self.assertRaises(ValueError):
+                    seed_pages(path, length, str(first), str(second))
+
     def test_profiles(self):
         with tempfile.TemporaryDirectory() as tmp:
             anchor = Path(tmp) / "fixture"
