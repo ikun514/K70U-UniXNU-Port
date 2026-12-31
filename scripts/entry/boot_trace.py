@@ -20,11 +20,13 @@ ROLES = ("unknown", "SpringBoard", "backboardd", "WindowServer", "mobileactivati
 APP_PATHS = ("unknown", "migrators", "system-app-info", "system-app-plugin", "ls-plugin",
              "trigger", "staged", "calculator", "calculator-info", "applications",
              "migration-pref", "data-migration-pref", "app-root", "view-calculator",
-             "view-calculator-info", "view-calculator-exec", "view-preferences-info")
+             "view-calculator-info", "view-calculator-exec", "view-preferences-info",
+             "ls-user-lookup", "ls-user-create", "ls-user-delete", "ls-user-rename",
+             "ls-system-lookup", "ls-system-create", "ls-system-delete", "ls-system-rename")
 APP_IMAGES = ("unknown", "SpringBoard", "datamigrator", "migrationpluginwrapper",
               "datamigratorhelper", "installcoordinationd", "installd",
               "MobileInstallationHelperService", "Preferences", "Calculator", "Contacts",
-              "Files", "MobileCal", "MobileTimer")
+              "Files", "MobileCal", "MobileTimer", "lsd")
 IO_CLASSES = (
         "other", "IOService", "IOFramebuffer", "IOMobileFramebuffer",
         "IOMobileFramebufferService", "IOMobileFramebufferAP", "IOMobileFramebufferLegacy",

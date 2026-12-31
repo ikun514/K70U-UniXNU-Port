@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "0057 distinguishes known LaunchServices namei intents on 24B156 for the user and SystemDataOnly stores. Keep the seven-file app view admission unchanged.",
   "Patch 0056 gates a one-shot LaunchServices cache move on a verified full application view and explicit rothko-ls=1.",
   "The Linux CLI and ram_var helper share the six supported RAM capacities through 2048 MiB. A 256 GiB sparse APFS file test does not authorize a 256 GiB runtime volume.",
   "0055 adds an opt-in original OS app view before Data covers /private/var. The resolver and series select the same patch. This path excludes both the Data copy and the migration trigger.",
@@ -214,6 +215,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The pinned 24B156 launch plists for com.apple.lsd and com.apple.lsd.system both use /usr/libexec/lsd. A successful exec cannot by itself distinguish sessions.",
   "The separate SystemDataOnly measurement is host-side only. The one-shot experiment retains the original user cache.",
   "The read-only icon checker inspects selected identifiers in pages, folders and the dock. Unsupported layouts are explicitly unverified.",
   "The retained-cache comparison uses the host APFS reader without changing the boot payload.",
@@ -788,6 +790,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "At xid 14086 a read-only directory record scan found one LastBuildInfo and no SystemAppState, LastLaunchServicesMap or PreInstallConsentSet plist anywhere in Data. No explicit per-user removal decision established.",
   "Do not repeat the cache move. Identify when the user app paths diverge from the system record and verify a real application activation.",
   "Compare SystemDataOnly and user LaunchServices caches only for a unique same-directory pair with matching suffixes and distinct inodes. Never merge retained, user and system hits.",
   "LabLog publishes the worker time origin for the GPU display stream without changing GPUEB release timing.",
@@ -1835,6 +1838,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The lookup patch follows 0056 without changing the app view or requiring a new cache move. Synthetic replay and C path classification pass.",
   "Use --app-paths after a second boot to check persistence against the paired system cache and SpringBoard layout.",
   "check_varstore --app-paths now reports saved and desired icon records separately, without including the lists in any image.",
   "After an app view rebuild, use check_varstore --app-paths to check that the live cache is a distinct file.",
@@ -2204,6 +2208,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "APPLOOK 17..24 records namei intent for matching absolute cache paths only. Correlate with successful exec by PID until exit. Missing or successful lookups are not evidence of a completed mutation.",
   "Eleven varstore tests pass, including duplicate, mismatched, aliased and short SystemDataOnly caches.",
   "Ten synthetic varstore tests pass, including XML and binary SpringBoard entries. An icon state record cannot prove visibility or execution.",
   "Never merge saved and active app path hits. The synthetic read-only verifier covers a path present only in the retained cache.",

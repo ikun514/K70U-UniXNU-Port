@@ -285,13 +285,13 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned appLs;
         if (next(appLs)>1) return 0;
     } else if (same(kind, "APPLOOK")) {
-        static unsigned lookups[16];
-        if (!a || a > 16 || next(lookups[a-1]) > 6) return 0;
+        static unsigned lookups[24];
+        if (!a || a > 24 || next(lookups[a-1]) > 6) return 0;
         ticket = static_cast<unsigned>(rothkoTraceUsec());
     } else if (same(kind, "APPEXEC")) {
         // Keep service and app images independent of the high volume task quota.
-        static unsigned images[13];
-        if (!a || a > 13 || next(images[a - 1]) > 8) return 0;
+        static unsigned images[14];
+        if (!a || a > 14 || next(images[a - 1]) > 8) return 0;
         ticket = static_cast<unsigned>(rothkoTraceUsec());
     } else if (same(kind, "APPMIG")) {
         static unsigned appMigration;

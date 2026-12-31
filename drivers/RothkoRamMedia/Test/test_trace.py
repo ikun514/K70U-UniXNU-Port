@@ -335,6 +335,11 @@ int main() {
     rothkoTrace35("MBLOCK", 12, 1, 0);
     for (unsigned i = 0; i < 40; ++i)
         rothkoTrace35("MBLOCK", 79, 64, 0xe00002c7);
+    rothkoTrace35("APPEXEC",14,0,120);
+    rothkoTrace35("APPEXEC",15,0,121);
+    for (unsigned i=0; i<8; ++i) rothkoTrace35("APPLOOK",24,120,0);
+    rothkoTrace35("APPLOOK",17,120,2);
+    rothkoTrace35("APPLOOK",25,120,0);
     rothkoTrace35("APPTRAP", 29, 0x190000120, 0x191112220);
     rothkoTrace35("APPESR", 29, 1, 0xf2000001);
     rothkoTrace35("APPSTACK", 29, 1, 0);
@@ -722,6 +727,10 @@ def run(compiler):
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         quiet = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
         reduced = list(DECODE(quiet))
+        for trace in (lines, reduced):
+            assert sum(row.startswith("APPLOOK path=ls-system-rename pid=120 result=0 ") for row in trace) == 6
+            assert sum(row.startswith("APPLOOK path=ls-user-lookup pid=120 result=2 ") for row in trace) == 1
+            assert sum(row.startswith("APPEXEC service=lsd error=0 pid=120 ") for row in trace) == 1
         assert len(quiet) < len(data)
         for name in ("CALL", "FAULT"):
             assert not any(line.startswith(name + " #129 ") for line in reduced)

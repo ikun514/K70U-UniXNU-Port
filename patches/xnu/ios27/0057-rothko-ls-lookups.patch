@@ -1,0 +1,57 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -3050,6 +3050,7 @@
+ 		"/Applications/Files.app/Files",
+ 		"/Applications/MobileCal.app/MobileCal",
+ 		"/Applications/MobileTimer.app/MobileTimer",
++		"/usr/libexec/lsd",
+ 	};
+ 	for (unsigned j = 0; j < sizeof(app_paths) / sizeof(app_paths[0]); j++) {
+ 		if (!strcmp(excpath, app_paths[j])) {
+diff --git a/bsd/vfs/vfs_lookup.c b/bsd/vfs/vfs_lookup.c
+--- a/bsd/vfs/vfs_lookup.c
++++ b/bsd/vfs/vfs_lookup.c
+@@ -471,6 +471,42 @@
+ 			else if (!strcmp(path, "containers/Bundle/Application")) app_path = 9;
+ 			else if (!strcmp(path, "mobile/Library/Preferences/com.apple.migration.plist")) app_path = 10;
+ 			else if (!strcmp(path, "mobile/Library/Preferences/com.apple.DataMigration.plist")) app_path = 11;
++			else if (!strncmp(path, "mobile/Containers/Data/InternalDaemon/",
++			    sizeof("mobile/Containers/Data/InternalDaemon/") - 1)) {
++				/* No new lookup or path logging. The operation describes
++				 * namei intent, not a completed file mutation. */
++				const char *id = path + sizeof("mobile/Containers/Data/InternalDaemon/") - 1;
++				const char *sub = "/Library/Caches/";
++				const size_t n = strlen(id);
++				if ((n == 36 + 16 + 44 || n == 36 + 16 + 15 + 44) &&
++				    !strncmp(id + 36, sub, 16)) {
++					const char *leaf = id + 36 + 16;
++					const bool system = n == 36 + 16 + 15 + 44;
++					bool valid = !system || !strncmp(leaf, "SystemDataOnly-", 15);
++					if (system) leaf += 15;
++					valid = valid && !strncmp(leaf, "com.apple.LaunchServices-", 25) &&
++					    !strncmp(leaf + 33, "-v", 2) && leaf[35] >= '0' &&
++					    leaf[35] <= '9' && !strcmp(leaf + 36, ".csstore");
++					for (unsigned i = 0; valid && i < 44; ++i) {
++						char ch = i < 36 ? id[i] : leaf[i - 36 + 25];
++						if (i == 8 || i == 13 || i == 18 || i == 23) {
++							valid = ch == '-';
++						} else {
++							valid = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') ||
++							    (ch >= 'A' && ch <= 'F');
++						}
++					}
++					if (valid) {
++						unsigned base = system ? 21 : 17;
++						switch (cnp->cn_nameiop) {
++						case LOOKUP: app_path = base; break;
++						case CREATE: app_path = base + 1; break;
++						case DELETE: app_path = base + 2; break;
++						case RENAME: app_path = base + 3; break;
++						}
++					}
++				}
++			}
+ 		} else if (path[1] == 'A' && !strncmp(path, "/Applications", 13)) {
+ 			path += 13;
+ 			if (!*path || !strcmp(path, "/")) app_path = 12;

@@ -18,7 +18,7 @@ def service_events(rows):
         fields = dict(field.split("=", 1) for field in row.split()[1:])
         pid = int(fields["pid"])
         if kind == "APPLOOK":
-            yield row
+            yield row + (f" service={active[pid]}" if pid in active else "")
         elif kind == "APPEXEC":
             yield row
             if fields["error"] == "0" and pid > 1:

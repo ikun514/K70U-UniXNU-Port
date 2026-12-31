@@ -67,12 +67,21 @@ class Staging(unittest.TestCase):
         event = capture(base + [control, ("APPLOOK", 3, 126, 2)])
         self.assertIn("path=system-app-plugin pid=126 result=2", check(event, True, True))
         with self.assertRaises(ValueError):
-            check(capture(base + [control, ("APPLOOK", 17, 126, 0)]), True, True)
+            check(capture(base + [control, ("APPLOOK", 25, 126, 0)]), True, True)
         self.assertIn("skipped request", report)
         self.assertIn("service=installd error=2 pid=111", report)
-        for records in ([], [("APPEXEC", 1, 5, 30)], [control, ("APPEXEC", 14, 0, 101)]):
+        for records in ([], [("APPEXEC", 1, 5, 30)], [control, ("APPEXEC", 15, 0, 101)]):
             with self.assertRaises(ValueError):
                 check(capture(base + records), True, True)
+
+    def test_ls_intent(self):
+        events = REUSED + [("APPEXEC", 1, 0, 30), ("APPEXEC", 14, 0, 120),
+                           ("APPLOOK", 17, 120, 0), ("APPLOOK", 24, 120, 2),
+                           ("CHILD", 120, 0, 0), ("APPLOOK", 18, 120, 0)]
+        report = check(capture(events), services=True)
+        self.assertIn("path=ls-user-lookup pid=120 result=0 service=lsd", report)
+        self.assertIn("path=ls-system-rename pid=120 result=2 service=lsd", report)
+        self.assertNotIn("path=ls-user-create pid=120 result=0 service=", report)
 
     def test_signal_after_exec(self):
         signal = ("CHILD", 381, 5, (2 << 32) | 5)
