@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "The Linux CLI and ram_var helper share the six supported RAM capacities through 2048 MiB. A 256 GiB sparse APFS file test does not authorize a 256 GiB runtime volume.",
   "0055 adds an opt-in original OS app view before Data covers /private/var. The resolver and series select the same patch. This path excludes both the Data copy and the migration trigger.",
   "--lab-gpu-over is an explicit three-swap surface stream option. Existing profiles retain their original geometry.",
   "0054 retains the launchd shared-cache placement in development 24B156 SSH lab builds with boot tracing. It leaves the general cache trace disabled in the low-log profile.",
@@ -212,6 +213,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The APFS seed validator reuses the existing host-side Data checksum implementation. Runtime media limits and firmware interfaces are unchanged.",
   "No CSF program changes. GWORK times the observed completion and validation on the host CPU using the existing MCU bus clock.",
   "The app-view trace checker requires APPVIEW before VARMNT and APPLIVE after it. It rejects mixed Data copy or migration records without changing the firmware ABI.",
   "The opt-in app view uses the existing F44 boot argument path and upstream read-only bindfs union helper. Firmware, LK and partition layout are unchanged.",
@@ -778,6 +780,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Require valid APFS Fletcher checksums and the exact APSB volume UUID field at offset 240. Confirmed both on the lab Data superblock at xid 13341. Temporary seed tests reject a valid checksum with UUID in another field.",
   "Host panel tests reject wrapped primary, secondary, source and length ranges before comparing the differential history. A refused swap still invalidates history. Both plane counts for lossless BGRA are rejected by test_mobile.py.",
   "The MCU records at most three numeric GWORK events before confirming a dispatched crop. No user pixels or surface addresses are recorded.",
   "At Data xid 13208 the single LS cache contains application path tokens for Preferences (4) and MobilePhone (8), zero for the five staged apps, despite bundle identifiers for all five. --app-paths reads a single regular cache of at most 32 MiB.",
@@ -1798,6 +1801,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Reject out-of-profile volatile capacities before invoking file creation or mkapfs. Large sparse seed_pages verification remains independent.",
   "The surface checker continues to read pre-GWORK streams. --work requires the three timing observations on new images.",
   "Offline --view verification requires the sealed F44 trace, reopened Data and separate lower and upper executables. LS path counts are host diagnostics only.",
   "The 24B156 OS contains 52 removable bundles and 222 entries under /Applications with no case-insensitive name collisions on the inspected OS image. --lab-app-view requires the matching owner kernel, eight cores, 7744 MiB window and no staging or migration option.",
@@ -2160,6 +2164,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Four test_stage cases pass on Windows, including corruption in either APFS header. The opt-in Linux mkapfs case was skipped for this change.",
   "Reject missing, duplicate or out-of-order per-swap timing records within a timed stream. Timing and blend results share the USB and pmsg comparison.",
   "Seven staged-app and nine VarStore host tests cover mode exclusion, timing order, all seven path bits, LS identifier-only false positives, short reads and duplicate caches. Cache strings alone cannot prove registration.",
   "APPVIEW reports bind stage and errno. APPLIVE distinguishes lower APFS and upper read-only bindfs lookups. APPLOOK IDs 12..16 observe system paths, APPEXEC 9..13 represent Calculator, Contacts, Files, MobileCal and MobileTimer. A visible bundle alone does not verify registration.",

@@ -3,12 +3,14 @@ import errno
 import os
 from pathlib import Path
 import shutil
+import runpy
 import struct
 import subprocess
 import tempfile
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
+RAM_VAR_MIB = (128, 192, 256, 512, 1024, 2048)
 DRIVER = ROOT / "drivers/RothkoRamMedia"
 MODES = {"sync": "F39", "sample": "F40", "wake": "F41", "audit": "F42", "trust": "F44"}
 
@@ -58,15 +60,20 @@ def seed_pages(path, size, container, volume):
         raise ValueError("missing initial superblock")
     header = pages[0][1]
     uid = uuid.UUID(volume).bytes
-    if (struct.unpack_from("<4sIQ", header, 32) != (b"NXSB", step, size//step)
+    valid = runpy.run_path(str(ROOT / "scripts/entry/check_varstore.py"))["valid"]
+    if (not valid(header) or struct.unpack_from("<4sIQ", header, 32) != (b"NXSB", step, size//step)
             or header[72:88] != uuid.UUID(container).bytes
-            or not any(page[32:36] == b"APSB" and uid in page for _, page in pages)):
+            or not any(page[32:36] == b"APSB" and page[240:256] == uid and valid(page) for _, page in pages)):
         raise ValueError("unexpected blank APFS volume")
     return pages
 
 
 def ram_var(media, mib=128):
     """Store only nonzero pages of the fresh volatile volume in the build."""
+    # Large persistent Data images use seed_pages independently. A sparse
+    # 256 GiB RAM volume alone would need a 512 MiB pointer table on arm64.
+    if type(mib) is not int or mib not in RAM_VAR_MIB:
+        raise ValueError("unsupported volatile Data capacity")
     size = mib << 20
     container = "7ad6bd15-57cf-4a67-8800-8386fe888123"
     volume = "11d026ae-d2ce-41fb-bdc3-61ad7a156e55"

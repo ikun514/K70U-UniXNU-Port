@@ -10,7 +10,15 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[3]
 builder = runpy.run_path(str(ROOT / "scripts/build-iphone-linux.py"))["trace_builder"]
-seed_pages = runpy.run_path(str(ROOT / "scripts/entry/stage_verified.py"))["seed_pages"]
+media = runpy.run_path(str(ROOT / "scripts/entry/stage_verified.py"))
+seed_pages = media["seed_pages"]
+
+
+def seal(page):
+    words = struct.unpack_from("<1022I", page, 8)
+    mod = 0xffffffff
+    weighted = sum(i*w for i, w in enumerate(reversed(words), 1))
+    struct.pack_into("<II", page, 0, mod-(sum(words)+weighted)%mod, mod-(-weighted)%mod)
 
 
 class Staging(unittest.TestCase):
@@ -36,6 +44,13 @@ class Staging(unittest.TestCase):
                     self.assertEqual(pages, reference)
                 print(f"APFS bytes={size} nonzero_pages={len(pages)} last={indices[-1]}")
 
+    def test_unsupported_ram_capacity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for mib in (True, 0, 513, 2048.0, 262144):
+                with self.assertRaises(ValueError):
+                    media["ram_var"](Path(tmp), mib)
+            self.assertFalse(list(Path(tmp).iterdir()))
+
     def test_nonzero_seed_pages(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "empty.apfs"
@@ -47,6 +62,8 @@ class Staging(unittest.TestCase):
             tail = bytearray(4096)
             tail[32:36] = b"APSB"
             tail[240:256] = volume.bytes
+            seal(header)
+            seal(tail)
             with path.open("wb") as f:
                 f.write(header)
                 f.seek(size-4096)
@@ -57,6 +74,26 @@ class Staging(unittest.TestCase):
                                           (size, volume, container), (size, container, container)):
                 with self.assertRaises(ValueError):
                     seed_pages(path, length, str(first), str(second))
+
+            for offset, original in ((0, header), (size-4096, tail)):
+                bad = original.copy()
+                bad[384] ^= 1
+                with path.open("r+b") as f:
+                    f.seek(offset)
+                    f.write(bad)
+                with self.assertRaises(ValueError):
+                    seed_pages(path, size, str(container), str(volume))
+                with path.open("r+b") as f:
+                    f.seek(offset)
+                    f.write(original)
+            tail[240:256] = bytes(16)
+            tail[320:336] = volume.bytes
+            seal(tail)
+            with path.open("r+b") as f:
+                f.seek(size-4096)
+                f.write(tail)
+            with self.assertRaises(ValueError):
+                seed_pages(path, size, str(container), str(volume))
 
     def test_profiles(self):
         with tempfile.TemporaryDirectory() as tmp:
