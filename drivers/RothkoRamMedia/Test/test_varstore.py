@@ -124,6 +124,20 @@ class CheckpointTests(unittest.TestCase):
         dirs = {3: [("private-id", 10, 4)], 4: [("SystemAppState.plist", 11, 8)],
                 5: [("com.apple.LaunchServices-private", 12, 8), ("unrelated", 13, 8)]}
         vol = SimpleNamespace(lookup=paths.get, inode=files.get, dir_entries=dirs.get)
+        cache = b"private com.apple.calculator\0/Applications/Preferences.app/Preferences\0"
+        files[12] = SimpleNamespace(mode=0o100660, size=len(cache), contents=lambda: cache)
+        measured = vs.migration_state(vol, True)
+        self.assertNotIn("private", repr(measured))
+        self.assertEqual(measured["app_path_hits"]["Calculator"], 0)
+        self.assertEqual(measured["app_path_hits"]["Preferences"], 1)
+        files[12].size += 1
+        with self.assertRaises(ValueError):
+            vs.migration_state(vol, True)
+        files[12].size -= 1
+        dirs[5].append(("com.apple.LaunchServices-second", 14, 8))
+        with self.assertRaises(ValueError):
+            vs.migration_state(vol, True)
+        dirs[5].pop()
         state = vs.migration_state(vol)
         self.assertTrue(state["saved"] and state["trigger"])
         self.assertFalse(state["current"])

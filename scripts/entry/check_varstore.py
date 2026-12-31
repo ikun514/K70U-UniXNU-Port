@@ -184,7 +184,7 @@ def system_apps(volume):
     return found
 
 
-def migration_state(volume):
+def migration_state(volume, app_paths=False):
     """Inspect only the migration request and known installation records."""
     def entries(path):
         directory = volume.lookup(path)
@@ -240,15 +240,27 @@ def migration_state(volume):
         for name, _, kind in entries(lib + "/MobileInstallation"):
             if kind == 8 and name in leaves:
                 result[name] += 1
-    result["ls_caches"] = sum(
-        kind == 8 and name.startswith("com.apple.LaunchServices-")
-        for lib in ["/mobile/Library", *libraries("/mobile/Containers/Data/InternalDaemon")]
-        for name, _, kind in entries(lib + "/Caches")
-    )
+    stores = [oid for lib in ["/mobile/Library", *libraries("/mobile/Containers/Data/InternalDaemon")]
+              for name, oid, kind in entries(lib + "/Caches")
+              if kind == 8 and name.startswith("com.apple.LaunchServices-")]
+    result["ls_caches"] = len(stores)
+    if app_paths:
+        if len(stores) != 1:
+            raise ValueError("expected exactly one LaunchServices cache")
+        node = volume.inode(stores[0])
+        if not stat.S_ISREG(node.mode) or not 0 < node.size <= 32 << 20:
+            raise ValueError("unexpected LaunchServices cache")
+        data = node.contents()
+        if len(data) != node.size:
+            raise ValueError("short LaunchServices cache read")
+        # Names and bundle identifiers can exist before registration. Report
+        # only known path tokens, never unrelated strings from the database.
+        result["app_path_hits"] = {name: data.count(f"/Applications/{name}.app".encode())
+                                   for name in ("Preferences", "MobilePhone", *SYSTEM_APPS)}
     return result
 
 
-def fingerprints(diting, xid, validate=False, apps=False, migration=False, preferences_pmsg=None):
+def fingerprints(diting, xid, validate=False, apps=False, migration=False, preferences_pmsg=None, app_paths=False):
     pin = Path(__file__).resolve().parents[2] / "iphone-reference.toml"
     rev = tomllib.loads(pin.read_text(encoding="utf8"))["iphone_reference"]["revision"]
     code = subprocess.check_output(["git", "-C", diting, "show", rev + ":tools/apfs/apfs.py"])
@@ -265,8 +277,10 @@ def fingerprints(diting, xid, validate=False, apps=False, migration=False, prefe
         from preferences_fault import correlate
         for row in correlate(volume, preferences_pmsg.read_bytes()):
             print(row)
-    if migration:
-        print("Migration records", migration_state(volume))
+    if migration or app_paths:
+        print("Migration records", migration_state(volume, app_paths))
+        if app_paths:
+            print("Cache path hits alone do not prove registration or launch.")
         print("Presence or removal of a trigger alone cannot establish migration success.")
     if apps:
         for name, location in sorted(system_apps(volume).items()):
@@ -315,6 +329,7 @@ def main():
     parser.add_argument("--after", type=int, help="require a newer checkpoint than this xid")
     parser.add_argument("--diting", type=Path, help="pinned APFS reader repository")
     parser.add_argument("--preferences-pmsg", type=Path, help="match Preferences trap stacks to Data crash reports")
+    parser.add_argument("--app-paths", action="store_true", help="count known app path tokens in a single LS cache")
     parser.add_argument("--migration-state", action="store_true",
                         help="inspect trigger, saved preferences and installation cache counts")
     parser.add_argument("--staged-apps", action="store_true", help="check selected 24B156 bundle locations and executables")
@@ -325,8 +340,8 @@ def main():
     mode.add_argument("--compare", type=Path, help="compare against private fingerprints")
     args = parser.parse_args()
     if bool(args.diting) != bool(args.save or args.compare or args.validate_plists or args.staged_apps
-                                or args.migration_state or args.preferences_pmsg):
-        parser.error("use --diting with --save, --compare, --staged-apps, --validate-plists, --migration-state or --preferences-pmsg")
+                                or args.migration_state or args.preferences_pmsg or args.app_paths):
+        parser.error("use --diting with --save, --compare, --staged-apps, --validate-plists, --migration-state, --app-paths or --preferences-pmsg")
     for name, want in (("ro.product.device", b"rothko"), ("ro.product.model", b"2407FRK8EC"),
                        ("ro.boot.slot_suffix", b"_a"), ("sys.boot_completed", b"1")):
         if adb("shell", "getprop", name).strip() != want:
@@ -341,7 +356,7 @@ def main():
         raise ValueError("checkpoint did not advance")
     if args.diting:
         records = fingerprints(args.diting, xid, args.validate_plists, args.staged_apps,
-                               args.migration_state, args.preferences_pmsg)
+                               args.migration_state, args.preferences_pmsg, args.app_paths)
         if args.save:
             with args.save.open("x", encoding="utf8") as out:
                 json.dump(records, out)

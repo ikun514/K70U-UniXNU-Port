@@ -8,15 +8,36 @@ FIRST = [("APPSEED", 2, 0, 17818063), ("APPFILES", 595, 126, 0)]
 REUSED = [("APPSEED", 3, 0, 0), ("APPFILES", 0, 0, 0)]
 
 
-def capture(events, mode=2, flags=24):
+def capture(events, mode=2, flags=24, before=()):
     raw = f"K70U-F44:UFSIN!\nK70U-F44:VST{mode:08x}\n".encode()
-    rows = [("RAMDIR2", 197, 14580, 2048), ("VARMNT", 0, flags, 0), *events, ("RAMVAR", 8, 0, 197)]
+    rows = [("RAMDIR2", 197, 14580, 2048), *before, ("VARMNT", 0, flags, 0), *events, ("RAMVAR", 8, 0, 197)]
     for tag, a, b, c in rows:
         raw += f"[S]{tag}: 0x0 {a:#x} {b:#x} {c:#x}\n".encode()
     return raw + f"F44:R5:{zlib.crc32(raw):08x}\n".encode()
 
 
 class Staging(unittest.TestCase):
+    def test_view(self):
+        bind = ("APPVIEW", 5, 0, 0)
+        live = ("APPLIVE", 127, 0, 0)
+        apps = [("APPEXEC", 1, 0, 30), ("APPLOOK", 16, 37, 0),
+                ("APPLOOK", 14, 37, 0), ("APPEXEC", 9, 0, 376), ("APPEXEC", 13, 0, 391)]
+        raw = capture([live] + apps, before=[bind])
+        result = check(raw, services=True, view=True)
+        for marker in ("five upper", "path=view-calculator-info", "service=Calculator", "service=MobileTimer"):
+            self.assertIn(marker, result)
+        for flags in ({}, {"migration": True, "view": True}):
+            with self.assertRaises(ValueError):
+                check(raw, **flags)
+        for before, events in [([], [bind, live]), ([bind], []), ([bind], [live, live]),
+                               ([bind], REUSED+[live]), ([bind], [live, ("APPMIG", 3, 0, 0)]),
+                               ([("APPVIEW", 4, 2, 0)], [live]), ([bind], [("APPLIVE", 127, 1, 0)])]:
+            with self.assertRaises(ValueError):
+                check(capture(events, before=before), view=True)
+        for bit in range(7):
+            with self.assertRaises(ValueError):
+                check(capture([("APPLIVE", 127 ^ (1 << bit), 0, 0)], before=[bind]), view=True)
+
     def test_migration(self):
         request = ("APPMIG", 2, 0, 0)
         self.assertIn("requested migration", check(capture(REUSED+[request]), True))

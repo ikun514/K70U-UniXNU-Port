@@ -37,7 +37,7 @@ def service_events(rows):
             yield f"{row} service={active[pid]}"
 
 
-def check(raw, migration=False, services=False):
+def check(raw, migration=False, services=False, view=False):
     if len(boot_trace.START.findall(raw)) != 1:
         raise ValueError("expected one boot")
     rows = list(boot_trace.decode(raw))
@@ -50,9 +50,16 @@ def check(raw, migration=False, services=False):
         if row.startswith(("NOSPACE ", "VRERR ", "BIOERR ", "VMERR ", "VARSTORE VFL=")) or (
                 row.startswith("UFSERR ") and " volume=unknown block=0x1 stage=5 error=0x60102" not in row):
             raise ValueError("storage error during app trial: " + row)
+    if view and migration:
+        raise ValueError("the OS app view and Data migration are exclusive")
     tags = ("RAMDIR2", "VARMNT", "APPSEED", "APPFILES", "RAMVAR")
+    if view:
+        tags = ("RAMDIR2", "APPVIEW", "VARMNT", "APPLIVE", "RAMVAR")
     if migration:
         tags = tags[:-1] + ("APPMIG", "RAMVAR")
+    forbidden = ("APPSEED", "APPFILES", "APPMIG") if view else ("APPVIEW", "APPLIVE")
+    if any(r.partition(" ")[0] in forbidden for r in rows):
+        raise ValueError("unexpected records for this app mode")
     events = [r for r in rows if r.partition(" ")[0] in tags]
     if tuple(r.split()[0] for r in events) != tags:
         raise ValueError("missing, repeated or reordered staging records")
@@ -70,10 +77,17 @@ def check(raw, migration=False, services=False):
             action = ", saved preference already present, skipped request" + action
         else:
             raise ValueError("migration request failed: " + result)
-    layout, mount, seed, files, ready = events
+    if view:
+        layout, bind, mount, live, ready = events
+    else:
+        layout, mount, seed, files, ready = events
     if (layout != "RAMDIR2 dirs=197 layout_bytes=14580 capacity_mib=2048" or
             mount != "VARMNT error=0 flags=24 reserved=0" or ready != "RAMVAR stage=8 error=0 dirs=197"):
         raise ValueError("unexpected Data layout or mount")
+    if view:
+        if bind != "APPVIEW stage=5 error=0 reserved=0" or live != "APPLIVE mask=127 error=0 reserved=0":
+            raise ValueError(f"incomplete read-only app view: {bind}, {live}")
+        return "read-only app view, two lower and five upper executables verified" + action
     if not migration and seed == "APPSEED stage=2 error=0 bytes=17818063" and files == "APPFILES dirs=595 files=126 failed=0":
         return "published five staged bundles (17818063 bytes)" + action
     if seed == "APPSEED stage=3 error=0 bytes=0" and files == "APPFILES dirs=0 files=0 failed=0":
@@ -86,9 +100,10 @@ if __name__ == "__main__":
     parser.add_argument("pmsg", type=Path)
     parser.add_argument("--migration", action="store_true", help="also require a one-shot migration decision")
     parser.add_argument("--services", action="store_true", help="show image activation, traps and observed exits with a SpringBoard control")
+    parser.add_argument("--view", action="store_true", help="require the OS app view across Data mount")
     args = parser.parse_args()
     try:
-        print(check(args.pmsg.read_bytes(), args.migration, args.services))
+        print(check(args.pmsg.read_bytes(), args.migration, args.services, args.view))
         print("Installation, registration, launch and interaction require separate evidence.")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
