@@ -2562,3 +2562,27 @@ python scripts/entry/window_summary.py PMSG
 ```
 
 第 112 帧 USB 预览为锁屏，6000 次轮询无触控报告。两次 lsd 用户缓存改名成功，最后一次在 126.082282 秒，installd 首次查到计算器 Info.plist 在 133.257287 秒。未验证用户态 GPU、应用交互或持续合成。八核 29 份快照与 5120 MiB 扫描通过。调频持续 147.002 秒，低于 149 秒下限，请求已恢复。保留一次 LBA 1 的 UFSERR 0x60102。Android A 在 332 秒重新连接，347 秒就绪，Enforcing，boot_b 全量回读一致。
+
+### F46cz 三槽位回收 24 帧 G720 合成与首测触摸提交耗时
+
+构建版本 `ffbfaf41048ee1cee6f7805a0c7d91534e17164f`，UEFI `23052cf`，24B156 arm64e、4 KiB 页。在 F46cy 整宽 12 核配置上增加 `--lab-gpu-recycle`，并包含 `975cab5`（`MTOUCH`）、`e0e76dc`（对齐 64 位回读与 `MBLIT` 历史校验）和 `e3db7a9`（`GLOSS` 丢事件诊断）。不含随后的 `7031257`（`0060` 其余四应用查找）和 `920215d`（`--ramp` 前景透明度递增）。仅刷 boot_b。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46cz.offline.bin | 5afc0c5be180be05b972b08ba9db016489811b806efc2115492cbbddc9b2c7f3 |
+| K70U-F46cz/boot.lab.bin | f2559ae1a3e2f0f1c99f4f87da7fff5a6376cb1c9566db9b1b957ff050d87b34 |
+
+- **24 帧回收合成通过双路严格验收**：`check_surface.py --stream --over --band --recycle --core-limit 12 --work --history --match-usb GPU1` 全部通过（未传 `--ramp`）。PMSG 103,141 字节，单次启动，CRC 正确且无尾部数据，`GLOSS=0`。USB GPU1 与 PMSG 至 `GPUEB` 关电（`GREF step=34 power=0 active=0`）共 **364 条事件完全一致**。
+- **调度与核心**：`GCORES limit=12 ready_union=0x7700bb ready_peak=0x7700bb`；`GSTREAM completed=24 reason=0 elapsed_us=1127140`；`GSTEP sequence=2..25 extract=480..6368 count=1..24`。24 帧每帧核对 14,640 个输出像素、14,640 个保留前景像素、48 个行保护值及两份送显缓冲。第 2、3 帧 alpha=96/160（`changed=141/143`），第 4 至 25 帧按本版设计保持 alpha=224（`changed=0`），故需在包含 `920215d` 的下一版复验静态黑屏下的 24 份前景区分度。
+- **耗时分布**：`GWORK`（24 帧）提交至观察到同步为 234–279 µs（中位数 **248.5 µs**），刷新及校验为 107–231 µs（中位数 **207.0 µs**）；`GWAIT` 22 帧为 0 µs、2 帧为 1 µs（`flags=3`）。`MBLIT`（24 帧）`copies_and_readback_us` 为 231–2812 µs（中位数 **270.5 µs**，第 2/4/5/10/13/15/20/22/23 帧达 ~2.7 ms），`history_us` 为 10–23 µs（中位数 **18.0 µs**）。
+- **整屏与触摸**：`MCOMMIT=49/49`（首帧 39.631584 s 见于报告窗口，非黑 `pulse=3`，47 个相邻间隔中位数 **40.546 ms**）；`MDIRTY=48`（1 次全写，跳过 **1,242,753,024 B** CPU 写入，复制中位数 **17.433 ms**）。HID 至少 337 份报告（采样 down=32、up=32、err=0）。6 组 `MTOUCH` 显示按下至进入复制/提交结束最快分别为 **4.434 ms / 35.003 ms**（seq=138），最慢 1377.624 / 1401.597 ms（seq=104）。预览第 150 帧为主屏（`Settings` 与电话，黑底），第 198 帧进入 `Settings` 并滚至 `Privacy & Security`（`APPEXEC Preferences pid=365`，零 `APPFAULT`/`APPTRAP`，列表图标仍为 `[?]`，底部搜索栏与文字重叠）。
+- **平台与 Data**：8 核 29 份快照、`CPU4` 27 → 35 → 27 持续 **150.098 s**（8 核请求均恢复）、`5120 MiB` 内存扫描（3.018 s，min_free=564,455 页）均通过。保留启动早期 1 次 `LBA 1 UFSERR 0x60102`。`lsd` 两次用户缓存改名均 `error=0`（95.429 s / 130.575 s），`installd` PID 296 于 131.573 s 查到计算器及 Info.plist（132.571 s 查到设置 Info.plist）。`Data` 13 个有效检查点，`xid=15103`，4 份设置字典可读；活动/保留用户缓存仍为 0，系统缓存仍为 4/8/3/2/1/7/4。Android A 332 s 连接、347 s 就绪，Enforcing，`boot_b` 全量回读一致。
+
+```sh
+python scripts/entry/check_surface.py PMSG --stream --over --band --recycle --core-limit 12 --work --history --match-usb GPU1
+python scripts/entry/window_summary.py PMSG
+python scripts/entry/check_memory_window.py PMSG --window-mib 7744 --sweep
+python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid-900
+python scripts/entry/check_staged_apps.py PMSG --view --services
+python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 14448 --app-paths --validate-plists --staged-apps
+```
