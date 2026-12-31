@@ -2141,3 +2141,18 @@ zig c++ -target aarch64-linux-musl -static -std=c++17 -O2 -Wall -Wextra -Werror 
 - 120.035551 秒窗口 CRC 正确。八核 29 份快照，5 GiB 内存校验通过。首个非黑提交 127.251140 秒，前 47 个相邻间隔中位数 50.942 ms，不等于桌面持续帧率。USB 第 78 帧为锁屏，第 127 帧显示桌面、Settings、Search、Phone，第 178 帧为白底带黑色短线，来源未定。最后观测到第 183 帧。两次电源键按放，117 份触摸报告，抽样按下与抬起各 18 次，无上报错误。
 - APPSEED 2/0/17818063，APPFILES 595/126/0。Data 重开，xid 从 11712 增至 11862。Android A 读回五个包的标识与原版程序 SHA-256 均一致，全部仍在 staged_system_apps。没有 containers/Bundle/Application 和 datamigrator/migrate。四份设置字典可解析。现有迁移偏好存在，单凭存在无法判断迁移是否完成。下一步对照 [diting 的同版本初始化](https://github.com/dddqmmx/UniXNU-diting/blob/54b7cd546edd1124323e92cfff363812d05beaa9/patches/xnu-ios27/ios27-data-init-from-os.patch)，补安装目录和一次性迁移触发，保留已有桌面布局。
 - 仅写 boot_b。自动回 A，ADB 335 秒，系统就绪 347 秒，SELinux Enforcing，boot_b 全量回读一致。首次 GPT LBA 1 读取 sense 6，重试后成功。未记录 APPFAULT、APPTRAP、KSTATE、VMERR、VRERR 或 BIOERR。
+
+### F46ck 运行中追加命令与应用迁移
+
+[7146f9f](https://github.com/ikun514/K70U-UniXNU-Port/commit/7146f9f64ebe1198b117df0609748f3867e95824)，UEFI 23052cf，24B156，八核，4 KiB，7744 MiB 窗口。包含 N12 单次读取、运行中追加 AIR 命令和 0050 一次性迁移请求。此镜像仍使用 2 GiB Data，早于后续 64 位容量改动。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46ck.offline.bin | 022c1d1200bb6ed8b77775e0e4aaa25a308c9f6e29e9507932a5b520bc6e24b6 |
+| K70U-F46ck/boot.lab.bin | 87a525e7784bcc8bd9b76c5deb468d008149656bbc4b30ca5e658a606f86d863 |
+
+- G720 首段 EXTRACT 168，首次轮询读到计数 1。此后 CPU 才在偏移 256 写入第二段 224 字节并发布，最终 EXTRACT 480。AIR 输出 768 个 BGRA8 像素和 48 个行保护值全部匹配。交换 1 的两层分别命中 12288 像素，DSI 状态 3，图块退场，GPUEB 两项引用归零。仍为两次固定计算，桌面由 CPU 合成。
+- 首次非黑提交在 127.767490 秒，前 47 个相邻间隔中位数 50.516 ms。上一轮为 50.942 ms，单次短样本不足以归因于复制路径变化。USB 第 84 帧为锁屏，最后一次状态仍为第 84 帧、0 份触摸报告。本轮未验证解锁及应用交互。
+- pmsg 与 USB 到 POWER_OFF 的 363 条记录逐项一致。八核 29 份快照，120.036461 秒窗口 CRC 正确，5 GiB 内存校验通过。48 次非黑提交都观察到 BUSY 周期。唯一 UFSERR 出现在最初的 GPT LBA 1 读取，stage 5、0x60102，之后挂载成功。未记录 APPFAULT、APPTRAP、KSTATE、VMERR、VRERR 或 BIOERR。
+- APPSEED 3/0/0，APPFILES 0/0/0，未重复复制。APPMIG 2/0/0，已保存旧偏好并写入一次触发文件。Android A 回读时，Data 最新 xid 从 11862 增至 12052，有效检查点 13 个，四份设置字典可读。保存的偏好、重新生成的偏好和 migrate 均存在。IconState 和 DesiredIconState 仍在，找到一份 LastBuildInfo 和一个 LaunchServices 缓存，未找到 SystemAppState。五个包及主程序均验证通过，全部仍在暂存目录。下一步检查迁移进程与原版安装服务是否启动，区分请求未消费与安装失败，避免反复触发或清空桌面。
+- 只刷 boot_b，332 秒 ADB 回来，348 秒 Android A 就绪，Enforcing，整分区回读一致。见[复验命令](linux-build.md#256-gib-持久卷接口与-f46ck-复验)。

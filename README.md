@@ -4,11 +4,13 @@
 
 ## 当前进度
 
+**[F46ck 运行中追加 GPU 命令](docs/rothko-lab.md#f46ck-运行中追加命令与应用迁移)**　G720 首个任务完成后才写入并发布第二段命令，768 个像素、48 个边界保护值和两层扫描缓冲抽检通过。桌面仍由 CPU 合成。内核已写入迁移请求，五个应用仍在暂存目录，未验证安装。本轮只看到锁屏。
+
 [**F46ch-r2 桌面实测**](docs/rothko-lab.md#f46ch-无密码状态sls3首进-ios-2721-桌面与-settings)　已在 K70U 上用手势进入 iOS 27.2.1 桌面，打开小组件、Spotlight、键盘和设置。当前桌面只有 Settings 和 Phone，部分图标缺失。两轮调档均因温控保护提前结束。
 
 **[F46cj 同步与应用暂存](docs/rothko-lab.md#f46cj-运行中同步与五个原版应用)**　G720 首次运行中同步通过，随后执行 AIR 图块。363 条 GPU 和显示事件与 USB 一致。真机上滑进入桌面，记录到 117 份触摸报告。计算器、通讯录、文件、日历、时钟已写入 Data 并校验主程序，仍在等待系统安装。桌面由 CPU 合成，另有一帧白底短线待查。
 
-[双系统容量核对](docs/linux-build.md#k70u-双系统与-256-gib-data-容量核对)　Android A 与定时实验 B 共存。现用 Data 2 GiB，256 GiB 已完成只读估算，未改分区。
+[双系统容量核对](docs/linux-build.md#k70u-双系统与-256-gib-data-容量核对)　Android A 与定时实验 B 共存。现用 Data 2 GiB，256 GiB 已通过容量估算和模拟块设备边界测试，未改分区。
 
 [构建与验收](docs/linux-build.md#f46ci-同一-cs0-的两次提交) · [实验记录](docs/rothko-lab.md) · [设备配置](board.toml) · [适配记录](porting.toml)
 

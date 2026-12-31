@@ -1194,3 +1194,22 @@ python scripts/entry/check_varstore.py --diting DITING --staged-apps --validate-
 ~~~
 
 APPMIG 2/0/0 表示已请求，3/0/0 表示已有保留文件。阶段 4 至 9 依次为检查触发文件、检查偏好、准备安装目录、保留偏好、创建触发文件和关闭，10 至 21 核对目录。失败时另报错误码和恢复错误码。即使请求成功也应复查容器、桌面、启动和交互。
+
+### 256 GiB 持久卷接口与 F46ck 复验
+
+[191cafd](https://github.com/ikun514/K70U-UniXNU-Port/commit/191cafd6395443259cfd5cd97e014c7ee7c73e96) 在 F46ck 打包后修改了容量查询。原先返回 unsigned 字节数，整 4 GiB 的倍数会被截断为零，影响启动时的 Data 检测和块设备容量。现在生成的常量、XNU 声明、运行时返回值及块设备容量都采用 64 位，RAM 分配和单次传输仍有独立上限。
+
+~~~sh
+python drivers/RothkoRamMedia/Test/test_vario.py clang++
+python drivers/RothkoRamMedia/Test/test_varstore.py
+~~~
+
+Windows 上使用 Zig c++ 执行真实的 configureVar、reportMaxValidBlock 和 doAsyncReadWrite，模拟底层传输。2、4 和 256 GiB 的卷首、跨中点和卷尾各 33 块按 32+1 读写，最后一块与预期相同。短缓冲、零长度、越界和溢出请求在传输前被拒绝。该测试未发出 UFS 命令，实际 VarStore 仍锁定旧 2 GiB。新分区的写入授权、迁移、恢复与真机挂载仍需验证。
+
+F46ck 的内核日志与独立 USB 记录按下列方式检查。Android A 恢复后再只读核对 APFS。最后一项使用已固定版本的 diting 解析器，只输出选定应用的位置、校验结果、迁移文件是否存在与缓存数量。
+
+~~~sh
+python scripts/entry/check_offscreen.py PMSG --pair --append --air --scanout --power released --timing --match-usb GPU1 --compare-bgra fixture.bgra
+python scripts/entry/check_staged_apps.py PMSG --migration
+python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 11862 --staged-apps --migration-state --validate-plists
+~~~
