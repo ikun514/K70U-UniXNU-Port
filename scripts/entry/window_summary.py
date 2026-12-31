@@ -159,7 +159,7 @@ def summary(data):
     if len(START.findall(data)) != 1:
         raise ValueError("expected one boot")
     tags = "K70PAN K70DAT KSTATE APPFAULT APPTRAP VMERR VRERR BIOERR UFSERR UTPEND".split()
-    wanted = set(tags + "RESET WINDOW ACTIVE VARPAGES VARSTORE VARMNT RAMVAR MTU3 NOSPACE MCOMMIT MDIRTY MBAND MTOUCH GTILE GSCAN MREAD MCPY MTAIL FBATTR APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
+    wanted = set(tags + "RESET WINDOW ACTIVE VARPAGES VARSTORE VARMNT RAMVAR MTU3 NOSPACE MCOMMIT GLOSS MDIRTY MBAND MTOUCH GTILE GSCAN MREAD MCPY MTAIL FBATTR APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
     wanted.update("CPUVOTE VOTELVT VOTERAW DSIDRAIN".split())
     wanted.update("SSHLOAD SSHSTART SSHIMAGE SSHPOL SSHEXIT KEYHID KEYSEND DSILIGHT DSIWAIT DSIPATH DSIGATE DSIPULSE".split())
     rows = defaultdict(list)
@@ -175,6 +175,14 @@ def summary(data):
 
     reset = rows["RESET"]
     yield "CRC " + ("ok" if reset else "missing")
+    for loss in rows["GLOSS"]:
+        from check_offscreen import GPU_TAGS
+        causes = {1:"sealed", 2:"unavailable", 3:"append-lock", 4:"header",
+                  5:"pmsg-capacity", 6:"usb-capacity"}
+        code = int(loss["tag"])
+        tag = GPU_TAGS[code-1] if 1<=code<=len(GPU_TAGS) else "unknown"
+        cause = causes.get(int(loss["reason"]), "unknown")
+        yield f"GPU1 incomplete first_drop={tag} reason={cause} observed_us={loss['observed_us']}"
     for i, vote in enumerate(rows["CPUVOTE"]):
         line = "CPUVOTE " + " ".join(f"{k}={v}" for k, v in vote.items())
         if len(rows["VOTELVT"]) == len(rows["CPUVOTE"]):

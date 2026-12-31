@@ -225,25 +225,35 @@ static inline bool acquireSpin(bool force)
 }
 
 template<class Committed>
-static bool writeRecord(const char *s, uint32_t len, uint32_t cap, bool force, Committed committed)
+static bool writeRecord(const char *s, uint32_t len, uint32_t cap, bool force, Committed committed,
+                        unsigned *reason=nullptr)
 {
+    // A caller may need to diagnose a failed write without logging inside
+    // the append lock. Never retry a partial write.
+    auto failed = [&](unsigned code) {
+        if (reason) *reason = code;
+        return false;
+    };
 #if defined(ROTHKO_FAST_RESET)
-    if (frozen()) return false;
+    if (frozen()) return failed(1);
 #endif
-    if (!gHeader || !s || !len) return false;
+    if (!gHeader || !s || !len) return failed(2);
     bool written = false;
     const bool locked = acquireSpin(force);
-    if (!locked && !force) return false;
+    if (!locked && !force) return failed(3);
 #if defined(ROTHKO_FAST_RESET)
     // A panic cannot force its way through a checksum in progress.
     if (frozen()) {
         if (locked) __atomic_store_n(&gBusy, 0u, __ATOMIC_RELEASE);
-        return false;
+        return failed(1);
     }
 #endif
+    unsigned issue = 4;
     if (gHeader[0] == 0x43474244U) {
         uint32_t tail = gHeader[1];
-        if (tail == gHeader[2] && tail < cap) {
+        const bool consistent = tail == gHeader[2];
+        if (consistent) issue = 5;
+        if (consistent && tail < cap) {
             uint32_t avail = cap - tail;
             written = len <= avail;
             if (len > avail) len = avail;
@@ -257,7 +267,8 @@ static bool writeRecord(const char *s, uint32_t len, uint32_t cap, bool force, C
     }
     if (written && locked) committed();
     if (locked) __atomic_store_n(&gBusy, 0u, __ATOMIC_RELEASE);
-    return written && locked;
+    if (!written || !locked) return failed(locked ? issue : 3);
+    return true;
 }
 
 static void writeBytes(const char *s, uint32_t len, uint32_t cap, bool force)
@@ -1222,6 +1233,9 @@ static void ecmWorker(void *, wait_result_t)
 #if defined(ROTHKO_LAB_GPU_STREAM)
     frameStream.arm(begin);
 #endif
+#if defined(ROTHKO_LAB_GPU_RELEASE)
+    bool lossReported = false;
+#endif
     bool hello = false;
 #if defined(ROTHKO_LAB_RAM_SWEEP)
     bool sweepStarted = false;
@@ -1231,6 +1245,15 @@ static void ecmWorker(void *, wait_result_t)
 #endif
     while (__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) && !frozen()) {
         const auto start = rothkoTraceUsec();
+#if defined(ROTHKO_LAB_GPU_RELEASE)
+        if (!lossReported) {
+            const unsigned loss = gpuCapture.firstLoss();
+            if (loss) {
+                lossReported = true;
+                rothkoTrace35("GLOSS",loss>>8,loss&255,start);
+            }
+        }
+#endif
 #if defined(ROTHKO_LAB_RAM_SWEEP)
         if (!sweepStarted && start-begin >= 10000000 && start-begin < 15000000 && timedPilot()) {
             sweepStarted = true;

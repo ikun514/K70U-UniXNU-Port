@@ -441,6 +441,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned firstJob;
         if (next(firstJob) > 1) return 0;
 #endif
+    } else if (same(kind,"GLOSS")) {
+        static unsigned losses;
+        if (next(losses)>1) return 0;
     } else if (same(kind, "GQUEUE") || same(kind, "GRESULT") || same(kind, "GPIXEL")) {
         static unsigned gpuRecords;
 #if defined(ROTHKO_LAB_GPU_TILE)
@@ -567,10 +570,11 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         char buf[192];
         const unsigned n = formatStage(buf, kind, line);
         bool finish = false;
+        unsigned reason = 0;
         // Never enter the unlocked panic fallback for a GPU record.
         if (!writeRecord(buf, n, kPmsgCap, false, [&] {
             finish = gpuCapture.append(tag, ticket, a, b, c);
-        })) gpuCapture.reject();
+        }, &reason)) gpuCapture.reject(tag,reason);
         if (finish) gpuCapture.seal(logCrc);
     } else
 #endif

@@ -918,6 +918,13 @@ int main() {
     rothkoTrace35("GREF", 31, 0, 0);
     gBusy=0;
     assert(page[1]==before && gpuCapture.incomplete() && !gpuCapture.copy(out));
+    assert(gpuCapture.firstLoss()==0x103);
+    gpuCapture.reject(5,4);
+    assert(gpuCapture.firstLoss()==0x103);
+    gpuCapture={};
+    gHeader=nullptr;
+    rothkoTrace35("GREF",31,0,0);
+    assert(gpuCapture.firstLoss()==0x102);
     return 0;
 }
 """)

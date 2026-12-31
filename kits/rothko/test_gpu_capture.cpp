@@ -44,6 +44,7 @@ int main() {
             record(t, "MCOMMIT", 1, 2, 3, 4);
         record(t, "GREF", 0, 34, 0, 0);
         assert(t.incomplete() == (i != 0));
+        assert(t.firstLoss()==(i==1 ? 0x106u : 0u));
         assert(t.copy(out) == (i ? 0u : sizeof(out)));
     }
     puts("GPU capture limits, contention, tag filter and immutable release passed");

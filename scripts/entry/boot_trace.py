@@ -118,6 +118,7 @@ FIELDS = {
     "AKSSTATE": "event selector result", "MSWAP": "pid check format",
     "FTPINS": "mux mode levels", "FTBUS": "step select gated",
     "GCLIENT": "step value detail",
+    "GLOSS": "tag reason observed_us",
     "GCORES": "limit ready_union ready_peak",
     "GWORK": "sequence submit_to_sync_us flush_check_us",
     "GOVER": "sequence alpha changed",

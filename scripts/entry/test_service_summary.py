@@ -27,6 +27,12 @@ class ServiceSummary(unittest.TestCase):
         self.assertIn("store_confirmed=False",result(992,3,phase=7))
         self.assertIn("gradient_confirmed=True",result(224,1))
 
+    def test_capture_loss(self):
+        for tag,reason,name in ((12,3,"MCOMMIT reason=append-lock"),
+                                (24,6,"GCORES reason=usb-capacity"), (0,100,"unknown reason=unknown")):
+            self.assertIn("GPU1 incomplete first_drop="+name,
+                          replay(("WINDOW",120,4096,0),("GLOSS",tag,reason,150)))
+
     def test_touch_window(self):
         head = b"K70U-F44:UFSIN!\n[S]WINDOW: 0x0 0x78 0x1000 0x0\n[S]FTSEND: 0x64 0x0 0x0 0x59\n"
         def sample(i, entry, end, pulse=3):

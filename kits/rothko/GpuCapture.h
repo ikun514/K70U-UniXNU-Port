@@ -10,6 +10,10 @@ struct GpuCapture {
     uint32_t data[2 + capacity*8 + 1]{};
     // 0 open, 1 sealing, 2 incomplete, otherwise immutable byte count.
     unsigned state = 0;
+    // Published separately after a failed append wins the open -> incomplete
+    // transition. The worker reads only this tag and reason, never partial data.
+    unsigned loss = 0;
+    unsigned firstLoss() const { return __atomic_load_n(&loss,__ATOMIC_ACQUIRE); }
 
     static unsigned code(const char *kind) {
         if (*kind != 'G' && *kind != 'M') return 0;
@@ -20,9 +24,10 @@ struct GpuCapture {
             if (!__builtin_strcmp(kind, names[i])) return i+1;
         return 0;
     }
-    void reject() {
+    void reject(unsigned tag=0, unsigned reason=0) {
         unsigned open = 0;
-        __atomic_compare_exchange_n(&state, &open, 2u, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+        if (__atomic_compare_exchange_n(&state, &open, 2u, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+            __atomic_store_n(&loss,(tag<<8)|reason,__ATOMIC_RELEASE);
     }
     bool incomplete() const { return __atomic_load_n(&state, __ATOMIC_ACQUIRE) == 2; }
 
@@ -31,7 +36,7 @@ struct GpuCapture {
     bool append(unsigned tag, unsigned ticket, uint64_t a, uint64_t b, uint64_t c) {
         if (!tag || __atomic_load_n(&state, __ATOMIC_ACQUIRE)) return false;
         if (data[1] >= capacity) {
-            reject();
+            reject(tag,6); // USB record capacity
             return false;
         }
         const uint32_t row[] = {tag, ticket, uint32_t(a), uint32_t(a>>32),
