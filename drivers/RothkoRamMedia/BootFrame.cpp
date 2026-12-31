@@ -325,28 +325,28 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
     bool copied = firmwareHandoff(live);
 #if defined(ROTHKO_DISPLAY_AB)
     start = rothkoLaunchdTime();
-#endif
     if (copied) copied = native_legacy_copy_pixels(primaryPixels, bytes, pitch,
                                                   source, length, stride, width, height);
     if (copied) {
-#if defined(ROTHKO_DISPLAY_AB)
         live.barrier();
         first = rothkoLaunchdTime();
         if (legacy) ink = mirror(primaryPixels, packedPixels);
         else
-#endif
             copied = native_legacy_copy_pixels(packedPixels, secondBytes, packed,
                                                 source, length, stride, width, height);
         live.barrier();
     }
+#else
+    if (copied) {
+        copied = sample ? copyLayers<true>(primaryPixels, packedPixels, source, length, stride, ink)
+                        : copyLayers<false>(primaryPixels, packedPixels, source, length, stride, ink);
+        if (copied) live.barrier();
+    }
+#endif
     if (copied) {
 #if defined(ROTHKO_DISPLAY_AB)
         secondDone = rothkoLaunchdTime();
         if (!legacy && sample) ink = sourceInk(source, stride);
-#else
-        if (sample) ink = sourceInk(source, stride);
-#endif
-#if defined(ROTHKO_DISPLAY_AB)
         counted = rothkoLaunchdTime();
         if (sequence < 2 || sequence == 16 || sequence == 17) {
             unsigned different = 0, readback = 0;
@@ -433,6 +433,8 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
 #endif
     }
     ++sequence;
+    // A partial DSI pulse cannot retire a GPU tile.
+    if (state != 3) tile = 0;
     if (sample) rothkoTrace35("MCOMMIT", sequence, ink, state);
     if (state) {
         __atomic_store_n(&presented, sequence, __ATOMIC_RELEASE);

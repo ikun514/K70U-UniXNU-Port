@@ -2117,3 +2117,13 @@ done
 - 第一帧非黑提交在 127.430793 秒，前 48 个提交均完成 BUSY 周期。相邻间隔中位数 72.859 ms，仅覆盖该段。USB 第 61 帧为锁屏，最后一次状态为第 72 帧、0 份触摸报告。未在本轮复验解锁。桌面合成仍走 CPU。
 - 120.035586 秒窗口 CRC 正确，八核 29 次快照，5 GiB 内存校验完成。唯一 UFSERR 在最早的 GPT LBA 1 读取，stage 5、0x60102，sense 6 后重试成功。VST 2、VARMNT error 0 flags 24、RAMVAR 8/0/197。Data 有效检查点 13 个，最新 xid 从 11565 增至 11712。四个设置字典可解析，GlobalPreferences 与 SpringBoard 偏好对象和内容有变化，其余三项指纹一致。
 - 仅刷 boot_b。自动回到 Android A，ADB 332 秒，系统就绪 347 秒，SELinux Enforcing，boot_b 完整读回匹配。复验见[构建与验收](linux-build.md#f46ci-同一-cs0-的两次提交)。
+
+### N12 单次读取与两层写入预检
+
+F46cj 打包后的改动。正常显示路径从 IOSurface 一次取出最多 64 字节，按 4992 和 4880 字节的行距写入两层，抽样时直接统计 RGB 非黑数。每行最后 16 字节独立处理，填充区不写入。保留原有显示 A/B 对照逻辑。DSI 未观察到完整 BUSY 周期时不发 GSCAN，不向 GPU 电源试验报告图块退场。
+
+Windows 和真机 Android A 普通 shell 下的 ARM64 静态程序都通过 test_panel.cpp，覆盖 1220×2712、非对齐源、两种行距、尾像素、层间重叠、无效长度、地址溢出和写入范围。测试目标是普通进程内存，实际写合并映射耗时和连续交互仍需在 XNU 下测量。
+
+~~~sh
+zig c++ -target aarch64-linux-musl -static -std=c++17 -O2 -Wall -Wextra -Werror -UNDEBUG -fno-exceptions -fno-rtti drivers/RothkoRamMedia/Test/test_panel.cpp -o /tmp/rothko-layers
+~~~

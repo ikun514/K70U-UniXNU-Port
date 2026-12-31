@@ -194,6 +194,46 @@ inline unsigned render(volatile uint32_t *pixels, const unsigned char (&picture)
     return ink;
 }
 
+// Both scanout layers consume the same visible BGRA row. Keep aligned
+// volatile device stores, and sample RGB from the same words being sent.
+template<bool sample>
+inline bool copyLayers(volatile uint32_t *primary, volatile uint32_t *secondary,
+                       const void *source, uint64_t length, uint64_t stride, unsigned &ink)
+{
+    static_assert(!(pitch % 8) && !(packed % 8), "aligned N12 rows");
+    const auto a = reinterpret_cast<uintptr_t>(primary);
+    const auto b = reinterpret_cast<uintptr_t>(secondary);
+    const auto src = reinterpret_cast<uintptr_t>(source);
+    ink = 0;
+    if (!a || !b || !src || ((a | b) & 7) || stride < packed || stride > length / height ||
+        a > UINTPTR_MAX - bytes || b > UINTPTR_MAX - secondBytes ||
+        length > UINTPTR_MAX - src || (a < b + secondBytes && b < a + bytes) ||
+        (src < a + bytes && a < src + length) || (src < b + secondBytes && b < src + length))
+        return false;
+    unsigned total = 0;
+    for (unsigned y = 0; y < height; ++y) {
+        const auto *line = static_cast<const uint8_t *>(source) + y * stride;
+        auto *p = reinterpret_cast<volatile uint64_t *>(primary + y * (pitch / 4));
+        auto *q = reinterpret_cast<volatile uint64_t *>(secondary + y * width);
+        // Write consecutive bursts to each layer, including the 16-byte tail.
+        for (unsigned x = 0; x < packed / 8; x += 8) {
+            const unsigned n = packed / 8 - x < 8 ? packed / 8 - x : 8;
+            uint64_t words[8];
+            for (unsigned i = 0; i < n; ++i) {
+                __builtin_memcpy(&words[i], line + 8 * (x+i), 8);
+                if (sample) {
+                    total += (words[i] & 0xffffff) != 0;
+                    total += ((words[i] >> 32) & 0xffffff) != 0;
+                }
+            }
+            for (unsigned i = 0; i < n; ++i) p[x+i] = words[i];
+            for (unsigned i = 0; i < n; ++i) q[x+i] = words[i];
+        }
+    }
+    ink = total;
+    return true;
+}
+
 // Count RGB only, skipping source row padding. Both copy operations
 // validate the mapped surface before this pass. The source can be unaligned.
 inline unsigned sourceInk(const void *source, uint64_t stride)

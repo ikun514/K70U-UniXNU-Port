@@ -268,5 +268,34 @@ int main()
     assert(copy[0] == 0 && copy[width * height + 1] == 0);
     for (unsigned y = 0; y < height; ++y)
         assert(!memcmp(copy + 1 + y * width, frame + 1 + y * (pitch / 4), packed));
-    puts("7 firmware paths, 21 rejected configurations, five pulse outcomes and frame bounds passed");
+    alignas(8) static uint32_t primary[bytes / 4 + 4], secondary[width * height + 4];
+    memset(primary, 0x5a, sizeof(primary));
+    memset(secondary, 0x5a, sizeof(secondary));
+    auto *p = primary + 2;
+    auto *q = secondary + 2;
+    unsigned ink = 0;
+    assert(!copyLayers<true>(p, q, rows+1, bytes-1, pitch, ink));
+    assert(!copyLayers<true>(p, q, rows+1, bytes, packed-1, ink));
+    assert(!copyLayers<true>(p, q, rows+1, bytes, UINT64_MAX, ink));
+    assert(!copyLayers<true>(p, q, rows+1, UINT64_MAX, pitch, ink));
+    assert(!copyLayers<true>(p+1, q, rows+1, bytes, pitch, ink));
+    assert(!copyLayers<true>(p, q+1, rows+1, bytes, pitch, ink));
+    assert(!copyLayers<true>(p, p, rows+1, bytes, pitch, ink));
+    assert(!copyLayers<true>(p, q, p, bytes, pitch, ink));
+    assert(!ink && p[0] == 0x5a5a5a5a && q[0] == 0x5a5a5a5a);
+    // Different padding, unaligned input, and a nonblack final pixel in the short burst.
+    rows[1+(height-1)*pitch+packed-4] = 0xef;
+    assert(copyLayers<true>(p, q, rows+1, bytes, pitch, ink));
+    assert(ink == sourceInk(rows+1, pitch));
+    for (unsigned y = 0; y < height; ++y) {
+        assert(!memcmp(p + y * (pitch/4), rows + 1 + y*pitch, packed));
+        assert(!memcmp(q + y * width, rows + 1 + y*pitch, packed));
+        for (unsigned x = width; x < pitch/4; ++x)
+            assert(p[y * (pitch/4)+x] == 0x5a5a5a5a);
+    }
+    assert(copyLayers<false>(p, q, copy+1, secondBytes, packed, ink) && !ink);
+    assert(!memcmp(q, copy+1, secondBytes));
+    assert(primary[1] == 0x5a5a5a5a && p[bytes/4] == 0x5a5a5a5a);
+    assert(secondary[1] == 0x5a5a5a5a && q[width*height] == 0x5a5a5a5a);
+    puts("Panel configuration, DSI pulses and single-pass N12 layer copies passed");
 }

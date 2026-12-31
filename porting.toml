@@ -733,6 +733,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "BootFrame and RothkoPanel validate input extent, alignment and nonoverlap before writing either N12 layer. Host tests cover the final 16-byte burst, padding, unaligned source, guarded destinations and overflow.",
   "Linux mkapfs and apfsck produced blank sparse 2 GiB and 256 GiB Data images. The former matched all pages of the full scan. The latter had 35 nonzero pages. The live UFS provider is still limited to 2 GiB.",
   "0049 prepares five selected OS bundles in a new directory, checks exact file, directory and byte totals, and publishes with RENAME_EXCL. The trial cannot overwrite an existing staging tree. Incomplete attempts need inspection before retry.",
   "BootTrace reserves a separate paired GFENCE event without consuming the pixel budget or changing the UFS layout.",
@@ -1120,6 +1121,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "The default N12 copy now loads each BGRA burst once for both strides and samples RGB from those words. Only DSI outcome 3 can retire an AIR tile. The historical display A/B instrumentation retains its original comparison. Full frame host and Android ARM64 buffer tests passed. Device memory throughput awaits XNU.",
   "The paired tile is ineligible for scanout if the live first completion fails. The single submission and CPU fallback paths are unchanged.",
   "F46ch-r2 sealed trace verified one AIR tile at swap 1 and both 12288-pixel readbacks. The paired probe still publishes one tile, gated on two separate stores and counters.",
   "Separate N12 handoff and submit budgets of 650000 ticks. Host tests cover both submit bounds, a delayed idle transition after 40 ms and a 100 ms pre-DCS timeout. The command completion budget remains 20 ms.",
