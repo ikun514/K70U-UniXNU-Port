@@ -107,7 +107,7 @@ FIELDS = {
     "MSEND": "pid seconds receiver depth limit msgid", "AKSPID": "pid event result",
     "AKSSTATE": "event selector result", "MSWAP": "pid check format",
     "FTPINS": "mux mode levels", "FTBUS": "step select gated",
-    "GFIRST": "extract marker sync",
+    "GFENCE": "extract sync polls", "GFIRST": "extract marker sync",
     "GQUEUE": "extract terminated phase", "GRESULT": "marker sync guards",
     "GPIXEL": "pair first second",
     "GPRE": "prior after dvfs",

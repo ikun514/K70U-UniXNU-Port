@@ -428,6 +428,7 @@ struct McuBus {
         mcuMark(62, csfSubmit.rows);
         mcuMark(63, csfSubmit.guards);
 #if defined(ROTHKO_LAB_GPU_PAIR)
+        rothkoTrace35("GFENCE", csfSubmit.firstExtract, csfSubmit.fenceSync, csfSubmit.fencePolls);
         rothkoTrace35("GFIRST", csfSubmit.firstExtract, csfSubmit.firstValue, csfSubmit.firstCount);
 #endif
         rothkoTrace35("GQUEUE", csfSubmit.extract, csfSubmit.terminated, csfSubmit.phase);

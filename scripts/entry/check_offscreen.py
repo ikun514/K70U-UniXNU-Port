@@ -8,7 +8,7 @@ import zlib
 
 from boot_trace import START, FIELDS, decode as decode_pmsg
 
-GPU_TAGS = "GREF GQUEUE GRESULT GPIXEL GPRE GRESET GASEND GQUIET MSWAP MQUEUE GTILE MCOMMIT GSCAN GFIRST".split()
+GPU_TAGS = "GREF GQUEUE GRESULT GPIXEL GPRE GRESET GASEND GQUIET MSWAP MQUEUE GTILE MCOMMIT GSCAN GFIRST GFENCE".split()
 
 
 def decode(raw):
@@ -45,6 +45,17 @@ def queue_bytes(width, height, air, pair=False):
     if pair:
         return 256 + 224
     return 224 if air else 176 + width*height*12
+
+
+def check_fence(raw):
+    """Verify the live sync observation independently of the post-clean result."""
+    rows = [r for r in decode(raw) if r.partition(" ")[0] in ("GFENCE", "GFIRST", "GQUEUE")]
+    if [r.split()[0] for r in rows] != ["GFENCE", "GFIRST", "GQUEUE"]:
+        raise ValueError("missing, duplicate or late CS0 fence")
+    row = dict(s.split("=") for s in rows[0].split()[1:])
+    if row["extract"] != "168" or row["sync"] != "1" or not 1 <= int(row["polls"]) <= 5000:
+        raise ValueError("first CS0 fence failed")
+    return int(row["polls"])
 
 
 def readback(raw, tile=False, air=False, pair=False):
@@ -275,6 +286,7 @@ if __name__ == "__main__":
     parser.add_argument("pmsg", type=Path, help="sealed pmsg or GPU1 WinUSB capture")
     parser.add_argument("--power", choices=("held", "released"), help="also check F46bw reset and GPUEB counts")
     parser.add_argument("--pair", action="store_true", help="require both same-CS0 submissions (168 then 480)")
+    parser.add_argument("--fence", action="store_true", help="require a live CS0 sync before the second INSERT")
     parser.add_argument("--air", action="store_true", help="require the 224-byte NativeMetal tile queue")
     parser.add_argument("--tile", action="store_true", help="require the 32x24 F46bz target")
     parser.add_argument("--scanout", action="store_true", help="also require the one-shot tile on a completed swap")
@@ -293,12 +305,18 @@ if __name__ == "__main__":
                 raise ValueError("GPU1 requires --air --scanout --power released")
         rgb = readback(raw, args.tile or args.scanout or args.air, args.air, args.pair)
         width, height = geometry(rgb)
+        if args.fence:
+            if not args.pair:
+                raise ValueError("--fence requires --pair")
+            print(f"First live CS0 sync verified after {check_fence(raw)} polls")
         if args.pair:
             print("First CS0 marker verified, extract=168, sync=1")
         if args.repeat:
             if not args.scanout or not args.air or args.power != "released":
                 raise ValueError("--repeat requires --air --scanout --power released")
             second = args.repeat.read_bytes()
+            if args.fence:
+                check_fence(second)
             for i, report in enumerate(check_repeat(raw, second, args.pair), 1):
                 print(f"Run {i}: {report}, GPUEB references released")
                 if args.timing:

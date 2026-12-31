@@ -7,7 +7,7 @@ using C = RothkoCsf::Compute;
 struct Model {
     unsigned test;
     unsigned page[0xc000/4]{};
-    unsigned bells = 0, pos = 0;
+    unsigned bells = 0, pos = 0, polls = 0;
     unsigned status() const { return 1; }
     unsigned cores() const { return 0x7700bb; }
     unsigned shaderReady() const { return 1; }
@@ -23,19 +23,28 @@ struct Model {
             assert(end == (job.paired() ? 168 : job.insert));
         } else {
             assert(job.paired() && bells == 3 && pos == 168 && end == 480);
+            assert(polls == (test == 22 ? 4u : 1u));
         }
         pos = end;
     }
-    uint64_t read64(unsigned off) const {
+    uint64_t read64(unsigned off) {
         if (off == 0xf000) {
             if (test == 3 || test == 13) return 0;
             if (test == 14) return 176; // beyond the first INSERT
             if (test == 15 && bells == 4) return 160; // regression
             if (test == 16 && bells == 4) return 168; // stalled second job
+            if (test == 23 && polls) return 160; // regressed at the fence
             return pos;
         }
         if (off == 0x10140) return test == 17 ? 0 : C::firstExpected;
-        if (off == 0x10148) return test == 18 ? 2 : test == 19 ? 0 : 1;
+        if (off == 0x10148) {
+            if (bells == 3 && (load(S::gi) & 7)) {
+                ++polls;
+                if (test == 22 && polls < 4) return 0;
+                if (test == 24) return 1ULL << 32;
+            } else if (test == 25) return 2; // changed after admission
+            return test == 18 ? 2 : test == 19 ? 0 : 1;
+        }
         if (off == 0x10100) return test == 4 ? 0 : C::expected;
         if (off >= 0x10200) {
             unsigned y = (off-0x10200)/C::stride, pos = (off-0x10200)%C::stride;
@@ -74,7 +83,7 @@ struct Model {
     }
 };
 int main() {
-    for (unsigned i = 0; i < (C::tileStart ? 22u : 13u); ++i) {
+    for (unsigned i = 0; i < (C::tileStart ? 26u : 13u); ++i) {
         Model bus{i};
         bus.put(0, 0x03060000);
         bus.put(0x1040, 0x7107f);
@@ -95,7 +104,7 @@ int main() {
         S probe{};
         probe.run(bus, job);
         probe.verify(bus, job);
-        assert((probe.phase == S::completed) == (i == 0 || i == 8));
+        assert((probe.phase == S::completed) == (i == 0 || i == 8 || i == 22));
         constexpr unsigned full = (1u << C::height)-1;
         if (i == 8) assert(probe.rows == full && probe.guards == full);
         if (i == 9 || i == 10) assert(probe.rows == full && probe.guards != full);
@@ -104,10 +113,12 @@ int main() {
         if (i == 1) assert(!bus.bells);
         if (i == 2) assert(bus.bells == 1);
         if (i >= 3) {
-            const bool second = job.paired() && i != 13 && i != 14;
+            const bool second = job.paired() && i != 13 && i != 14 && i != 18 && i != 19 && i != 23 && i != 24;
+            if (i == 19) assert(probe.fencePolls == 5000 && !probe.fenceSync);
+            if (i == 22) assert(probe.fencePolls == 4 && probe.fenceSync == 1);
             assert(bus.bells == (second ? 5u : 4u));
             if (second) assert(probe.firstExtract == 168 && probe.terminated);
-            if (i >= 13) assert(probe.phase != S::completed && !probe.rows);
+            if (i >= 13 && i != 22) assert(probe.phase != S::completed && !probe.rows);
         }
     }
     puts("CSF fixed queue, extraction, independent store and sync checks passed");

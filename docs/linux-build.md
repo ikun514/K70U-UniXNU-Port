@@ -1132,3 +1132,13 @@ F46ci 回到 A 后实测，4096 字节逻辑块，两个 F2FS 超级块一致，
 [上游双系统分区工具](https://unixnu.com/zh/porting/dual-system-partition)要求 userdata 位于末尾、无现存 unixnu，且主备表一致。本机已有 unixnu 与 flashinfo，磁盘 GUID 全零，盘尾 8 块全零，misc 早于声明的首可用块，符合[原有布局](handover-f27-f34.md)。检查器核对主表和表项 CRC 并拒绝意外布局。它只输出估算，无写盘功能。
 
 落地前仍需核实 Recovery 的 F2FS 缩容与恢复能力，验证独立卷的 64 位容量、写入边界及 APFS 迁移。在旧 Data 可独立回退的前提下，先验证新卷重开、设置与应用持久化，再接入启动选择。当前内核只允许旧的 2 GiB 写入范围。
+
+### CS0 运行中同步
+
+在 F46ci 之后的同队列实验中，沿用 --lab-gpu-pair。首次 EXTRACT 达到 168 后，CPU 每次使对应缓存行失效，最多观察 5000 次完成计数，并复核 EXTRACT。只有计数为 1 且位置仍为 168 才更新第二次 INSERT。GFENCE 记录这一观察，GFIRST 继续报告停止并清缓存后的结果。若 GFENCE 超时，先检查运行期间的内存可见性，不能从事后读值推断提前完成。
+
+~~~sh
+python scripts/entry/check_offscreen.py PMSG --pair --fence --air --scanout --power released --timing --match-usb GPU1 --compare-bgra fixture.bgra
+~~~
+
+F46ci 的旧记录没有 GFENCE，应省略 --fence。主机模型另测延迟、计数高位、超时、位置回退与停机后计数变化。

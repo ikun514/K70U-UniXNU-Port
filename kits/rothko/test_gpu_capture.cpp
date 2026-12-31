@@ -9,6 +9,7 @@ static unsigned checksum(const volatile uint32_t *p, unsigned bytes) {
 }
 int main() {
     assert(Capture::code("GSCAN") == 13 && Capture::code("GFIRST") == 14);
+    assert(Capture::code("GFENCE") == 15);
     Capture c{};
     alignas(4) uint8_t out[sizeof(c.data)]{};
     c.record("APPFAULT", 1, 2, 3, 4, checksum);

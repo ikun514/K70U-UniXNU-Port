@@ -360,6 +360,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned powerRecords;
         if (next(powerRecords) > 16) return 0;
 #if defined(ROTHKO_LAB_GPU_PAIR)
+    } else if (same(kind, "GFENCE")) {
+        static unsigned fence;
+        if (next(fence) > 1) return 0;
     } else if (same(kind, "GFIRST")) {
         static unsigned firstJob;
         if (next(firstJob) > 1) return 0;

@@ -84,7 +84,15 @@ class Gradient(unittest.TestCase):
         compiled = example([("GQUEUE", 224, 1, 6)] + rows[1:])
         self.assertIn("both scanout copies", check_scanout(compiled, air=True))
         prefix = [("GFIRST", 168, 0x4b37305543534630, 1), ("GQUEUE", 480, 1, 6)]
+        from check_offscreen import check_fence
         paired = example(prefix + rows[1:])
+        fence = ("GFENCE", 168, 1, 4)
+        self.assertEqual(check_fence(example([fence] + prefix + rows[1:])), 4)
+        for bad in (prefix, [fence, fence]+prefix, prefix+[fence],
+                    [("GFENCE", 168, 2, 1)]+prefix, [("GFENCE", 168, 1, 5001)]+prefix,
+                    [("GFENCE", 168, 1, 0)]+prefix, [("GFENCE", 160, 1, 2)]+prefix):
+            with self.assertRaises(ValueError):
+                check_fence(example(bad + rows[1:]))
         self.assertIn("both scanout copies", check_scanout(paired, air=True, pair=True))
         with self.assertRaises(ValueError):
             check_scanout(paired, air=True)

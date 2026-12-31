@@ -199,6 +199,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The paired CSF trial reads the existing result counter before advancing INSERT. It changes no firmware bytes, descriptors or GPU memory mappings.",
   "K70U Android A exposes a 4 KiB LU2 with an all-zero disk GUID, misc starting at LBA 8 and an empty backup GPT area. The stock first-install split assumptions fail here.",
   "CSF 3.6 paired probe reuses the original firmware and AS0 mappings. A fixed marker precedes a tile at ring byte 256. Both streams are staged before AS0 publication.",
   "SSHIMAGE decodes image activation step, errno and PID.",
@@ -729,6 +730,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "BootTrace reserves a separate paired GFENCE event without consuming the pixel budget or changing the UFS layout.",
   "The 256 GiB projection reserves a distinct Data extent before unixnu and leaves the old 2 GiB fallback in place. Read-only on Android A. No resize or new provider.",
   "The paired lab reserves one GFIRST record independently of the 194 retained queue, result and pixel records. No changes to UFS transfers or the Data layout.",
   "The shared boot trace reserves space for SSHIMAGE in the existing owner-service quota.",
@@ -1113,6 +1115,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "The paired tile is ineligible for scanout if the live first completion fails. The single submission and CPU fallback paths are unchanged.",
   "F46ch-r2 sealed trace verified one AIR tile at swap 1 and both 12288-pixel readbacks. The paired probe still publishes one tile, gated on two separate stores and counters.",
   "Separate N12 handoff and submit budgets of 650000 ticks. Host tests cover both submit bounds, a delayed idle transition after 40 ms and a 100 ms pre-DCS timeout. The command completion budget remains 20 ms.",
   "Host panel tests exercise three N12 DCS levels, command completion, timeout and restoration of frame submission. No physical brightness result yet.",
@@ -1461,6 +1464,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "The paired submission now requires the CPU to observe unit SYNC_ADD at offset 0x148 before the second INSERT. A stalled, non-unit or regressing first result terminates the group without submitting the tile. Host model covers 26 cases. Hardware visibility while the group is active remains unverified.",
   "F46ci verified two INSERTs on CS0 in one residency. Both results were checked after HALT and GPU cache clean. EXTRACT alone cannot attest to completion at the point of the second submission.",
   "Host models for --lab-gpu-pair cover a second CS0 INSERT after the first EXTRACT, stale or invalid progress, faults and replay. Independent counters are checked after HALT and cache clean. The two stores use separate offsets in the existing result page.",
   "F46cg repeated AIR tile retirement and GPUEB release on two boots. The independent GPU1 stream covers the entire tile and shutdown even without a sealed pmsg.",
@@ -1545,6 +1549,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "GPU1 appends GFENCE as code 15, retaining codes 1 through 14 for older captures.",
   "The optional paired probe appends GFIRST as GPU1 event 14. Existing event numbers, 384-record bound and POWER_OFF freeze are unchanged.",
   "USB ACM now includes the owner service image activation result even when launched through a proxy.",
   "USB opcode 146 queries the N12 transaction. Opcodes 147 through 149 request fixed levels and are excluded from watch sampling.",
@@ -1642,6 +1647,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The --lab-gpu-pair build now includes the live CS0 fence. Use --fence for new traces and retain --pair for F46ci.",
   "dual_boot_budget.py reads the existing single-primary K70U layout. Never apply the generic first-install partition script to this lab device.",
   "--lab-gpu-pair sets ROTHKO_LAB_GPU_PAIR only for the existing release lab. No extra firmware, boot arguments or partition inputs.",
   "F46bl adds a read-only /usr/libexec union before publishing the launch cache. Rebuild the private addon to select /usr/libexec/dropbear. The server, shell, authorized key and trust module format are unchanged.",
@@ -1972,6 +1978,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "GFENCE reports first EXTRACT, live sync and poll count. check_offscreen.py --pair --fence requires one valid observation before GFIRST and GQUEUE.",
   "The read-only dual boot budget compares primary CRCs, the empty tail, sysfs, F2FS copies and the Android mapping before estimating capacity.",
   "check_offscreen.py --air --pair checks ordered GFIRST and GQUEUE extracts of 168 and 480, distinct markers and independent sync values, including USB matching and repeat validation.",
   "F46bj recorded 263 xpcproxy spawns. Trace the owner service at name lookup, permission checking, first read and image activation.",

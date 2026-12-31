@@ -14,6 +14,8 @@ struct Submit {
     uint64_t value = 0;
     unsigned firstExtract = 0;
     uint64_t firstValue = 0, firstCount = 0;
+    unsigned fencePolls = 0;
+    uint64_t fenceSync = 0;
     bool terminated = false;
     unsigned rows = 0, guards = 0;
     uint64_t pixels[Compute::height * Compute::pairs]{};
@@ -47,6 +49,21 @@ struct Submit {
             if (pos < extract || pos > end) { phase = failed; return false; }
             extract = unsigned(pos);
             if (extract == end) return true;
+            b.delay();
+        }
+        return false;
+    }
+    template<class Bus>
+    bool firstFence(Bus &b, const Compute &job) {
+        // EXTRACT tracks command consumption. Wait for the endpoint's
+        // independent SYNC_ADD before publishing any more work to CS0.
+        // The marker itself can remain in GPU L2 until the final clean.
+        while (fencePolls < 5000) {
+            if (b.status() != 1 || b.fault() || (b.load(so) >> 30)) return false;
+            ++fencePolls;
+            fenceSync = b.read64(job.resultOff+0x148);
+            if (fenceSync) return fenceSync == 1 &&
+                b.read64(job.groupOff+0xf000) == Compute::basicBytes;
             b.delay();
         }
         return false;
@@ -102,6 +119,10 @@ struct Submit {
             if (job.paired()) {
                 ready = submit(b, job, Compute::basicBytes);
                 firstExtract = extract;
+                if (ready && !firstFence(b, job)) {
+                    phase = failed;
+                    ready = false;
+                }
             }
             if (ready && submit(b, job, job.insert)) phase = extracted;
         }
@@ -122,7 +143,8 @@ struct Submit {
         if (job.paired()) {
             firstValue = b.read64(job.resultOff+0x140);
             firstCount = b.read64(job.resultOff+0x148);
-            if (firstExtract != Compute::basicBytes || firstValue != Compute::firstExpected ||
+            if (!fencePolls || fenceSync != 1 || firstExtract != Compute::basicBytes ||
+                firstValue != Compute::firstExpected ||
                 firstCount != 1) return;
         }
         if (phase != extracted || !terminated || sync != 1 || value != Compute::expected) return;
