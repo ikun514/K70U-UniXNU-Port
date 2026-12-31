@@ -2064,3 +2064,18 @@ bd7fcf4，iOS 27.2.1 / 24B156，23052cf RELEASE FD。18 份 IIG、严格预链�
 - 直读 `sdc93`（`xid=11003`）已确认 `/mobile/Library/SpringBoard/IconState.plist`（992 字节，含 `buttonBar`、`iconLists`、`today`）已生成；`/keybags` 存在但无 `systembag.kb` 与 `backup`；`/root/Library/Lockdown/data_ark.plist` 仍无 `-ActivationState`。
 - **尚未拍到解锁后的桌面或 `passcode` 实机截图。** 机主回忆 `oobe3` 上滑进入 `passcode` 页，源码核查发现 `drivers/RothkoRamMedia/NativeLegacyDisplay.cpp` 的 `native_aks_lock_state()` 仍返回 `0`（已解锁），而非 `NativeKeyStoreEvents.cpp` 注释中对应“无密码”的 `3`（`kMobileKeyBagDisabled`）。下一步优先拍实 `passcode` 页确认文案，并评估将 `native_aks_lock_state()` 改为 `3` 做单变量验证（同时留意 `data_ark.plist` 未激活状态及 `kIOHIDDigitizerEventFromEdgeTip`）。
 - 手机已恢复 Android A（Enforcing），`boot_b` 保持 `F46cg`，云机未启动（保持 `TERMINATED` 留盘）。
+
+### F46ch 无密码状态（`sls=3`）首进 iOS 27.2.1 桌面与 `Settings`
+
+基于 `06c3bc1`，单变量改动 `drivers/RothkoRamMedia/NativeLegacyDisplay.cpp`（提交 `f49ee92`）：仅将 `native_aks_lock_state()` 由 `0` 改为 `3`（`kMobileKeyBagDisabled` / 无密码）。未改 `no-lc`、未注 dylib、未绕过 AMFI、未改 `data_ark.plist`。复用 `23052cf` RELEASE FD，主机测试 `test_trace.py gcc` 与 `test_closed_boundary.py` 通过，18 份 IIG 一致，严格预链接 0 缺失、0 存根、264 分支。离线载荷 SHA-256 为 `5d7dc933a6a00df2fddc601e4cc39655e0a8794175c54445dc3bc3fe2bdc8888`，本地签名镜像 `boot.lab.bin` SHA-256 为 `f4b4b3b26e78fe6e8d36d9592428f1da2ccc892699de09baba72f47c832fb268`（AVB 校验通过）。仅刷 `boot_b`（保留 `K70U-F46cg` 镜像可供回退），云机 `k70u-f46a-1229` 已确认 `TERMINATED` 留盘。
+
+| 轮次 | 窗口与返回 | 锁屏 / 交互 | 故障与数据 | 调档（保护退出） |
+| --- | --- | --- | --- | --- |
+| F46ch 首轮 | `CRC ok`，120.035s，ADB 341s | `reports=0`；底部文字由 `Swipe up to unlock` 变为 **`Swipe up to open`**（`frame=10/42/75`）；该帧右上角电池图标暂未画出 | `Setup not observed`、`MCOMMIT 48/48` 非黑、47 间隔中位数 76.248 ms、`K70PAN/KSTATE/APPFAULT/APPTRAP/VMERR=0`、`UFSERR=1`、八核 PAC 通过；Data `xid=11333` | `phase=4`（102.246s，`sensor=13 valid=0 raw=15268`），`check_smp.py` 退出码 2 |
+| F46ch-r2（复用 `boot_b`） | `CRC ok`，120.038s，ADB 331s | 机主上滑直达 **iOS 27.2.1 桌面**（`frame=113/190`：状态栏 `6:21` 与电量图标恢复，`Settings`、`Search`、Dock `Phone`）；负一屏小组件（`frame=145/186`）；Spotlight + 全键盘（`frame=160/179`）；点开完整 **`Settings` 主界面**（`frame=203`） | `HID reports>=218`（down=21, up=20, err=0）、`MCOMMIT 49/49` 非黑、47 间隔中位数 79.375 ms、`K70PAN/KSTATE/APPFAULT/APPTRAP/VMERR=0`、`UFSERR=1`、八核 PAC 通过；Data `xid=11565` | `phase=4`（108.479s，`sensor=10 valid=1 raw=14999`），`check_smp.py` 退出码 2 |
+
+**当前边界与已知现象：**
+- **桌面仅显示 2 个应用（`Settings`、`Phone`）**：`core` 已有 `patches/xnu-12377/zzy-staged-system-apps.patch`（`staged-apps=1`）用于将 OS 卷 `/private/var/staged_system_apps` 拷入 Data，当前 K70U 构建尚未启用。
+- **`Settings` 视觉瑕疵**：`frame=203` 中各行左侧图标呈蓝色虚线 `[?]` 占位符，底部 `Privacy & Security` 过渡帧与 `Search` 条短暂重叠；`frame=198` 启动过渡帧出现短暂白屏横线撕裂。
+- **调档与 GPU**：两轮 `F46ch` 因温控保护提前退票（未跑满 150s），本轮未复跑 `check_offscreen.py`。
+- **设备状态**：手机已自动回到 Android A（Enforcing），`boot_b` 全量回读与 `F46ch` 签名镜像一致，Data 13 个有效检查点且 `check_varstore.py` 校验通过。
