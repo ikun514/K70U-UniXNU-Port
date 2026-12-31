@@ -255,6 +255,8 @@ def main():
     cli.add_argument("--lab-ssh", type=Path, help="same owner addon used for the USB SSH kernel")
     cli.add_argument("--lab-staged-apps", action="store_true",
                      help="stage the five selected 24B156 system apps on persistent lab Data")
+    cli.add_argument("--lab-app-view", action="store_true",
+                     help="mount the original read-only staged OS apps over /Applications")
     cli.add_argument("--lab-app-migration", action="store_true",
                      help="request one native migration on previously staged F46cj Data")
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
@@ -461,6 +463,13 @@ def main():
         require(tomllib.loads(config.decode())["entry"][0]["args"].endswith(" window-auto=0"),
                 "expected fixed span")
     smp = f" cpus={cores} sheng-smp=1 armcpu-self-ipi=1 rothko-regboot=1" if cores else ""
+    if args.lab_app_view:
+        require(tag == "F44" and cores == 8 and args.ram_var and args.lab_ssh and
+                args.lab_dram_12g and args.window_mib == 7744 and not args.lab_staged_apps and
+                not args.lab_app_migration, "OS app view requires the exclusive 7744 MiB owner lab profile")
+        require(all(s in kernel for s in (b"rothko-view\0", b"APPVIEW\0", b"APPLIVE\0")),
+                "missing the 24B156 read-only app view or probes")
+        smp += " rothko-view=1"
     if args.lab_staged_apps:
         require(tag == "F44" and cores == 8 and args.ram_var and args.lab_ssh and
                 args.lab_dram_12g and args.window_mib == 7744, "staging requires the 7744 MiB owner lab profile")

@@ -19,10 +19,12 @@ ROLES = ("unknown", "SpringBoard", "backboardd", "WindowServer", "mobileactivati
          "logd", "coreauthd", "usermanagerd", "configd", "launchservicesd", "mediaserverd", "xpcproxy", "applekeystored", "lsd", "Setup", "liveactivitiesd", "chronod", "Preferences")
 APP_PATHS = ("unknown", "migrators", "system-app-info", "system-app-plugin", "ls-plugin",
              "trigger", "staged", "calculator", "calculator-info", "applications",
-             "migration-pref", "data-migration-pref")
+             "migration-pref", "data-migration-pref", "app-root", "view-calculator",
+             "view-calculator-info", "view-calculator-exec", "view-preferences-info")
 APP_IMAGES = ("unknown", "SpringBoard", "datamigrator", "migrationpluginwrapper",
               "datamigratorhelper", "installcoordinationd", "installd",
-              "MobileInstallationHelperService", "Preferences")
+              "MobileInstallationHelperService", "Preferences", "Calculator", "Contacts",
+              "Files", "MobileCal", "MobileTimer")
 IO_CLASSES = (
         "other", "IOService", "IOFramebuffer", "IOMobileFramebuffer",
         "IOMobileFramebufferService", "IOMobileFramebufferAP", "IOMobileFramebufferLegacy",
@@ -213,6 +215,7 @@ FIELDS = {
     "KSTATE": "pc lr esr", "VMSTART": "user_bits kernel_bits tg0",
     "VARVOL": "attempt observed matches", "VARMNT": "error flags reserved",
     "APPSEED": "stage error bytes", "APPFILES": "dirs files failed",
+    "APPVIEW": "stage error reserved", "APPLIVE": "mask error reserved",
     "APPLOOK": "path pid result",
     "APPMIG": "phase error rollback", "APPEXEC": "service error pid",
     "VARPATH": "mountpoint device store", "VMABI": "user_bits kernel_bits tg0",

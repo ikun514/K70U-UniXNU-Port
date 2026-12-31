@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "0055 adds an opt-in original OS app view before Data covers /private/var. The resolver and series select the same patch. This path excludes both the Data copy and the migration trigger.",
   "--lab-gpu-over is an explicit three-swap surface stream option. Existing profiles retain their original geometry.",
   "0054 retains the launchd shared-cache placement in development 24B156 SSH lab builds with boot tracing. It leaves the general cache trace disabled in the low-log profile.",
   "0053 extends the bounded display trap and exit observers to Preferences. The pinned tree accepts it after the 155 existing patches. No change to the syscall activity classifier.",
@@ -211,6 +212,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The opt-in app view uses the existing F44 boot argument path and upstream read-only bindfs union helper. Firmware, LK and partition layout are unchanged.",
   "The vendor_boot_a platform fsck.f2fs passed a file-backed round trip under Android A. The running recovery environment, its decryption support and 4 KiB block-device behavior remain unverified.",
   "GPU1 tag 22 carries only the sequence, opacity and number of changed output pixels. Earlier GPU1 IDs and the 384-record capacity stay unchanged.",
   "The host Preferences report checker accepts only the existing sealed trace and a matching stack for each trapped Preferences activation. No new firmware or trace format.",
@@ -774,6 +776,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "APPVIEW binds only a read-only APFS directory before mounting Data. APPLIVE checks two lower and five upper executables after mounting Data. Normal application state and the existing writable staging directory are left alone by this kernel trial.",
   "F46cr return to Android A. A temporary F2FS file matched userdata block count, 0x1499 features and segment layout. The 302624-byte vendor ramdisk tool shrank 120944128 to 53834752 blocks then grew back. Both headers and a 77824-byte exported seed passed in all phases. File sectors were 512 bytes. The 4096-byte loop trials stopped at mkfs with SELinux denials, both detached. Device partition boundaries unchanged.",
   "The crossfade experiment uses the existing GPU result page. Its three numeric GOVER records have an independent pmsg quota. No changes to Data or storage paths.",
   "The pmsg writer budgets one SLIDE event independently of generic events. Full and low-log replays retain only the first of two simulated records.",
@@ -1782,6 +1785,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The 24B156 OS contains 52 removable bundles and 222 entries under /Applications with no case-insensitive name collisions on the inspected OS image. --lab-app-view requires the matching owner kernel, eight cores, 7744 MiB window and no staging or migration option.",
   "The 256 GiB projection retains the original unixnu and the 2 MiB marker reservation. Offline F2FS inputs are three 8192-byte local extracts. Neither snapshots nor resizing code are added to any boot image.",
   "Stage CsfOver.h and OverTile.h only on the new --lab-gpu-over stream path, retaining the same GPU firmware and mappings.",
   "The report matcher runs on the host against Android A and pinned Data metadata. Only the module, offset and match count are reported with the PID. Tests reject stale and ambiguous reports.",
@@ -2141,6 +2145,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "APPVIEW reports bind stage and errno. APPLIVE distinguishes lower APFS and upper read-only bindfs lookups. APPLOOK IDs 12..16 observe system paths, APPEXEC 9..13 represent Calculator, Contacts, Files, MobileCal and MobileTimer. A visible bundle alone does not verify registration.",
   "The offline F2FS checker compares both superblocks at three stages and rejects a sector-size mismatch. Android A reports 4096-byte sectors on the mapped device as well as LU2. No sector count from a 512-byte scratch file is applied to the phone.",
   "check_surface.py --stream --over requires three opacity values of 96/160/224 and nonzero initial changes, verifies both plane masks, binds output to 384-pixel scanout counts and rejects earlier captures.",
   "The F46cp low-log trace has no launchd cache placement because vm_unix.c gated it on the verbose cache trace. 0054 enables this one observation independently for future development lab captures. Use only a same-boot placement to symbolize Preferences.",

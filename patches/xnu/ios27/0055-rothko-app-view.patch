@@ -1,0 +1,125 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -3044,6 +3044,11 @@
+ 		"/usr/libexec/installd",
+ 		"/System/Library/PrivateFrameworks/MobileInstallation.framework/XPCServices/com.apple.MobileInstallationHelperService.xpc/com.apple.MobileInstallationHelperService",
+ 		"/Applications/Preferences.app/Preferences",
++		"/Applications/Calculator.app/Calculator",
++		"/Applications/Contacts.app/Contacts",
++		"/Applications/Files.app/Files",
++		"/Applications/MobileCal.app/MobileCal",
++		"/Applications/MobileTimer.app/MobileTimer",
+ 	};
+ 	for (unsigned j = 0; j < sizeof(app_paths) / sizeof(app_paths[0]); j++) {
+ 		if (!strcmp(excpath, app_paths[j])) {
+@@ -9654,6 +9654,69 @@
+ 	return err;
+ }
+ 
++#if defined(ROTHKO_APP_SEED) && defined(ROTHKO_SSH_ADDON)
++/* Resolve the immutable OS source before Data covers /private/var. Never
++ * overlay the application namespace with writable staging on Data. */
++static int
++rothko_view_node(const char *path, enum vtype type, const char *fs, unsigned flags)
++{
++	vnode_t vp = NULLVP;
++	int rc = vnode_lookup(path, VNODE_LOOKUP_NOFOLLOW, &vp, vfs_context_current());
++	if (rc) return rc;
++	mount_t mp = vnode_mount(vp);
++	if (vnode_vtype(vp) != type || (vfs_flags(mp) & flags) != flags ||
++	    strcmp(vfs_statfs(mp)->f_fstypename, fs)) rc = EXDEV;
++	vnode_put(vp);
++	return rc;
++}
++
++static void
++rothko_app_view(proc_t p, user_addr_t scratch)
++{
++	extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++	static const char source[] = "/private/var/staged_system_apps";
++	static const char target[] = "/Applications";
++	static const char lower[] = "/Applications/Preferences.app/Preferences";
++	static const char upper[] = "/Applications/Calculator.app/Calculator";
++	volatile int stage = 0, status = 0;
++	int rc = rothko_view_node(source, VDIR, "apfs", MNT_RDONLY);
++	if (!rc) rc = rothko_view_node("/private/var/staged_system_apps/Calculator.app/Calculator",
++	    VREG, "apfs", MNT_RDONLY);
++	if (!rc) rc = rothko_view_node(target, VDIR, "apfs", MNT_RDONLY);
++	if (!rc) rc = rothko_view_node(lower, VREG, "apfs", MNT_RDONLY);
++	if (!rc && rothko_view_node(upper, VREG, "apfs", MNT_RDONLY) != ENOENT) rc = EEXIST;
++	if (!rc) {
++		native_gpu_addon_mount(p, scratch, 0x400, source, sizeof(source), target, sizeof(target),
++		    lower, upper, &stage, &status);
++		rc = status;
++	}
++	rothkoTrace35("APPVIEW", (unsigned)stage, (unsigned)rc, 0);
++}
++
++static void
++rothko_app_view_check(void)
++{
++	extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++	static const char *const paths[] = {
++		"/Applications/Preferences.app/Preferences",
++		"/Applications/MobilePhone.app/MobilePhone",
++		"/Applications/Calculator.app/Calculator",
++		"/Applications/Contacts.app/Contacts",
++		"/Applications/Files.app/Files",
++		"/Applications/MobileCal.app/MobileCal",
++		"/Applications/MobileTimer.app/MobileTimer",
++	};
++	unsigned mask = 0, error = 0;
++	for (unsigned i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
++		int rc = rothko_view_node(paths[i], VREG, i < 2 ? "apfs" : "bindfs",
++		    i < 2 ? MNT_RDONLY : (MNT_RDONLY | MNT_UNION));
++		if (!rc) mask |= 1u << i;
++		else if (!error) error = (unsigned)rc;
++	}
++	rothkoTrace35("APPLIVE", mask, error, 0);
++}
++#endif
++
+ static int
+ rothko_var_mount(proc_t p, user_addr_t scratch, unsigned *stage, unsigned *completed)
+ {
+@@ -9708,6 +9771,11 @@
+ 		if (src) vnode_put(src);
+ 		return direrr ? direrr : deverr;
+ 	}
++#if defined(ROTHKO_APP_SEED) && defined(ROTHKO_SSH_ADDON)
++	int view = 0;
++	bool app_view = PE_parse_boot_argn("rothko-view", &view, sizeof(view)) && view == 1;
++	if (app_view) rothko_app_view(p, scratch);
++#endif
+ 	user64_addr_t spec = scratch + 0x160;
+ 	uint8_t data[0x150] = {0};
+ 	uint16_t mode = 1;
+@@ -9769,8 +9837,9 @@
+ #if defined(ROTHKO_SSH_ADDON)
+ 	if (!err) rothko_usb_service(p, scratch, mp);
+ #if defined(ROTHKO_APP_SEED)
++	if (!err && app_view) rothko_app_view_check();
+ 	int selected = 0;
+-	if (!err && PE_parse_boot_argn("rothko-apps", &selected, sizeof(selected)) && selected == 1) {
++	if (!err && !app_view && PE_parse_boot_argn("rothko-apps", &selected, sizeof(selected)) && selected == 1) {
+ 		unsigned step = 0;
+ 		int status = rothko_stage_apps(p, scratch, mp, &step);
+ 		rothkoTrace35("APPSEED", step, (unsigned)status, native_staged_apps_bytes);
+diff --git a/bsd/vfs/vfs_lookup.c b/bsd/vfs/vfs_lookup.c
+--- a/bsd/vfs/vfs_lookup.c
++++ b/bsd/vfs/vfs_lookup.c
+@@ -470,6 +470,13 @@
+ 			else if (!strcmp(path, "containers/Bundle/Application")) app_path = 9;
+ 			else if (!strcmp(path, "mobile/Library/Preferences/com.apple.migration.plist")) app_path = 10;
+ 			else if (!strcmp(path, "mobile/Library/Preferences/com.apple.DataMigration.plist")) app_path = 11;
++		} else if (path[1] == 'A' && !strncmp(path, "/Applications", 13)) {
++			path += 13;
++			if (!*path || !strcmp(path, "/")) app_path = 12;
++			else if (!strcmp(path, "/Calculator.app")) app_path = 13;
++			else if (!strcmp(path, "/Calculator.app/Info.plist")) app_path = 14;
++			else if (!strcmp(path, "/Calculator.app/Calculator")) app_path = 15;
++			else if (!strcmp(path, "/Preferences.app/Info.plist")) app_path = 16;
+ 		}
+ 	}
+ #endif

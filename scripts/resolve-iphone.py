@@ -69,6 +69,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0052-app-lookups.patch",
     "patches/xnu/ios27/0053-preferences-trap.patch",
     "patches/xnu/ios27/0054-lab-cache-slide.patch",
+    "patches/xnu/ios27/0055-rothko-app-view.patch",
 )
 
 
