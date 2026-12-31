@@ -6,7 +6,7 @@
 
 [**F46ch-r2 桌面实测**](docs/rothko-lab.md#f46ch-无密码状态sls3首进-ios-2721-桌面与-settings)　已在 K70U 上用手势进入 iOS 27.2.1 桌面，打开小组件、Spotlight、键盘和设置。当前桌面只有 Settings 和 Phone，部分图标缺失。两轮调档均因温控保护提前结束。
 
-**图形路径**　[F46ci 真机双提交](docs/rothko-lab.md#f46ci-同队列双提交实测)在 XNU 下用 G720 同一条 CS0 队列先写标记，再执行 AIR 测试程序。两次完成计数均为 1，768 个像素和两份显示缓冲读回匹配，GPU 已关电。桌面仍由 CPU 合成。
+**[F46cj 同步与应用暂存](docs/rothko-lab.md#f46cj-运行中同步与五个原版应用)**　G720 首次运行中同步通过，随后执行 AIR 图块。363 条 GPU 和显示事件与 USB 一致。真机上滑进入桌面，记录到 117 份触摸报告。计算器、通讯录、文件、日历、时钟已写入 Data 并校验主程序，仍在等待系统安装。桌面由 CPU 合成，另有一帧白底短线待查。
 
 [双系统容量核对](docs/linux-build.md#k70u-双系统与-256-gib-data-容量核对)　Android A 与定时实验 B 共存。现用 Data 2 GiB，256 GiB 已完成只读估算，未改分区。
 

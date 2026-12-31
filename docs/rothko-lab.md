@@ -2127,3 +2127,17 @@ Windows 和真机 Android A 普通 shell 下的 ARM64 静态程序都通过 test
 ~~~sh
 zig c++ -target aarch64-linux-musl -static -std=c++17 -O2 -Wall -Wextra -Werror -UNDEBUG -fno-exceptions -fno-rtti drivers/RothkoRamMedia/Test/test_panel.cpp -o /tmp/rothko-layers
 ~~~
+
+### F46cj 运行中同步与五个原版应用
+
+[51b6035](https://github.com/ikun514/K70U-UniXNU-Port/commit/51b60354f8b587a7192cdae57c5c8a76223fe4c6)，UEFI 23052cf，八核，4 KiB，24B156。与 F46ci 相比加入运行中同步、0049 和 --lab-staged-apps。严格预链接缺失和存根均为 0，264 个分支与基线一致。后来的 N12 单次读取优化尚未进入该镜像。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46cj.offline.bin | dcc49432158d31389f5f76abee8afc2fb434fc02574bde13789855365dbdb0bf |
+| K70U-F46cj/boot.lab.bin | cbaa2a0ed446ccb4aefc83a653ef2a738250373b83842125e3b715c19b330321 |
+
+- GFENCE 在 EXTRACT 168 后首次观察到计数 1。之后才更新第二次 INSERT 到 480。两段命令仍为启动前放入。最终两个标记与计数、768 像素和 48 个行保护值正确，交换 1 的两层各匹配 12288 像素，DSI 状态 3，图块退场，关电后引用归零。pmsg 和 GPU1 匹配 363 条事件。使用[同步校验](linux-build.md#cs0-运行中同步)。
+- 120.035551 秒窗口 CRC 正确。八核 29 份快照，5 GiB 内存校验通过。首个非黑提交 127.251140 秒，前 47 个相邻间隔中位数 50.942 ms，不等于桌面持续帧率。USB 第 78 帧为锁屏，第 127 帧显示桌面、Settings、Search、Phone，第 178 帧为白底带黑色短线，来源未定。最后观测到第 183 帧。两次电源键按放，117 份触摸报告，抽样按下与抬起各 18 次，无上报错误。
+- APPSEED 2/0/17818063，APPFILES 595/126/0。Data 重开，xid 从 11712 增至 11862。Android A 读回五个包的标识与原版程序 SHA-256 均一致，全部仍在 staged_system_apps。没有 containers/Bundle/Application 和 datamigrator/migrate。四份设置字典可解析。现有迁移偏好存在，单凭存在无法判断迁移是否完成。下一步对照 [diting 的同版本初始化](https://github.com/dddqmmx/UniXNU-diting/blob/54b7cd546edd1124323e92cfff363812d05beaa9/patches/xnu-ios27/ios27-data-init-from-os.patch)，补安装目录和一次性迁移触发，保留已有桌面布局。
+- 仅写 boot_b。自动回 A，ADB 335 秒，系统就绪 347 秒，SELinux Enforcing，boot_b 全量回读一致。首次 GPT LBA 1 读取 sense 6，重试后成功。未记录 APPFAULT、APPTRAP、KSTATE、VMERR、VRERR 或 BIOERR。
