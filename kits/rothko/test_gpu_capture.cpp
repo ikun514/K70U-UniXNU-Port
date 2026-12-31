@@ -13,6 +13,7 @@ int main() {
     assert(Capture::code("GAPPEND") == 16);
     assert(Capture::code("GSOURCE") == 17 && Capture::code("GBLEND") == 18);
     assert(Capture::code("GSTREAM")==21 && Capture::code("GOVER")==22);
+    assert(Capture::code("GWORK")==23);
     Capture c{};
     alignas(4) uint8_t out[sizeof(c.data)]{};
     c.record("APPFAULT", 1, 2, 3, 4, checksum);

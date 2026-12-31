@@ -212,6 +212,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "No CSF program changes. GWORK times the observed completion and validation on the host CPU using the existing MCU bus clock.",
   "The app-view trace checker requires APPVIEW before VARMNT and APPLIVE after it. It rejects mixed Data copy or migration records without changing the firmware ABI.",
   "The opt-in app view uses the existing F44 boot argument path and upstream read-only bindfs union helper. Firmware, LK and partition layout are unchanged.",
   "The vendor_boot_a platform fsck.f2fs passed a file-backed round trip under Android A. The running recovery environment, its decryption support and 4 KiB block-device behavior remain unverified.",
@@ -777,6 +778,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The MCU records at most three numeric GWORK events before confirming a dispatched crop. No user pixels or surface addresses are recorded.",
   "At Data xid 13208 the single LS cache contains application path tokens for Preferences (4) and MobilePhone (8), zero for the five staged apps, despite bundle identifiers for all five. --app-paths reads a single regular cache of at most 32 MiB.",
   "APPVIEW binds only a read-only APFS directory before mounting Data. APPLIVE checks two lower and five upper executables after mounting Data. Normal application state and the existing writable staging directory are left alone by this kernel trial.",
   "F46cr return to Android A. A temporary F2FS file matched userdata block count, 0x1499 features and segment layout. The 302624-byte vendor ramdisk tool shrank 120944128 to 53834752 blocks then grew back. Both headers and a 77824-byte exported seed passed in all phases. File sectors were 512 bytes. The 4096-byte loop trials stopped at mkfs with SELinux denials, both detached. Device partition boundaries unchanged.",
@@ -1198,6 +1200,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Both simulated gradient and source-over streams distinguish the three individual job timings from prefix and display retirement waits. The CPU display callback takes no new lock.",
   "The standalone synthetic bitmap probe was cross-linked and its 4 KiB signature verified. It compares direct CoreGraphics with IFGraphicsContext over 30 color, size and scale combinations. It has not yet run on iOS.",
   "For the bounded crossfade, retain the same 32x12 position over three frames. Keep earlier input as backdrop, current input as premultiplied foreground and copy only 384 verified output pixels to each layer.",
   "Two separately pitched, unaligned premultiplied planes stage in guarded rows. The 2x3 grid writes the first 12 rows only. The host verifies the output and immutable second plane against LLVM and refuses invalid extents and non-premultiplied inputs.",
@@ -1574,6 +1577,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "GWORK timestamps each INSERT to first observed SYNC_ADD, then the flush and verified readback. This is worker elapsed time including polling and preemption. The first dispatch starts before GSTREAM. Neither interval includes waiting for the next app swap.",
   "F46cr completed temporal source-over on G720. CPU stages, premultiplies and presents. GSTREAM 272347 us includes waiting for swaps. Median of 47 early display intervals 40.159 ms, no speedup established.",
   "Icon context probe uses a synthetic 60x60 BGRA input and never opens an accelerator or samples a real screen. Keep these CPU image creation results separate from CSF dispatch tests.",
   "The simulated CSG verifies three paired-plane frames plus ten failure cases, including damaged guards and damage to the last read-only foreground row. The previous gradient test remains available.",
@@ -1682,6 +1686,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "GPU1 appends GWORK as numeric tag 23. The fixed capacity, completed power-off gate and prior tag numbering are unchanged.",
   "The optional GOVER event is emitted through the existing bounded USB trace after both planes verify. No raw pixel or address fields were added.",
   "No change to the USB seal, the final GSCAN can occur during MCU shutdown or after reset, always before IDLE.",
   "The fixed GPU1 capture admits three source and display records per kind plus numeric dispatch and stream summaries. It still seals on final reference release only.",
@@ -1787,6 +1792,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The surface checker continues to read pre-GWORK streams. --work requires the three timing observations on new images.",
   "Offline --view verification requires the sealed F44 trace, reopened Data and separate lower and upper executables. LS path counts are host diagnostics only.",
   "The 24B156 OS contains 52 removable bundles and 222 entries under /Applications with no case-insensitive name collisions on the inspected OS image. --lab-app-view requires the matching owner kernel, eight cores, 7744 MiB window and no staging or migration option.",
   "The 256 GiB projection retains the original unixnu and the 2 MiB marker reservation. Offline F2FS inputs are three 8192-byte local extracts. Neither snapshots nor resizing code are added to any boot image.",
@@ -2148,6 +2154,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Reject missing, duplicate or out-of-order per-swap timing records within a timed stream. Timing and blend results share the USB and pmsg comparison.",
   "Seven staged-app and nine VarStore host tests cover mode exclusion, timing order, all seven path bits, LS identifier-only false positives, short reads and duplicate caches. Cache strings alone cannot prove registration.",
   "APPVIEW reports bind stage and errno. APPLIVE distinguishes lower APFS and upper read-only bindfs lookups. APPLOOK IDs 12..16 observe system paths, APPEXEC 9..13 represent Calculator, Contacts, Files, MobileCal and MobileTimer. A visible bundle alone does not verify registration.",
   "The offline F2FS checker compares both superblocks at three stages and rejects a sector-size mismatch. Android A reports 4096-byte sectors on the mapped device as well as LU2. No sector count from a 512-byte scratch file is applied to the phone.",

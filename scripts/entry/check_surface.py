@@ -9,6 +9,16 @@ from check_offscreen import START, GPU_TAGS, check_fence, check_power, decode, t
 def stream_range(events, over=False):
     size = 384 if over else 768
     names = [name for name, _ in events]
+    if "GWORK" in names:
+        work = [(name, data) for name, data in events if name in ("GSOURCE", "GWORK", "GSTEP")]
+        if [name for name,_ in work] != ["GSOURCE", "GWORK", "GSTEP"]*3:
+            raise ValueError("incomplete dispatch timing")
+        for i in range(3):
+            src, timed, step = (row for _, row in work[3*i:3*i+3])
+            if (src["sequence"] != timed["sequence"] or timed["sequence"] != step["sequence"]
+                    or timed["submit_to_sync_us"] < 0 or timed["flush_check_us"] < 0
+                    or timed["submit_to_sync_us"] + timed["flush_check_us"] >= 1000000):
+                raise ValueError("invalid per-swap dispatch timing")
     if over:
         stages = [(name, data) for name, data in events if name in ("GBLEND","GOVER","GWAIT")]
         if [name for name, _ in stages] != ["GBLEND", "GOVER", "GWAIT"]*3:
@@ -75,7 +85,7 @@ def records(raw, stream=False, over=False):
     if stream:
         return selected, *stream_range(events, over)
     names = [name for name, _ in events]
-    if "GSTREAM" in names or "GSTEP" in names or "GOVER" in names:
+    if "GWORK" in names or "GSTREAM" in names or "GSTEP" in names or "GOVER" in names:
         raise ValueError("use --stream for multi-frame captures")
     required = "GSOURCE GFENCE GAPPEND GFIRST GQUEUE GRESULT GBLEND GQUIET GWAIT GTILE GSCAN".split()
     if "GPIXEL" in names or [name for name in names if name in required] != required:
@@ -122,9 +132,12 @@ def main():
     parser.add_argument("--match-usb", type=Path)
     parser.add_argument("--stream", action="store_true", help="require all three swaps on one CSG")
     parser.add_argument("--over", action="store_true", help="verify a three-swap premultiplied crossfade")
+    parser.add_argument("--work", action="store_true", help="require three timed dispatches")
     args = parser.parse_args()
     raw = args.capture.read_bytes()
     rows, src, dst = records(raw, args.stream, args.over)
+    if args.work and not any(line.startswith("GWORK ") for line in rows):
+        raise ValueError("missing per-swap dispatch timing")
     if args.match_usb:
         usb = args.match_usb.read_bytes()
         if raw.startswith(b"GPU1") or not usb.startswith(b"GPU1"):
@@ -136,7 +149,7 @@ def main():
     checked = "384 output pixels, 384 preserved source pixels" if args.over else "768 checked pixels"
     print(f"IOSurface swaps {src}..{dst}, {checked} and 48 guards each, both copies, GPUEB released")
     for line in rows:
-        if line.startswith(("GWAIT ", "GSTREAM ", "GOVER ")):
+        if line.startswith(("GWAIT ", "GSTREAM ", "GOVER ", "GWORK ")):
             print(line)
     print(timing(raw))
 

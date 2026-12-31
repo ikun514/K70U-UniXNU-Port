@@ -390,6 +390,9 @@ struct McuBus {
         rothkoTrace35("GSOURCE", job.source(i).frame, job.source(i).visible, 1);
         return read64(job.groupOff+0xf000) == i*C::tileStart + C::imageBytes;
     }
+    static void work(unsigned seq, uint64_t untilSync, uint64_t verify) {
+        rothkoTrace35("GWORK", seq, untilSync, verify);
+    }
     static void confirm(unsigned seq, unsigned extract, unsigned count, unsigned rows, unsigned guards) {
         rothkoTrace35("GSTEP", seq, extract, count);
         rothkoTrace35("GBLEND", seq, rows, guards);

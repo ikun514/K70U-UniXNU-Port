@@ -67,6 +67,7 @@ struct Bus {
     }
     void insert(const C &,unsigned end) {
         assert(end==(!pos?168:pos==168?480:pos+256));
+        us += end==168 ? 93 : end/256*17;
         pos=end;
     }
     void ring() {
@@ -102,7 +103,10 @@ struct Bus {
         memcpy(&v,memory+off,8);
         return v;
     }
-    bool flush() { return ++flushed!=2 || test!=10; }
+    bool flush() { us+=41; return ++flushed!=2 || test!=10; }
+    void work(unsigned seq,uint64_t untilSync,uint64_t verify) {
+        assert(seq==ready+1 && untilSync==seq*17 && verify==41);
+    }
     void confirm(unsigned seq,unsigned end,unsigned count,unsigned rows,unsigned guards) {
         assert(seq==++ready && count==seq && end==pos && flushed==seq);
         assert(rows==0xffffff && guards==rows);

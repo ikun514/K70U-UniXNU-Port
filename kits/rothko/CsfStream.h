@@ -93,6 +93,7 @@ struct FrameStream {
                 if (count != i) return false;
                 b.delay();
             }
+            const uint64_t synced = b.now();
             reason = 4;
             if (!b.flush() || !good() || s.extract != end ||
                 b.read64(job.groupOff+0xf000) != end ||
@@ -101,6 +102,9 @@ struct FrameStream {
             reason = 5;
             auto expected = [&](unsigned x, unsigned y) { return src.expected(x,y); };
             if (!s.readImage(b,job,frames[i].pixels,expected) || !good()) return false;
+            const uint64_t checked = b.now();
+            if (synced < s.insertedAt || checked < synced) return false;
+            b.work(src.frame, synced-s.insertedAt, checked-synced);
             b.confirm(src.frame,end,i+1,s.rows,s.guards);
             __atomic_store_n(&frames[i].available,1u,__ATOMIC_RELEASE);
             // The last verified output has its own CPU allocation. No

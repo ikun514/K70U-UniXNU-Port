@@ -17,6 +17,9 @@ struct Submit {
     unsigned fencePolls = 0;
     uint64_t fenceSync = 0;
     unsigned published = 0;
+#if defined(ROTHKO_LAB_GPU_STREAM)
+    uint64_t insertedAt = 0;
+#endif
     bool terminated = false;
     unsigned rows = 0, guards = 0;
     uint64_t pixels[Compute::height * Compute::pairs]{};
@@ -38,6 +41,11 @@ struct Submit {
     template<class Bus>
     bool submit(Bus &b, const Compute &job, unsigned end) {
         phase = running;
+#if defined(ROTHKO_LAB_GPU_STREAM)
+        // Timestamp each doorbell independently, including the first tile
+        // submitted before entering FrameStream. Prefix timing is discarded.
+        insertedAt = b.now();
+#endif
         b.insert(job, end);
         notify(b, true);
         for (unsigned i = 0; i < 20000; ++i) {
