@@ -272,7 +272,10 @@ class RothkoMaliUserClient final : public IOUserClient {
             if (rc != ROTHKO_MALI_OK) {
                 self->live_busy_ = false;
                 self->release();
-            } else {
+            } else if (!self->live_session_opened_) {
+                // Separate from the in-flight job reference. Keep the
+                // IOUserClient and its lock alive until AS0 has drained.
+                self->retain();
                 self->live_session_opened_ = true;
             }
             return rc;
@@ -445,10 +448,14 @@ public:
         return true;
     }
 
-    void drainAndCloseLiveSession() {
-        if (!lock_) return;
+    bool drainAndCloseLiveSession() {
+        if (!lock_) return true;
         bool need_live_close = false;
         IOLockLock(lock_);
+        if (closing_) {
+            IOLockUnlock(lock_);
+            return false;
+        }
         closing_ = true;
         if (live_busy_) {
             AbsoluteTime deadline = 0;
@@ -462,7 +469,7 @@ public:
         if (!live_busy_ && live_session_opened_ && bridge_.close_live) {
             need_live_close = true;
             live_session_opened_ = false;
-        } else if (live_busy_) {
+        } else if (live_busy_ || live_session_opened_) {
             kmd_quarantined_ = true;
         }
         IOLockUnlock(lock_);
@@ -473,8 +480,12 @@ public:
                 IOLockLock(lock_);
                 kmd_quarantined_ = true;
                 IOLockUnlock(lock_);
+            } else {
+                // Only a confirmed close balances the resident reference.
+                release();
             }
         }
+        return true;
     }
 
     void free() override {
@@ -568,7 +579,7 @@ public:
     }
 
     IOReturn clientClose() override {
-        drainAndCloseLiveSession();
+        if (!drainAndCloseLiveSession()) return kIOReturnBusy;
         if (lock_) {
             IOLockLock(lock_);
             if (kmd_ready_ && kmd_) {

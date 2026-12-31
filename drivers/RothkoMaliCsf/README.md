@@ -72,6 +72,21 @@ of the completion lock. Observe ends at the first successful matching wait.
 It includes any delay before polling or wakeup, and excludes the return
 to userspace. Use this check with one serial smoke client.
 
+## Resident session shutdown
+
+The worker alone consumes published jobs. On window exit it atomically
+stops new publications and fails any queued submission. A pending close
+waits for completed teardown even if logging has frozen. A session reference
+keeps the client alive beyond the final job. An unconfirmed close retains
+that reference and its backing until reset. A failed reset after requesting
+L2 prevents an IDLE request. The host test models handoff and cancellation
+without hardware or task references.
+
+```sh
+c++ -std=c++17 -pthread -Wall -Wextra -Werror -O2 drivers/RothkoMaliCsf/test_live_slot.cpp -o /tmp/test_live_slot
+/tmp/test_live_slot
+```
+
 ## Remaining Next Steps
 
 1. Run the [24B156 stub probe](../../kits/rothko/metal/README.md#24b156-linker-inputs) with an arm64e-capable linker and link `NativeMaliMetalV2.bundle` for `v12` using `patches/native-mali-v12/0001..0003`, `~/mesa-61a4146/build-v12` static archives, and `RothkoMaliCsfTransport.hpp`.

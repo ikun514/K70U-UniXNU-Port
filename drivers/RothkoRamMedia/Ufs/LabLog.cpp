@@ -3,6 +3,9 @@
 #include <mach/mach_types.h>
 #include <stdint.h>
 #include "LabLog.h"
+#if defined(ROTHKO_LAB_MALI_LIVE)
+#include "RothkoMaliCsfSlot.h"
+#endif
 #if defined(ROTHKO_USB_SERVER)
 extern "C" int rothkoOwnerFileCount()
 {
@@ -1241,8 +1244,8 @@ struct MaliLiveWork {
     uint32_t op;
     uint64_t postedUs;
 };
-static unsigned gMaliWorkState = 0; // 0=empty, 1=posting, 2=ready, 3=running, 4=quarantined
-static unsigned gMaliCloseDone = 0; // 0=pending, 1=clean, 2=quarantined
+using LiveSlot = RothkoMaliXnu::LiveSlot;
+static LiveSlot gMaliSlot{};
 static uint32_t gMaliLatestFlush = 0;
 static MaliLiveWork gMaliWork{};
 static constexpr unsigned kMaliLiveErrBusy = 7U;
@@ -1637,7 +1640,7 @@ static uint32_t closeMaliLiveSession() {
         }
     }
 
-    if (!s.lpaePinned && s.gpuebActive) {
+    if (!s.lpaePinned && s.gpuebActive && LiveSlot::canIdle(mcuSteps, ackOk)) {
         if (gpuBus.ready() && gpuBus.shared[0x1c/4] == 1 && gpuBus.shared[0x2c/4] == 1) {
             if (waitGpuebPower(false, true, 0u, 1u, 0u)) {
                 s.gpuebActive = false;
@@ -1660,11 +1663,11 @@ static uint32_t closeMaliLiveSession() {
     uint32_t closeFaults = kMaliFaultFatal;
     if (mcuHalted && !s.lpaePinned && !s.gpuebOn && !s.gpuebActive && !asTrial.faults) {
         closeFaults = 0U;
-    } else if (s.lpaePinned) {
+    } else if (s.lpaePinned || s.gpuebActive || s.gpuebOn) {
         closeFaults = kMaliFaultFatal | kMaliFaultQuarantine;
     }
 
-    if (!s.lpaePinned) {
+    if (!(closeFaults & kMaliFaultQuarantine)) {
         if (s.mappedCount > 0 && s.client) {
             rothkoMaliLiveLock(s.client);
             for (unsigned i = 0; i < s.mappedCount; ++i) {
@@ -1888,7 +1891,9 @@ static uint32_t runMaliLiveJob(const MaliLiveWork &work) {
 
     const bool wasCold = !gMaliSession.active;
     if (wasCold && !openMaliLiveSession(work.client, work.pgd_pa)) {
-        return kMaliFaultFatal | (gMaliSession.lpaePinned ? kMaliFaultQuarantine : 0U);
+        const auto &s = gMaliSession;
+        return kMaliFaultFatal | ((s.lpaePinned || s.gpuebActive || s.gpuebOn)
+                                  ? kMaliFaultQuarantine : 0U);
     }
 
     const uint64_t tHw0 = rothkoTraceUsec();
@@ -1923,43 +1928,26 @@ extern "C" uint32_t rothkoMaliLiveLatestFlush(void) {
 extern "C" int rothkoMaliLivePost(void *client, uint64_t pgd_pa, uint64_t group_id,
                                   uint64_t core_mask, uint32_t csg_slot, uint32_t subq_idx,
                                   uint64_t stream_addr, uint32_t stream_size, uint64_t fence) {
-    unsigned expected = 0U;
-    if (!__atomic_compare_exchange_n(&gMaliWorkState, &expected, 1U, false,
-                                     __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
-        return -static_cast<int>(kMaliLiveErrBusy);
-    }
+    if (!__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) || frozen()) return -11;
+    if (!gMaliSlot.reserve()) return -static_cast<int>(kMaliLiveErrBusy);
     gMaliWork = { client, pgd_pa, group_id, core_mask, csg_slot, subq_idx,
                   stream_addr, stream_size, fence, kMaliLiveOpSubmit, rothkoTraceUsec() };
-    __atomic_store_n(&gMaliWorkState, 2U, __ATOMIC_RELEASE);
-    return 0;
+    return gMaliSlot.publish() ? 0 : -11;
 }
 
 extern "C" int rothkoMaliLiveClose(void *client) {
     if (!client) return 0;
-    if (!__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) || frozen()) {
-        return (__atomic_load_n(&gMaliWorkState, __ATOMIC_ACQUIRE) == 4U) ? -12 : 0;
-    }
     bool posted = false;
-    for (unsigned w = 0; w < 5000U; ++w) {
-        const unsigned st = __atomic_load_n(&gMaliWorkState, __ATOMIC_ACQUIRE);
-        if (st == 4U) return -12;
-        unsigned expected = 0U;
-        if (__atomic_compare_exchange_n(&gMaliWorkState, &expected, 1U, false,
-                                         __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
-            posted = true;
-            break;
-        }
-        if (!__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) || frozen()) return 0;
-        IOSleep(1);
-    }
-    if (!posted) return -9;
-    __atomic_store_n(&gMaliCloseDone, 0U, __ATOMIC_RELEASE);
-    gMaliWork = { client, 0ULL, 0ULL, 0ULL, 0U, 0U, 0ULL, 0U, 0ULL, kMaliLiveOpClose, 0ULL };
-    __atomic_store_n(&gMaliWorkState, 2U, __ATOMIC_RELEASE);
     for (unsigned w = 0; w < 10000U; ++w) {
-        const unsigned done = __atomic_load_n(&gMaliCloseDone, __ATOMIC_ACQUIRE);
-        if (done != 0U) return (done == 1U) ? 0 : -12;
-        if (!__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) || frozen()) return 0;
+        const auto state = gMaliSlot.load();
+        if (state == LiveSlot::held) return -12;
+        if (state == LiveSlot::stopped) return 0;
+        if (posted && gMaliSlot.consumeClose()) return 0;
+        if (!posted && state == LiveSlot::empty && gMaliSlot.reserve()) {
+            gMaliWork = { client, 0ULL, 0ULL, 0ULL, 0U, 0U, 0ULL, 0U, 0ULL, kMaliLiveOpClose, 0ULL };
+            posted = gMaliSlot.publish();
+        }
+        // A frozen logger does not imply that the worker released AS0.
         IOSleep(1);
     }
     return -9;
@@ -2064,8 +2052,7 @@ static void ecmWorker(void *, wait_result_t)
             gpuBus.exchange.poll(gpuBus, start, 100000);
 #if defined(ROTHKO_LAB_MALI_LIVE)
         if (gpuBus.exchange.phase == G::Phase::completed &&
-            __atomic_load_n(&gMaliWorkState, __ATOMIC_ACQUIRE) == 2U) {
-            __atomic_store_n(&gMaliWorkState, 3U, __ATOMIC_RELEASE);
+            gMaliSlot.take()) {
             const MaliLiveWork job = gMaliWork;
             gMaliWork = {};
             if (job.op == kMaliLiveOpClose) {
@@ -2074,14 +2061,12 @@ static void ecmWorker(void *, wait_result_t)
                     closeFaults = closeMaliLiveSession();
                 }
                 const bool q = (closeFaults & kMaliFaultQuarantine) != 0U;
-                __atomic_store_n(&gMaliWorkState, q ? 4U : 0U, __ATOMIC_RELEASE);
-                __atomic_store_n(&gMaliCloseDone, q ? 2U : 1U, __ATOMIC_RELEASE);
+                gMaliSlot.complete(true, q);
             } else {
                 const uint32_t maliFaults = runMaliLiveJob(job);
                 /* Release slot before waking userspace so immediate back-to-back submits cannot race BUSY;
                  * latch state 4 on quarantine so pinned pages are never overwritten. */
-                __atomic_store_n(&gMaliWorkState,
-                                 (maliFaults & kMaliFaultQuarantine) ? 4U : 0U, __ATOMIC_RELEASE);
+                gMaliSlot.complete(false, (maliFaults & kMaliFaultQuarantine) != 0U);
                 rothkoMaliLiveComplete(job.client, job.group_id, job.subq_idx, job.fence, maliFaults);
             }
         }
@@ -2245,7 +2230,7 @@ static void ecmWorker(void *, wait_result_t)
             IODelay(5);
         }
 #if defined(ROTHKO_LAB_MALI_LIVE)
-        if (__atomic_load_n(&gMaliWorkState, __ATOMIC_ACQUIRE) != 2U) IOSleep(1);
+        if (gMaliSlot.load() != LiveSlot::ready) IOSleep(1);
 #else
         IOSleep(1);
 #endif
@@ -2254,26 +2239,18 @@ static void ecmWorker(void *, wait_result_t)
     if (trial.active) trial.stop(bus, 9);
 #endif
 #if defined(ROTHKO_LAB_MALI_LIVE)
-    if (__atomic_load_n(&gMaliWorkState, __ATOMIC_ACQUIRE) == 2U) {
-        __atomic_store_n(&gMaliWorkState, 3U, __ATOMIC_RELEASE);
+    const auto last = gMaliSlot.drain();
+    if (last == LiveSlot::ready) {
         const MaliLiveWork job = gMaliWork;
         gMaliWork = {};
-        if (job.op == kMaliLiveOpClose) {
-            const uint32_t cf = (gMaliSession.client == job.client) ? closeMaliLiveSession() : 0U;
-            const bool q = (cf & kMaliFaultQuarantine) != 0U;
-            __atomic_store_n(&gMaliWorkState, q ? 4U : 0U, __ATOMIC_RELEASE);
-            __atomic_store_n(&gMaliCloseDone, q ? 2U : 1U, __ATOMIC_RELEASE);
-        } else {
+        if (job.op == kMaliLiveOpSubmit)
             rothkoMaliLiveComplete(job.client, job.group_id, job.subq_idx, job.fence, kMaliFaultFatal);
-            __atomic_store_n(&gMaliWorkState, 0U, __ATOMIC_RELEASE);
-        }
     }
-    if (gMaliSession.active || gMaliSession.gpuebOn || gMaliSession.gpuebActive) {
-        const uint32_t cf = closeMaliLiveSession();
-        if (cf & kMaliFaultQuarantine) {
-            __atomic_store_n(&gMaliWorkState, 4U, __ATOMIC_RELEASE);
-        }
-    }
+    // Never retry a quarantined hardware shutdown. Only publish stopped
+    // after the last use of the client and page table by this worker.
+    const bool held = last == LiveSlot::held ||
+        (closeMaliLiveSession() & kMaliFaultQuarantine) != 0U;
+    gMaliSlot.finish(held);
 #endif
 #if defined(ROTHKO_LAB_GPU_CLIENT)
     if (!clientStopped) {

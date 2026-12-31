@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#include "RothkoMaliCsfSlot.h"
+#include <cassert>
+#include <cstdio>
+#include <thread>
+#include <atomic>
+
+using Slot = RothkoMaliXnu::LiveSlot;
+
+int main() {
+    Slot m;
+    assert(m.reserve() && !m.reserve() && m.publish() && m.take());
+    assert(!m.take() && !m.reserve() && !m.consumeClose());
+    m.complete(false,false);
+    assert(m.reserve() && m.publish() && m.take());
+    m.complete(true,false);
+    assert(!m.reserve() && m.consumeClose() && !m.consumeClose());
+
+    for (auto stage : {Slot::empty,Slot::posting,Slot::ready,Slot::held,Slot::acknowledged}) {
+        Slot s;
+        if (stage!=Slot::empty) assert(s.reserve());
+        if (stage!=Slot::empty && stage!=Slot::posting) assert(s.publish());
+        if (stage==Slot::held || stage==Slot::acknowledged) {
+            assert(s.take());
+            s.complete(true,stage==Slot::held);
+        }
+        assert(s.drain()==stage);
+        assert(!s.publish() && !s.take() && !s.reserve() && !s.consumeClose());
+        s.finish(stage==Slot::held);
+        assert(!s.reserve() && !s.consumeClose());
+        assert(s.load()==(stage==Slot::held ? Slot::held : Slot::stopped));
+    }
+    for (int i=0;i<256;++i) {
+        Slot s;
+        std::atomic<bool> start{false};
+        int data = 0;
+        bool sent = false;
+        std::thread writer([&] {
+            assert(s.reserve());
+            start.store(true);
+            data = i+1;
+            sent = s.publish();
+        });
+        while (!start.load()) std::this_thread::yield();
+        auto old = s.drain();
+        if (old==Slot::ready) assert(data==i+1);
+        else assert(old==Slot::posting);
+        s.finish(false);
+        writer.join();
+        assert(sent==(old==Slot::ready) && !s.reserve());
+    }
+    assert(Slot::canIdle(0,false) && Slot::canIdle(63,true));
+    assert(!Slot::canIdle(1,false) && !Slot::canIdle(31,true) && !Slot::canIdle(63,false));
+    puts("Close ownership, worker exit, reset acknowledgement and 256 publication races passed");
+}
