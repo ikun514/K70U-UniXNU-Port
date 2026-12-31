@@ -38,7 +38,8 @@ uint64_t native_legacy_surface_stride(OSObject *);
 uint32_t native_legacy_surface_format(OSObject *), native_legacy_surface_planes(OSObject *);
 
 // State-only AppleKeyStoreState. The client gate opens only after VAR2 RAMVAR 8/0/197.
-uint32_t native_aks_lock_state() { return 0; }
+// F46ch single-variable test: sls=3 reports kMobileKeyBagDisabled (no passcode set).
+uint32_t native_aks_lock_state() { return 3; }
 void native_keyevents_open_refused() { rothkoTrace35("AKSPID", proc_selfpid(), 1, kIOReturnNotReady); }
 void native_aks_opened() { rothkoTrace35("AKSPID", proc_selfpid(), 2, 0); }
 void native_aks_call(uint32_t selector, int32_t rc) { rothkoTrace35("AKSSTATE", 3, selector, (uint32_t)rc); }
