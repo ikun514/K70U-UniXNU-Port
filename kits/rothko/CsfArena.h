@@ -7,6 +7,13 @@ namespace RothkoCsf {
 // allocator rounds to 16 KiB. The unused tail stays zero and unmapped.
 // A CPU mapping and a contiguous bus address are separate inputs.
 struct Arena {
+#if defined(ROTHKO_LAB_GPU_BAND)
+    static constexpr unsigned resultPages = 29;
+#else
+    static constexpr unsigned resultPages = 1;
+#endif
+    static constexpr unsigned resultBytes = resultPages*pageSize;
+    static constexpr uint32_t resultVA = 0x08020000, shaderVA = resultVA+resultBytes;
     static constexpr unsigned granule = 16384;
 private:
     Layout layout{};
@@ -46,7 +53,7 @@ public:
             // Fixed buffers only. Non-cacheable data, read-only command ring,
             // writable non-executable result, read-only shader. No protected job.
             if (!append(0x04010000, 16, 3) || !append(0x08010000, 16, 1) ||
-                !append(0x08020000, 1, 3) || !append(0x08021000, 1, 5)) return false;
+                !append(resultVA, resultPages, 3) || !append(shaderVA, 1, 5)) return false;
         }
         // The metadata uses 32-bit VAs, so the L0 root needs one L1.
         // Count distinct L2 and L3 pages even for unsorted segments.
@@ -111,7 +118,7 @@ public:
 private:
     bool append(uint32_t start, unsigned n, uint32_t flags) {
         const uint32_t end = start + n*pageSize;
-        if (layout.count >= 16 || n > 16 || end <= start) return false;
+        if (layout.count >= 16 || (n > 16 && !(start == resultVA && n == resultPages)) || end <= start) return false;
         for (unsigned i = 0; i < layout.count; ++i)
             if (start < layout.segments[i].end && layout.segments[i].start < end) return false;
         layout.segments[layout.count++] = {start, end, flags, 0, 0};

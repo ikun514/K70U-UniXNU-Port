@@ -146,8 +146,9 @@ void stageCsf()
     RothkoCsf::Arena arena{};
     unsigned offset = 0, length = 0;
     csfResult[0] = 1;
+    constexpr unsigned extraPages = RothkoCsf::Arena::resultPages-1;
     if (!arena.plan(csfBlob, sizeof(csfBlob), withJob) || arena.tables() != (withJob ? 11u : 10u) ||
-        arena.bytes() != (withJob ? 933888u : 786432u) || !arena.sharedRange(offset, length) || length != 49152) return;
+        arena.bytes() != (withJob ? 933888u+extraPages*RothkoCsf::pageSize : 786432u) || !arena.sharedRange(offset, length) || length != 49152) return;
     csfResult[1] = arena.bytes();
     csfResult[2] = offset;
     csfResult[3] = length;
@@ -168,7 +169,7 @@ void stageCsf()
     if (arena.stage(cpu, pa, span, attributes)) {
         csfResult[0] = 4;
         RothkoCsf::Tables tables{reinterpret_cast<RothkoCsf::Tables::Page *>(cpu),
-            arena.tables(), arena.tables(), pa, withJob ? 214u : 180u};
+            arena.tables(), arena.tables(), pa, withJob ? 214u+extraPages : 180u};
         unsigned verified = 0;
         for (; verified < length; verified += RothkoCsf::pageSize) {
             const auto desc = tables.lookup(0x04000000 + verified);
@@ -428,7 +429,7 @@ struct McuBus {
         if (!csfMemory || csfResult[0] != 5 ||
             !frames.stage(cpu, csfResult[1], job, i)) return false;
         const unsigned offset = job.ringOff + C::tileStart*(i+1);
-        cleanToPoc(cpu+job.resultOff+512,4096-512);
+        cleanToPoc(cpu+job.resultOff+512,RothkoCsf::Arena::resultBytes-512);
         cleanToPoc(cpu+offset,C::imageBytes);
         for (unsigned k=0; k<C::imageBytes/8; ++k)
             if (read64(offset+8*k) != job.tail[k]) return false;
@@ -1278,7 +1279,7 @@ static void ecmWorker(void *, wait_result_t)
 #endif
             auto *cpu = static_cast<uint8_t *>(csfMemory->getBytesNoCopy());
             surfaceBound = csfJob.bindSurface(cpu, csfResult[1]);
-            if (surfaceBound) cleanToPoc(cpu + csfJob.resultOff, 4096);
+            if (surfaceBound) cleanToPoc(cpu + csfJob.resultOff, RothkoCsf::Arena::resultBytes);
             rothkoTrace35("GSOURCE", csfJob.surface.frame, csfJob.surface.visible, surfaceBound);
             if (!surfaceBound) gpuTrial.state = Rothko::GpuIdTrial::refused;
         }

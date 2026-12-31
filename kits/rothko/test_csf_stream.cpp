@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 
 using namespace RothkoCsf;
 using S = Submit;
@@ -14,7 +15,7 @@ static unsigned char frame[stride*Tile::lines];
 struct Bus {
     C job{};
     FrameStream queue{};
-    alignas(4096) uint8_t memory[0x22000]{};
+    alignas(4096) uint8_t memory[0x21000+Arena::resultBytes]{};
     unsigned pages[0x8000/4]{}, pos=0, us=0, flushed=0, ready=0, test=0, bells=0;
     void offer(unsigned seq) {
         uint32_t pixel=seq*0x123456;
@@ -41,6 +42,7 @@ struct Bus {
             store(C::offset(y,0)-8,C::guard);
             store(C::offset(y,C::pairs),C::guard);
         }
+        assert(!job.bindSurface(memory,job.resultOff+Arena::resultBytes-1));
         assert(job.bindSurface(memory,sizeof(memory)));
         put(0,0x03060000); put(0x1004,0x4003000); put(0x1008,0x4007000);
         put(0x100c,0x6c00); put(0x1010,0x6c00); put(0x1014,8); put(0x1018,12);
@@ -101,10 +103,10 @@ struct Bus {
             }
         }
         if (test==7 && n==2) store(0x200,0);
-        if (test==9 && n==2) store(C::offset(23,15),0);
+        if (test==9 && n==2) store(C::offset(23,C::pairs-1),0);
     }
     unsigned views=0;
-    uint64_t snapshot[3456/8]{};
+    uint64_t snapshot[C::height*C::stride/8]{};
     const volatile uint64_t *beginImage(unsigned off,unsigned length) {
         assert(off==job.resultOff+512 && length==sizeof(snapshot));
         assert(flushed==views+1 || (flushed==C::frames && views==C::frames));
@@ -133,6 +135,39 @@ struct Bus {
 };
 
 int main() {
+#if defined(ROTHKO_LAB_GPU_BAND)
+    {
+        const uint32_t header[] = {
+            0xc3f13a6e, 3, 0, 0, 92,
+            24 << 8, 5, 0x800000, 0x820000, 92, 96,
+            24 << 8, 3 | sharedFlag, 0x4000000, 0x400c000, 0, 0,
+            24 << 8, 3 | protectedFlag, 0x5000000, 0x5001000, 0, 0, 0xaabbccdd
+        };
+        alignas(4096) static uint8_t cpu[512*1024];
+        Arena arena{};
+        assert(arena.plan(reinterpret_cast<const uint8_t *>(header),sizeof(header),true));
+        assert(arena.bytes() <= sizeof(cpu));
+        constexpr uint64_t bus = 0x10000000;
+        assert(arena.stage(cpu,bus,sizeof(cpu),[](const Segment &) { return 0x14u; }));
+        Tables tables{reinterpret_cast<Tables::Page *>(cpu),arena.tables(),arena.tables(),bus,0};
+        for (unsigned va=C::result; va<C::shader; va+=pageSize)
+            assert((tables.lookup(va)&(Tables::xn|Tables::ro))==Tables::xn);
+        assert((tables.lookup(C::shader)&(Tables::xn|Tables::ro))==Tables::ro);
+        assert(!tables.lookup(C::shader+pageSize));
+        auto job = std::make_unique<C>();
+        assert(job->prepare(arena,cpu,true));
+        unsigned off = 0;
+        assert(!arena.resolve(C::result,Arena::resultBytes+1,off));
+        assert(job->shaderOff==job->resultOff+Arena::resultBytes);
+        assert(!memcmp(cpu+job->shaderOff+0x200,airTile,sizeof(airTile)));
+        unsigned gx = 0;
+        auto record = [&](unsigned op, unsigned reg, uint64_t value) {
+            if (op==2 && reg==37) gx = unsigned(value);
+        };
+        assert(!C::emitAir(record,76,3,1,8,4,1) && !gx);
+        assert(C::emitAir(record,77,3,1,8,4,1) && gx==77);
+    }
+#endif
 #if defined(ROTHKO_LAB_GPU_OVER)
     {
         Tile crop{};
@@ -144,12 +179,13 @@ int main() {
         assert(!crop.published() && !crop.layers.ready);
         write(48,6,2);
         assert(crop.offer(frame,sizeof(frame),stride,1));
-        assert(crop.left==32 && crop.top==0 && crop.expected(16,6)==0xff000001);
+        assert(crop.left==(Tile::w==32 ? 32 : 0) && crop.top==0 && crop.expected(48-crop.left,6)==0xff000001);
         memset(frame,0,sizeof(frame));
     }
 #endif
     for (unsigned test=0;test<=11;++test) {
-        Bus b{};
+        auto storage = std::make_unique<Bus>();
+        Bus &b = *storage;
         b.setup(test);
         S submit{};
         submit.run(b,b.job);
@@ -162,13 +198,13 @@ int main() {
             assert(!b.queue.retire(b.job,4) && !b.queue.allRetired());
             assert(b.queue.retire(b.job,3) && b.queue.allRetired());
             for (unsigned i=0;i<3;++i)
-                assert(uint32_t(b.queue.frames[i].pixels[Tile::h/2*16+8])==
+                assert(uint32_t(b.queue.frames[i].pixels[Tile::h/2*C::pairs+8])==
                        b.job.source(i).expected(16,Tile::h/2));
 #if defined(ROTHKO_LAB_GPU_OVER)
             for (unsigned i=0;i<3;++i) {
                 const auto &tile=b.job.source(i);
                 assert(tile.left==0 && tile.top==0);
-                const unsigned center=Tile::h/2*32+16;
+                const unsigned center=Tile::h/2*C::width+16;
                 assert(tile.input()[center]==(0xff000000u|i*0x123456u));
                 assert((tile.input()[center+Tile::count]>>24)==96+i*64);
                 assert(tile.expected(16,Tile::h/2)!=tile.input()[center]);

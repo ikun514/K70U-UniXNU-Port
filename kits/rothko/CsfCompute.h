@@ -17,7 +17,12 @@
 #if !defined(ROTHKO_LAB_GPU_PAIR)
 #error "The blend requires a paired AIR submission"
 #endif
-#if defined(ROTHKO_LAB_GPU_OVER)
+#if defined(ROTHKO_LAB_GPU_BAND)
+#if !defined(ROTHKO_LAB_GPU_OVER) || !defined(ROTHKO_LAB_GPU_STREAM) || !defined(ROTHKO_LAB_GPU_SURFACE)
+#error "Band dispatch requires the two-plane surface stream"
+#endif
+#include "CsfBand.h"
+#elif defined(ROTHKO_LAB_GPU_OVER)
 #include "CsfOver.h"
 #else
 #include "CsfBlend.h"
@@ -31,8 +36,8 @@ namespace RothkoCsf {
 // virtual addresses or data. All addresses are local to the lab allocation.
 struct Compute {
     static constexpr uint32_t group = 0x04010000, user = group+0xe000;
-    static constexpr uint32_t ring = 0x08010000, result = 0x08020000;
-    static constexpr uint32_t shader = 0x08021000;
+    static constexpr uint32_t ring = 0x08010000, result = Arena::resultVA;
+    static constexpr uint32_t shader = Arena::shaderVA;
     static constexpr uint64_t expected = 0x4b37305543534631ULL;
     unsigned groupOff = 0, ringOff = 0, resultOff = 0, shaderOff = 0;
     // One 64-bit store per two BGRA8 pixels. Each row has an 8-byte
@@ -42,7 +47,12 @@ struct Compute {
 #else
     static constexpr unsigned scale = 1;
 #endif
-    static constexpr unsigned width = 16*scale, height = 12*scale, pairs = width/2;
+#if defined(ROTHKO_LAB_GPU_OVER)
+    static constexpr unsigned width = OverTile::width;
+#else
+    static constexpr unsigned width = 16*scale;
+#endif
+    static constexpr unsigned height = 12*scale, pairs = width/2;
     // The wide profile places uniforms past the submitted commands in
     // the existing read-only, non-executable 64 KiB ring mapping.
     static constexpr unsigned uniformBase = scale == 2 ? 0x4000 : 0x200;
@@ -78,8 +88,14 @@ struct Compute {
 #endif
 #endif
     static_assert(scale == 2 && result == 0x08020000 && image == 0x208 &&
-                  stride == 144 && height == 24 && sizeof(airTile) == programBytes,
+                  height == 24 && sizeof(airTile) == programBytes,
+                  "fixed AIR binding");
+#if defined(ROTHKO_LAB_GPU_BAND)
+    static_assert(stride == 4896 && pairs == 610 && shader == 0x0803d000);
+#else
+    static_assert(stride == 144,
                   "fixed AIR store bounds and geometry");
+#endif
 #else
     static constexpr unsigned imageBytes = basicBytes+8+height*pairs*24;
 #endif
@@ -99,8 +115,10 @@ struct Compute {
         return src;
 #endif
     }
-    static_assert(image-8+height*stride <= 4096 && height < 32 &&
-                  uniformBase+height*pairs*32 <= (scale == 2 ? 65536 : 4096) &&
+#if !defined(ROTHKO_LAB_GPU_AIR)
+    static_assert(uniformBase+height*pairs*32 <= (scale == 2 ? 65536 : 4096));
+#endif
+    static_assert(image-8+height*stride <= Arena::resultBytes && height < 32 &&
                   tileStart+imageBytes < (scale == 2 ? uniformBase : 65536) &&
                   (!tileStart || (basicBytes <= tileStart && !(tileStart % 256))),
                   "fixed gradient fits the existing mappings");
@@ -115,7 +133,7 @@ struct Compute {
 #endif
     bool bindSurface(uint8_t *cpu, unsigned size) const {
         if (!surface.published() || !cpu || (uintptr_t(cpu) & 7) || !paired() ||
-            (resultOff & 4095) || !resultOff || resultOff > size || size-resultOff < 4096) return false;
+            (resultOff & 4095) || !resultOff || resultOff > size || size-resultOff < Arena::resultBytes) return false;
         auto *out = reinterpret_cast<uint64_t *>(cpu + resultOff);
         for (unsigned y=0; y<height; ++y) {
             if (out[(offset(y,0)-8)/8] != guard || out[offset(y,pairs)/8] != guard) return false;
@@ -171,7 +189,7 @@ struct Compute {
     template<class Emit>
     static bool emitAir(Emit &emit, unsigned gx, unsigned gy, unsigned gz,
                         unsigned lx, unsigned ly, unsigned lz) {
-        if (gx != pairs/8 || gy != dispatchHeight/4 || gz != 1 || lx != 8 || ly != 4 || lz != 1)
+        if (gx != (pairs+7)/8 || gy != dispatchHeight/4 || gz != 1 || lx != 8 || ly != 4 || lz != 1)
             return false;
         emit(1, 16, shader + 0x120);
         emit(1, 8, 0); // no FAU constants
@@ -190,7 +208,7 @@ struct Compute {
         if (!gradient || !layers.ready) return false;
 #endif
         if (!cpu || (uintptr_t(cpu) & 7) || !a.resolve(group, 65536, groupOff) ||
-            !a.resolve(ring, 65536, ringOff) || !a.resolve(result, 4096, resultOff) ||
+            !a.resolve(ring, 65536, ringOff) || !a.resolve(result, Arena::resultBytes, resultOff) ||
             !a.resolve(shader, 4096, shaderOff)) return false;
         auto *code = reinterpret_cast<uint64_t *>(cpu + shaderOff);
         // MOV.i32 r0..3, u0..3. STORE.i64 [r0:r1], r2:r3. Wait, end.
@@ -271,7 +289,7 @@ struct Compute {
                 code[binary/8+i] = airTile[i];
             code[0x120/8] = code[0x100/8] | (0x680ULL << 32);
             code[0x128/8] = shader + binary;
-            if (!emitAir(emit,2,dispatchHeight/4,1,8,4,1)) return false;
+            if (!emitAir(emit,(pairs+7)/8,dispatchHeight/4,1,8,4,1)) return false;
 #else
             // Second program, same register footprint. Mesa Valhall encoding:
             // combine column and row uniforms, advance red for pixel 2.

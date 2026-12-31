@@ -6,7 +6,11 @@ namespace RothkoCsf {
 // Retain both inputs through verification. Call only on owned, mapped rows.
 // The shader uses 12 destination and 12 read-only foreground rows.
 struct OverTile {
+#if defined(ROTHKO_LAB_GPU_BAND)
+    static constexpr unsigned width = 1220, height = 12;
+#else
     static constexpr unsigned width = 32, height = 12;
+#endif
     uint32_t pixels[2*width*height]{};
     bool ready = false;
 

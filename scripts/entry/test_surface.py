@@ -37,6 +37,14 @@ class SurfaceTest(unittest.TestCase):
             if tag == "GBLEND":
                 over.append(("GOVER", seq, 32+64*seq, 48))
         self.assertEqual(records(usb(over), True, True)[1:], (1,3))
+        band = [(r[0],r[1],14640,14640) if r[0]=="GTILE" else r for r in over]
+        self.assertEqual(records(usb(band), True, True, True)[1:], (1,3))
+        for candidate, mode in ((band,False), (over,True)):
+            with self.assertRaises(ValueError):
+                records(usb(candidate), True, True, mode)
+        for bad in (("GTILE",3,14640,14639), ("GSOURCE",2,14641,1), ("GOVER",2,160,14641)):
+            with self.assertRaises(ValueError):
+                records(usb([bad if r[:2]==bad[:2] else r for r in band]), True, True, True)
         timed = []
         for row in over:
             if row[0] == "GSTEP":

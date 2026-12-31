@@ -5,7 +5,9 @@
 // A single opaque G720 layer on the two N12 scanout copies. The caller
 // keeps the original IOSurface read-only and owns both copies until submit.
 namespace RothkoTile {
-#if defined(ROTHKO_LAB_GPU_OVER)
+#if defined(ROTHKO_LAB_GPU_BAND)
+constexpr unsigned width = 1220, height = 12, pairs = width*height/2;
+#elif defined(ROTHKO_LAB_GPU_OVER)
 constexpr unsigned width = 32, height = 12, pairs = width*height/2;
 #else
 constexpr unsigned width = 32, height = 24, pairs = width*height/2;

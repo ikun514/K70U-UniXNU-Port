@@ -67,7 +67,7 @@ struct FrameStream {
             !__atomic_load_n(&frames[i-1].retired,__ATOMIC_ACQUIRE) ||
             !job.source(i).published() || job.source(i).frame != job.surface.frame+i ||
             !job.resultOff || (job.resultOff&4095) || job.resultOff > bytes ||
-            bytes-job.resultOff < 4096 || !job.publish(cpu,bytes,i)) return false;
+            bytes-job.resultOff < Arena::resultBytes || !job.publish(cpu,bytes,i)) return false;
         auto *out = cpu+job.resultOff;
         for (unsigned y=0; y<C::height; ++y)
             __builtin_memcpy(out+C::offset(y,0), job.source(i).input()+y*C::width, C::width*4);

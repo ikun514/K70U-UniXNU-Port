@@ -6,8 +6,8 @@ from pathlib import Path
 from check_offscreen import START, GPU_TAGS, check_fence, check_power, decode, timing
 
 
-def stream_range(events, over=False):
-    size = 384 if over else 768
+def stream_range(events, over=False, band=False):
+    size = 14640 if band else 384 if over else 768
     names = [name for name, _ in events]
     if "GWORK" in names:
         work = [(name, data) for name, data in events if name in ("GSOURCE", "GWORK", "GSTEP")]
@@ -69,7 +69,9 @@ def stream_range(events, over=False):
     return first, first+2
 
 
-def records(raw, stream=False, over=False):
+def records(raw, stream=False, over=False, band=False):
+    if band and not over:
+        raise ValueError("--band requires --over")
     if over and not stream:
         raise ValueError("--over requires --stream")
     usb = raw.startswith(b"GPU1")
@@ -83,7 +85,7 @@ def records(raw, stream=False, over=False):
     events = [(line.split()[0], {k: int(v, 0) for k,v in (item.split("=") for item in line.split()[1:])})
               for line in selected]
     if stream:
-        return selected, *stream_range(events, over)
+        return selected, *stream_range(events, over, band)
     names = [name for name, _ in events]
     if "GWORK" in names or "GSTREAM" in names or "GSTEP" in names or "GOVER" in names:
         raise ValueError("use --stream for multi-frame captures")
@@ -131,22 +133,24 @@ def main():
     parser.add_argument("capture", type=Path)
     parser.add_argument("--match-usb", type=Path)
     parser.add_argument("--stream", action="store_true", help="require all three swaps on one CSG")
+    parser.add_argument("--band", action="store_true", help="require 1220x12 output on each swap")
     parser.add_argument("--over", action="store_true", help="verify a three-swap premultiplied crossfade")
     parser.add_argument("--work", action="store_true", help="require three timed dispatches")
     args = parser.parse_args()
     raw = args.capture.read_bytes()
-    rows, src, dst = records(raw, args.stream, args.over)
+    rows, src, dst = records(raw, args.stream, args.over, args.band)
     if args.work and not any(line.startswith("GWORK ") for line in rows):
         raise ValueError("missing per-swap dispatch timing")
     if args.match_usb:
         usb = args.match_usb.read_bytes()
         if raw.startswith(b"GPU1") or not usb.startswith(b"GPU1"):
             raise ValueError("expected pmsg and USB")
-        other, _, _ = records(usb, args.stream, args.over)
+        other, _, _ = records(usb, args.stream, args.over, args.band)
         if other[-1] != "GREF step=34 power=0 active=0" or rows[:len(other)] != other:
             raise ValueError("USB prefix differs or lacks power release")
         print(f"All {len(other)} GPU and display events through POWER_OFF match USB")
-    checked = "384 output pixels, 384 preserved source pixels" if args.over else "768 checked pixels"
+    pixels = 14640 if args.band else 384
+    checked = f"{pixels} output pixels, {pixels} preserved source pixels" if args.over else "768 checked pixels"
     print(f"IOSurface swaps {src}..{dst}, {checked} and 48 guards each, both copies, GPUEB released")
     for line in rows:
         if line.startswith(("GWAIT ", "GSTREAM ", "GOVER ", "GWORK ")):

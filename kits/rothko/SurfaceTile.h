@@ -52,7 +52,7 @@ struct SurfaceTile {
     bool published() const { return __atomic_load_n(&ready, __ATOMIC_ACQUIRE); }
 
     // Called under the display copy guard. Skip blank input, including black
-    // frames before the lock screen. Limit the search to one probe per tile.
+    // frames before the lock screen. Probe every 32 columns before copying a crop.
     bool offer(const void *p, uint64_t bytes, uint64_t stride, unsigned seq
 #if defined(ROTHKO_LAB_GPU_OVER)
                , const SurfaceTile *previous = nullptr, unsigned step = 0
@@ -71,7 +71,11 @@ struct SurfaceTile {
 #endif
         for (unsigned y=startY; y+h<=endY; y+=h) {
             for (unsigned x=startX; x+w<=endX; x+=w) {
-                if (!pinned && !(color(p,stride,x+w/2,y+h/2) & 0xffffff)) continue;
+                if (!pinned) {
+                    unsigned probe = 16;
+                    while (probe < w && !(color(p,stride,x+probe,y+h/2) & 0xffffff)) probe += 32;
+                    if (probe >= w) continue;
+                }
                 unsigned ink = 0, different = 0;
                 for (unsigned j=0; j<h; ++j) {
                     for (unsigned i=0; i<w; ++i) {
