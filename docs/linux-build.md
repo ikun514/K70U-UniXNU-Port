@@ -1206,6 +1206,8 @@ python drivers/RothkoRamMedia/Test/test_varstore.py
 
 Windows 上使用 Zig c++ 执行真实的 configureVar、reportMaxValidBlock 和 doAsyncReadWrite，模拟底层传输。2、4 和 256 GiB 的卷首、跨中点和卷尾各 33 块按 32+1 读写，最后一块与预期相同。短缓冲、零长度、越界和溢出请求在传输前被拒绝。该测试未发出 UFS 命令，实际 VarStore 仍锁定旧 2 GiB。新分区的写入授权、迁移、恢复与真机挂载仍需验证。
 
+补充验证 UFS 命令编码。运行 `zig c++ -std=c++17 -O0 -UNDEBUG -Wall -Wextra -Werror drivers/RothkoRamMedia/Test/varstore.cpp -o varstore-test`，再运行生成的程序。Windows 上已逐块遍历原 2 GiB 和预计 256 GiB 的所有起始地址，分别检查读、带 FUA 的写、最大合法批次和多一块的非法批次。新 Data 的最后一个逻辑块是 123907839，预留区只允许通过独立的单块元数据请求访问 56798464。测试程序只组装 10 字节命令，不连接设备。256 GiB 参数只出现在测试程序，手机驱动没有新地址入口。
+
 F46ck 的内核日志与独立 USB 记录按下列方式检查。Android A 恢复后再只读核对 APFS。最后一项使用已固定版本的 diting 解析器，只输出选定应用的位置、校验结果、迁移文件是否存在与缓存数量。
 
 ~~~sh

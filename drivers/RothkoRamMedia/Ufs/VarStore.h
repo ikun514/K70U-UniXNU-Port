@@ -2,17 +2,19 @@
 #pragma once
 #include "RothkoUfsEngine.h"
 namespace Rothko {
-struct VarStore {
-    // Relative to unixnu in 4096-byte LU2 blocks. The provisioning record
-    // is outside the APFS provider and unreachable from block requests.
-    static constexpr uint32_t record = 17408U * 256;
-    static constexpr uint32_t first = record + 256;
-    static constexpr uint32_t count = 2048U * 256;
+// All arguments are compile-time constants, in 4 KiB LU2 blocks. Record
+// and First are relative to Base. Limit is exclusive and absolute.
+template<uint64_t Base, uint64_t Limit, uint32_t Record, uint32_t First, uint32_t Count>
+struct VarExtent {
+    static_assert(Base < Limit && Limit <= (1ULL << 32), "10-byte CDB");
+    static_assert(Record < First && Count && uint64_t(First) + Count <= Limit - Base,
+                  "marker and APFS must be disjoint and inside the partition");
+    static constexpr uint32_t record = Record, first = First, count = Count;
     static constexpr unsigned batch = 32, bytes = batch * 4096;
     static bool cdb(uint8_t *c, bool write, bool meta, uint64_t block, unsigned n) {
         if (!n || n > batch || block >= count || n > count - block) return false;
         if (meta && (block || n != 1)) return false;
-        uint32_t lba = uint32_t(kApprovedUnixnuFirst + (meta ? record : first + block));
+        uint32_t lba = uint32_t(Base + (meta ? record : first + block));
         c[0] = write ? 0x2a : 0x28;
         c[1] = write ? 8 : 0; // WRITE(10) with FUA
         c[2] = uint8_t(lba >> 24); c[3] = uint8_t(lba >> 16);
@@ -21,6 +23,12 @@ struct VarStore {
         c[8] = uint8_t(n);
         return true;
     }
+};
+
+// Shipping driver remains confined to the legacy 2 GiB inside unixnu.
+// No device path accepts externally supplied geometry.
+struct VarStore : VarExtent<kApprovedUnixnuFirst, kApprovedUnixnuLast + 1,
+                            17408U * 256, 17409U * 256, 2048U * 256> {
     static bool blank(const uint8_t *p, unsigned n) {
         for (unsigned i = 0; i < n; ++i) if (p[i]) return false;
         return true;
@@ -34,6 +42,4 @@ struct VarStore {
                !p[38] && !p[39] && blocks == count && !__builtin_memcmp(p+72, id, 16);
     }
 };
-static_assert(VarStore::first + VarStore::count <= kApprovedUnixnuCount, "sdc93 bounds");
-static_assert(kApprovedUnixnuLast < 0xffffffffULL, "10-byte CDB");
 } // namespace Rothko

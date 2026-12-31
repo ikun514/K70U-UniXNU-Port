@@ -1,19 +1,37 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 #include "../Ufs/VarStore.h"
 #include <assert.h>
-using V = Rothko::VarStore;
-int main() {
+// Projected extent only. This executable has no transport or device handles.
+using Projected = Rothko::VarExtent<56798464, 123907840, 0, 512, 256U * 262144>;
+
+static uint32_t address(const uint8_t *cmd) {
+    return (uint32_t(cmd[2]) << 24) | (cmd[3] << 16) | (cmd[4] << 8) | cmd[5];
+}
+
+template<class V>
+static void check(uint32_t marker, uint32_t start, uint32_t end) {
     uint8_t cmd[10]{};
-    for (unsigned i = 0; i < V::count; ++i) {
-        unsigned n = V::count - i > 32 ? 32 : V::count - i;
-        assert(V::cdb(cmd, true, false, i, n));
-        uint32_t lba = (uint32_t(cmd[2]) << 24) | (cmd[3] << 16) | (cmd[4] << 8) | cmd[5];
-        assert(lba == kApprovedUnixnuFirst + V::first + i && cmd[8] == n);
-        assert(cmd[0] == 0x2a && cmd[1] == 8);
-        assert(!V::cdb(cmd, true, false, i, n + 1));
+    assert(end - start == V::count);
+    for (unsigned write = 0; write <= 1; ++write) {
+        assert(V::cdb(cmd, write, true, 0, 1));
+        assert(address(cmd) == marker && marker < start && cmd[8] == 1);
+        assert(!V::cdb(cmd, write, true, 0, 2));
+        assert(!V::cdb(cmd, write, true, 1, 1));
+        assert(!V::cdb(cmd, write, false, UINT64_MAX, 1));
+        assert(!V::cdb(cmd, write, false, V::count, 1));
+        assert(!V::cdb(cmd, write, false, 0, 0));
+        for (unsigned i = 0; i < V::count; ++i) {
+            const unsigned n = V::count - i > 32 ? 32 : V::count - i;
+            assert(V::cdb(cmd, write, false, i, n));
+            assert(address(cmd) == start + i && address(cmd) + n <= end);
+            assert(cmd[0] == (write ? 0x2a : 0x28) && cmd[1] == (write ? 8 : 0));
+            assert(!cmd[6] && !cmd[7] && cmd[8] == n && !cmd[9]);
+            assert(!V::cdb(cmd, write, false, i, n + 1));
+        }
     }
-    assert(!V::cdb(cmd, true, false, UINT64_MAX, 1));
-    assert(!V::cdb(cmd, true, false, V::count, 1));
-    assert(!V::cdb(cmd, true, true, 1, 1));
-    assert(V::cdb(cmd, true, true, 0, 1));
+}
+
+int main() {
+    check<Rothko::VarStore>(128364288, 128364544, 128888832);
+    check<Projected>(56798464, 56798976, 123907840);
 }

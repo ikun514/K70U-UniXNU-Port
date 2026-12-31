@@ -749,6 +749,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Host only: VarExtent encodes READ(10) and FUA WRITE(10) at every start block of the 2 GiB and projected 256 GiB volumes. The projected final LBA is 123907839, the marker is 56798464. Only the legacy extent is instantiated by the driver. Device migration remains untested.",
   "Limit APPLOOK to six records per classified path. Record PID, vnode outcome or errno and a wrapping microsecond timestamp without saving arbitrary names.",
   "LabLog holds the real crop outside user mappings and transfers 3072 bytes only into the existing guarded GPU result page. Disk layout and storage providers are unchanged.",
   "After F46ck, Android A resize.f2fs 1.16.0 shrank a private seeded 2 GiB scratch file to 1 GiB in safe mode. Both superblocks read 262144 blocks, fsck succeeded after shortening the file. Vendor ramdisk tools are distinct and untested. No live partitions resized. See docs/linux-build.md.",
