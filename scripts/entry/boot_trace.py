@@ -22,7 +22,9 @@ APP_PATHS = ("unknown", "migrators", "system-app-info", "system-app-plugin", "ls
              "migration-pref", "data-migration-pref", "app-root", "view-calculator",
              "view-calculator-info", "view-calculator-exec", "view-preferences-info",
              "ls-user-lookup", "ls-user-create", "ls-user-delete", "ls-user-rename",
-             "ls-system-lookup", "ls-system-create", "ls-system-delete", "ls-system-rename")
+             "ls-system-lookup", "ls-system-create", "ls-system-delete", "ls-system-rename",
+             "view-contacts-info", "view-contacts-exec", "view-files-info", "view-files-exec",
+             "view-mobilecal-info", "view-mobilecal-exec", "view-mobiletimer-info", "view-mobiletimer-exec")
 APP_IMAGES = ("unknown", "SpringBoard", "datamigrator", "migrationpluginwrapper",
               "datamigratorhelper", "installcoordinationd", "installd",
               "MobileInstallationHelperService", "Preferences", "Calculator", "Contacts",

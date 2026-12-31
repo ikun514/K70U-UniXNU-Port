@@ -37,7 +37,33 @@ def service_events(rows):
             yield f"{row} service={active[pid]}"
 
 
-def check(raw, migration=False, services=False, view=False, rebuild=False):
+def installer_lookups(images):
+    """Require all five Info.plist hits in one observed installd lifetime."""
+    required = {f"view-{app}-info" for app in ("calculator","contacts","files","mobilecal","mobiletimer")}
+    live = {}
+    best = set()
+    for line in images:
+        name, _, rest = line.partition(" ")
+        fields = dict(item.split("=",1) for item in rest.split())
+        pid = int(fields["pid"])
+        if name=="CHILD" or (name=="APPEXEC" and fields["error"]=="0"):
+            live.pop(pid,None)
+            if name=="APPEXEC" and fields["service"]=="installd" and pid>1:
+                live[pid] = set()
+        elif (name=="APPLOOK" and pid in live and fields.get("service")=="installd"
+              and fields["result"]=="0" and fields["path"] in required):
+            live[pid].add(fields["path"])
+            if len(live[pid])>len(best):
+                best = live[pid]
+            if best==required:
+                return f"installd pid={pid} found all five Info.plist paths"
+    raise ValueError("no single installd observed all five metadata paths, missing from best sample " +
+                     ", ".join(sorted(required-best)))
+
+
+def check(raw, migration=False, services=False, view=False, rebuild=False, installer=False):
+    if installer and not (services and view):
+        raise ValueError("--installer requires --services --view")
     if len(boot_trace.START.findall(raw)) != 1:
         raise ValueError("expected one boot")
     rows = list(boot_trace.decode(raw))
@@ -74,6 +100,8 @@ def check(raw, migration=False, services=False, view=False, rebuild=False):
         if not any(row.startswith("APPEXEC service=SpringBoard error=0 ") for row in images):
             raise ValueError("missing successful SpringBoard image control")
         action = "\n" + "\n".join(images)
+        if installer:
+            action += "\n" + installer_lookups(images)
     if migration:
         result = events.pop(-2)
         if result == "APPMIG phase=2 error=0 rollback=0":
@@ -115,9 +143,10 @@ if __name__ == "__main__":
     parser.add_argument("--services", action="store_true", help="show image activation, traps and observed exits with a SpringBoard control")
     parser.add_argument("--view", action="store_true", help="require the OS app view across Data mount")
     parser.add_argument("--rebuild", action="store_true", help="also require the cache rebuild decision")
+    parser.add_argument("--installer", action="store_true", help="require five successful Info.plist lookups by one installd")
     args = parser.parse_args()
     try:
-        print(check(args.pmsg.read_bytes(), args.migration, args.services, args.view, args.rebuild))
+        print(check(args.pmsg.read_bytes(), args.migration, args.services, args.view, args.rebuild, args.installer))
         print("Installation, registration, launch and interaction require separate evidence.")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

@@ -307,8 +307,8 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         if (!a || a > 2 || next(renameResults[a-1]) > 16) return 0;
         ticket = static_cast<unsigned>(rothkoTraceUsec());
     } else if (same(kind, "APPLOOK")) {
-        static unsigned lookups[24];
-        if (!a || a > 24 || next(lookups[a-1]) > 6) return 0;
+        static unsigned lookups[32];
+        if (!a || a > 32 || next(lookups[a-1]) > 6) return 0;
         ticket = static_cast<unsigned>(rothkoTraceUsec());
     } else if (same(kind, "APPEXEC")) {
         // Keep service and app images independent of the high volume task quota.

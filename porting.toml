@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Patch 0060 adds numeric APPLOOK observations for the four remaining bundle metadata and executable paths. It does not initiate lookups or mutate the app view. Dry application checked against the 0059 XNU tree. No device evidence yet.",
   "The optional --lab-gpu-recycle band mode schedules 24 consecutive swaps with three source slots, three readback slots and a distinct handoff per swap. Host simulation passed 14 negative paths including late guard corruption, early reuse and stale readiness. Both prior three-frame modes passed.",
   "Opt-in --lab-gpu-all-cores sets the CSF 3.6 compute endpoint limit to the 12 present cores for the band stream only. Tests checked the sparse mask, default limit 1, wide limit 12 and simultaneous versus cumulative readiness. Ready cores do not prove utilization.",
   "Opt-in --lab-gpu-band extends the --lab-gpu-over surface stream to 1220x12 per swap. Host simulation checked 29 writable XN result pages, a separate read-only code page, dispatch geometry, three retirements and eleven failure scenarios. Independent client geometry is unchanged.",
@@ -221,6 +222,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "check_staged_apps --view --services --installer requires successful Info.plist lookups for the five targets within one observed installd lifetime. Synthetic tests reject cross-process hits, failures, exec-only hits and PID reuse. Older traces cannot establish this check.",
   "The recycled stream keeps the original GPU1 payload format and extends trace budgets. check_surface --recycle requires 24 consecutive handoffs, final extract 6368, sync 24, guards and power release. Synthetic checks rejected missing retirement, wrong alpha, stale count and a late shortened copy.",
   "GLOSS identifies the first rejected GPU1 tag with a numeric reason and worker observation time. The summary labels unknown codes explicitly. No raw record data or framebuffer content is exported.",
   "check_surface --history requires three ordered MBAND records paired with checked GTILE, complete MCOMMIT, retirement and 48 damage samples. MBLIT timing is optional for older traces, but partial timing sequences fail.",
@@ -818,6 +820,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Patch 0060 adds numeric APPLOOK observations for the four remaining bundle metadata and executable paths. It does not initiate lookups or mutate the app view. Dry application checked against the 0059 XNU tree. No device evidence yet.",
   "The recycled stream keeps the original GPU1 payload format and extends trace budgets. check_surface --recycle requires 24 consecutive handoffs, final extract 6368, sync 24, guards and power release. Synthetic checks rejected missing retirement, wrong alpha, stale count and a late shortened copy.",
   "If GPU1 becomes incomplete the worker can log the first failed tag and reason in PMSG after the append lock is released. Partial captures remain unreadable. Host injection verified lock contention, unavailable log, capacity exhaustion and first-failure preservation.",
   "Full-width scanout uses aligned 64-bit pairs with separate validation of both pixels and both copies. Host tests checked independent lane corruption, pitch, padding, short final rows and unaligned input rejection. MBLIT times scanout writes plus readback separately from history repair. No speedup claimed.",
@@ -1942,6 +1945,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Patch 0060 adds numeric APPLOOK observations for the four remaining bundle metadata and executable paths. It does not initiate lookups or mutate the app view. Dry application checked against the 0059 XNU tree. No device evidence yet.",
   "The recycled stream keeps the original GPU1 payload format and extends trace budgets. check_surface --recycle requires 24 consecutive handoffs, final extract 6368, sync 24, guards and power release. Synthetic checks rejected missing retirement, wrong alpha, stale count and a late shortened copy.",
   "GLOSS identifies the first rejected GPU1 tag with a numeric reason and worker observation time. The summary labels unknown codes explicitly. No raw record data or framebuffer content is exported.",
   "check_surface --history requires three ordered MBAND records paired with checked GTILE, complete MCOMMIT, retirement and 48 damage samples. MBLIT timing is optional for older traces, but partial timing sequences fail.",
@@ -2325,6 +2329,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "check_staged_apps --view --services --installer requires successful Info.plist lookups for the five targets within one observed installd lifetime. Synthetic tests reject cross-process hits, failures, exec-only hits and PID reuse. Older traces cannot establish this check.",
   "The recycled stream keeps the original GPU1 payload format and extends trace budgets. check_surface --recycle requires 24 consecutive handoffs, final extract 6368, sync 24, guards and power release. Synthetic checks rejected missing retirement, wrong alpha, stale count and a late shortened copy.",
   "GLOSS identifies the first rejected GPU1 tag with a numeric reason and worker observation time. The summary labels unknown codes explicitly. No raw record data or framebuffer content is exported.",
   "check_surface --history requires three ordered MBAND records paired with checked GTILE, complete MCOMMIT, retirement and 48 damage samples. MBLIT timing is optional for older traces, but partial timing sequences fail.",

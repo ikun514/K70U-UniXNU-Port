@@ -51,6 +51,22 @@ class Staging(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check(capture([("APPLIVE", 127 ^ (1 << bit), 0, 0)], before=[bind]), view=True)
 
+    def test_installer(self):
+        def verify(rows):
+            raw = capture([("APPLIVE",127,0,0),("APPEXEC",1,0,30)] + rows,
+                          before=[("APPVIEW",5,0,0)])
+            return check(raw,services=True,view=True,installer=True)
+        start = ("APPEXEC",6,0,287)
+        hits = [("APPLOOK",i,287,0) for i in (14,25,27,29,31)]
+        self.assertIn("installd pid=287 found all five", verify([start]+hits))
+        for middle in ([], [("APPLOOK",31,288,0)], [("APPLOOK",31,287,2)],
+                       [("APPLOOK",32,287,0)], [("CHILD",287,0,0),start,hits[-1]],
+                       [("APPEXEC",14,0,287),hits[-1]]):
+            with self.assertRaises(ValueError):
+                verify([start]+hits[:-1]+middle)
+        with self.assertRaises(ValueError):
+            verify(hits+[start])
+
     def test_migration(self):
         request = ("APPMIG", 2, 0, 0)
         self.assertIn("requested migration", check(capture(REUSED+[request]), True))
@@ -67,7 +83,7 @@ class Staging(unittest.TestCase):
         event = capture(base + [control, ("APPLOOK", 3, 126, 2)])
         self.assertIn("path=system-app-plugin pid=126 result=2", check(event, True, True))
         with self.assertRaises(ValueError):
-            check(capture(base + [control, ("APPLOOK", 25, 126, 0)]), True, True)
+            check(capture(base + [control, ("APPLOOK", 33, 126, 0)]), True, True)
         self.assertIn("skipped request", report)
         self.assertIn("service=installd error=2 pid=111", report)
         for records in ([], [("APPEXEC", 1, 5, 30)], [control, ("APPEXEC", 16, 0, 101)]):

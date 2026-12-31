@@ -1,0 +1,18 @@
+diff --git a/bsd/vfs/vfs_lookup.c b/bsd/vfs/vfs_lookup.c
+--- a/bsd/vfs/vfs_lookup.c
++++ b/bsd/vfs/vfs_lookup.c
+@@ -512,6 +512,14 @@
+ 			else if (!strcmp(path, "/Calculator.app/Info.plist")) app_path = 14;
+ 			else if (!strcmp(path, "/Calculator.app/Calculator")) app_path = 15;
+ 			else if (!strcmp(path, "/Preferences.app/Info.plist")) app_path = 16;
++			else if (!strcmp(path, "/Contacts.app/Info.plist")) app_path = 25;
++			else if (!strcmp(path, "/Contacts.app/Contacts")) app_path = 26;
++			else if (!strcmp(path, "/Files.app/Info.plist")) app_path = 27;
++			else if (!strcmp(path, "/Files.app/Files")) app_path = 28;
++			else if (!strcmp(path, "/MobileCal.app/Info.plist")) app_path = 29;
++			else if (!strcmp(path, "/MobileCal.app/MobileCal")) app_path = 30;
++			else if (!strcmp(path, "/MobileTimer.app/Info.plist")) app_path = 31;
++			else if (!strcmp(path, "/MobileTimer.app/MobileTimer")) app_path = 32;
+ 		}
+ 	}
+ #endif

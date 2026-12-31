@@ -351,7 +351,8 @@ int main() {
     rothkoTrace35("LSRENAME",3,120,0);
     for (unsigned i=0; i<8; ++i) rothkoTrace35("APPLOOK",24,120,0);
     rothkoTrace35("APPLOOK",17,120,2);
-    rothkoTrace35("APPLOOK",25,120,0);
+    for (unsigned i=25; i<=32; ++i) rothkoTrace35("APPLOOK",i,120,0);
+    rothkoTrace35("APPLOOK",33,120,0);
     rothkoTrace35("APPTRAP", 29, 0x190000120, 0x191112220);
     rothkoTrace35("APPESR", 29, 1, 0xf2000001);
     rothkoTrace35("APPSTACK", 29, 1, 0);
@@ -742,6 +743,10 @@ def run(compiler):
         assert "FTSEND event=0 result=0 presented=81 us32=1234" in reduced
         assert "MTOUCH sequence=82 sample=1 pulse=3 down_us=1234 entry_delta_us=123 end_delta_us=8234" in reduced
         for trace in (lines, reduced):
+            for app in ("contacts","files","mobilecal","mobiletimer"):
+                for leaf in ("info","exec"):
+                    assert sum(row.startswith(f"APPLOOK path=view-{app}-{leaf} pid=120 result=0 ")
+                               for row in trace) == 1
             assert sum(row.startswith("APPLOOK path=ls-system-rename pid=120 result=0 ") for row in trace) == 6
             assert sum(row.startswith("APPLOOK path=ls-user-lookup pid=120 result=2 ") for row in trace) == 1
             assert sum(row.startswith("APPEXEC service=lsd error=0 pid=120 ") for row in trace) == 1
