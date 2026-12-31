@@ -6,18 +6,23 @@
 // keeps the original IOSurface read-only and owns both copies until submit.
 namespace RothkoTile {
 constexpr unsigned width = 32, height = 24, pairs = width*height/2;
-constexpr unsigned zoom = 4, left = 64, top = 256, area = width*height*zoom*zoom;
+#if defined(ROTHKO_LAB_GPU_SURFACE)
+constexpr unsigned zoom = 1, left = 0, top = 0;
+#else
+constexpr unsigned zoom = 4, left = 64, top = 256;
+#endif
+constexpr unsigned area = width*height*zoom*zoom;
 
 struct Target {
     volatile uint32_t *data;
-    unsigned bytes, stride;
+    unsigned bytes, stride, originX = left, originY = top;
     bool fits() const {
         return data && !(uintptr_t(data) & 3) && !(stride & 3) &&
-               stride >= (left+width*zoom)*4 &&
-               uint64_t(top+height*zoom)*stride <= bytes;
+               stride && uint64_t(originX)+width*zoom <= stride/4 &&
+               uint64_t(originY)+height*zoom <= bytes/stride;
     }
     volatile uint32_t &at(unsigned x, unsigned y) const {
-        return data[(top+y)*(stride/4)+left+x];
+        return data[(originY+y)*(stride/4)+originX+x];
     }
 };
 

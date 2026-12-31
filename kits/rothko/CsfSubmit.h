@@ -160,6 +160,9 @@ struct Submit {
         if (phase != extracted || !terminated || sync != 1 || value != Compute::expected) return;
         if (job.offscreen) {
             using C = Compute;
+#if defined(ROTHKO_LAB_GPU_SURFACE)
+            if (!job.surface.published()) return;
+#endif
             rows = guards = 0;
             for (unsigned y = 0; y < C::height; ++y) {
                 const unsigned row = job.resultOff+C::offset(y,0);
@@ -169,8 +172,8 @@ struct Submit {
                 for (unsigned p = 0; p < C::pairs; ++p) {
                     const auto pair = b.read64(row+p*8);
                     pixels[y*C::pairs+p] = pair;
-                    if (uint32_t(pair) != C::pixel(2*p,y) ||
-                        uint32_t(pair >> 32) != C::pixel(2*p+1,y)) match = false;
+                    if (uint32_t(pair) != job.expectedPixel(2*p,y) ||
+                        uint32_t(pair >> 32) != job.expectedPixel(2*p+1,y)) match = false;
                 }
                 if (match) rows |= 1u << y;
             }

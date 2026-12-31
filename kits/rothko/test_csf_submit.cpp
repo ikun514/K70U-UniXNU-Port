@@ -103,6 +103,12 @@ int main() {
         bus.put(S::in, 256);
         bus.put(S::out, 256);
         C job{};
+#if defined(ROTHKO_LAB_GPU_SURFACE)
+        for (unsigned y=0; y<C::height; ++y)
+            for (unsigned x=0; x<C::width; ++x)
+                job.surface.pixels[y*C::width+x] = C::background(x,y);
+        job.surface.ready = 1;
+#endif
         job.resultOff = 65536;
         job.offscreen = i >= 8;
         job.insert = i == 12 ? 168 : job.end();

@@ -11,6 +11,7 @@ int main() {
     assert(Capture::code("GSCAN") == 13 && Capture::code("GFIRST") == 14);
     assert(Capture::code("GFENCE") == 15);
     assert(Capture::code("GAPPEND") == 16);
+    assert(Capture::code("GSOURCE") == 17 && Capture::code("GBLEND") == 18);
     Capture c{};
     alignas(4) uint8_t out[sizeof(c.data)]{};
     c.record("APPFAULT", 1, 2, 3, 4, checksum);

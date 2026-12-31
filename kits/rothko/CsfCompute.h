@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 #pragma once
 #include "CsfArena.h"
+#if defined(ROTHKO_LAB_GPU_SURFACE)
+#if !defined(ROTHKO_LAB_GPU_BLEND)
+#error "Surface input requires the reviewed blend"
+#endif
+#include "SurfaceTile.h"
+#endif
 #if defined(ROTHKO_LAB_GPU_BLEND)
 #if !defined(ROTHKO_LAB_GPU_PAIR)
 #error "The blend requires a paired AIR submission"
@@ -79,6 +85,30 @@ struct Compute {
                   tileStart+imageBytes < (scale == 2 ? uniformBase : 65536) &&
                   (!tileStart || (basicBytes <= tileStart && !(tileStart % 256))),
                   "fixed gradient fits the existing mappings");
+#if defined(ROTHKO_LAB_GPU_SURFACE)
+    static_assert(width == RothkoTile::SurfaceTile::w && height == RothkoTile::SurfaceTile::h);
+    RothkoTile::SurfaceTile surface{};
+    bool bindSurface(uint8_t *cpu, unsigned size) const {
+        if (!surface.published() || !cpu || (uintptr_t(cpu) & 7) || !paired() ||
+            (resultOff & 4095) || !resultOff || resultOff > size || size-resultOff < 4096) return false;
+        auto *out = reinterpret_cast<uint64_t *>(cpu + resultOff);
+        for (unsigned y=0; y<height; ++y) {
+            if (out[(offset(y,0)-8)/8] != guard || out[offset(y,pairs)/8] != guard) return false;
+            for (unsigned p=0; p<pairs; ++p)
+                if (out[offset(y,p)/8]) return false;
+        }
+        for (unsigned y=0; y<height; ++y)
+            __builtin_memcpy(cpu + resultOff + offset(y,0), surface.pixels + y*width, width*4);
+        return true;
+    }
+#endif
+    uint32_t expectedPixel(unsigned x, unsigned y) const {
+#if defined(ROTHKO_LAB_GPU_SURFACE)
+        return surface.expected(x,y);
+#else
+        return pixel(x,y);
+#endif
+    }
     bool offscreen = false;
     unsigned insert = 0;
     bool paired() const { return tileStart && offscreen; }
@@ -166,7 +196,7 @@ struct Compute {
                 out[offset(y,pairs)/8] = guard;
                 for (unsigned p = 0; p < pairs; ++p) {
                     if (out[offset(y,p)/8]) return false;
-#if defined(ROTHKO_LAB_GPU_BLEND)
+#if defined(ROTHKO_LAB_GPU_BLEND) && !defined(ROTHKO_LAB_GPU_SURFACE)
                     out[offset(y,p)/8] = background(2*p,y) | (uint64_t(background(2*p+1,y)) << 32);
 #endif
                 }

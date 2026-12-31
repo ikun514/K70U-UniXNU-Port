@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Require the tested paired blend profile before enabling --lab-gpu-surface. Keep the 120 second automatic return and existing power release checks.",
   "--lab-gpu-blend requires the existing paired AIR and release profile. The original write-only AIR shader remains the default for --lab-gpu-pair.",
   "Replayed 103 pinned baseline and 51 device patches in order against ac9718fb. The uint64_t capacity declaration survived replay. Development boot tracing observes fixed service image paths only.",
   "The 0010 kern_exec declaration matches the widened uint64_t capacity query so multiples of 4 GiB cannot test as zero. No new device configuration is enabled.",
@@ -204,6 +205,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Boot log decoding distinguishes raw synthetic samples from count-only GSOURCE and GBLEND records. This mode reuses the reviewed F46cl shader.",
   "The optional final-frame capture runs on the host. It does not change the boot firmware, device preview format or default sample limit.",
   "check_offscreen --blend requires paired AIR events and distinguishes all rows from the former write-only gradient. GPU firmware and queue layout are unchanged.",
   "APPEXEC maps eight numeric IDs to matching executable paths checked in the 24B156 OS volume. SystemAppMigrator is a plugin, not an independent process.",
@@ -745,6 +747,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "LabLog holds the real crop outside user mappings and transfers 3072 bytes only into the existing guarded GPU result page. Disk layout and storage providers are unchanged.",
   "After F46ck, Android A resize.f2fs 1.16.0 shrank a private seeded 2 GiB scratch file to 1 GiB in safe mode. Both superblocks read 262144 blocks, fsck succeeded after shortening the file. Vendor ramdisk tools are distinct and untested. No live partitions resized. See docs/linux-build.md.",
   "The optional GPU blend uses only the existing 4 KiB result page and a fixed build-time header. No new UFS payload or Data write path.",
   "APPEXEC has a separate quota of eight events per fixed image to avoid losing installation diagnostics to general task traffic. The existing migration preference and trigger remain untouched by 0051.",
@@ -1144,6 +1147,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "The display thread publishes one copied crop and never lends its IOSurface pointer to the worker. The ordinary copy continues. Only an unchanged source region can consume the verified tile after GPU shutdown and acknowledgment. Compare both pitches at 1:1 and require a complete DSI pulse.",
   "The optional AIR blend preloads a two-color BGRA checkerboard in the existing guarded tile before AS0 publication. Host tests check each source channel and independent truncated average. Scanout still displays a one-shot probe.",
   "The late stream still uses the same fixed AIR tile, distinct markers and one retired IOSurface swap. A failed append cannot release a tile to scanout.",
   "The default N12 copy now loads each BGRA burst once for both strides and samples RGB from those words. Only DSI outcome 3 can retire an AIR tile. The historical display A/B instrumentation retains its original comparison. Full frame host and Android ARM64 buffer tests passed. Device memory throughput awaits XNU.",
@@ -1502,6 +1506,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "The optional --lab-gpu-surface path copies a nonuniform 32 by 24 opaque crop before GPU activation. A single worker loads the guarded result page before AS0 publication. Check every output with independent bytewise arithmetic and suppress GPIXEL. Host checks include mutation rejection and actual paired dispatch emulation. Device result pending.",
   "Optional --lab-gpu-blend uses a reviewed 512-byte Valhall read/write program, one 64-bit load/store per pair of opaque pixels. LLVM 14 matches all 768 channel averages and guards on an oversized grid. The pinned Mesa requires invalidating dominance after SSBO bounds lowering inserts a load phi. F46cl verified this fixed blend on device.",
   "--lab-gpu-pair now holds the 224-byte AIR stream in CPU memory until the first SYNC_ADD is visible. Require a blank ring tail, write at byte 256, clean to PoC and reread the 28 words before advancing INSERT. Host models include failed publication and duplicate append.",
   "The paired submission now requires the CPU to observe unit SYNC_ADD at offset 0x148 before the second INSERT. A stalled, non-unit or regressing first result terminates the group without submitting the tile. Host model covers 26 cases. Hardware visibility while the group is active remains unverified.",
@@ -1592,6 +1597,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "GSOURCE and GBLEND carry sequence, counts and masks only. The optional live blend emits no GPIXEL payload over GPU1 or pmsg. The separate opt-in preview still reads the source surface.",
   "The settled preview option uses existing WinUSB status and screen operations with no device protocol changes.",
   "Append GAPPEND as GPU1 tag 16. Code 15 remains the original GFENCE observation.",
   "GPU1 appends GFENCE as code 15, retaining codes 1 through 14 for older captures.",
@@ -1692,6 +1698,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Stage SurfaceTile.h only in the opt-in surface experiment. No additional firmware, shader or APFS extent is required.",
   "Only host watch scheduling changes with --settled. Captures remain private and outside boot artifacts.",
   "Stage CsfBlend.h only in the dedicated blend profile. metal/emit.py --blend accepts only the reviewed SHA-256 891dbf924ef76dd21307a9d6a54cc03dd7014073d169b6600fe6c6b32865a269.",
   "The device series and resolver include 0051 after the migration hook. The application service trace changes no userspace payloads.",
@@ -2033,6 +2040,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "scripts/entry/check_surface.py verifies source, CS0, device-side match masks, 1:1 scanout, power and optional USB agreement. test_surface.py rejects wrong sequence IDs, missing pixels, old raw captures and invalid fences.",
   "F46cl reached frame 198 after the last scheduled preview at 179. usb_debug.py watch --settled saves a changed frame once after two equal status samples, including beyond the last target. test_preview_schedule.py checks busy retries, newer screen replies and opt-in behavior.",
   "test_offscreen.py rejects a plain gradient in blend mode and vice versa. The WinUSB comparison and replay checks propagate the selected reference.",
   "check_staged_apps.py --migration --services requires a successful SpringBoard image control and reports bounded image activation results. This does not prove execution of migration plugins. test_staged_apps.py rejects missing controls and invalid IDs.",

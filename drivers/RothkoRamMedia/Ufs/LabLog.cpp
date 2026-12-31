@@ -49,6 +49,11 @@ static Rothko::GpuCapture gpuCapture{};
 static_assert(RothkoCsf::Compute::width == RothkoTile::width &&
               RothkoCsf::Compute::height == RothkoTile::height, "tile geometry");
 static unsigned tileReady;
+#if defined(ROTHKO_LAB_GPU_SURFACE)
+static bool surfaceBound, surfaceVerified;
+void rothkoOfferSurface(const void *, uint64_t, uint64_t, unsigned);
+const uint64_t *rothkoTakeSurface(const void *, uint64_t, uint64_t, unsigned &, unsigned &);
+#endif
 #if defined(ROTHKO_LAB_GPU_RELEASE)
 static unsigned tileRetired;
 static bool resetAcknowledged;
@@ -406,7 +411,11 @@ struct McuBus {
         mcuMark(64, resetAcknowledged);
 #endif
         if (csfSubmit.phase == RothkoCsf::Submit::completed && csfJob.offscreen && drain.clean())
+#if defined(ROTHKO_LAB_GPU_SURFACE)
+            surfaceVerified = true;
+#else
             __atomic_store_n(&tileReady, 1u, __ATOMIC_RELEASE);
+#endif
 #endif
     }
     bool run() {
@@ -448,12 +457,17 @@ struct McuBus {
 #endif
         rothkoTrace35("GQUEUE", csfSubmit.extract, csfSubmit.terminated, csfSubmit.phase);
         rothkoTrace35("GRESULT", csfSubmit.value, csfSubmit.count, csfSubmit.guards);
+#if defined(ROTHKO_LAB_GPU_SURFACE)
+        // Never log source pixels, computed colors or coordinates.
+        rothkoTrace35("GBLEND", csfJob.surface.frame, csfSubmit.rows, csfSubmit.guards);
+#else
         // Record only the fixed, validated target after HALT and cache clean.
         if (csfSubmit.phase == RothkoCsf::Submit::completed) {
             using C = RothkoCsf::Compute;
             for (unsigned i = 0; i < C::height*C::pairs; i += 2)
                 rothkoTrace35("GPIXEL", i, csfSubmit.pixels[i], csfSubmit.pixels[i+1]);
         }
+#endif
 #endif
 #endif
         return true;
@@ -1123,7 +1137,21 @@ static void ecmWorker(void *, wait_result_t)
         if (gpuBus.exchange.phase == G::Phase::waiting)
             gpuBus.exchange.poll(gpuBus, start, 100000);
 #if defined(ROTHKO_LAB_GPU_ID)
+#if defined(ROTHKO_LAB_GPU_SURFACE)
+        // Bind once, before powering the GPU. The display never maps this arena.
+        if (!surfaceBound && csfMemory && csfResult[0] == 5 && csfJob.surface.published() &&
+            gpuTrial.state == Rothko::GpuIdTrial::idle && timedPilot() &&
+            start-begin >= 60000000 && start-begin < 140000000) {
+            auto *cpu = static_cast<uint8_t *>(csfMemory->getBytesNoCopy());
+            surfaceBound = csfJob.bindSurface(cpu, csfResult[1]);
+            if (surfaceBound) cleanToPoc(cpu + csfJob.resultOff, 4096);
+            rothkoTrace35("GSOURCE", csfJob.surface.frame, csfJob.surface.visible, surfaceBound);
+            if (!surfaceBound) gpuTrial.state = Rothko::GpuIdTrial::refused;
+        }
+        if (surfaceBound && gpuBus.attempted) {
+#else
         if (start-begin >= 60000000 && gpuBus.attempted) {
+#endif
 #if defined(ROTHKO_LAB_MCU)
             const auto prev = gpuTrial.state;
 #endif
@@ -1174,6 +1202,10 @@ static void ecmWorker(void *, wait_result_t)
 #endif
                 if (gpuBus.shared)
                     rothkoTrace35("GREF", step, gpuBus.shared[0x1c/4], gpuBus.shared[0x2c/4]);
+#if defined(ROTHKO_LAB_GPU_SURFACE)
+                if (step == 40 && surfaceVerified && resetAcknowledged)
+                    __atomic_store_n(&tileReady, 1u, __ATOMIC_RELEASE);
+#endif
                 if (gpuTrial.state == Rothko::GpuIdTrial::waitIdle) {
                     // Sample the mailbox from the always-on GPUEB side only.
                     // Never dereference the GPU after the idle request.
@@ -1501,6 +1533,23 @@ static void rothkoLastCall(uint32_t ticket, uint32_t code, uint32_t error)
 #endif
 
 #include "BootTrace.cpp"
+
+#if defined(ROTHKO_LAB_GPU_SURFACE)
+void rothkoOfferSurface(const void *p, uint64_t bytes, uint64_t stride, unsigned seq)
+{
+    csfJob.surface.offer(p, bytes, stride, seq);
+}
+
+const uint64_t *rothkoTakeSurface(const void *p, uint64_t bytes, uint64_t stride,
+                                  unsigned &x, unsigned &y)
+{
+    if (!__atomic_load_n(&tileReady, __ATOMIC_ACQUIRE) ||
+        !csfJob.surface.matches(p, bytes, stride)) return nullptr;
+    x = csfJob.surface.left;
+    y = csfJob.surface.top;
+    return rothkoTakeTile();
+}
+#endif
 
 #if defined(ROTHKO_LAB_GPU_TILE)
 const uint64_t *rothkoTakeTile()

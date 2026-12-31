@@ -148,7 +148,7 @@ static void walk(const Layout &layout, const uint8_t *blob, unsigned size) {
         assert(output[(0x200+(y+1)*Compute::stride-8)/8] == Compute::guard);
         for (unsigned p = 0; p < Compute::pairs; ++p) {
 #if defined(ROTHKO_LAB_GPU_AIR)
-#if defined(ROTHKO_LAB_GPU_BLEND)
+#if defined(ROTHKO_LAB_GPU_BLEND) && !defined(ROTHKO_LAB_GPU_SURFACE)
             const uint64_t bg = ((p/2 ^ y/4) & 1) ? 0xffd9411fffd9411fULL : 0xff189aceff189aceULL;
             assert(output[(0x208+144*y+8*p)/8] == bg);
             for (unsigned x = 2*p; x < 2*p+2; ++x) {

@@ -17,7 +17,12 @@ extern "C" uint64_t rothkoLaunchdTime();
 #endif
 #if defined(ROTHKO_LAB_GPU_TILE)
 #include "ScanoutTile.h"
+#if defined(ROTHKO_LAB_GPU_SURFACE)
+void rothkoOfferSurface(const void *, uint64_t, uint64_t, unsigned);
+const uint64_t *rothkoTakeSurface(const void *, uint64_t, uint64_t, unsigned &, unsigned &);
+#else
 const uint64_t *rothkoTakeTile();
+#endif
 #endif
 extern "C" bool rothkoSampleCommit(unsigned);
 #define ROTHKO_SCANOUT 1
@@ -323,6 +328,9 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
     uint64_t start = 0, first = 0, secondDone = 0, counted = 0, checked = 0, submitted = 0;
 #endif
     bool copied = firmwareHandoff(live);
+#if defined(ROTHKO_LAB_GPU_SURFACE)
+    if (copied && sample) rothkoOfferSurface(source, length, stride, sequence+1);
+#endif
 #if defined(ROTHKO_DISPLAY_AB)
     start = rothkoLaunchdTime();
     if (copied) copied = native_legacy_copy_pixels(primaryPixels, bytes, pitch,
@@ -373,10 +381,15 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
 #endif
 #if defined(ROTHKO_LAB_GPU_TILE)
         if (sample && ink) {
+            unsigned x = RothkoTile::left, y = RothkoTile::top;
+#if defined(ROTHKO_LAB_GPU_SURFACE)
+            if (const auto *pixels = rothkoTakeSurface(source, length, stride, x, y)) {
+#else
             if (const auto *pixels = rothkoTakeTile()) {
+#endif
                 unsigned a, b;
                 const bool matches = RothkoTile::composite(live, pixels,
-                    {primaryPixels, bytes, pitch}, {packedPixels, secondBytes, packed}, a, b);
+                    {primaryPixels, bytes, pitch, x, y}, {packedPixels, secondBytes, packed, x, y}, a, b);
                 rothkoTrace35("GTILE", sequence+1, a, b);
                 if (matches) tile = sequence+1;
                 else {
