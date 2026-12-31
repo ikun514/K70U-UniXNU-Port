@@ -215,7 +215,9 @@ inline unsigned nonblack(uint64_t pair)
 // Use a fixed width for both the main loop and short tail. For adjacent
 // sampled frames the cached count covers the old pixels in unchanged blocks.
 template<unsigned n, bool sample, bool differential>
-inline void copyBurst(volatile uint64_t *p, volatile uint64_t *q, const uint8_t *line,
+// Keep the unchanged-block path inside the row loop. Outlining this
+// helper can spill callee-saved registers for every 64-byte comparison.
+__attribute__((always_inline)) inline void copyBurst(volatile uint64_t *p, volatile uint64_t *q, const uint8_t *line,
                       LayerHistory *history, unsigned offset, bool compare, bool reuse,
                       unsigned &total)
 {

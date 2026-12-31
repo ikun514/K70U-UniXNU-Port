@@ -802,6 +802,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Host panel test compiled at -O2 with assertions retained. Both layer pitches, padding, history invalidation and dirty copy accounting passed after inlining.",
   "Added a read-only APFS check for the standalone diagnostic. Require the expected parent, one regular file, root ownership, mode 0755 and the pinned digest. Twelve varstore tests passed.",
   "Synthetic service tests reject a missing, wrong or failed program activation and inconsistent GPU1 evidence.",
   "Install the pinned owner diagnostic as a separate file under ngpu. The target was absent at xid 14448. No new union mount or launch job.",
@@ -1248,6 +1249,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Force the 64-byte and 16-byte differential copy helpers inline. A standalone Zig 0.14 arm64 iOS -O2 sample with general registers and vectorization disabled removed both per-block call sites. Measure on the next image. F46cw predates the change.",
   "The optional client capture comparison retains CPU display tickets when matching the independent GPU and display stream.",
   "An optional standalone owner client can exercise the fixed offscreen service. No new display queue, driver mapping or GPU permission.",
   "The reusable C client separates submit, single status poll and take. The standalone diagnostic keeps its own timeout and comparison. The application can schedule polls outside the UI thread.",
