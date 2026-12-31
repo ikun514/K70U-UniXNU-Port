@@ -25,7 +25,9 @@ struct SurfaceTile {
         constexpr unsigned steps = 3;
 #endif
         if (step>=steps || bool(previous)!=bool(step)) return false;
-        const unsigned alpha = 96+(step<2 ? step : 2)*64;
+        // Give each recycled foreground a different alpha even for static
+        // crops. readImage checks the preserved plane, including black pixels.
+        const unsigned alpha = step < 2 ? 96 + step*64 : 224 + (step-2);
         for (unsigned i=0; i<count; ++i) {
             layers.pixels[i] = previous ? previous->pixels[i] : 0xff000000;
             unsigned fg = alpha<<24;

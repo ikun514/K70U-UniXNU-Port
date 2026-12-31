@@ -6,7 +6,7 @@ from pathlib import Path
 from check_offscreen import START, GPU_TAGS, check_fence, check_power, decode, timing
 
 
-def stream_range(events, over=False, band=False, count=3):
+def stream_range(events, over=False, band=False, count=3, ramp=False):
     size = 14640 if band else 384 if over else 768
     names = [name for name, _ in events]
     if count==24 and ("GCORES" not in names or "GWORK" not in names):
@@ -36,7 +36,7 @@ def stream_range(events, over=False, band=False, count=3):
         for i in range(count):
             blend, layer, wait = (data for _, data in stages[3*i:3*i+3])
             if (layer["sequence"] != blend["sequence"] or wait["sequence"] != layer["sequence"]
-                    or layer["alpha"] != 96+64*min(i,2) or not 0 <= layer["changed"] <= size
+                    or layer["alpha"] != (222+i if ramp and i>=3 else 96+64*min(i,2)) or not 0 <= layer["changed"] <= size
                     or (not i and not layer["changed"])):
                 raise ValueError("invalid source-over opacity or changed pixel count")
     elif "GOVER" in names:
@@ -79,7 +79,9 @@ def stream_range(events, over=False, band=False, count=3):
     return first, first+count-1
 
 
-def records(raw, stream=False, over=False, band=False, recycle=False):
+def records(raw, stream=False, over=False, band=False, recycle=False, ramp=False):
+    if ramp and not recycle:
+        raise ValueError("--ramp requires --recycle")
     if recycle and not band:
         raise ValueError("--recycle requires --band")
     count = 24 if recycle else 3
@@ -98,7 +100,7 @@ def records(raw, stream=False, over=False, band=False, recycle=False):
     events = [(line.split()[0], {k: int(v, 0) for k,v in (item.split("=") for item in line.split()[1:])})
               for line in selected]
     if stream:
-        return selected, *stream_range(events, over, band, count)
+        return selected, *stream_range(events, over, band, count, ramp)
     names = [name for name, _ in events]
     if "GWORK" in names or "GSTREAM" in names or "GSTEP" in names or "GOVER" in names:
         raise ValueError("use --stream for multi-frame captures")
@@ -178,6 +180,7 @@ def main():
     parser.add_argument("capture", type=Path)
     parser.add_argument("--match-usb", type=Path)
     parser.add_argument("--recycle", action="store_true", help="require 24 consecutive band swaps")
+    parser.add_argument("--ramp", action="store_true", help="require unique foreground alpha on recycled swaps")
     parser.add_argument("--stream", action="store_true", help="require all swaps on one CSG")
     parser.add_argument("--band", action="store_true", help="require 1220x12 output on each swap")
     parser.add_argument("--over", action="store_true", help="verify a premultiplied crossfade")
@@ -186,7 +189,7 @@ def main():
     parser.add_argument("--work", action="store_true", help="require all timed dispatches")
     args = parser.parse_args()
     raw = args.capture.read_bytes()
-    rows, src, dst = records(raw, args.stream, args.over, args.band, args.recycle)
+    rows, src, dst = records(raw, args.stream, args.over, args.band, args.recycle, args.ramp)
     if args.core_limit and (not args.band or not any(
             line.startswith(f"GCORES limit={args.core_limit} ") for line in rows)):
         raise ValueError("missing or different compute core request")
@@ -201,7 +204,7 @@ def main():
         usb = args.match_usb.read_bytes()
         if raw.startswith(b"GPU1") or not usb.startswith(b"GPU1"):
             raise ValueError("expected pmsg and USB")
-        other, _, _ = records(usb, args.stream, args.over, args.band, args.recycle)
+        other, _, _ = records(usb, args.stream, args.over, args.band, args.recycle, args.ramp)
         if other[-1] != "GREF step=34 power=0 active=0" or rows[:len(other)] != other:
             raise ValueError("USB prefix differs or lacks power release")
         print(f"All {len(other)} GPU and display events through POWER_OFF match USB")

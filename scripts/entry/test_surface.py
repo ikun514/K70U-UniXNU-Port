@@ -56,6 +56,17 @@ class SurfaceTest(unittest.TestCase):
         def check(items):
             return records(usb(items), True, True, True, True)[1:]
         self.assertEqual(check(rows),(1,24))
+        ramp = [(tag,i,i+221 if tag=="GOVER" and i>3 else a,b) for tag,i,a,b in rows]
+        def fresh(items):
+            return records(usb(items), True, True, True, True, ramp=True)[1:]
+        self.assertEqual(fresh(ramp),(1,24))
+        with self.assertRaises(ValueError):
+            check(ramp)
+        with self.assertRaises(ValueError):
+            fresh(rows)
+        for i in (4,17,24):
+            with self.assertRaises(ValueError):
+                fresh([(tag,n,a-1 if tag=="GOVER" and n==i else a,b) for tag,n,a,b in ramp])
         with self.assertRaises(ValueError):
             records(usb(rows),True,True,True)
         for key in (("GSCAN",4),("GWORK",15),("GCORES",12),("GBLEND",24)):

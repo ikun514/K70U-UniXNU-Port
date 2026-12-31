@@ -131,6 +131,15 @@ struct Bus {
                 memcpy(p,&v,4);
             }
         }
+#if defined(ROTHKO_LAB_GPU_RECYCLE)
+        // Only the alpha byte of a black foreground pixel is stale.
+        // The visible output and the sync count remain correct.
+        if (test==15 && n==4) {
+            auto *p=memory+job.resultOff+C::offset(Tile::h,0);
+            assert(p[3]==225);
+            p[3]=224;
+        }
+#endif
         if (test==14 && n==C::frames) store(C::offset(23,C::pairs),0);
         if (test==7 && n==2) store(0x200,0);
         if (test==9 && n==2) store(C::offset(23,C::pairs-1),0);
@@ -167,7 +176,7 @@ struct Bus {
 #if defined(ROTHKO_LAB_GPU_OVER)
         const unsigned center=Tile::h/2*C::width+16;
         assert(tile.input()[center]==(0xff000000u|i*0x123456u));
-        assert((tile.input()[center+Tile::count]>>24)==96+(i<2 ? i : 2)*64);
+        assert((tile.input()[center+Tile::count]>>24)==(i<3 ? 96+i*64 : 222+i));
         assert(tile.expected(16,Tile::h/2)!=tile.input()[center]);
 #endif
     }
@@ -223,7 +232,7 @@ int main() {
         memset(frame,0,sizeof(frame));
     }
 #endif
-    constexpr unsigned failures=C::frames>3 ? 14 : 11;
+    constexpr unsigned failures=C::frames>3 ? 15 : 11;
     static_assert(C::slots==3);
     for (unsigned test=0;test<=failures;++test) {
         auto storage = std::make_unique<Bus>();

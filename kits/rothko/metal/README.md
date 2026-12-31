@@ -284,11 +284,15 @@ Add --lab-gpu-recycle to the band profile for 24 consecutive swaps.
 Keep the admission image in slot zero and alternate slots one and two
 for the remaining 23. Each dispatch needs a new offered signal, a checked
 readback and a display retirement. The command offsets never wrap.
-The first three alpha values are 96, 160 and 224. Hold 224 for the
-remaining frames. The entire run has a four-second limit.
+The first three alpha values are 96, 160 and 224. Increase by one on
+each subsequent swap through 245. The device checks the entire preserved
+foreground, so an old foreground is distinguishable even on black input.
+This does not prove a visible change or a shader write on identical RGB.
+The entire run has a four-second limit. Omit `--ramp` only for F46cz,
+which held alpha at 224 after the third swap.
 
 ~~~sh
-python scripts/entry/check_surface.py PMSG --stream --over --band --recycle --core-limit 12 --work --history --match-usb GPU1
+python scripts/entry/check_surface.py PMSG --stream --over --band --recycle --ramp --core-limit 12 --work --history --match-usb GPU1
 ~~~
 
 This checks 24 distinct retirements and all 48 startup commits. The last
