@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
 #define BIND(ret, name, sig)                                              \
@@ -75,11 +76,13 @@ static int run_hw_submit(
     kern_return_t (*unmap64)(mach_port_t, uint32_t, mach_port_t, mach_vm_address_t),
     mach_port_t conn, uint64_t group_id,
     uint64_t base_va, uint64_t expected_marker, uint64_t expected_fence, int pass_idx,
-    int use_over, uint32_t fg_alpha) {
+    int use_over, uint32_t fg_alpha, int use_import) {
     const uint64_t kStreamVa = base_va;
     const uint64_t kShaderVa = base_va + 0x1000ULL;
     const uint64_t kResultVa = base_va + 0x2000ULL;
     const uint64_t vas[3] = { kStreamVa, kShaderVa, kResultVa };
+    const uint64_t bo_sizes[3] = { 4096ULL, 4096ULL, use_import ? 8192ULL : 4096ULL };
+    const uint32_t tile_off = use_import ? 0x1200U : 0x200U;
     const uint32_t vm_flags[3] = {
         ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE,
         ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_EXEC | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE,
@@ -88,33 +91,55 @@ static int run_hw_submit(
     RothkoMaliAbiBoAllocReply bos[3];
     RothkoMaliAbiBoCpuMapReply maps[3];
     mach_vm_address_t uvas[3] = { 0, 0, 0 };
+    void *imported_ptr = MAP_FAILED;
     memset(bos, 0, sizeof(bos));
     memset(maps, 0, sizeof(maps));
 
     int rc = 0;
     for (int i = 0; i < 3; ++i) {
-        RothkoMaliAbiBoAlloc ba = { 4096ULL, ROTHKO_MALI_BO_FLAG_WRITE_COMBINE | ROTHKO_MALI_BO_FLAG_CONTIGUOUS, 12U };
         size_t out_sz = sizeof(bos[i]);
-        if (call(conn, ROTHKO_MALI_METHOD_BO_ALLOC, &ba, sizeof(ba), &bos[i], &out_sz) != KERN_SUCCESS) {
-            printf("FAIL submit bo_alloc[%d]\n", i);
-            rc = 30 + i;
-            goto cleanup;
+        if (i == 2 && use_import) {
+            imported_ptr = mmap(NULL, (size_t)bo_sizes[i], PROT_READ | PROT_WRITE,
+                                MAP_PRIVATE | MAP_ANON, -1, 0);
+            if (imported_ptr == MAP_FAILED) {
+                puts("FAIL submit mmap import");
+                rc = 32;
+                goto cleanup;
+            }
+            memset(imported_ptr, 0, (size_t)bo_sizes[i]);
+            RothkoMaliAbiBoImport imp = {
+                (uint64_t)(uintptr_t)imported_ptr, bo_sizes[i], ROTHKO_MALI_BO_FLAG_HOST_IMPORTED, 0U
+            };
+            if (call(conn, ROTHKO_MALI_METHOD_BO_IMPORT, &imp, sizeof(imp), &bos[i], &out_sz) != KERN_SUCCESS ||
+                bos[i].bytes != bo_sizes[i]) {
+                puts("FAIL submit bo_import[2]");
+                rc = 35;
+                goto cleanup;
+            }
+            uvas[i] = (mach_vm_address_t)(uintptr_t)imported_ptr;
+        } else {
+            RothkoMaliAbiBoAlloc ba = { bo_sizes[i], ROTHKO_MALI_BO_FLAG_WRITE_COMBINE | ROTHKO_MALI_BO_FLAG_CONTIGUOUS, 12U };
+            if (call(conn, ROTHKO_MALI_METHOD_BO_ALLOC, &ba, sizeof(ba), &bos[i], &out_sz) != KERN_SUCCESS) {
+                printf("FAIL submit bo_alloc[%d]\n", i);
+                rc = 30 + i;
+                goto cleanup;
+            }
+            RothkoMaliAbiBoCpuMap cm = { bos[i].handle };
+            out_sz = sizeof(maps[i]);
+            if (call(conn, ROTHKO_MALI_METHOD_BO_CPU_MAP, &cm, sizeof(cm), &maps[i], &out_sz) != KERN_SUCCESS) {
+                printf("FAIL submit cpu_map[%d]\n", i);
+                rc = 33 + i;
+                goto cleanup;
+            }
+            mach_vm_size_t sz = 0;
+            if (map64(conn, maps[i].token, mach_task_self(), &uvas[i], &sz, 1U) != KERN_SUCCESS || sz != bo_sizes[i]) {
+                printf("FAIL submit map64[%d]\n", i);
+                rc = 36 + i;
+                goto cleanup;
+            }
+            memset((void *)(uintptr_t)uvas[i], 0, (size_t)bo_sizes[i]);
         }
-        RothkoMaliAbiBoCpuMap cm = { bos[i].handle };
-        out_sz = sizeof(maps[i]);
-        if (call(conn, ROTHKO_MALI_METHOD_BO_CPU_MAP, &cm, sizeof(cm), &maps[i], &out_sz) != KERN_SUCCESS) {
-            printf("FAIL submit cpu_map[%d]\n", i);
-            rc = 33 + i;
-            goto cleanup;
-        }
-        mach_vm_size_t sz = 0;
-        if (map64(conn, maps[i].token, mach_task_self(), &uvas[i], &sz, 1U) != KERN_SUCCESS || sz != 4096ULL) {
-            printf("FAIL submit map64[%d]\n", i);
-            rc = 36 + i;
-            goto cleanup;
-        }
-        memset((void *)(uintptr_t)uvas[i], 0, 4096U);
-        RothkoMaliAbiVmMap vm = { bos[i].handle, vas[i], 4096ULL, 0ULL, vm_flags[i], 0U };
+        RothkoMaliAbiVmMap vm = { bos[i].handle, vas[i], bo_sizes[i], 0ULL, vm_flags[i], 0U };
         RothkoMaliAbiVmMapReply vr = { 0 };
         out_sz = sizeof(vr);
         if (call(conn, ROTHKO_MALI_METHOD_VM_MAP, &vm, sizeof(vm), &vr, &out_sz) != KERN_SUCCESS || vr.gpu_va != vas[i]) {
@@ -131,7 +156,7 @@ static int run_hw_submit(
     memset(expected_fg, 0, sizeof(expected_fg));
     uint64_t *code = (uint64_t *)(uintptr_t)uvas[1];
     uint64_t *res = (uint64_t *)(uintptr_t)uvas[2];
-    const uint64_t tile_va = kResultVa + 0x200ULL;
+    const uint64_t tile_va = kResultVa + tile_off;
     size_t n = 0U;
     uint64_t *stream = (uint64_t *)(uintptr_t)uvas[0];
 
@@ -142,7 +167,7 @@ static int run_hw_submit(
         code[0x140U / 8U] = 31ULL << 32U;
         code[0x180U / 8U] = tile_va;
         for (unsigned y = 0U; y < 24U; ++y) {
-            uint64_t *row = (uint64_t *)((uint8_t *)res + 0x200U + y * 144U);
+            uint64_t *row = (uint64_t *)((uint8_t *)res + tile_off + y * 144U);
             row[0] = kTileGuard;
             row[17] = kTileGuard;
             for (unsigned x = 0U; x < 32U; ++x) {
@@ -220,7 +245,7 @@ static int run_hw_submit(
     }
 
     for (int i = 0; i < 3; ++i) {
-        RothkoMaliAbiBoCpuSync sy = { bos[i].handle, 0ULL, 4096ULL, ROTHKO_MALI_SYNC_TO_DEVICE, 0U };
+        RothkoMaliAbiBoCpuSync sy = { bos[i].handle, 0ULL, bo_sizes[i], ROTHKO_MALI_SYNC_TO_DEVICE, 0U };
         size_t out_sz = 0;
         if (call(conn, ROTHKO_MALI_METHOD_BO_CPU_SYNC, &sy, sizeof(sy), NULL, &out_sz) != KERN_SUCCESS) {
             printf("FAIL submit sync_to[%d]\n", i);
@@ -258,7 +283,7 @@ static int run_hw_submit(
         goto cleanup;
     }
 
-    RothkoMaliAbiBoCpuSync rs = { bos[2].handle, 0ULL, 4096ULL, ROTHKO_MALI_SYNC_FROM_DEVICE, 0U };
+    RothkoMaliAbiBoCpuSync rs = { bos[2].handle, 0ULL, bo_sizes[2], ROTHKO_MALI_SYNC_FROM_DEVICE, 0U };
     out_sz = 0;
     if (call(conn, ROTHKO_MALI_METHOD_BO_CPU_SYNC, &rs, sizeof(rs), NULL, &out_sz) != KERN_SUCCESS) {
         printf("FAIL submit sync_from[2]\n");
@@ -269,7 +294,7 @@ static int run_hw_submit(
     if (use_over) {
         unsigned bad_px = 0U, bad_fg = 0U, bad_g = 0U, printed = 0U;
         for (unsigned y = 0U; y < 24U; ++y) {
-            uint64_t *row = (uint64_t *)((uint8_t *)res + 0x200U + y * 144U);
+            uint64_t *row = (uint64_t *)((uint8_t *)res + tile_off + y * 144U);
             if (row[0] != kTileGuard) bad_g++;
             if (row[17] != kTileGuard) bad_g++;
             for (unsigned x = 0U; x < 32U; ++x) {
@@ -298,7 +323,8 @@ static int run_hw_submit(
             rc = 48;
             goto cleanup;
         }
-        printf("PASS mali_csf_over_bo[%d] tile_va=0x%llx alpha=%u px=384/384 fg=384/384 guards=48/48 sync=%llu fence=%llu state=%u\n",
+        printf("PASS mali_csf_%s[%d] tile_va=0x%llx alpha=%u px=384/384 fg=384/384 guards=48/48 sync=%llu fence=%llu state=%u\n",
+               use_import ? "import_over_bo" : "over_bo",
                pass_idx, (unsigned long long)tile_va, fg_alpha,
                (unsigned long long)res[1], (unsigned long long)wrep.completed_fence, wrep.group_state);
     } else {
@@ -317,9 +343,19 @@ static int run_hw_submit(
 cleanup:
     for (int i = 2; i >= 0; --i) {
         size_t z = 0;
+        if (i == 2 && use_import) {
+            if (bos[i].handle) {
+                RothkoMaliAbiVmUnmap vu = { vas[i], bo_sizes[i] };
+                (void)call(conn, ROTHKO_MALI_METHOD_VM_UNMAP, &vu, sizeof(vu), NULL, &z);
+                RothkoMaliAbiBoFree bf = { bos[i].handle };
+                (void)call(conn, ROTHKO_MALI_METHOD_BO_FREE, &bf, sizeof(bf), NULL, &z);
+            }
+            if (imported_ptr != MAP_FAILED) munmap(imported_ptr, (size_t)bo_sizes[i]);
+            continue;
+        }
         if (uvas[i]) unmap64(conn, maps[i].token, mach_task_self(), uvas[i]);
         if (bos[i].handle) {
-            RothkoMaliAbiVmUnmap vu = { vas[i], 4096ULL };
+            RothkoMaliAbiVmUnmap vu = { vas[i], bo_sizes[i] };
             (void)call(conn, ROTHKO_MALI_METHOD_VM_UNMAP, &vu, sizeof(vu), NULL, &z);
         }
         if (maps[i].token) {
@@ -486,20 +522,67 @@ int main(int argc, char **argv) {
     }
 
     if (want_submit) {
+        /* Verify read-only BO_IMPORT rejects GPU write mapping while permitting read-only mapping. */
+        void *ro_ptr = mmap(NULL, 4096U, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+        if (ro_ptr == MAP_FAILED) { puts("FAIL ro mmap"); rc = 50; goto close_conn; }
+        *(uint32_t *)ro_ptr = 0x11223344U;
+        if (mprotect(ro_ptr, 4096U, PROT_READ) != 0) {
+            munmap(ro_ptr, 4096U);
+            puts("FAIL ro mprotect");
+            rc = 51;
+            goto close_conn;
+        }
+        RothkoMaliAbiBoImport ro_imp = {
+            (uint64_t)(uintptr_t)ro_ptr, 4096ULL, ROTHKO_MALI_BO_FLAG_HOST_IMPORTED, 0U
+        };
+        RothkoMaliAbiBoAllocReply ro_rep = { 0, 0 };
+        out_sz = sizeof(ro_rep);
+        kr = IOConnectCallStructMethod(conn, ROTHKO_MALI_METHOD_BO_IMPORT,
+                                       &ro_imp, sizeof(ro_imp), &ro_rep, &out_sz);
+        if (kr != KERN_SUCCESS || !ro_rep.handle) {
+            munmap(ro_ptr, 4096U);
+            printf("FAIL ro bo_import kr=%x\n", kr);
+            rc = 52;
+            goto close_conn;
+        }
+        RothkoMaliAbiVmMap ro_wr = {
+            ro_rep.handle, 0x10110000ULL, 4096ULL, 0ULL,
+            ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_WRITE | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE, 0U
+        };
+        RothkoMaliAbiVmMapReply ro_vr = { 0 };
+        int ro_ok = check_rejected(IOConnectCallStructMethod, conn, ROTHKO_MALI_METHOD_VM_MAP,
+                                   &ro_wr, sizeof(ro_wr), &ro_vr, sizeof(ro_vr), "ro-import-write");
+        RothkoMaliAbiVmMap ro_rd = ro_wr;
+        ro_rd.flags = ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE;
+        out_sz = sizeof(ro_vr);
+        if (ro_ok && IOConnectCallStructMethod(conn, ROTHKO_MALI_METHOD_VM_MAP,
+                                               &ro_rd, sizeof(ro_rd), &ro_vr, &out_sz) == KERN_SUCCESS) {
+            RothkoMaliAbiVmUnmap ro_un = { ro_vr.gpu_va, 4096ULL };
+            size_t z = 0;
+            (void)IOConnectCallStructMethod(conn, ROTHKO_MALI_METHOD_VM_UNMAP, &ro_un, sizeof(ro_un), NULL, &z);
+        } else {
+            ro_ok = 0;
+        }
+        {
+            RothkoMaliAbiBoFree ro_fr = { ro_rep.handle };
+            size_t z = 0;
+            (void)IOConnectCallStructMethod(conn, ROTHKO_MALI_METHOD_BO_FREE, &ro_fr, sizeof(ro_fr), NULL, &z);
+        }
+        munmap(ro_ptr, 4096U);
+        if (!ro_ok) { rc = 53; goto close_conn; }
+        puts("PASS mali_ro_import_guard");
+
         if (info.flags & ROTHKO_MALI_DEV_FLAG_HW_LIVE) {
-            const uint64_t vas[3] = { 0x10000000ULL, 0x10010000ULL, 0x10000000ULL };
-            const uint64_t markers[3] = {
-                kMarkerExpected,
-                0ULL,
-                0ULL,
-            };
-            const int use_over[3] = { 0, 1, 1 };
-            const uint32_t alphas[3] = { 0U, 160U, 96U };
-            for (int p = 0; p < 3; ++p) {
+            const uint64_t vas[4] = { 0x10000000ULL, 0x10010000ULL, 0x10000000ULL, 0x10020000ULL };
+            const uint64_t markers[4] = { kMarkerExpected, 0ULL, 0ULL, 0ULL };
+            const int use_over[4] = { 0, 1, 1, 1 };
+            const uint32_t alphas[4] = { 0U, 160U, 96U, 224U };
+            const int use_import[4] = { 0, 0, 0, 1 };
+            for (int p = 0; p < 4; ++p) {
                 rc = run_hw_submit(IOConnectCallStructMethod, IOConnectMapMemory64,
                                    IOConnectUnmapMemory64, conn, grep.group_id,
                                    vas[p], markers[p], (uint64_t)(p + 1), p,
-                                   use_over[p], alphas[p]);
+                                   use_over[p], alphas[p], use_import[p]);
                 if (rc) goto close_conn;
             }
         } else {

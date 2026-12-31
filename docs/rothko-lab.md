@@ -2673,3 +2673,19 @@ python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 15103 -
 - `pmsg46dj.raw`（104,411 B）：`MLIVE 1/3/6/5/7/8/9`、`GQUIET(0x1f,7,0)`、`GRESET(0x100,0,0)`、`GASEND(1,0,0)`、`MLIVE 8 (pwrOffOk=1, faults=0)` 与 `MLIVECMP(0, 1..3, 0)` 全部三次通过，`MALICLOSE(0,3,3)`；`GREF` 受 7 条预算限制记录前两次 `40/41/42` 及第三次 `40`。零 `K70PAN/K70DAT/APPFAULT/APPTRAP/VMERR/NOSPACE`（仅 1 次早期 `LBA 1 UFSERR 0x60102`）。
 - 预览截屏 `shot-1.png` / `shot-2.png`（6,217 B）为存活锁屏（`8:49`），用户 `csstore` 图标在主屏的肉眼确认仍需物理上滑解锁。
 - **M4c / M4d 进展**：见 `patches/native-mali-v12/README.md` 与 `drivers/RothkoMaliCsf/README.md`——`arm64e-apple-ios27.2` 交叉编译通过 **`30/30` Mali 编译单元**（`-DHAVE_FUNC_ATTRIBUTE_PACKED=1` 修复 `ENUM_PACKED` 静默失效，`LAYOUT_ASSERT_OK`、`ZERO_DRM_SYMBOLS`）；新增 `0003-rothko-v12-core-range.patch`（`csf_v13_formats_desc.c:36,1556,1572` 在 `PAN_ARCH==12` 下将 `core_id_range` 从 G925 `27` 修正为 G720 `23`，`patch -p1 --dry-run` 通过）及 `drivers/RothkoMaliCsf/RothkoMaliCsfTransport.hpp`（`test_transport_loopback.cpp` 与 `test_client_loopback.cpp` 在 `-Wall -Wextra -Werror` 下均通过）。
+
+### F46dk 多页零拷贝 `BO_IMPORT` 与只读导入写保护实机验收
+
+在 `198b474` 基础上扩展 `kits/rothko/metal/mali_csf_smoke.c`（`50,512 B`, SHA-256 `01e0540310d6482d0807ed57ce16a3b8f07ae9e2b3271bc9d041145f1764f44f`, `usb-dk.private` `708,408 B`, CDHash `43271692a843a3fc88d7a384609fd9ee6d63c81f`），新增只读 `PROT_READ` 导入写映射拒绝测试（`ROTHKO_MALI_METHOD_VM_MAP` 含 `WRITE` 须拒，仅 `READ` 须过）以及第 4 次提交：对 `mmap(8192, PROT_READ|PROT_WRITE)` 用户态双页缓冲执行 `BO_IMPORT` 零拷贝映射（`0x10022000..0x10024000`，`sync` 位于第 0 页 `+0x8`，`over_bo` 图块位于第 1 页 `+0x1200` / `0x10023200`，`alpha=224`），并补齐 `scripts/entry/boot_trace.py` 的 `MALISVC/MLIVE/MLIVECMP/MALICLOSE` 解码。
+
+- 产物：`F46dk.offline.bin` `920a991cb7970b9cad046b2211d17ea74d23ee3979e69436df3bc0b328cf5f0c`，`K70U-F46dk/boot.lab.bin` `6c2a530c9d2186992f2a81f78d9e231172a75d96babf1cd9c51d22de0d2a8b5f`。严格预链接 `0 missing / 0 stubbed / 214 + 50 = 264 branches`。仅刷 `boot_b`，Android A 411 s 就绪，`Enforcing`，`boot_b` 64 MiB 全量回读一致。
+- USB SSH 第 14 次一次通过（`MALI_RC=0`）：
+  - `INFO ok ver=1 id=0xc8700008 arch=12 pg=4096 cores=0x7700bb flags=0xf nc=1`
+  - `PASS mali_ro_import_guard`
+  - `PASS mali_csf_submit[0] va=0x10000000 marker=0x4b37305543534631 sync=1 fence=1 state=0`
+  - `PASS mali_csf_over_bo[1] tile_va=0x10012200 alpha=160 px=384/384 fg=384/384 guards=48/48 sync=1 fence=2 state=0`
+  - `PASS mali_csf_over_bo[2] tile_va=0x10002200 alpha=96 px=384/384 fg=384/384 guards=48/48 sync=1 fence=3 state=0`
+  - `PASS mali_csf_import_over_bo[3] tile_va=0x10023200 alpha=224 px=384/384 fg=384/384 guards=48/48 sync=1 fence=4 state=0`
+  - `PASS mali_csf_smoke sub=4 cmp=4 faults=0 q=0 def=0`
+- `boot_trace.py` 解析 `pmsg46dk.raw`（104,747 B）：`MALISVC ok=1 hw_flags=11 abi_version=1`，4 次提交均完成 `MLIVE 1/3/6/5/7/8/9`（`step=8 arg0=1 arg1=0` 即 `pwrOffOk=1, faults=0`）与 `MLIVECMP error=0 fence=1..4 fault_flags=0`，`MALICLOSE error=0 submissions=4 completions=4`；`GREF`/`GQUIET`/`GRESET`/`GASEND` 受单次启动预算上限约束记录前 2–3 次。零 `K70PAN/K70DAT/APPFAULT/APPTRAP/VMERR/NOSPACE`（仅 1 次早期 `LBA 1 UFSERR 0x60102`）。
+- 主机测试：`scripts/entry/test_*.py` 全部 9 份测试套件（59 项用例）通过。
