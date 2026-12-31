@@ -408,6 +408,24 @@ def execute(link, name, output=None, cal=None):
     return seq
 
 
+class PreviewSchedule:
+    """Include the last new frame when a transition ends between sample targets."""
+    def __init__(self, targets, settled=False):
+        self.targets = list(targets)
+        self.settled = settled
+        self.previous = self.saved = 0
+
+    def due(self, seq):
+        stable = self.settled and self.previous == seq
+        self.previous = seq
+        return seq > self.saved and (stable or bool(self.targets and seq >= self.targets[0]))
+
+    def captured(self, frame):
+        # The screen reply may be newer than the preceding status sample.
+        self.saved = max(frame, self.saved)
+        self.targets = [t for t in self.targets if t > self.saved]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=[*OPS, "present", "watch", "ipcheck", "console"])
@@ -421,7 +439,11 @@ def main():
     parser.add_argument("--smp", action="store_true", help="include F46aq per-core timers and SGIs in watch")
     parser.add_argument("--sample", action="append", choices=sorted(OPS.keys() - LIGHT_PRESETS.keys() - {"screen", "gpucheck", "status", "ping"}),
                         help="add a read-only command to each watch cycle, repeatable")
+    parser.add_argument("--settled", action="store_true",
+                        help="also save a new frame observed unchanged in two watch polls")
     args = parser.parse_args()
+    if args.settled and (args.command != "watch" or not args.output):
+        parser.error("--settled needs watch and an existing --output directory")
     cal = calibration(args.lvts_cal.read_text(encoding="utf-8-sig", errors="replace")) if args.lvts_cal else None
     if (args.processes or args.health or args.smp or args.sample) and args.command != "watch":
         parser.error("--processes, --health, --smp and --sample require watch")
@@ -472,7 +494,7 @@ def main():
             return
         execute(link, "ping")
         until = time.monotonic() + args.seconds
-        targets = [1, 4, 20, 36]
+        previews = PreviewSchedule([1, 4, 20, 36], args.settled)
         snapshots = ["boot", "data"] if args.processes or args.health else []
         if args.health:
             snapshots.extend(("progress", "faults", "ioerrors"))
@@ -490,10 +512,10 @@ def main():
                     print(f"{name} unavailable", flush=True)
                 except BlockingIOError:
                     continue
-            if args.output and targets and seq >= targets[0]:
+            if args.output and previews.due(seq):
                 try:
                     frame = execute(link, "screen", args.output)
-                    targets = [t for t in targets if t > frame]
+                    previews.captured(frame)
                 except BlockingIOError:
                     pass
             time.sleep(4)

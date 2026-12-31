@@ -204,6 +204,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The optional final-frame capture runs on the host. It does not change the boot firmware, device preview format or default sample limit.",
   "check_offscreen --blend requires paired AIR events and distinguishes all rows from the former write-only gradient. GPU firmware and queue layout are unchanged.",
   "APPEXEC maps eight numeric IDs to matching executable paths checked in the 24B156 OS volume. SystemAppMigrator is a plugin, not an independent process.",
   "The migration inventory uses the same 24B156 APFS reader pin and validated Data UUID as --staged-apps. It never exports preference values.",
@@ -1587,6 +1588,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "The settled preview option uses existing WinUSB status and screen operations with no device protocol changes.",
   "Append GAPPEND as GPU1 tag 16. Code 15 remains the original GFENCE observation.",
   "GPU1 appends GFENCE as code 15, retaining codes 1 through 14 for older captures.",
   "The optional paired probe appends GFIRST as GPU1 event 14. Existing event numbers, 384-record bound and POWER_OFF freeze are unchanged.",
@@ -1686,6 +1688,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Only host watch scheduling changes with --settled. Captures remain private and outside boot artifacts.",
   "Stage CsfBlend.h only in the dedicated blend profile. metal/emit.py --blend accepts only the reviewed SHA-256 891dbf924ef76dd21307a9d6a54cc03dd7014073d169b6600fe6c6b32865a269.",
   "The device series and resolver include 0051 after the migration hook. The application service trace changes no userspace payloads.",
   "The optional migration inventory is a host diagnostic only. No mobile installation files are included in boot artifacts.",
@@ -2026,6 +2029,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "F46cl reached frame 198 after the last scheduled preview at 179. usb_debug.py watch --settled saves a changed frame once after two equal status samples, including beyond the last target. test_preview_schedule.py checks busy retries, newer screen replies and opt-in behavior.",
   "test_offscreen.py rejects a plain gradient in blend mode and vice versa. The WinUSB comparison and replay checks propagate the selected reference.",
   "check_staged_apps.py --migration --services requires a successful SpringBoard image control and reports bounded image activation results. This does not prove execution of migration plugins. test_staged_apps.py rejects missing controls and invalid IDs.",
   "test_varstore.py covers direct and containerized migration records, present and absent triggers, invalid preferences and redaction. Cache counts are not evidence of registration.",
