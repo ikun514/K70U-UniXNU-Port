@@ -38,7 +38,7 @@ def check_core_samples(rows, count):
 
 
 def check_timed_vote(lines, mid_900=False):
-    """Require the timed CPU4-6 request and CPU4 restore readback, not a PMU rate."""
+    """Require the timed CPU4-6 request and CPU4 restore readback."""
     mid = 35 if mid_900 else 39
     tags = ["CPUVOTE", "VOTELVT", "VOTERAW"]
     records = [line.split() for line in lines if line.partition(" ")[0] in tags]
@@ -89,6 +89,24 @@ def check_all_votes(lines, mid_900=False):
     return f"CPU0-3/4-6/7 requests 1014/702/1274 -> 1118/{mid*26}/1404 MHz and restored"
 
 
+def check_vote_trial(lines, all_votes=False, mid_900=False):
+    """Separate time at the requested point from proof of restoration."""
+    require(not mid_900 or all_votes, "--mid-900 requires --all-votes")
+    checks = [check_timed_vote]
+    if all_votes:
+        checks.append(check_all_votes)
+    results = []
+    ok = True
+    for check in checks:
+        try:
+            results.append(check(lines, mid_900))
+        except (ValueError, KeyError) as exc:
+            results.append(str(exc))
+            ok = False
+    require(ok, " / ".join(results))
+    return results
+
+
 def verify(data, count, core_sample=False, timed_vote=False, all_votes=False, mid_900=False):
     require(not mid_900 or all_votes, "--mid-900 requires --all-votes")
     require(len(START.findall(data)) == 1, "expected a single boot")
@@ -110,9 +128,8 @@ def verify(data, count, core_sample=False, timed_vote=False, all_votes=False, mi
     require(span >= seconds * 1000000, "short window")
     if timed_vote or all_votes:
         require(count == 8 and seconds == 120, "expected the 120 s eight-core trial")
-        print(check_timed_vote(lines, mid_900))
-        if all_votes:
-            print(check_all_votes(lines, mid_900))
+        for result in check_vote_trial(lines, all_votes, mid_900):
+            print(result)
     summaries = events("CPUS")
     require(len(summaries) >= 2, "insufficient snapshots")
     full = (1 << count) - 1

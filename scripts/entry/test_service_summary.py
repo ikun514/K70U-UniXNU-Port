@@ -2,7 +2,7 @@
 import unittest
 
 from boot_trace import decode
-from check_smp import check_all_votes, check_core_samples, check_timed_vote
+from check_smp import check_all_votes, check_core_samples, check_timed_vote, check_vote_trial
 from window_summary import summary
 
 
@@ -67,6 +67,28 @@ class ServiceSummary(unittest.TestCase):
         for bad in (lines[:-1], lines + lines, lines[::-1]):
             with self.assertRaises(ValueError):
                 check_timed_vote(bad)
+
+    def test_vote_trial(self):
+        lines = []
+        for i, (phase, mid, t, tag) in enumerate(((0, 27, 3000, "FDVOTE"),
+                                                  (1, 35, 5006, "FDAPPLY"),
+                                                  (9, 27, 155004, "FDRESET"))):
+            votes = [43 if i == 1 else 39]*4 + [mid]*3 + [54 if i == 1 else 49]
+            rows = [f"{tag} cpu={j} vote={v} request_khz={v*26000}" for j,v in enumerate(votes)]
+            state = [f"CPUVOTE phase={phase} mode=3 vote4={mid}",
+                     f"VOTELVT worker_ms={t} retries={i} fault=0",
+                     f"VOTERAW min_count={16000-i} max_count=16823 grace_samples={i}"]
+            lines += state + rows if i else rows + state
+        self.assertEqual(len(check_vote_trial(lines, True, True)), 2)
+        with self.assertRaisesRegex(ValueError, "requires --all-votes"):
+            check_vote_trial(lines, False, True)
+        with self.assertRaisesRegex(ValueError, "incomplete or reordered all-core"):
+            check_vote_trial(lines[:-1], True, True)
+        early = [r.replace("phase=9", "phase=4") for r in lines]
+        with self.assertRaisesRegex(ValueError, "early stop.*restored"):
+            check_vote_trial(early, True, True)
+        with self.assertRaisesRegex(ValueError, "early stop.*incomplete"):
+            check_vote_trial(early[:-1], True, True)
 
     def test_all_votes(self):
         def group(tag, values):

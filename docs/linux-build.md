@@ -1071,3 +1071,14 @@ python scripts/entry/check_offscreen.py PMSG --match-usb FIRST.gpu --air --scano
 ```
 
 GPU1 采用小端序。四字节标识和 32 位条数后，每条包含两个 32 位字段（事件编号和 ticket）及三个 64 位数值。最后四字节为设备计算的 CRC32。捕获从本次启动开始，到首次 GREF 34 的 0/0 为止。文件只含固定事件，不能提供 SMP、内存、整机窗口或复位证明。若有同一轮带 CRC 的 pmsg，`--match-usb` 要求两路所有 GPU 和显示事件逐项一致，包括提交时间。双轮检查仅接受同一种格式。真实的两次启动需同时核对独立的启动和回读记录。
+
+### F46cg 中间组调档对照
+
+在同一 120 秒低日志配置下，同时启用 `--lab-cpu-step --lab-cpu-all`。默认试验请求 43/39/54 票。单独加 `--lab-cpu-mid-900` 选择 CPU4–6 的 900 MHz 表项，向上取整为 35 票，即 910 MHz 请求。保留 16 路 LVTS 保护和原有工作线程截止时间。实际 PMU 短采样与请求票数分列。
+
+```sh
+c++ -std=c++17 -DROTHKO_LAB_CPU_MID_900=1 kits/rothko/test_cpu_all.cpp -o /tmp/test_mid && /tmp/test_mid
+python3 scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid-900
+```
+
+不加 `--mid-900` 时仍要求原 39 票。主机同时检查实际调档时长和 8 票恢复，即使提前退档后完整恢复，150 秒资格检查仍会失败。提前退档时用 window_summary.py 查 CPUVOTE、VOTELVT 和 VOTERAW，VALID=0 的原始计数只用于判断保护动作，不换算成温度。
