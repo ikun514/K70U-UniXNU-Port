@@ -16,7 +16,7 @@ struct BlendDispatch {
     Error lower(const NmMaliCsfHwProps &hw, const NmMaliCsfComputeDispatch &d,
                 const void *binary, size_t length) {
         using C = Compute;
-        static_assert(C::programBytes == 512 && C::imageBytes == 224);
+        static_assert((C::programBytes == 512 || C::programBytes == 896) && C::imageBytes == 224);
         memset(words,0,sizeof(words));
         if (hw.gpu_id != 0xc8700008 || hw.gpu_variant != 4) return Error::device;
         const auto *s = d.shader;
@@ -41,10 +41,10 @@ struct BlendDispatch {
             return Error::resources;
         if (d.base_wg_x || d.base_wg_y || d.base_wg_z || d.base_global_x || d.base_global_y ||
             d.base_global_z || d.repeat_count>1 || d.barrier_between_repeats || d.emit_scoreboard_init ||
-            (d.total_grid_x && d.total_grid_x!=2) || (d.total_grid_y && d.total_grid_y!=6) ||
+            (d.total_grid_x && d.total_grid_x!=2) || (d.total_grid_y && d.total_grid_y!=C::dispatchHeight/4) ||
             (d.total_grid_z && d.total_grid_z!=1) ||
             (d.threads_per_grid_x && d.threads_per_grid_x!=16) ||
-            (d.threads_per_grid_y && d.threads_per_grid_y!=24) ||
+            (d.threads_per_grid_y && d.threads_per_grid_y!=C::dispatchHeight) ||
             (d.threads_per_grid_z && d.threads_per_grid_z!=1))
             return Error::geometry;
         unsigned n = 0;

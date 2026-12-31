@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 #pragma once
 #include "CsfArena.h"
+#if defined(ROTHKO_LAB_GPU_OVER)
+#if !defined(ROTHKO_LAB_GPU_BLEND) || defined(ROTHKO_LAB_GPU_SURFACE)
+#error "Two-plane dispatch requires its own paired blend inputs"
+#endif
+#include "OverTile.h"
+#endif
 #if defined(ROTHKO_LAB_GPU_SURFACE)
 #if !defined(ROTHKO_LAB_GPU_BLEND)
 #error "Surface input requires the reviewed blend"
@@ -11,7 +17,11 @@
 #if !defined(ROTHKO_LAB_GPU_PAIR)
 #error "The blend requires a paired AIR submission"
 #endif
+#if defined(ROTHKO_LAB_GPU_OVER)
+#include "CsfOver.h"
+#else
 #include "CsfBlend.h"
+#endif
 #elif defined(ROTHKO_LAB_GPU_AIR)
 #include "CsfAir.h"
 #endif
@@ -53,10 +63,17 @@ struct Compute {
     static constexpr uint64_t firstExpected = 0x4b37305543534630ULL;
 #if defined(ROTHKO_LAB_GPU_AIR)
     static constexpr unsigned imageBytes = basicBytes + 7*8;
+#if defined(ROTHKO_LAB_GPU_OVER)
+    static constexpr unsigned programBytes = 896, dispatchHeight = OverTile::height;
+    static_assert(width == OverTile::width && height == dispatchHeight*2);
+    OverTile layers{};
+#else
+    static constexpr unsigned dispatchHeight = height;
 #if defined(ROTHKO_LAB_GPU_BLEND)
     static constexpr unsigned programBytes = 512;
 #else
     static constexpr unsigned programBytes = 384;
+#endif
 #endif
     static_assert(scale == 2 && result == 0x08020000 && image == 0x208 &&
                   stride == 144 && height == 24 && sizeof(airTile) == programBytes,
@@ -111,6 +128,8 @@ struct Compute {
     uint32_t expectedPixel(unsigned x, unsigned y) const {
 #if defined(ROTHKO_LAB_GPU_SURFACE)
         return surface.expected(x,y);
+#elif defined(ROTHKO_LAB_GPU_OVER)
+        return layers.expected(x,y);
 #else
         return pixel(x,y);
 #endif
@@ -150,7 +169,7 @@ struct Compute {
     template<class Emit>
     static bool emitAir(Emit &emit, unsigned gx, unsigned gy, unsigned gz,
                         unsigned lx, unsigned ly, unsigned lz) {
-        if (gx != pairs/8 || gy != height/4 || gz != 1 || lx != 8 || ly != 4 || lz != 1)
+        if (gx != pairs/8 || gy != dispatchHeight/4 || gz != 1 || lx != 8 || ly != 4 || lz != 1)
             return false;
         emit(1, 16, shader + 0x120);
         emit(1, 8, 0); // no FAU constants
@@ -165,6 +184,9 @@ struct Compute {
     bool prepare(const Arena &a, uint8_t *cpu, bool gradient = false) {
         insert = 0;
         offscreen = gradient;
+#if defined(ROTHKO_LAB_GPU_OVER)
+        if (!gradient || !layers.ready) return false;
+#endif
         if (!cpu || (uintptr_t(cpu) & 7) || !a.resolve(group, 65536, groupOff) ||
             !a.resolve(ring, 65536, ringOff) || !a.resolve(result, 4096, resultOff) ||
             !a.resolve(shader, 4096, shaderOff)) return false;
@@ -231,7 +253,9 @@ struct Compute {
                 out[offset(y,pairs)/8] = guard;
                 for (unsigned p = 0; p < pairs; ++p) {
                     if (out[offset(y,p)/8]) return false;
-#if defined(ROTHKO_LAB_GPU_BLEND) && !defined(ROTHKO_LAB_GPU_SURFACE)
+#if defined(ROTHKO_LAB_GPU_OVER)
+                    __builtin_memcpy(&out[offset(y,p)/8],layers.pixels+y*width+2*p,8);
+#elif defined(ROTHKO_LAB_GPU_BLEND) && !defined(ROTHKO_LAB_GPU_SURFACE)
                     out[offset(y,p)/8] = background(2*p,y) | (uint64_t(background(2*p+1,y)) << 32);
 #endif
                 }
@@ -245,7 +269,7 @@ struct Compute {
                 code[binary/8+i] = airTile[i];
             code[0x120/8] = code[0x100/8] | (0x680ULL << 32);
             code[0x128/8] = shader + binary;
-            if (!emitAir(emit,2,6,1,8,4,1)) return false;
+            if (!emitAir(emit,2,dispatchHeight/4,1,8,4,1)) return false;
 #else
             // Second program, same register footprint. Mesa Valhall encoding:
             // combine column and row uniforms, advance red for pixel 2.

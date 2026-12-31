@@ -109,3 +109,19 @@ The host executes extra threads and checks the full buffer including the
 unchanged foreground. It also checks each possible byte and alpha pair
 against scalar division. The bitcode is input for the host compiler only.
 The device still uses the reviewed gradient blend and its own grid.
+
+For the host dispatch test, rebuild the staged frontend with the updated
+check_air.cpp. The 896-byte program uses 32 registers, the same three
+preloads and no constants. The two inputs share the reviewed binding.
+The host test reads the independent LLVM reference including the second,
+unchanged plane. Run from the device repository with the paths set above.
+
+~~~sh
+build/src/panfrost/rothko/rothko-air over.bc over.bin
+python "$kit/emit.py" over.bin CsfOver.h --over
+diff -u --strip-trailing-cr "$kit/../CsfOver.h" CsfOver.h
+zig c++ -std=c++20 -Wall -Wextra -Werror -UNDEBUG -DROTHKO_LAB_GPU_OVER=1 \
+  -I../NativeMaliMetal/csf-mali/include kits/rothko/metal/test_dispatch.cpp \
+  -o /tmp/rothko-over
+/tmp/rothko-over over.bgra
+~~~

@@ -6,12 +6,16 @@ import struct
 import sys
 
 
-def header(data, blend=False):
+def header(data, blend=False, over=False):
+    if blend and over:
+        raise ValueError("select one shader")
     digest = ("891dbf924ef76dd21307a9d6a54cc03dd7014073d169b6600fe6c6b32865a269" if blend else
               "38068cfc85b01e9857f866f5ed188edc304ec64bdc09afba4cf5dbf444fc1252")
+    if over:
+        digest = "4dc9e8ba32816cdeeaa9e5ee69f4491ceca813dfb4574c0b19cbd410397b05d5"
     if hashlib.sha256(data).hexdigest() != digest:
         raise ValueError("unreviewed Valhall program")
-    words = struct.unpack("<64Q" if blend else "<48Q", data)
+    words = struct.unpack("<112Q" if over else "<64Q" if blend else "<48Q", data)
     rows = ["    " + " ".join(f"0x{w:016x}ULL," for w in words[i:i+3])
             for i in range(0, len(words), 3)]
     text = """// SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -25,12 +29,12 @@ static constexpr uint64_t airTile[] = {
 };
 }
 """
-    return text.replace("tile.ll", "blend.ll") if blend else text
+    return text.replace("tile.ll", "over.ll" if over else "blend.ll" if blend else "tile.ll")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 and not (len(sys.argv) == 4 and sys.argv[3] == "--blend"):
-        sys.exit("usage: emit.py INPUT OUTPUT [--blend]")
-    text = header(Path(sys.argv[1]).read_bytes(), len(sys.argv) == 4)
+    if len(sys.argv) != 3 and not (len(sys.argv) == 4 and sys.argv[3] in ("--blend", "--over")):
+        sys.exit("usage: emit.py INPUT OUTPUT [--blend|--over]")
+    text = header(Path(sys.argv[1]).read_bytes(), sys.argv[3:] == ["--blend"], sys.argv[3:] == ["--over"])
     with Path(sys.argv[2]).open("x", encoding="ascii", newline="\n") as f:
         f.write(text)
