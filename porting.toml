@@ -764,6 +764,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Leave the first three stream submissions on the baseline path without touching the new packed history.",
   "The GPUEB release gate requires reset, complete verification and all three display retirements, even when final scanout overlaps command termination.",
   "The display owns a 13234560-byte volatile comparison buffer when enabled. Allocation failure falls back to full writes. No framebuffer data enters the trace.",
   "The lab worker waits for a bounded sequence of three display retirements. No additional storage transfer or address range is exposed.",
@@ -1174,6 +1175,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "For the combined stream and damage trial, start seeding history on swap four. Keep forced copies and invalidate history even if an early GPU crop is skipped. Android A ran the static AArch64 panel test successfully in ordinary memory.",
   "The last immutable CPU result no longer requires the active CSG to wait for DSI. Reuse between earlier frames still requires prior retirement.",
   "Compare all BGRA bytes with a private packed copy of the last acknowledged image. Invalid history, a partial pulse, power transition or GPU overlay forces a full copy. Host tests cover exact writes to both copies, source padding, alpha, a short row tail and overlay removal.",
   "The stream model exercised three independent immutable IOSurface snapshots, per-frame guarded readback, ordered retirement and ten injected failures. No frame reuses an earlier display result.",

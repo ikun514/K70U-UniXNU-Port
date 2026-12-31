@@ -351,12 +351,22 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
     if (copied) {
 #if defined(ROTHKO_LAB_DAMAGE)
         const auto started = rothkoLaunchdTime();
-        if (delta) {
+#if defined(ROTHKO_LAB_GPU_STREAM)
+        // Keep the initial stream directly comparable. A successful
+        // overlay would invalidate the new history on each of these swaps.
+        const bool track = delta && sequence >= 3;
+#else
+        const bool track = delta != nullptr;
+#endif
+        if (track) {
             copied = sample ? copyLayers<true,true>(primaryPixels,packedPixels,source,length,stride,ink,delta)
                             : copyLayers<false,true>(primaryPixels,packedPixels,source,length,stride,ink,delta);
         } else
 #endif
         {
+#if defined(ROTHKO_LAB_DAMAGE)
+            if (delta) delta->written = secondBytes;
+#endif
             copied = sample ? copyLayers<true>(primaryPixels, packedPixels, source, length, stride, ink)
                             : copyLayers<false>(primaryPixels, packedPixels, source, length, stride, ink);
         }
@@ -464,7 +474,12 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
     ++sequence;
 #if defined(ROTHKO_LAB_DAMAGE)
     // A partial pulse or GPU write invalidates the ordinary CPU history.
-    if (delta) delta->finish(state,tile);
+    if (delta) {
+        delta->finish(state,tile);
+#if defined(ROTHKO_LAB_GPU_STREAM)
+        if (sequence <= 3) delta->valid = false;
+#endif
+    }
 #endif
     // A partial DSI pulse cannot retire a GPU tile.
     if (state != 3) tile = 0;
