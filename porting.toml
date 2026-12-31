@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "0054 retains the launchd shared-cache placement in development 24B156 SSH lab builds with boot tracing. It leaves the general cache trace disabled in the low-log profile.",
   "0053 extends the bounded display trap and exit observers to Preferences. The pinned tree accepts it after the 155 existing patches. No change to the syscall activity classifier.",
   "Non-default --lab-damage requires timed CPU scanout without the alternate display benchmark.",
   "Optional --lab-gpu-stream requires --lab-gpu-surface. The default remains unchanged.",
@@ -769,6 +770,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The pmsg writer budgets one SLIDE event independently of generic events. Full and low-log replays retain only the first of two simulated records.",
   "The display helper under RothkoRamMedia adds only an in-memory count and validity flag, reusing the existing packed history. The new test compares both output planes and history to the original rows without accessing UFS.",
   "Leave the first three stream submissions on the baseline path without touching the new packed history.",
   "The GPUEB release gate requires reset, complete verification and all three display retirements, even when final scanout overlaps command termination.",
@@ -1759,6 +1761,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "0054 follows the Preferences trap observer. This diagnostic does not modify shared cache contents, relocation or memory allocation.",
   "The offline app staging report includes terminal signals alongside activation results without requiring a new image or interpreting missing exit records as proof of a working app.",
   "The device patch list and resolver both end at 0053-preferences-trap. No change to AppOS, ramdisk data, payload geometry or signing.",
   "The existing usb_summary.py entry point accepts the paired and three-frame lab profiles.",
@@ -2114,6 +2117,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "The F46cp low-log trace has no launchd cache placement because vm_unix.c gated it on the verbose cache trace. 0054 enables this one observation independently for future development lab captures. Use only a same-boot placement to symbolize Preferences.",
   "Service reports join successful activations to subsequent traps, child exits and post-exit stack records. Six staging tests cover interleaved exits, failed activation and PID reuse. All three F46cp Preferences exits are visible on replay.",
   "F46cp Preferences PIDs 381, 394 and 423 each have a later CHILD status 5, namespace 2, reason 5. 0053 observes Preferences traps and signal exit stacks in the graphics window using the existing bounded display events.",
   "Sixteen service tests pass. ACM replay identifies the final F46cp tile and release, rejects phase 7 and wrong counts, and keeps per-frame scanout verification separate.",

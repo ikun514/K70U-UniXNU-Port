@@ -181,6 +181,7 @@ int main() {
     rothkoTrace35("APPSTART", 20, 210, 372);
     rothkoTrace35("CHILD", 210, 9, (10ULL << 32) | 0x8badf00d);
     rothkoTrace35("SLIDE", 0x90000, 0x120000, 83);
+    rothkoTrace35("SLIDE", 0xa0000, 0x120000, 83);
     for (unsigned n = 1; n <= 32769; ++n) {
         unsigned ticket = rothkoTrace35("CALL", 153, 0, 0);
         assert(ticket == n);
@@ -722,6 +723,9 @@ def run(compiler):
             assert [line for line in lines if line.startswith(name + " ")] == [
                 line for line in reduced if line.startswith(name + " ")]
         assert not any("unmatched" in line or "without logged reply" in line for line in reduced)
+        for capture in (lines, reduced):
+            assert [row for row in capture if row.startswith("SLIDE ")] == [
+                "SLIDE slide=0x90000 maximum=0x120000 files=83"]
         print(f"Low log fixture {len(quiet)} vs {len(data)} bytes")
         assert lines.count("AKSSTATE event=3 selector=7 result=0") == 48
         assert lines.count("MKICK subscribed=1 pending=0 powered=1") == 48

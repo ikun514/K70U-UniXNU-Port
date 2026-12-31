@@ -68,6 +68,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0051-app-service-trace.patch",
     "patches/xnu/ios27/0052-app-lookups.patch",
     "patches/xnu/ios27/0053-preferences-trap.patch",
+    "patches/xnu/ios27/0054-lab-cache-slide.patch",
 )
 
 

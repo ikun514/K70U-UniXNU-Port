@@ -172,6 +172,10 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
             same(kind, "UTPEND") ? end : regs;
         if (next(budget) > 32) return 0;
         ticket = static_cast<unsigned>(rothkoTraceUsec());
+    } else if (same(kind, "SLIDE")) {
+        // Keep launchd's shared cache placement even when generic events fill up.
+        static unsigned slides;
+        if (next(slides) > 1) return 0;
     } else if (same(kind, "APPMAP") || same(kind, "MAIR")) {
         static unsigned maps, registers;
         if (same(kind, "MAIR") ? next(registers) > 1 : next(maps) > 16) return 0;

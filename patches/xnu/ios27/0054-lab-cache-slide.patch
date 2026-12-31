@@ -1,0 +1,15 @@
+diff --git a/bsd/vm/vm_unix.c b/bsd/vm/vm_unix.c
+--- a/bsd/vm/vm_unix.c
++++ b/bsd/vm/vm_unix.c
+@@ -2135,10 +2135,10 @@
+ 	for (f = 0; f < files_count; ++f) {
+ 		shared_files[f].sf_slide = slide_amount;
+-#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#if DEVELOPMENT && (defined(ROTHKO_CACHE_TRACE) || (defined(ROTHKO_24B156) && defined(ROTHKO_BOOT_TRACE) && defined(ROTHKO_SSH_ADDON)))
+ 		if (f == 0 && proc_getpid(p) == 1) {
+ 			extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
+ 			rothkoTrace35("SLIDE", slide_amount, max_slide, files_count);
+ 		}
+ #endif
+ 		for (i = 0; i < shared_files[f].sf_mappings_count; ++i, ++m) {
+ 			if (m >= mappings_count) {
