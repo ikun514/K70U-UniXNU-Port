@@ -62,6 +62,11 @@ class ServiceSummary(unittest.TestCase):
         warmup[2] = "VOTERAW min_count=18000 max_count=15000 grace_samples=0"
         warmup[4] = warmup[4].replace("5006", "5507")
         self.assertIn("149.497 s", check_timed_vote(warmup))
+        delayed = lower.copy()
+        delayed[4] = delayed[4].replace("5006", "7761")
+        delayed[7] = delayed[7].replace("155004", "155131")
+        with self.assertRaisesRegex(ValueError, "begin=7761 ms, end=155131 ms, duration=147370 ms"):
+            check_timed_vote(delayed, True)
         for idx, before, after in ((1, "147592", str((1 << 17) | 14999)),
                                    (1, "147592", str((1 << 17) | 65536 | 16520)),
                                    (1, "147592", str((2 << 17) | 16520)),

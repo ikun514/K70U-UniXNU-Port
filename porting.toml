@@ -206,6 +206,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Host-side SMP reporting now includes the recorded CPU vote boundaries when a timing requirement fails.",
   "Expose the source wait through the existing numeric USB and pmsg decoders. No pixel data is added.",
   "Android post-boot inspection retains the pinned filesystem parser. Only compare migration records after both pass type, length and plist validation.",
   "Decode APPLOOK next to APPEXEC from boot traces. Unknown path IDs fail validation.",
@@ -554,6 +555,7 @@ inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
 findings = [
+  "F46cm started at worker 7761 ms and restored at 155131 ms. Report the 147370 ms duration on failure without widening the accepted 149000..151000 ms interval.",
   "The 35-vote middle cluster trial completed 150.228 s once. Warm repeat showed restoration on USB only. Repeat with a sealed trace at comparable starting temperatures before selecting a default.",
   "F46cg adds --lab-cpu-mid-900 to test the middle cluster at 35 votes after F46cf encountered the LVTS guard. The 39-vote baseline and thermal thresholds are unchanged.",
   "F46cb host trials check all three FDVFS tables and all eight prior votes before requesting 43/39/54. F46cb verified the requests and restoration over 150.225 s. Peak valid USB reading 47.902 C.",
@@ -1713,6 +1715,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The CPU timing diagnostic uses existing VOTELVT fields and changes no kernel flags or image contents.",
   "Same-frame admission only affects the opt-in surface trial. The default build and synthetic workloads do not wait.",
   "The migration-state option adds a nullable preferences_identical result. The image and its defaults are unchanged.",
   "0052 adds fixed path IDs for migration and staged app lookups. The resolver tracks the same patch as the XNU series.",
@@ -2058,6 +2061,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Fourteen host service summary tests pass, including diagnosis of F46cm delayed admission. Replay still reports both the short trial and the independent restoration result.",
   "Require GWAIT flags 3 after reset acknowledgement, below the deadline and immediately before GTILE. Reject stale frames and mismatched sources. Surface and four offscreen host tests passed.",
   "Nine varstore host tests pass, including absent, identical and changed migration preference cases. File equality alone does not establish plugin execution.",
   "Four staged app tests pass including lookup failure decoding and invalid IDs. A successful lookup alone cannot establish plugin execution or registration.",

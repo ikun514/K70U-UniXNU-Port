@@ -52,7 +52,9 @@ def check_timed_vote(lines, mid_900=False):
             "unexpected FDVFS mode, request or restore")
     start, begin, end = [r["worker_ms"] for r in sensors]
     require(3000 <= start < begin < 155000 <= end and
-            149000 <= end - begin <= 151000, "vote outside the 150 s trial")
+            149000 <= end - begin <= 151000,
+            f"vote outside the 150 s trial (begin={begin} ms, end={end} ms, "
+            f"duration={end-begin} ms, expected 149000..151000 ms)")
     # CpuStep can report a first conversion before sensor 0 has VALID set.
     # In this case no channel has contributed to the range yet.
     require(all(v["fault"] == 0 for v in sensors[1:]), "unresolved sensor fault")
