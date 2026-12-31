@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <unistd.h>
 
 #define BIND(ret, name, sig)                                              \
@@ -91,18 +92,25 @@ static uint32_t over_ref(uint32_t bg, uint32_t fg) {
     return out;
 }
 
+static uint64_t mono_us(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000ULL + (uint64_t)(ts.tv_nsec / 1000L);
+}
+
 static int run_iosurface_over_linear(
     kern_return_t (*call)(mach_port_t, uint32_t, const void *, size_t, void *, size_t *),
     kern_return_t (*map64)(mach_port_t, uint32_t, mach_port_t, mach_vm_address_t *, mach_vm_size_t *, uint32_t),
     kern_return_t (*unmap64)(mach_port_t, uint32_t, mach_port_t, mach_vm_address_t),
     mach_port_t conn, uint64_t group_id, uint64_t expected_fence) {
-    const uint32_t kW = 1220U, kH = 64U, kBpr = 4928U;
-    const uint64_t kPlaneBytes = (uint64_t)kBpr * (uint64_t)kH; /* 315,392 = 77 * 4096 */
+    const uint32_t kW = 1220U, kH = 2712U, kBpr = 4928U;
+    const uint64_t kRawBytes = (uint64_t)kBpr * (uint64_t)kH;
+    const uint64_t kPlaneBytes = (kRawBytes + 4095ULL) & ~4095ULL; /* 13,365,248 = 3263 * 4096 */
     const uint64_t kStreamVa = 0x10030000ULL;
     const uint64_t kShaderVa = 0x10031000ULL;
     const uint64_t kSyncVa   = 0x10032000ULL;
     const uint64_t kDstVa    = 0x10200000ULL;
-    const uint64_t kFgVa     = 0x10300000ULL;
+    const uint64_t kFgVa     = 0x12000000ULL;
     const uint64_t vas[5] = { kStreamVa, kShaderVa, kSyncVa, kDstVa, kFgVa };
     const uint64_t sizes[5] = { 4096ULL, 4096ULL, 4096ULL, kPlaneBytes, kPlaneBytes };
     const uint32_t vm_flags[5] = {
@@ -166,9 +174,12 @@ static int run_iosurface_over_linear(
                     fn_DictSet(dict, *kH_ref, nh);
                     fn_DictSet(dict, *kBpe_ref, nbpe);
                     fn_DictSet(dict, *kFmt_ref, nfmt);
-                    fn_DictSet(dict, *kBpr_ref, nbpr);
-                    fn_DictSet(dict, *kSz_ref, nsz);
                     surf = fn_Create(dict);
+                    if (!surf) {
+                        fn_DictSet(dict, *kBpr_ref, nbpr);
+                        fn_DictSet(dict, *kSz_ref, nsz);
+                        surf = fn_Create(dict);
+                    }
                 }
                 if (nw) fn_CFRelease(nw);
                 if (nh) fn_CFRelease(nh);
@@ -184,7 +195,7 @@ static int run_iosurface_over_linear(
                     size_t asz = fn_AllocSz(surf);
                     size_t gbpr = fn_GetBpr(surf);
                     if (base && (((uintptr_t)base) & 4095U) == 0U &&
-                        asz >= kPlaneBytes && (asz & 4095U) == 0U &&
+                        asz >= (size_t)(gbpr * kH) && (asz & 4095U) == 0U &&
                         gbpr >= kW * 4U && (gbpr & 7U) == 0U) {
                         dst_ptr = (uint8_t *)base;
                         dst_bytes = (uint64_t)asz;
@@ -202,7 +213,8 @@ static int run_iosurface_over_linear(
                     surf = NULL;
                 }
             } else {
-                puts("NOTE iosurface_create=NULL");
+                size_t (*fn_MaxProp)(void *) = dlsym(ios, "IOSurfaceGetPropertyMaximum");
+                printf("NOTE iosurface_create=NULL max_w=%zu\n", fn_MaxProp ? fn_MaxProp(*kW_ref) : 0U);
             }
         }
     }
@@ -312,6 +324,7 @@ static int run_iosurface_over_linear(
         puts("FAIL linear emit"); rc = 80; goto cleanup;
     }
 
+    const uint64_t t_sync_to_0 = mono_us();
     for (int i = 0; i < 5; ++i) {
         uint64_t sz_i = (i == 3) ? dst_bytes : sizes[i];
         RothkoMaliAbiBoCpuSync sy = { bos[i].handle, 0ULL, sz_i, ROTHKO_MALI_SYNC_TO_DEVICE, 0U };
@@ -320,6 +333,7 @@ static int run_iosurface_over_linear(
             printf("FAIL linear sync_to[%d]\n", i); rc = 81 + i; goto cleanup;
         }
     }
+    const uint64_t t_submit_0 = mono_us();
 
     RothkoMaliAbiGroupSubmit sub = { group_id, kStreamVa, (uint32_t)(n * 8U), 0U, 0U, 0U };
     RothkoMaliAbiGroupSubmitReply srep = { 0, 0 };
@@ -340,6 +354,7 @@ static int run_iosurface_over_linear(
         usleep(10000U);
     }
     if (!done) { puts("FAIL linear group_wait timeout"); rc = 87; goto cleanup; }
+    const uint64_t t_sync_from_0 = mono_us();
 
     for (int idx = 2; idx <= 3; ++idx) {
         uint64_t sz_i = (idx == 3) ? dst_bytes : sizes[idx];
@@ -349,6 +364,7 @@ static int run_iosurface_over_linear(
             printf("FAIL linear sync_from[%d]\n", idx); rc = 88; goto cleanup;
         }
     }
+    const uint64_t t_done = mono_us();
 
     uint64_t *sync_buf = (uint64_t *)(uintptr_t)uvas[2];
     unsigned bad_px = 0U, bad_pad = 0U, printed = 0U;
@@ -384,11 +400,14 @@ static int run_iosurface_over_linear(
         rc = 89;
         goto cleanup;
     }
-    printf("PASS mali_csf_iosurface_over_linear[4] backing=%s %ux%u bpr=%u pages=%llu px=%u/%u pad=%u/%u sync=%llu fence=%llu state=%u\n",
+    printf("PASS mali_csf_iosurface_over_linear[4] backing=%s %ux%u bpr=%u pages=%llu px=%u/%u pad=%u/%u sync=%llu fence=%llu state=%u sync_to_us=%llu wait_us=%llu sync_from_us=%llu\n",
            using_iosurface ? "iosurface" : "mmap", kW, kH, dst_bpr,
            (unsigned long long)(dst_bytes / 4096ULL), total_px, total_px,
            total_pad, total_pad,
-           (unsigned long long)sync_buf[1], (unsigned long long)wrep.completed_fence, wrep.group_state);
+           (unsigned long long)sync_buf[1], (unsigned long long)wrep.completed_fence, wrep.group_state,
+           (unsigned long long)(t_submit_0 - t_sync_to_0),
+           (unsigned long long)(t_sync_from_0 - t_submit_0),
+           (unsigned long long)(t_done - t_sync_from_0));
 
 cleanup:
     for (int i = 4; i >= 0; --i) {

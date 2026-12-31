@@ -2707,3 +2707,21 @@ python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 15103 -
   - `PASS mali_csf_smoke sub=5 cmp=5 faults=0 q=0 def=0`
 - `boot_trace.py` 解析 `pmsg46dl.raw`（106,397 B）：`MALISVC ok=1 hw_flags=11 abi_version=1`，5 次提交均完成 `MLIVE 1/3/6/5/7/8/9`（`step=8 arg0=1 arg1=0` 即 `pwrOffOk=1, faults=0`）与 `MLIVECMP error=0 fence=1..5 fault_flags=0`，`MALICLOSE error=0 submissions=5 completions=5`。零 `K70PAN/K70DAT/APPFAULT/APPTRAP/VMERR/NOSPACE`（仅 1 次早期 `LBA 1 UFSERR 0x60102`）。
 - 限制：本轮为 `mmap` 双平面 154 页零拷贝（非真 `IOSurface` 对象）；`IOSurfaceCreate=NULL` 需进一步检查是字典属性还是 `mobile` SSH 会话权限所致。
+
+### F46dm–F46dn 全屏 `1220×2712`（`3,308,640` 像素 / `6,526` 页零拷贝 `BO_IMPORT`）与 `CLOCK_MONOTONIC` 实测
+
+在 `ec020eb` 基础上将 `over_linear` 扩展至原生全屏分辨率 **`1220×2712`**（`kBpr=4928`, `kPlaneBytes=13,365,248 B = 3,263 × 4 KiB` 页/平面，双平面合计 **`6,526` 个非连续 4 KiB 页**，`52,206` 个 `8×4` 工作组，行尾 `48 B × 2712 = 130,176 B` `0xA5` 哨兵），增加 `IOSurfaceCreate` 精简字典重试与 `IOSurfaceGetPropertyMaximum(kIOSurfaceWidth)` 诊断，以及 `CLOCK_MONOTONIC` 分段耗时。
+
+- **`F46dm`**（`offline` `a04ea3a54e1aaf307f1889d2dced379930656203e9106041849c13f49f52f524`, `boot` `1e6964dae7e8527eab438c8d9153896ad4e874484ba73e83cbd2522ff476f475`, `pmsg` 105,256 B）：`kDstVa=0x10200000..0x10EBF000`（12.75 MiB）与 `kFgVa=0x10300000` 重叠，`RothkoMaliCsfLpae` 按预期拒绝 `vm_map[4]`（`MALI_RC=80`，`MALICLOSE error=0 submissions=4 completions=4`，零故障）；同时定位 **`NOTE iosurface_create=NULL max_w=0`**，确认 `mobile` SSH 会话无 `IOSurfaceRoot` 访问权限。
+- **`F46dn`**（`offline` `b3c2584b102bba4e4df5a479ed2c18002efe72499275724e81f197f9103dcbfd`, `boot` `fe23f7be7c6cc3caff8a4e6d7bbd330d9f08703805e514cb4d4d7662c24cad6d`, `mali_csf_smoke` `67,184 B` SHA-256 `6bb279de70a80a49c45433d69220e3d1d3f5f350649a7507d15f98f2fdd97b07`, `usb-dn.private` `712,176 B`, CDHash `a644760df6ddff890ccf33916664558cbe410714`）：将 `kFgVa` 移至 `0x12000000`（17 MiB 间隔）。严格预链接 `0 missing / 0 stubbed / 214 + 50 = 264 branches`。仅刷 `boot_b`，Android A 411 s 就绪，`Enforcing`，`boot_b` 64 MiB 全量回读一致。
+- USB SSH 第 14 次一次通过（`MALI_RC=0`）：
+  - `INFO ok ver=1 id=0xc8700008 arch=12 pg=4096 cores=0x7700bb flags=0xf nc=1`
+  - `PASS mali_ro_import_guard`
+  - `PASS mali_csf_submit[0] va=0x10000000 marker=0x4b37305543534631 sync=1 fence=1 state=0`
+  - `PASS mali_csf_over_bo[1] tile_va=0x10012200 alpha=160 px=384/384 fg=384/384 guards=48/48 sync=1 fence=2 state=0`
+  - `PASS mali_csf_over_bo[2] tile_va=0x10002200 alpha=96 px=384/384 fg=384/384 guards=48/48 sync=1 fence=3 state=0`
+  - `PASS mali_csf_import_over_bo[3] tile_va=0x10023200 alpha=224 px=384/384 fg=384/384 guards=48/48 sync=1 fence=4 state=0`
+  - `NOTE iosurface_create=NULL max_w=0`
+  - `PASS mali_csf_iosurface_over_linear[4] backing=mmap 1220x2712 bpr=4928 pages=3263 px=3308640/3308640 pad=130176/130176 sync=1 fence=5 state=0 sync_to_us=29933 wait_us=971486 sync_from_us=17347`
+  - `PASS mali_csf_smoke sub=5 cmp=5 faults=0 q=0 def=0`
+- `boot_trace.py` 解析 `pmsg46dn.raw`（105,663 B）：`MALISVC ok=1 hw_flags=11 abi_version=1`，5 次提交均完成 `MLIVE 1/3/6/5/7/8/9`（`step=8 arg0=1 arg1=0` 即 `pwrOffOk=1, faults=0`）与 `MLIVECMP error=0 fence=1..5 fault_flags=0`，`MALICLOSE error=0 submissions=5 completions=5`。注：`wait_us=971,486 µs` 含 `runMaliLiveJob` 固定 `IOSleep(500)`、GPUEB/CSF 冷启停及 10 ms 轮询周期；`sync_to_us=29,933 µs`（25.5 MiB）、`sync_from_us=17,347 µs`（12.75 MiB）。零 `K70PAN/K70DAT/APPFAULT/APPTRAP/VMERR/NOSPACE`（仅 1 次早期 `LBA 1 UFSERR 0x60102`）。
