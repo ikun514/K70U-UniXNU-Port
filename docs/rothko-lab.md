@@ -2339,3 +2339,25 @@ python scripts/entry/check_memory_window.py PMSG --window-mib 7744 --sweep
 python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid-900
 python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 13074 --migration-state --staged-apps --validate-plists
 ~~~
+
+### F46cs 只读应用目录
+
+源码 `43a3c9d162913972b499e6bafd333859321ca88f`，UEFI `23052cf`。F46cr 的构建配置保留 G720 混合，打包时改用 `--lab-app-view`，不启用 `--lab-staged-apps` 或 `--lab-app-migration`。仅更新 boot_b，335 秒 ADB 返回，347 秒 Android A 就绪，boot_b 完整回读匹配，SELinux Enforcing。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46cs.offline.bin | a1e93fd652252ec6a68d85eab7bf3883ee34b14b5d02bd341f16989390cea6d6 |
+| K70U-F46cs/boot.lab.bin | de889794f223109eb9f0ff00a6fd4ddcf13d72f5ff58e48786672674acaf7078 |
+
+- 在 Data 挂载前，用只读 bindfs 将原始 OS 的 staged_system_apps 叠加到 /Applications。原始目录的 52 个应用与 /Applications 的 222 个条目无忽略大小写的同名项。没有使用可写的 Data 暂存目录作为挂载源。
+- APPVIEW 5/0，挂载 Data 后 APPLIVE 127/0。Preferences 和 MobilePhone 来自下层只读 APFS，五个待测应用的主程序来自上层只读 bindfs。installd PID 293 在 130.654080 秒开始成功查找 Calculator.app，在 130.655712 秒首次成功查找其 Info.plist。未观察到五个目标主程序的 APPEXEC。触控后的应用资源库和搜索列表仍只显示电话、设置。下一步查 installd 枚举后的注册决定及 LaunchServices 更新，不根据目录可见性判定安装成功。
+- APFS 最新有效事务 13208 → 13341。前后对照均为单份 LaunchServices 缓存，Preferences、MobilePhone 路径分别出现 4、8 次，五个目标应用均为零。此前缓存中已有五个 bundle ID，因此它们不能单独证明注册。Data 中五份原有暂存应用仍然可读。启动早期 LBA 1 的 0x60102 仍在。
+- 第一帧非黑提交 126.584451 秒，47 个间隔中位数 38.826 ms，至少 256 份输入报告。USB 和 PMSG 关电前的 192 条事件一致。三帧通过读回、双份送显及关电检查，但完整的 `--over` 检查失败。三帧与背景相异的像素为 0、89、89。第一帧有 49 个非黑输入，可能在乘以 96/255 时全被舍入为零。原始像素未记录。主机回归使用 49 个通道值为 1 的像素复现这一边界，修复见 `2c4fd78`，待真机复验。
+
+~~~sh
+python scripts/entry/check_staged_apps.py PMSG --view --services
+python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 13208 --app-paths --validate-plists --staged-apps
+python scripts/entry/check_surface.py PMSG --stream --over --match-usb GPU1
+~~~
+
+最后一个命令在 F46cs 应拒绝首帧零变化。F46cs 未包含之后的 GWORK 计时、格式限制和首帧选择修复。
