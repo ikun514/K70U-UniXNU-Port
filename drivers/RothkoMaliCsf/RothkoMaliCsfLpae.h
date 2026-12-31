@@ -27,7 +27,7 @@ extern "C" {
 #define ROTHKO_LPAE_TYPE_TABLE        0x3ULL
 
 #define ROTHKO_LPAE_AP_SHIFT          6U
-#define ROTHKO_LPAE_AP_RO             (0x2ULL << ROTHKO_LPAE_AP_SHIFT) /* EL0/GPU RO */
+#define ROTHKO_LPAE_AP_RO             (0x3ULL << ROTHKO_LPAE_AP_SHIFT) /* EL0/GPU RO (AP_UNPRIV|AP_RDONLY, matches CsfTables.h) */
 #define ROTHKO_LPAE_AP_RW             (0x1ULL << ROTHKO_LPAE_AP_SHIFT) /* EL0/GPU RW */
 #define ROTHKO_LPAE_SH_INNER          (0x3ULL << 8U)
 #define ROTHKO_LPAE_SH_OUTER          (0x2ULL << 8U)

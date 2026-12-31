@@ -20,7 +20,7 @@ extern "C" {
 #endif
 
 #define ROTHKO_MALI_ABI_VERSION          1U
-#define ROTHKO_MALI_SERVICE_NAME         "RothkoMaliCsf"
+#define ROTHKO_MALI_SERVICE_NAME         "RothkoMaliCsfService"
 #define ROTHKO_MALI_PAGE_SIZE            4096U
 #define ROTHKO_MALI_PAGE_MASK            ((uint64_t)(ROTHKO_MALI_PAGE_SIZE - 1U))
 
@@ -45,7 +45,9 @@ extern "C" {
 
 #define ROTHKO_MALI_VA_BITS              48U
 #define ROTHKO_MALI_PA_BITS              40U
-#define ROTHKO_MALI_USER_VA_MIN          0x0000000000100000ULL /* 1 MiB null guard */
+/* Start user GPU VAs above MT6989 CSF 0.3 FW (0x00800000), shared (0x04000000),
+ * CSG0 (0x04010000), and lab arena (0x08010000..0x08040000) windows. */
+#define ROTHKO_MALI_USER_VA_MIN          0x0000000010000000ULL /* 256 MiB CSF guard */
 #define ROTHKO_MALI_USER_VA_MAX          0x0000FD0000000000ULL
 #define ROTHKO_MALI_KERN_GROUP_VA_BASE   0x0000FE0000000000ULL
 #define ROTHKO_MALI_MAX_BO_BYTES         (128ULL * 1024ULL * 1024ULL) /* sized for 7.5 GiB XNU window */

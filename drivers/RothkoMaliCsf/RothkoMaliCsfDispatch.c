@@ -275,6 +275,8 @@ int rothko_csf_v12_emit_marker_sync(uint64_t *dst,
     if (words_written) *words_written = 0U;
     if (!dst || dst_words < 21U) return ROTHKO_MALI_ERR_RANGE;
     if ((shader_base_va | uniform_va | sync_va) & 7ULL) return ROTHKO_MALI_ERR_UNALIGNED;
+    /* move32(r8, uniform_va) encodes a 32-bit uniform VA (r9 holds fau_count << 24). */
+    if (uniform_va > 0xFFFFFFFFULL) return ROTHKO_MALI_ERR_RANGE;
 
     size_t n = 0U;
     dst[n++] = rothko_csf_v12_enable_compute(1ULL);

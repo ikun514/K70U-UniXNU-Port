@@ -153,6 +153,8 @@ def encode(files):
 # Exact 5e0a3d9 standalone client from metal/build_icon.py --program over.
 # This optional seventh file is outside every union view and has no job.
 OVER_SHA256 = "5e8c2a33a89f83af3eba68084e98f4a60dec32a2ac1d4a59a1d57b21e3cd3b6e"
+# Exact M3 standalone Phase-1/live-submit client from metal/mali_csf_smoke.c.
+MALI_SMOKE_SHA256 = "180833d6b1178db20066f345ceefe160b5ab5bc970405245cdeaa18f6f74d0a2"
 
 
 def add_over(blob, binary):
@@ -164,8 +166,18 @@ def add_over(blob, binary):
     return full
 
 
-def validate(blob, *, with_over=False):
-    count = 7 if with_over else 6
+def add_mali(blob, binary):
+    validate(blob)
+    check(sha256(binary).hexdigest() == MALI_SMOKE_SHA256, "unexpected Mali smoke client")
+    entry = encode([("bin/rothko-mali-smoke", 0o755, binary)])[24:]
+    full = struct.pack("<8sIIQ", b"NGPUADD2", 7, 0, len(blob)+len(entry)) + blob[24:] + entry
+    validate(full, with_mali=True)
+    return full
+
+
+def validate(blob, *, with_over=False, with_mali=False):
+    check(not (with_over and with_mali), "mutually exclusive seventh owner file")
+    count = 7 if (with_over or with_mali) else 6
     check(24 <= len(blob) <= 1 << 20 and
           struct.unpack_from("<8sIIQ", blob) == (b"NGPUADD2", count, 0, len(blob)), "addon header")
     files, cursor = [], 24
@@ -186,6 +198,11 @@ def validate(blob, *, with_over=False):
         check((path, mode) == ("rothko-over", 0o755) and sha256(binary).hexdigest() == OVER_SHA256,
               "unexpected GPU diagnostic")
         extra.append(verify(binary))
+    elif with_mali:
+        path, mode, binary = files.pop()
+        check((path, mode) == ("bin/rothko-mali-smoke", 0o755) and sha256(binary).hexdigest() == MALI_SMOKE_SHA256,
+              "unexpected Mali smoke client")
+        extra.append(verify(binary))
     server, shell, key, job, cache, sig = [f[2] for f in files]
     check(cursor == len(blob) and public_key(key) == key, "addon layout")
     paths = ["bin/dropbear", "shbin/sh", "auth/authorized_keys", "daemons/"+LABEL+".plist",
@@ -201,8 +218,8 @@ def validate(blob, *, with_over=False):
     return [verify(server), verify(shell), verify(cache, sig)] + extra
 
 
-def extend_trust(core, original, blob, *, with_over=False):
-    hashes = validate(blob, with_over=with_over)
+def extend_trust(core, original, blob, *, with_over=False, with_mali=False):
+    hashes = validate(blob, with_over=with_over, with_mali=with_mali)
     with tempfile.TemporaryDirectory() as folder:
         source, out = Path(folder)/"apple", Path(folder)/"lab"
         source.write_bytes(original)
@@ -220,7 +237,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for opt in ("server", "shell", "public-key", "cache", "output"):
         parser.add_argument("--"+opt, type=Path, required=True)
-    parser.add_argument("--over-client", type=Path, help="include the pinned mobile GPU diagnostic")
+    extra = parser.add_mutually_exclusive_group()
+    extra.add_argument("--over-client", type=Path, help="include the pinned mobile GPU diagnostic")
+    extra.add_argument("--mali-client", type=Path, help="include the pinned M3 RothkoMaliCsf smoke client")
     args = parser.parse_args()
     check(not args.output.resolve().is_relative_to(ROOT), "keep owner files outside the checkout")
     files = contents(args.server.read_bytes(), args.shell.read_bytes(), args.public_key.read_bytes(),
@@ -228,7 +247,10 @@ if __name__ == "__main__":
     blob = encode(files)
     if args.over_client:
         blob = add_over(blob, args.over_client.read_bytes())
-    validate(blob, with_over=bool(args.over_client))
+    elif args.mali_client:
+        blob = add_mali(blob, args.mali_client.read_bytes())
+    validate(blob, with_over=bool(args.over_client), with_mali=bool(args.mali_client))
     with args.output.open("xb") as output:
         output.write(blob)
-    print(f"{len(files)+int(bool(args.over_client))} owner files, {len(blob)} compressed bytes, 733 preserved jobs, 1 mobile job")
+    has_extra = bool(args.over_client or args.mali_client)
+    print(f"{len(files)+int(has_extra)} owner files, {len(blob)} compressed bytes, 733 preserved jobs, 1 mobile job")

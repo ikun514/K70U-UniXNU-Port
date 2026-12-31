@@ -30,6 +30,16 @@ void initCPUDisplay() __asm__("__GLOBAL__sub_I_RothkoCPUDisplay.cpp");
 unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
 }
 
+#if defined(ROTHKO_LAB_MALI_LIVE)
+static int rothkoMaliLiveSubmitThunk(void *client, uint64_t pgd_pa, uint64_t group_id,
+                                     uint32_t csg_slot, uint32_t subq_idx,
+                                     uint64_t stream_addr, uint32_t stream_size, uint64_t fence)
+{
+    return rothkoMaliLivePost(client, pgd_pa, group_id, csg_slot, subq_idx,
+                              stream_addr, stream_size, fence);
+}
+#endif
+
 void rothkoStartCPUDisplay(IOService *provider)
 {
     auto rc = OSKextLoadKextWithIdentifier("com.apple.iokit.IOGPUFamily");
@@ -64,7 +74,14 @@ void rothkoStartCPUDisplay(IOService *provider)
     rothkoTrace35("GCLIENT", 1, startOverService(provider), 0);
 #endif
 #if defined(ROTHKO_LAB_MALI_CSF)
+#if defined(ROTHKO_LAB_MALI_LIVE)
+    RothkoMaliXnu::HwBridge maliBridge{};
+    maliBridge.submit_live = rothkoMaliLiveSubmitThunk;
+    maliBridge.hw_flags = ROTHKO_MALI_DEV_FLAG_HW_LIVE | ROTHKO_MALI_DEV_FLAG_MCU_READY;
+    rothkoStartMaliCsfService(provider, maliBridge);
+#else
     // Phase-1 standalone RothkoMaliCsf sibling service (4 KiB LPAE, 15 selectors).
     rothkoStartMaliCsfService(provider);
+#endif
 #endif
 }

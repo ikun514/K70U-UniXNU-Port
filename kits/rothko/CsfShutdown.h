@@ -43,7 +43,7 @@ struct Shutdown {
         if (tiler) b.write(0x1d0, tiler);
         if (!b.wait(0x140, 0x7700bb, 0) || !b.wait(0x150, 1, 0) ||
             !b.wait(0x200, 0x7700bb, 0) || !b.wait(0x210, 1, 0)) return;
-#if defined(ROTHKO_LAB_GPU_RELEASE)
+#if defined(ROTHKO_LAB_GPU_RELEASE) || defined(ROTHKO_LAB_MALI_LIVE)
         if (steps != 31 || as.phase != As0::completed || as.pinned || b.fault() ||
             b.reg(0x160) != 1 || b.reg(0x220) || !b.beforeL2Off()) return;
 #endif

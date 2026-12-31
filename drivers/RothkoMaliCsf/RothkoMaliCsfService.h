@@ -84,6 +84,9 @@ struct HwBridge {
     int (*enqueue_packet)(void *ctx, uint32_t csg_slot, uint32_t subq_idx,
                           uint64_t ring_off, uint64_t stream_addr, uint32_t stream_size,
                           uint64_t fence, uint32_t latest_flush) = nullptr;
+    int (*submit_live)(void *client_handle, uint64_t pgd_pa, uint64_t group_id,
+                       uint32_t csg_slot, uint32_t subq_idx, uint64_t stream_addr,
+                       uint32_t stream_size, uint64_t fence) = nullptr;
     int (*terminate_csg)(void *ctx, uint32_t csg_slot, uint64_t group_id) = nullptr;
     uint8_t hw_flags = 0U;
 };
@@ -103,6 +106,7 @@ class RothkoMaliUserClient final : public IOUserClient {
     RothkoMaliXnu::HwBridge bridge_{};
     bool kmd_ready_ = false;
     bool kmd_quarantined_ = false;
+    bool live_busy_ = false;
 
     static bool permitted(task_t task) {
         return task && task == current_task() &&
@@ -214,9 +218,37 @@ class RothkoMaliUserClient final : public IOUserClient {
                              uint64_t ring_off, uint64_t stream_addr, uint32_t stream_size,
                              uint64_t fence, uint32_t latest_flush) {
         auto *self = static_cast<RothkoMaliUserClient *>(ctx);
+        if (self->bridge_.submit_live) {
+            if (self->live_busy_) return ROTHKO_MALI_ERR_BUSY;
+            if (!self->kmd_ || !self->kmd_->lpae.pgd_pa ||
+                stream_addr < ROTHKO_MALI_USER_VA_MIN ||
+                (stream_addr & ROTHKO_MALI_PAGE_MASK) != 0ULL ||
+                stream_size == 0U || stream_size > ROTHKO_MALI_PAGE_SIZE) {
+                return ROTHKO_MALI_ERR_RANGE;
+            }
+            self->retain();
+            self->live_busy_ = true;
+            const int rc = self->bridge_.submit_live(self, self->kmd_->lpae.pgd_pa,
+                                                     self->live_group_id_, csg_slot, subq_idx,
+                                                     stream_addr, stream_size, fence);
+            if (rc != ROTHKO_MALI_OK) {
+                self->live_busy_ = false;
+                self->release();
+            }
+            return rc;
+        }
         if (!self->bridge_.enqueue_packet) return ROTHKO_MALI_ERR_PERM;
         return self->bridge_.enqueue_packet(self->bridge_.ctx, csg_slot, subq_idx,
                                             ring_off, stream_addr, stream_size, fence, latest_flush);
+    }
+
+    uint64_t live_group_id_ = 0ULL;
+
+    static bool is_readonly_selector(uint32_t sel) {
+        return sel == ROTHKO_MALI_METHOD_QUERY_DEVICE_INFO ||
+               sel == ROTHKO_MALI_METHOD_GET_STATUS ||
+               sel == ROTHKO_MALI_METHOD_GROUP_WAIT ||
+               sel == ROTHKO_MALI_METHOD_GROUP_GET_STATE;
     }
 
     static int hw_terminate_cb(void *ctx, uint32_t csg_slot, uint64_t group_id) {
@@ -367,8 +399,67 @@ public:
         IOUserClient::free();
     }
 
+    void liveLock() {
+        if (lock_) IOLockLock(lock_);
+    }
+
+    void liveUnlock() {
+        if (lock_) IOLockUnlock(lock_);
+    }
+
+    int liveMapPage(uint64_t va, uint64_t pa, uint8_t rd, uint8_t wr, uint8_t ex, uint8_t attr_idx) {
+        if (!kmd_ready_ || !kmd_) return ROTHKO_MALI_ERR_CLOSING;
+        RothkoLpaeAttr attr{};
+        attr.read = rd;
+        attr.write = wr;
+        attr.exec = ex;
+        attr.share_inner = 0U;
+        attr.memattr_idx = attr_idx;
+        return rothko_lpae_map_page(&kmd_->lpae, va, pa, attr);
+    }
+
+    int liveUnmapPage(uint64_t va) {
+        if (!kmd_ready_ || !kmd_) return ROTHKO_MALI_ERR_CLOSING;
+        return rothko_lpae_unmap_page(&kmd_->lpae, va);
+    }
+
+    int liveTranslate(uint64_t va, uint64_t *pa_out, uint64_t *pte_out) {
+        if (!kmd_ready_ || !kmd_) return ROTHKO_MALI_ERR_CLOSING;
+        return rothko_lpae_translate(&kmd_->lpae, va, pa_out, pte_out);
+    }
+
+    void completeLive(uint64_t group_id, uint32_t subq_idx, uint64_t fence, uint32_t fault_flags) {
+        if (lock_) {
+            IOLockLock(lock_);
+            if (kmd_ready_ && kmd_) {
+                uint64_t extract = 0ULL;
+                RothkoMaliGroup *g = rothko_mali_group_acquire(kmd_, group_id);
+                if (g) {
+                    if (subq_idx < g->subqueue_count) extract = g->subq[subq_idx].insert_off;
+                    rothko_mali_group_release(kmd_, g);
+                }
+                uint32_t rb = 0U, rv = 0U;
+                const int rc = rothko_mali_complete_and_retire(
+                    kmd_, group_id, subq_idx, fence, extract, fault_flags, &rb, &rv);
+                rothkoTrace35("MLIVECMP", static_cast<unsigned long long>(rc < 0 ? -rc : 0),
+                              fence, fault_flags);
+            }
+            live_busy_ = false;
+            live_group_id_ = 0ULL;
+            IOLockUnlock(lock_);
+        }
+        release();
+    }
+
     IOReturn clientClose() override {
         if (lock_) {
+            for (unsigned w = 0; w < 1500U; ++w) {
+                IOLockLock(lock_);
+                const bool busy = live_busy_;
+                IOLockUnlock(lock_);
+                if (!busy) break;
+                IOSleep(10);
+            }
             IOLockLock(lock_);
             if (kmd_ready_ && kmd_) {
                 const int rc = rothko_mali_client_close(kmd_);
@@ -426,6 +517,16 @@ public:
         if (!kmd_ready_ || !kmd_) {
             IOLockUnlock(lock_);
             return kIOReturnNotOpen;
+        }
+        if (live_busy_ && !is_readonly_selector(selector)) {
+            IOLockUnlock(lock_);
+            return kIOReturnBusy;
+        }
+        if (selector == ROTHKO_MALI_METHOD_GROUP_SUBMIT &&
+            args->structureInput && args->structureInputSize == sizeof(RothkoMaliAbiGroupSubmit)) {
+            RothkoMaliAbiGroupSubmit sreq{};
+            memcpy(&sreq, args->structureInput, sizeof(sreq));
+            live_group_id_ = sreq.group_id;
         }
         if (selector == ROTHKO_MALI_METHOD_VM_MAP &&
             args->structureInput && args->structureInputSize == sizeof(RothkoMaliAbiVmMap)) {
@@ -503,7 +604,11 @@ static inline bool rothkoStartMaliCsfService(IOService *provider, RothkoMaliXnu:
     auto *service = new RothkoMaliCsfService;
     if (!service) return false;
     service->setBridge(bridge);
-    bool attached = service->init() && service->attach(provider);
+    bool inited = service->init();
+#if defined(ROTHKO_LAB_MALI_LIVE)
+    if (inited) service->setProperty("NativeSandboxGrantProcess", "rothko-mali-smok");
+#endif
+    bool attached = inited && service->attach(provider);
     if (!attached || !service->start(provider)) {
         if (attached) service->detach(provider);
         service->release();
@@ -515,3 +620,31 @@ static inline bool rothkoStartMaliCsfService(IOService *provider, RothkoMaliXnu:
     rothkoTrace35("MALISVC", 1, bridge.hw_flags, ROTHKO_MALI_ABI_VERSION);
     return true;
 }
+
+#if defined(ROTHKO_LAB_MALI_LIVE)
+extern "C" {
+int rothkoMaliLivePost(void *client, uint64_t pgd_pa, uint64_t group_id,
+                       uint32_t csg_slot, uint32_t subq_idx,
+                       uint64_t stream_addr, uint32_t stream_size, uint64_t fence);
+void rothkoMaliLiveLock(void *client) {
+    static_cast<RothkoMaliUserClient *>(client)->liveLock();
+}
+void rothkoMaliLiveUnlock(void *client) {
+    static_cast<RothkoMaliUserClient *>(client)->liveUnlock();
+}
+int rothkoMaliLiveMap(void *client, uint64_t va, uint64_t pa,
+                      uint8_t rd, uint8_t wr, uint8_t ex, uint8_t attr_idx) {
+    return static_cast<RothkoMaliUserClient *>(client)->liveMapPage(va, pa, rd, wr, ex, attr_idx);
+}
+int rothkoMaliLiveUnmap(void *client, uint64_t va) {
+    return static_cast<RothkoMaliUserClient *>(client)->liveUnmapPage(va);
+}
+int rothkoMaliLiveTranslate(void *client, uint64_t va, uint64_t *pa_out, uint64_t *pte_out) {
+    return static_cast<RothkoMaliUserClient *>(client)->liveTranslate(va, pa_out, pte_out);
+}
+void rothkoMaliLiveComplete(void *client, uint64_t group_id, uint32_t subq_idx,
+                            uint64_t fence, uint32_t fault_flags) {
+    static_cast<RothkoMaliUserClient *>(client)->completeLive(group_id, subq_idx, fence, fault_flags);
+}
+}
+#endif

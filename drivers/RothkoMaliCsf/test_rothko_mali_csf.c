@@ -126,40 +126,40 @@ static void test_lpae_defects_fixed(void) {
 
     /* Reject r=0,w=0 (previously produced AP=00 privileged RW). */
     RothkoLpaeAttr bad = { 0, 0, 0, 0, ROTHKO_MALI_MEMATTR_IDX_NC };
-    assert(rothko_lpae_map_page(&ctx, 0x200000ULL, 0x200000000ULL, bad) == ROTHKO_MALI_ERR_PERM);
+    assert(rothko_lpae_map_page(&ctx, 0x10200000ULL, 0x200000000ULL, bad) == ROTHKO_MALI_ERR_PERM);
     /* Reject write-only (invalid LPAE AP encoding). */
     RothkoLpaeAttr wo = { 0, 1, 0, 0, ROTHKO_MALI_MEMATTR_IDX_NC };
-    assert(rothko_lpae_map_page(&ctx, 0x200000ULL, 0x200000000ULL, wo) == ROTHKO_MALI_ERR_PERM);
+    assert(rothko_lpae_map_page(&ctx, 0x10200000ULL, 0x200000000ULL, wo) == ROTHKO_MALI_ERR_PERM);
     /* Reject PA >= 2^40 and memattr_idx > 7. */
     RothkoLpaeAttr nc_rw = { 1, 1, 0, 0, ROTHKO_MALI_MEMATTR_IDX_NC };
-    assert(rothko_lpae_map_page(&ctx, 0x200000ULL, (1ULL << 40), nc_rw) == ROTHKO_MALI_ERR_RANGE);
+    assert(rothko_lpae_map_page(&ctx, 0x10200000ULL, (1ULL << 40), nc_rw) == ROTHKO_MALI_ERR_RANGE);
     RothkoLpaeAttr bad_attr = { 1, 1, 0, 0, 8U };
-    assert(rothko_lpae_map_page(&ctx, 0x200000ULL, 0x200000000ULL, bad_attr) == ROTHKO_MALI_ERR_INVAL);
+    assert(rothko_lpae_map_page(&ctx, 0x10200000ULL, 0x200000000ULL, bad_attr) == ROTHKO_MALI_ERR_INVAL);
     assert(ctx.used_tables == 1U); /* zero leak on failed map */
 
     /* Map and verify MT6989 MEMATTR idx 1 (NC), AP=RW, NX, SH_OUTER. */
-    assert(rothko_lpae_map_page(&ctx, 0x200000ULL, 0x200000000ULL, nc_rw) == ROTHKO_MALI_OK);
+    assert(rothko_lpae_map_page(&ctx, 0x10200000ULL, 0x200000000ULL, nc_rw) == ROTHKO_MALI_OK);
     assert(ctx.used_tables == 4U);
     uint64_t pa = 0ULL, pte = 0ULL;
-    assert(rothko_lpae_translate(&ctx, 0x200123ULL, &pa, &pte) == ROTHKO_MALI_OK);
+    assert(rothko_lpae_translate(&ctx, 0x10200123ULL, &pa, &pte) == ROTHKO_MALI_OK);
     assert(pa == 0x200000123ULL);
     assert(((pte >> 2U) & 7ULL) == ROTHKO_MALI_MEMATTR_IDX_NC);
     assert((pte & ROTHKO_LPAE_NX) != 0ULL);
     assert((pte & (3ULL << 6U)) == ROTHKO_LPAE_AP_RW);
 
     /* Reject silent L3 overwrite. */
-    assert(rothko_lpae_map_page(&ctx, 0x200000ULL, 0x200001000ULL, nc_rw) == ROTHKO_MALI_ERR_EXISTS);
-    assert(rothko_lpae_translate(&ctx, 0x200000ULL, &pa, NULL) == ROTHKO_MALI_OK);
+    assert(rothko_lpae_map_page(&ctx, 0x10200000ULL, 0x200001000ULL, nc_rw) == ROTHKO_MALI_ERR_EXISTS);
+    assert(rothko_lpae_translate(&ctx, 0x10200000ULL, &pa, NULL) == ROTHKO_MALI_OK);
     assert(pa == 0x200000000ULL);
 
     /* Unmap reclaims all 3 child tables cleanly. */
-    assert(rothko_lpae_unmap_page(&ctx, 0x200000ULL) == ROTHKO_MALI_OK);
+    assert(rothko_lpae_unmap_page(&ctx, 0x10200000ULL) == ROTHKO_MALI_OK);
     assert(ctx.used_tables == 1U);
     assert(ctx.mapped_pages == 0ULL);
 
     /* Inject non-table block entry (type 0x1) at L0; must reject with FAULT, not walk it. */
     ctx.pgd_cpu[0] = 0x200000001ULL;
-    assert(rothko_lpae_map_page(&ctx, 0x200000ULL, 0x200000000ULL, nc_rw) == ROTHKO_MALI_ERR_FAULT);
+    assert(rothko_lpae_map_page(&ctx, 0x10200000ULL, 0x200000000ULL, nc_rw) == ROTHKO_MALI_ERR_FAULT);
     ctx.pgd_cpu[0] = 0ULL;
 
     rothko_lpae_destroy(&ctx);
@@ -197,9 +197,9 @@ static void test_stream_bounds_and_deferred_retire(void) {
                                    0x220000000ULL, NULL, NULL, &data_bo) == ROTHKO_MALI_OK);
 
     RothkoMaliAbiVmMapReply vm1, vm2;
-    RothkoMaliAbiVmMap m1 = { stream_bo.handle, 0x00200000ULL, 8192ULL, 0ULL,
+    RothkoMaliAbiVmMap m1 = { stream_bo.handle, 0x10200000ULL, 8192ULL, 0ULL,
                               ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE, 0U };
-    RothkoMaliAbiVmMap m2 = { data_bo.handle, 0x00300000ULL, 8192ULL, 0ULL,
+    RothkoMaliAbiVmMap m2 = { data_bo.handle, 0x10300000ULL, 8192ULL, 0ULL,
                               ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_WRITE | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE, 0U };
     assert(rothko_mali_vm_map(&c, &m1, &vm1) == ROTHKO_MALI_OK);
     assert(rothko_mali_vm_map(&c, &m2, &vm2) == ROTHKO_MALI_OK);
@@ -225,14 +225,14 @@ static void test_stream_bounds_and_deferred_retire(void) {
     RothkoMaliAbiGroupSubmit sub = { gcr.group_id, ROTHKO_MALI_KERN_GROUP_VA_BASE, 64U, 0U, 0U, 0U };
     RothkoMaliAbiGroupSubmitReply srep;
     assert(rothko_mali_group_submit(&c, &sub, NULL, 0U, &srep) == ROTHKO_MALI_ERR_RANGE);
-    sub.stream_addr = 0x00200000ULL + 8192ULL - 16ULL; sub.stream_size = 64U;
+    sub.stream_addr = 0x10200000ULL + 8192ULL - 16ULL; sub.stream_size = 64U;
     assert(rothko_mali_group_submit(&c, &sub, NULL, 0U, &srep) == ROTHKO_MALI_ERR_RANGE);
-    sub.stream_addr = 0x00200004ULL; sub.stream_size = 64U;
+    sub.stream_addr = 0x10200004ULL; sub.stream_size = 64U;
     assert(rothko_mali_group_submit(&c, &sub, NULL, 0U, &srep) == ROTHKO_MALI_ERR_UNALIGNED);
 
     /* Valid submit referencing data_bo. */
     uint64_t refs[1] = { data_bo.handle };
-    sub.stream_addr = 0x00200000ULL; sub.stream_size = 64U;
+    sub.stream_addr = 0x10200000ULL; sub.stream_size = 64U;
     assert(rothko_mali_group_submit(&c, &sub, refs, 1U, &srep) == ROTHKO_MALI_OK);
     assert(srep.fence == 1ULL && hw.packets == 1U);
 
@@ -245,18 +245,18 @@ static void test_stream_bounds_and_deferred_retire(void) {
     assert(rothko_mali_bo_cpu_unmap(&c, &(RothkoMaliAbiBoCpuUnmap){ data_bo.handle, cmr.token, 0U }) == ROTHKO_MALI_OK);
 
     /* Attempt vm_unmap + bo_free while fence 1 is still in flight -> must DEFER! */
-    RothkoMaliAbiVmUnmap u2 = { 0x00300000ULL, 8192ULL };
+    RothkoMaliAbiVmUnmap u2 = { 0x10300000ULL, 8192ULL };
     assert(rothko_mali_vm_unmap(&c, &u2) == ROTHKO_MALI_OK);
     assert(rothko_mali_bo_free(&c, &f2) == ROTHKO_MALI_OK);
     assert(hw.releases == 0U);
     uint64_t pa = 0ULL;
-    assert(rothko_lpae_translate(&c.lpae, 0x00300000ULL, &pa, NULL) == ROTHKO_MALI_OK);
+    assert(rothko_lpae_translate(&c.lpae, 0x10300000ULL, &pa, NULL) == ROTHKO_MALI_OK);
     RothkoMaliAbiStatus st;
     rothko_mali_get_status(&c, &st);
     assert(st.deferred_retires == 2U);
 
     /* Submit fence 2 on subq 1; completing fence 2 BEFORE fence 1 must NOT prematurely retire! */
-    RothkoMaliAbiGroupSubmit sub1 = { gcr.group_id, 0x00200000ULL, 64U, 1U, 0U, 0U };
+    RothkoMaliAbiGroupSubmit sub1 = { gcr.group_id, 0x10200000ULL, 64U, 1U, 0U, 0U };
     RothkoMaliAbiGroupSubmitReply srep1;
     assert(rothko_mali_group_submit(&c, &sub1, NULL, 0U, &srep1) == ROTHKO_MALI_OK);
     assert(srep1.fence == 2ULL);
@@ -270,7 +270,7 @@ static void test_stream_bounds_and_deferred_retire(void) {
     /* Complete fence 1 -> deferred unmap + BO release happen together! */
     assert(rothko_mali_complete_and_retire(&c, gcr.group_id, 0U, 1ULL, srep.ring_insert_off, 0U, &rb, &rv) == ROTHKO_MALI_OK);
     assert(rv == 1U && rb == 1U && hw.releases == 1U);
-    assert(rothko_lpae_translate(&c.lpae, 0x00300000ULL, &pa, NULL) == ROTHKO_MALI_ERR_NOT_FOUND);
+    assert(rothko_lpae_translate(&c.lpae, 0x10300000ULL, &pa, NULL) == ROTHKO_MALI_ERR_NOT_FOUND);
 
     assert(rothko_mali_client_close(&c) == ROTHKO_MALI_OK);
     assert(hw.releases == 2U && pool.allocs == pool.frees);
@@ -289,7 +289,7 @@ static void test_ring_full_refcount_and_quarantine(void) {
     assert(rothko_mali_bo_register(&c, 4096ULL, ROTHKO_MALI_BO_FLAG_WRITE_COMBINE,
                                    0x230000000ULL, NULL, NULL, &sbo) == ROTHKO_MALI_OK);
     RothkoMaliAbiVmMapReply vmr;
-    RothkoMaliAbiVmMap vm = { sbo.handle, 0x00400000ULL, 4096ULL, 0ULL,
+    RothkoMaliAbiVmMap vm = { sbo.handle, 0x10400000ULL, 4096ULL, 0ULL,
                               ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE, 0U };
     assert(rothko_mali_vm_map(&c, &vm, &vmr) == ROTHKO_MALI_OK);
 
@@ -297,7 +297,7 @@ static void test_ring_full_refcount_and_quarantine(void) {
     RothkoMaliAbiGroupCreate gc = { 1U, 0U, 0ULL, 4096ULL, 0U };
     RothkoMaliAbiGroupCreateReply gcr;
     assert(rothko_mali_group_create(&c, &gc, &gcr) == ROTHKO_MALI_OK);
-    RothkoMaliAbiGroupSubmit sub = { gcr.group_id, 0x00400000ULL, 64U, 0U, 0U, 0U };
+    RothkoMaliAbiGroupSubmit sub = { gcr.group_id, 0x10400000ULL, 64U, 0U, 0U, 0U };
     RothkoMaliAbiGroupSubmitReply srep;
     for (uint32_t i = 0; i < 128U; ++i) {
         assert(rothko_mali_group_submit(&c, &sub, NULL, 0U, &srep) == ROTHKO_MALI_OK);
@@ -323,7 +323,7 @@ static void test_ring_full_refcount_and_quarantine(void) {
 
     /* Pin blocks eviction; failed terminate QUARANTINES slot and refuses BO release on close! */
     assert(rothko_mali_group_create(&c, &gc, &gcr) == ROTHKO_MALI_OK);
-    assert(rothko_mali_group_submit(&c, &(RothkoMaliAbiGroupSubmit){ gcr.group_id, 0x00400000ULL, 64U, 0U, 0U, 0U },
+    assert(rothko_mali_group_submit(&c, &(RothkoMaliAbiGroupSubmit){ gcr.group_id, 0x10400000ULL, 64U, 0U, 0U, 0U },
                                     NULL, 0U, &srep) == ROTHKO_MALI_OK);
     assert(rothko_mali_complete_and_retire(&c, gcr.group_id, 0U, srep.fence, srep.ring_insert_off, 0U, NULL, NULL) == ROTHKO_MALI_OK);
     assert(rothko_mali_group_pin(&c, gcr.group_id) == ROTHKO_MALI_OK);
@@ -387,16 +387,21 @@ static void test_dispatch_and_v12_encoder(void) {
     RothkoMaliAbiBoAlloc areq = { 4096ULL, ROTHKO_MALI_BO_FLAG_WRITE_COMBINE, 12U };
     assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_BO_ALLOC,
                                 &areq, sizeof(areq), &arep, sizeof(arep), &wrote) == ROTHKO_MALI_OK);
-    RothkoMaliAbiVmMap vm = { arep.handle, 0x00500000ULL, 4096ULL, 0ULL,
+    RothkoMaliAbiVmMap vm = { arep.handle, 0x10500000ULL, 4096ULL, 0ULL,
                               ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE, 0U };
     RothkoMaliAbiVmMapReply vmr;
     assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_VM_MAP,
                                 &vm, sizeof(vm), &vmr, sizeof(vmr), &wrote) == ROTHKO_MALI_OK);
+    /* Reject low VA inside CSF firmware/shared window (< 0x10000000). */
+    RothkoMaliAbiVmMap low_vm = { arep.handle, 0x04000000ULL, 4096ULL, 0ULL,
+                                  ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE, 0U };
+    assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_VM_MAP,
+                                &low_vm, sizeof(low_vm), &vmr, sizeof(vmr), &wrote) == ROTHKO_MALI_ERR_RANGE);
     RothkoMaliAbiGroupCreate gc = { 1U, 0U, 0ULL, 4096ULL, 0U };
     RothkoMaliAbiGroupCreateReply gcr;
     assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_GROUP_CREATE,
                                 &gc, sizeof(gc), &gcr, sizeof(gcr), &wrote) == ROTHKO_MALI_OK);
-    RothkoMaliAbiGroupSubmit sub = { gcr.group_id, 0x00500000ULL, 64U, 0U, 0U, 0U };
+    RothkoMaliAbiGroupSubmit sub = { gcr.group_id, 0x10500000ULL, 64U, 0U, 0U, 0U };
     RothkoMaliAbiGroupSubmitReply srep;
     assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_GROUP_SUBMIT,
                                 &sub, sizeof(sub), &srep, sizeof(srep), &wrote) == ROTHKO_MALI_OK);
@@ -426,6 +431,8 @@ static void test_dispatch_and_v12_encoder(void) {
     assert(words[18] == ((1ULL << 56) | 0x08020148ULL));
     assert(words[19] == ((1ULL << 56) | (2ULL << 48) | 1ULL));
     assert(words[20] == 0x2500000200000000ULL); /* exact CsfCompute.h:168 SYNC_ADD32 terminator */
+    assert(rothko_csf_v12_emit_marker_sync(words, 21U, 0x0803D000ULL, 0x100000000ULL, 0x08020148ULL, &nwords) == ROTHKO_MALI_ERR_RANGE);
+    assert(nwords == 0U);
 
     assert(rothko_mali_client_close(&c) == ROTHKO_MALI_OK);
     assert(pool.allocs == pool.frees);

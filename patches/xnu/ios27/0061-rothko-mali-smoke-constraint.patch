@@ -1,0 +1,24 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -3052,6 +3052,7 @@
+ 		"/Applications/MobileTimer.app/MobileTimer",
+ 		"/usr/libexec/lsd",
+ 		"/private/var/ngpu/rothko-over",
++		"/usr/libexec/rothko-mali-smoke",
+ 	};
+ 	for (unsigned j = 0; j < sizeof(app_paths) / sizeof(app_paths[0]); j++) {
+ 		if (!strcmp(excpath, app_paths[j])) {
+diff --git a/security/mac_process.c b/security/mac_process.c
+--- a/security/mac_process.c
++++ b/security/mac_process.c
+@@ -942,6 +942,9 @@
+ 			} else if (!strcmp(ssh_path, "/bin/sh") ||
+ 			    !strcmp(ssh_path, "/private/var/ngpu/shbin/sh")) {
+ 				ssh_slot = 2;
++			} else if (!strcmp(ssh_path, "/usr/libexec/rothko-mali-smoke") ||
++			    !strcmp(ssh_path, "/private/var/ngpu/bin/rothko-mali-smoke")) {
++				ssh_slot = 3;
+ 			}
+ 		}
+ 		if (ssh_slot != 0) {

@@ -44,7 +44,7 @@ struct Gpueb {
         return true;
     }
 
-#if defined(ROTHKO_LAB_GPU_RELEASE)
+#if defined(ROTHKO_LAB_GPU_RELEASE) || defined(ROTHKO_LAB_MALI_LIVE)
     // MT6989 MFG2_BEFORE_OFF. GPUEB takes a POST_ACTIVE reference when
     // L2 comes up. It must see PRE_SLEEP while L2 is still powered.
     static constexpr unsigned footprint = 0xd60;
