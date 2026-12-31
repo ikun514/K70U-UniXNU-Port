@@ -109,6 +109,7 @@ FIELDS = {
     "FTPINS": "mux mode levels", "FTBUS": "step select gated",
     "GQUEUE": "extract terminated phase", "GRESULT": "marker sync guards",
     "GPIXEL": "pair first second",
+    "GPRE": "prior after dvfs",
     "GDVM": "stage mfg37 request_ack", "GCLK": "stage ao_clock footprint",
     "FDVOTE": "cpu vote request_khz",
     "FDAPPLY": "cpu vote request_khz",

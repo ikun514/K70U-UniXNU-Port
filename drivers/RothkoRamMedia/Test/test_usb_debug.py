@@ -99,6 +99,22 @@ def main():
     gradient = job[:1] + [(55, 2480, 1)] + job[2:7] + [(62, 4095, 3), (63, 4095, 3)]
     assert "gradient_confirmed=True" in list(csf_summary(gradient))[1]
     assert "gradient_confirmed=False" in list(csf_summary(gradient[:-1]))[1]
+    steps = [(40, 1, 5), (65, 6, 6), (41, 1, 7), (66, 7, 9),
+             (67, 4, 9), (68, 12, 9), (47, 7, 10), (32, 0, 10),
+             (33, 0, 510), (34, 0, 511)]
+    report = list(csf_summary(steps))
+    assert "release_confirmed=True" in report[-1] and "idle_confirmed=True" in report[-1]
+    assert "IDLE tx=0 rx=1" in report
+    assert "idle_confirmed=True" in list(csf_summary(steps[:-1]))[-1]
+    for i in (0, 2, 6, 7, 8, 9):
+        step, value, ms = steps[i]
+        for sub in ([], [(step, value ^ 1, ms)]):
+            bad = list(csf_summary(steps[:i] + sub + steps[i+1:]))
+            assert not any("release_confirmed=True" in row for row in bad)
+    for size in (224, 9392):
+        wide = job[:1] + [(55, size, 1)] + job[2:7] + [(62, 0xffffff, 3), (63, 0xffffff, 3)]
+        assert "gradient_confirmed=True" in list(csf_summary(wide))[1]
+        assert "gradient_confirmed=False" in list(csf_summary(wide[:-1] + [(63, 4095, 3)]))[1]
     frames = [(i, 1, t) for i, t in ((1, 10), (2, 2000), (3, 2789), (4, 3039),
                                       (16, 9000), (17, 10600), (18, 11500), (24, 14000), (25, 14240))]
     assert list(display_intervals(frames)) == [

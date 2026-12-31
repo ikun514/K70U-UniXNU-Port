@@ -85,7 +85,7 @@ def check_power(raw, expected):
         name, _, rest = line.partition(" ")
         if name == "GSCAN":
             retired.append(events[-1] if events else None)
-        if name not in ("GREF", "GRESET", "GASEND", "GQUIET", "GQUEUE"):
+        if name not in ("GREF", "GPRE", "GRESET", "GASEND", "GQUIET", "GQUEUE"):
             continue
         row = tuple(int(item.split("=")[1], 0) for item in rest.split())
         events.append((name, row))
@@ -107,6 +107,10 @@ def check_power(raw, expected):
     refs(38, 1, None)
     refs(39, 1, 1)
     take("GQUEUE")
+    if expected == "released":
+        prior, after, dvfs = take("GPRE")
+        if prior & 255 != 0x86 or after & 255 != 0x87 or dvfs & 0x22:
+            raise ValueError("missing MFG2 transition or premature sleep")
     if (take("GRESET") != (0x100, 0, 0) or take("GASEND") != (1, 0, 0) or
             take("GQUIET") != (63, 7, 0)):
         raise ValueError("incomplete reset, AS0 restoration or MCU shutdown")

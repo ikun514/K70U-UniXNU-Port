@@ -34,6 +34,47 @@ struct Bus {
     }
 };
 
+#if defined(ROTHKO_LAB_GPU_RELEASE)
+static void presleep() {
+    struct SleepBus : Bus { unsigned shared[64]{}; };
+    for (unsigned i = 0; i < 17; ++i) {
+        SleepBus b{};
+        G g{};
+        g.cookie = 42;
+        g.phase = i == 1 ? G::Phase::waiting : G::Phase::completed;
+        g.command = i == 2 ? 6 : 7;
+        g.result = i == 3 ? 0 : 1;
+        b.on = i != 4;
+        b.shared[7] = i == 5 ? 2 : 1;
+        b.shared[11] = i == 6 ? 0 : 1;
+        b.ram[0xd60/4] = i == 7 ? 0x87 : 0x2a030186;
+        b.shared[0xcc/4] = i == 8 ? 0x20 : 0x100;
+        b.request = i == 9 ? 2 : 0;
+        b.reply = i == 10 ? 2 : 0;
+        bool sent = g.beforeL2Off(b, 100);
+        assert(sent == (!i || i >= 11) && b.kicks == unsigned(sent));
+        if (!sent) continue;
+        const unsigned words[] = {42,17,0,0,18,~0u,0,0};
+        assert(!memcmp(words, b.ram + G::tx/4, sizeof(words)));
+        assert(!g.beforeL2Off(b, 101) && !g.power(b, 102, false, true));
+        b.reply = 2;
+        b.ram[G::rx/4 + 1] = i == 11 ? 7 : 17;
+        auto phase = g.poll(b, i == 12 ? 100100 : 105, 100000);
+        if (i == 11 || i == 12) {
+            assert(phase == (i == 11 ? G::Phase::unexpected : G::Phase::timeout));
+            assert(!g.power(b, 100110, false, true));
+            continue;
+        }
+        assert(phase == G::Phase::completed && !g.beforeL2Off(b, 106));
+        if (i != 13) b.ram[0xd60/4] = 0x2a030187;
+        if (i == 14) b.shared[11] = 0;
+        if (i == 15) b.shared[0xcc/4] |= 2;
+        if (i == 16) b.reply = 2;
+        assert(g.matchesL2(b, true) == !i);
+    }
+}
+#endif
+
 struct TrialBus {
     bool ranMcu = false;
     bool usedMcu() const { return ranMcu; }
@@ -230,6 +271,9 @@ static void releaseFailure(unsigned test) {
 #endif
 
 int main() {
+#if defined(ROTHKO_LAB_GPU_RELEASE)
+    presleep();
+#endif
 #if defined(ROTHKO_LAB_MCU)
     for (unsigned i = 0; i < 6; ++i) inconsistentAcquisition(i);
     for (unsigned i = 0; i < 6; ++i) idleFailure(i);

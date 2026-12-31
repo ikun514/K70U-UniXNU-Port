@@ -1950,3 +1950,12 @@ d172d55，iOS 27.2.1 / 24B156，23052cf RELEASE FD。18 份 IIG、严格预链�
 - G720 AIR 图层再次通过 224 字节队列、sync=1、768 个像素、48 个保护值和主机参考。第 4 帧两份扫描缓冲各匹配 12288 像素，BUSY 周期及交换完成。DVM 仍连接，GPUEB 两引用保留。首次提交 125.654952 秒，首个非黑帧 126.663975 秒。47 个相邻间隔中位数 60.115 ms，44 个完整非黑 BUSY 间隔中位数 58.557 ms。起温、触控和前一轮的提前退票都会影响比较。DCS 1500、512、1500 分别 0.089、0.090、0.097 ms，重提交 6.014、6.014、6.019 ms。Setup 窗口末存活，ACTIVE 12 次最大间隔 10.449983 秒。ECM 两次无丢包，SSH 首次 exit=0。
 - FTSCAN 在 6000 次轮询时累计接受 11 个报告。FTSEND 记录了第 213–216 帧之间按下、7 个移动样本和抬起，返回值均为 0。RothkoTouch.cpp 对前 8 个成功报告之后的正常移动做了抽样。未记录 KEYSEND。仍需真人确认滑动产生的界面效果、亮度变化与物理按键。
 - 早期 GPT LBA 1 一次 UFSERR 0x60102 已恢复。第 335 秒 ADB，347 秒 Android A Enforcing，boot_b 全量回读一致。Data 13 个有效检查点，xid 7687 → 7888。.GlobalPreferences.plist 和 com.apple.springboard.plist 对象及字节变化，四份偏好均可解析，回到 A 后独立复读五项一致。
+
+### F46cc 定位 IDLE 无回复，F46cd 补齐 MFG2 通知
+
+462afa0，iOS 27.2.1 / 24B156，23052cf RELEASE FD，18 份 IIG，预链接 0 缺失、0 存根，264 个绑定。仅刷 boot_b，签名镜像 SHA-256 为 66ac4e20b06be82d52c4e24eccb1fa49bd4247ceee84dd1a60cb50d27be39302。构建后关机留盘。
+
+- 这一轮记录未封口。队列 224 字节、sync=1、24 行保护掩码完整，第 4 帧双缓冲各匹配 12288 像素，GSCAN 完成。复位及 AS0 恢复，步骤 64 确认清中断。前后 MFG37 应答均为 3，AO 时钟值 0x40，GPUEB 记录由 0xb3c10155 变为 0x2a030186。5 GiB 检查 fault=0，3.021514 秒，首帧 126.405712 秒，CPU 票数恢复，USB SSH exit=0。
+- 182.419 秒发出 IDLE，前后 SPM 信号量第 3 位为 0、MFG0 应答齐全。约 2 ms 后邮箱发送位和接收位均为零，固件进度 0x2a03014b，GREF 41 仍为 1/1。未见回复和关电，约 24 秒后 ACM 离线。延后请求和清复位中断均未解决。约 643 秒 ADB 返回，Android A Enforcing，boot_b 全量回读一致。Data 13 个有效检查点，xid 7888 → 8132，仅 .GlobalPreferences.plist 变化，4 份偏好可解析，独立复读 5 项一致。
+- 只读比对 gpueb_b 前 798720 字节与同机型固件完全一致。固件写进度 0x4b 后检查 POST_ACTIVE 计数，未先 PRE_SLEEP 就进入错误路径，检查早于 SMMU 和 DVM 退出。机上 Mali r44 两处调用与 GPUFREQ 封装核对为命令 17、参数 18 和 -1。参考 kbase 电源状态机在 L2 就绪且无过渡时先通知 MFG2_BEFORE_OFF。
+- cd 沿用 cc 的 --lab-gpu-release 和延迟窗口。仅在 shader、tiler、MCU 和 AS0 收尾通过、L2 仍就绪时配对一次通知。必须有匹配回包、进度低字节 0x86 → 0x87、两个引用均为 1，且共享状态无 SLEEP 或 POWEROFF。配置回复不能充当引用计数。失败时不再发 IDLE。主机新增 17 条邮箱路径及 4 条 L2 拒绝路径，released 检查要求 GPRE 在队列完成和复位之间。需实机验证。

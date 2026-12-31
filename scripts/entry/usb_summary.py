@@ -47,7 +47,14 @@ def csf_summary(steps):
     if 48 in values:
         yield "GPUEB held_until_reset=True"
     if 41 in values:
-        yield f"GPUEB release_confirmed={values.get(34) == 0} last_step={steps[-1][0]}"
+        # 47 samples the raw reply opcode. 32 is reached only when the
+        # worker has accepted that reply and checked the shared counts.
+        boundary = [(step, value) for step, value, _ in steps
+                    if step in (40, 41, 47, 32, 33, 34, 35, 36, 37, 48)]
+        idle = boundary[:4] == [(40, 1), (41, 1), (47, 7), (32, 0)]
+        off = idle and boundary[4:] == [(33, 0), (34, 0)]
+        yield (f"GPUEB release_confirmed={off} last_step={steps[-1][0]} "
+               f"idle_reply={values.get(47, 'missing')} idle_confirmed={idle}")
 
 
 def display_intervals(frames):

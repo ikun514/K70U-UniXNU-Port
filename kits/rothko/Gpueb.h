@@ -44,11 +44,32 @@ struct Gpueb {
         return true;
     }
 
+#if defined(ROTHKO_LAB_GPU_RELEASE)
+    // MT6989 MFG2_BEFORE_OFF. GPUEB takes a POST_ACTIVE reference when
+    // L2 comes up. It must see PRE_SLEEP while L2 is still powered.
+    static constexpr unsigned footprint = 0xd60;
+    template<class Bus>
+    bool matchesL2(Bus &bus, bool prepared) const {
+        return bus.ready() && bus.shared[7] == 1 && bus.shared[11] == 1 &&
+               !((bus.status(send) | bus.status(recv)) & mask) &&
+               (bus.load(footprint) & 0xff) == (prepared ? 0x87u : 0x86u) &&
+               // The shared DVFS snapshot can lag the private PRE_SLEEP bit.
+               !(bus.shared[0xcc/4] & 0x22); // neither POWER_OFF nor SLEEP
+    }
+    template<class Bus>
+    bool beforeL2Off(Bus &bus, uint64_t now) {
+        if (phase != Phase::completed || !cookie || command != 7 || result != 1 ||
+            !matchesL2(bus, false)) return false;
+        submit(bus, now, 17, 18, ~0u); // SET_MFGSYS_CONFIG, BEFORE_OFF, IGNORE
+        return true;
+    }
+#endif
+
 private:
     template<class Bus>
-    void submit(Bus &bus, uint64_t now, unsigned cmd, unsigned arg) {
+    void submit(Bus &bus, uint64_t now, unsigned cmd, unsigned arg, unsigned val = 0) {
         command = cmd;
-        const uint32_t request[8] = {cookie, cmd, 0, 0, arg, 0, cmd ? 0u : size, 0};
+        const uint32_t request[8] = {cookie, cmd, 0, 0, arg, val, cmd ? 0u : size, 0};
         for (unsigned i = 0; i < 8; ++i) bus.store(tx + 4*i, request[i]);
         bus.barrier();
         began = now;

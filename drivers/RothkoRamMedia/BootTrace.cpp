@@ -366,6 +366,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "GTILE") || same(kind, "GSCAN")) {
         static unsigned tileRecords;
         if (next(tileRecords) > 2) return 0;
+    } else if (same(kind, "GPRE")) {
+        static unsigned sleepRecords;
+        if (next(sleepRecords) > 1) return 0;
     } else if (same(kind, "GDVM") || same(kind, "GCLK")) {
         static unsigned meterRecords;
         if (next(meterRecords) > 4) return 0;

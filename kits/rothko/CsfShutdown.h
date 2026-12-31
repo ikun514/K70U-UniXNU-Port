@@ -3,7 +3,8 @@
 #include "CsfAs0.h"
 
 namespace RothkoCsf {
-// GPU-side drain while both GPUEB references are held. No mailbox commands.
+// GPU-side drain while both GPUEB references are held. Only the release
+// trial pairs the L2-on notification with a firmware pre-sleep request.
 // Record the same reset and AS0 samples for display admission and diagnosis.
 struct Shutdown {
     unsigned raw = 0, status = 0, mmu = 0, config = 0, asStatus = 0, mcu = 0;
@@ -42,6 +43,10 @@ struct Shutdown {
         if (tiler) b.write(0x1d0, tiler);
         if (!b.wait(0x140, 0x7700bb, 0) || !b.wait(0x150, 1, 0) ||
             !b.wait(0x200, 0x7700bb, 0) || !b.wait(0x210, 1, 0)) return;
+#if defined(ROTHKO_LAB_GPU_RELEASE)
+        if (steps != 31 || as.phase != As0::completed || as.pinned || b.fault() ||
+            b.reg(0x160) != 1 || b.reg(0x220) || !b.beforeL2Off()) return;
+#endif
         b.mark(17, 0);
         b.write(0x1e0, 1);
         if (b.wait(0x160, 1, 0) && b.wait(0x220, 1, 0)) steps |= 32;

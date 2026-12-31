@@ -373,6 +373,9 @@ struct McuBus {
     unsigned reg(unsigned off) const { return gpu[off/4]; }
     unsigned asReg(unsigned off) const { return meters.asPage[off/4]; }
     static void mark(unsigned step, unsigned value) { mcuMark(step, value); }
+#if defined(ROTHKO_LAB_GPU_RELEASE)
+    static bool beforeL2Off();
+#endif
     void powerOff() {
         RothkoCsf::Shutdown drain{};
         drain.run(*this, mcuSteps, asTrial);
@@ -824,6 +827,27 @@ static Rothko::Mtu3Log<Mtu3Bus> liveLog{};
 static unsigned liveReady, liveBusy;
 #if defined(ROTHKO_LAB_MCU)
 namespace {
+#if defined(ROTHKO_LAB_GPU_RELEASE)
+bool McuBus::beforeL2Off()
+{
+    auto &channel = gpuTrial.power;
+    if (!gpuBus.ready()) return false;
+    const auto prior = gpuBus.load(G::footprint);
+    mcuMark(69, prior);
+    if (!channel.beforeL2Off(gpuBus, rothkoTraceUsec())) return false;
+    mcuMark(70, channel.command);
+    while (channel.poll(gpuBus, rothkoTraceUsec(), 100000) == G::Phase::waiting)
+        IODelay(5);
+    mcuMark(71, unsigned(channel.phase));
+    if (channel.phase != G::Phase::completed || !gpuBus.ready()) return false;
+    const auto after = gpuBus.load(G::footprint);
+    const auto dvfs = gpuBus.shared[0xcc/4];
+    rothkoTrace35("GPRE", prior, after, dvfs);
+    mcuMark(72, after);
+    mcuMark(73, dvfs);
+    return channel.matchesL2(gpuBus, true);
+}
+#endif
 // Run in the worker, outside liveBusy. Preserve the last completed boundary
 // on the host even when the next MMIO stalls before the normal USB reply.
 void mcuMark(unsigned step, unsigned value) {
@@ -1083,7 +1107,7 @@ static void ecmWorker(void *, wait_result_t)
                     __atomic_load_n(&tileRetired, __ATOMIC_ACQUIRE) != 0);
                 if (decision != Drain::defer) {
                     if (decision != Drain::release || !gpuBus.ready() ||
-                        gpuBus.shared[7] != 1 || gpuBus.shared[11] != 1) {
+                        !gpuTrial.power.matchesL2(gpuBus, true)) {
                         gpuTrial.state = Rothko::GpuIdTrial::held;
                     } else {
                         // Capture only the SPM semaphore bit and MFG0 power ACKs.
@@ -1102,7 +1126,8 @@ static void ecmWorker(void *, wait_result_t)
                 // 42 is already the pre-reset snapshot.
                 const unsigned step = gpuTrial.state == Rothko::GpuIdTrial::held ?
                                       48 : 30 + unsigned(gpuTrial.state);
-                mcuMark(step, gpuTrial.power.result);
+                // The config reply union is not a reference count.
+                mcuMark(step, step == 40 || step == 41 ? gpuTrial.activeResult : gpuTrial.power.result);
 #if defined(ROTHKO_LAB_GPU_RELEASE)
                 if (gpuTrial.state == Rothko::GpuIdTrial::waitIdle) {
                     // No GPU, TCU or RPC reads after IDLE. SPM is always on.

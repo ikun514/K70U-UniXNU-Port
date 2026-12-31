@@ -1029,3 +1029,22 @@ python3 scripts/entry/check_offscreen.py PMSG --scanout --power held --compare-b
 ```
 
 `--tile` 验收队列、独立同步与 GPU 结果。`--scanout` 还要求 GQUIET、MSWAP、MQUEUE、GTILE、MCOMMIT、GSCAN 有序出现。PNG 只包含 GPU 图层，显示提交的证据来自保留日志。电源引用另用 `--power held` 或 `--power released` 验证。
+
+### F46ca–cc 固定 AIR 程序、三组调频和退出试验
+
+在 bz 的参数上添加 `--lab-gpu-air`。按[编译说明](../kits/rothko/metal/README.md)生成主机参考 tile.bgra 并逐字节复核 CsfAir.h。固定程序只向原结果页写入。队列总长 224 字节，两种 32×24 路径的行掩码均应为 0xffffff。加上 `--lab-cpu-all` 时仍需 `--lab-cpu-step`，在原温控和观测窗口内同时核对三组策略。下列命令中的 PMSG、ACM、WATCH 均指同一轮的本地私有文件。
+
+```sh
+c++ -std=c++17 -DROTHKO_LAB_GPU_TILE=1 -DROTHKO_LAB_GPU_AIR=1 kits/rothko/test_csf.cpp -o /tmp/test_air && /tmp/test_air
+c++ -std=c++17 kits/rothko/test_cpu_all.cpp -o /tmp/test_all && /tmp/test_all
+c++ -std=c++17 kits/rothko/test_csf_shutdown.cpp -o /tmp/test_shutdown && /tmp/test_shutdown
+python3 scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes
+python3 scripts/entry/check_offscreen.py PMSG --air --scanout --compare-bgra tile.bgra --power held
+```
+
+cc 试验将 `--lab-gpu-hold` 替换为 `--lab-gpu-release`，限定 120 秒快速复位、低日志和 ECM。曾观察到固件收到退出请求后 USB 中断，不能假定命令成功。保存独立的 ACM 与 WinUSB 观测，按带 CRC 的保留日志验收。MCUSTEP 47 只表示邮箱出现了回复命令号。32 表示工作线程已核对命令 7 的返回和引用计数，33 和 34 对应发送和确认关电。ACM 缺项时摘要不确认完整归还，最终检查仍要求 GREF 逐步核对并在末尾两个计数均为零。
+
+```sh
+python3 scripts/entry/usb_summary.py ACM WATCH
+python3 scripts/entry/check_offscreen.py PMSG --air --scanout --compare-bgra tile.bgra --power released
+```
