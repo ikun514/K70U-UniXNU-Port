@@ -2,7 +2,7 @@
 import unittest
 import zlib
 
-from check_mali_resident import session
+from check_mali_resident import latency, session
 
 
 def sealed(rows):
@@ -45,6 +45,20 @@ class ResidentTests(unittest.TestCase):
                           (sealed(rows).replace(b"0x3", b"0x2", 1), True)]:
             with self.assertRaises(ValueError):
                 session(raw,flag)
+
+    def test_worker_timing(self):
+        rows = []
+        for i in range(8):
+            t = (1<<32) + i*2000
+            rows.extend([("MPOST",i+1,t,t+100),("MRUN",i+1,t+120,t+920+i),
+                         ("MRETURN",i+1,t+950,t+1000)])
+        def times(items):
+            return list(latency(sealed(items),range(800,808)))
+        self.assertEqual(times(rows)[7],(100,20,807,23,50))
+        for bad in (rows[1:],rows[:-1]+[rows[2]],rows[:-1]+[("MRETURN",8,t+949,t+900)],
+                    rows[:-2]+[("MRUN",8,t+120,t+930),rows[-1]],rows[:3]+rows):
+            with self.assertRaises(ValueError):
+                times(bad)
 
     def test_loss_and_corruption(self):
         rows = list(events())

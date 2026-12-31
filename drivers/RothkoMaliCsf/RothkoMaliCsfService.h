@@ -104,6 +104,7 @@ struct HwBridge {
 
 } // namespace RothkoMaliXnu
 
+extern "C" uint64_t rothkoLaunchdTime(void);
 extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
 
 class RothkoMaliUserClient final : public IOUserClient {
@@ -121,6 +122,17 @@ class RothkoMaliUserClient final : public IOUserClient {
     bool live_busy_ = false;
     bool live_session_opened_ = false;
     bool closing_ = false;
+    uint64_t observedFence_ = 0, completedUs_ = 0, observedGroup_ = 0;
+    uint32_t observedQueue_ = 0;
+
+    // Called with lock_ held. A later completion must never be charged to
+    // an older wait. Record at most the first successful observation.
+    void observeWait(uint64_t group, uint32_t queue, uint64_t fence) {
+        if (fence && fence == observedFence_ && group == observedGroup_ && queue == observedQueue_) {
+            rothkoTrace35("MRETURN", fence, completedUs_, rothkoLaunchdTime());
+            observedFence_ = 0;
+        }
+    }
 
     static bool permitted(task_t task) {
         return task && task == current_task() &&
@@ -543,6 +555,12 @@ public:
             }
             live_busy_ = false;
             live_group_id_ = 0ULL;
+            observedFence_ = !fault_flags && fence <= 8 ? fence : 0;
+            if (observedFence_) {
+                observedGroup_ = group_id;
+                observedQueue_ = subq_idx;
+                completedUs_ = rothkoLaunchdTime();
+            }
             IOLockWakeup(lock_, &live_busy_, false);
             IOLockUnlock(lock_);
         }
@@ -634,14 +652,13 @@ public:
             live_group_id_ = sreq.group_id;
             have_sreq = true;
         }
+        RothkoMaliAbiGroupWait wreq{};
         if (selector == ROTHKO_MALI_METHOD_GROUP_WAIT &&
-            args->structureInput && args->structureInputSize == sizeof(RothkoMaliAbiGroupWait) &&
-            live_busy_) {
-            RothkoMaliAbiGroupWait wreq{};
+            args->structureInput && args->structureInputSize == sizeof(wreq)) {
             memcpy(&wreq, args->structureInput, sizeof(wreq));
-            if (wreq.reserved == 0U && wreq.timeout_ns > 0ULL) {
-                uint64_t wait_us = (wreq.timeout_ns + 999ULL) / 1000ULL;
-                if (wait_us > 5000000ULL) wait_us = 5000000ULL;
+            if (live_busy_ && wreq.reserved == 0U && wreq.timeout_ns > 0ULL) {
+                const uint64_t wait_us = wreq.timeout_ns >= 5000000000ULL
+                    ? 5000000ULL : (wreq.timeout_ns + 999ULL) / 1000ULL;
                 AbsoluteTime deadline = 0;
                 clock_interval_to_deadline(static_cast<uint32_t>(wait_us), kMicrosecondScale, &deadline);
                 while (live_busy_ && kmd_ready_ && !closing_) {
@@ -711,8 +728,13 @@ public:
                     rothko_mali_group_release(kmd_, g);
                     if (cmp < srep.fence) rc = ROTHKO_MALI_ERR_TIMEOUT;
                     else if (gst & ROTHKO_MALI_GROUP_STATE_FATAL_FAULT) rc = ROTHKO_MALI_ERR_FAULT;
+                    else observeWait(sreq.group_id, sreq.subqueue_idx, srep.fence);
                 }
             }
+        }
+        if (rc == ROTHKO_MALI_OK && selector == ROTHKO_MALI_METHOD_GROUP_WAIT &&
+            bridge_.submit_live && args->structureInputSize == sizeof(RothkoMaliAbiGroupWait)) {
+            observeWait(wreq.group_id, wreq.subqueue_idx, wreq.fence);
         }
         IOLockUnlock(lock_);
         return to_io_return(rc);

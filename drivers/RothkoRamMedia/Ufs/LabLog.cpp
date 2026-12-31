@@ -1239,6 +1239,7 @@ struct MaliLiveWork {
     uint32_t stream_size;
     uint64_t fence;
     uint32_t op;
+    uint64_t postedUs;
 };
 static unsigned gMaliWorkState = 0; // 0=empty, 1=posting, 2=ready, 3=running, 4=quarantined
 static unsigned gMaliCloseDone = 0; // 0=pending, 1=clean, 2=quarantined
@@ -1864,6 +1865,7 @@ static bool openMaliLiveSession(void *client, uint64_t pgd_pa) {
 }
 
 static uint32_t runMaliLiveJob(const MaliLiveWork &work) {
+    const uint64_t pickedUs = rothkoTraceUsec();
     rothkoTrace35("MLIVE", 1, work.group_id | (uint64_t(work.subq_idx) << 16), work.stream_size);
     uint64_t streamPa = 0, streamPte = 0;
     rothkoMaliLiveLock(work.client);
@@ -1894,7 +1896,13 @@ static uint32_t runMaliLiveJob(const MaliLiveWork &work) {
                    gMaliSession.sharedCpu, gMaliSession.csg0Cpu,
                    work.stream_addr, work.stream_size};
     const bool ok = mcu.executeStream(work.core_mask);
-    const uint64_t hwExecUs = rothkoTraceUsec() - tHw0;
+    const uint64_t hwEnd = rothkoTraceUsec();
+    const uint64_t hwExecUs = hwEnd - tHw0;
+    // Log after execution so diagnostic writes do not inflate dispatch time.
+    if (work.fence <= 8) {
+        rothkoTrace35("MPOST", work.fence, work.postedUs, pickedUs);
+        rothkoTrace35("MRUN", work.fence, tHw0, hwEnd);
+    }
     rothkoTrace35("MLIVE", 5,
                   (wasCold ? 8u : 0u) | (mcu.terminated ? 4u : 0u) | (mcu.streamOk ? 2u : 0u) | (ok ? 1u : 0u),
                   hwExecUs);
@@ -1921,7 +1929,7 @@ extern "C" int rothkoMaliLivePost(void *client, uint64_t pgd_pa, uint64_t group_
         return -static_cast<int>(kMaliLiveErrBusy);
     }
     gMaliWork = { client, pgd_pa, group_id, core_mask, csg_slot, subq_idx,
-                  stream_addr, stream_size, fence, kMaliLiveOpSubmit };
+                  stream_addr, stream_size, fence, kMaliLiveOpSubmit, rothkoTraceUsec() };
     __atomic_store_n(&gMaliWorkState, 2U, __ATOMIC_RELEASE);
     return 0;
 }
@@ -1946,7 +1954,7 @@ extern "C" int rothkoMaliLiveClose(void *client) {
     }
     if (!posted) return -9;
     __atomic_store_n(&gMaliCloseDone, 0U, __ATOMIC_RELEASE);
-    gMaliWork = { client, 0ULL, 0ULL, 0ULL, 0U, 0U, 0ULL, 0U, 0ULL, kMaliLiveOpClose };
+    gMaliWork = { client, 0ULL, 0ULL, 0ULL, 0U, 0U, 0ULL, 0U, 0ULL, kMaliLiveOpClose, 0ULL };
     __atomic_store_n(&gMaliWorkState, 2U, __ATOMIC_RELEASE);
     for (unsigned w = 0; w < 10000U; ++w) {
         const unsigned done = __atomic_load_n(&gMaliCloseDone, __ATOMIC_ACQUIRE);

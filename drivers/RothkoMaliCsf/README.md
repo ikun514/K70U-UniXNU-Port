@@ -65,6 +65,13 @@ checks the mmap smoke workload and excludes IOSurface and display timings.
 python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse
 ```
 
+Add `--latency` for images with MPOST, MRUN and MRETURN. Queue time starts
+just before publishing the job. Setup includes any cold start. Run covers
+executeStream, including polling. Finish includes logging and acquisition
+of the completion lock. Observe ends at the first successful matching wait.
+It includes any delay before polling or wakeup, and excludes the return
+to userspace. Use this check with one serial smoke client.
+
 ## Remaining Next Steps
 
 1. Run the [24B156 stub probe](../../kits/rothko/metal/README.md#24b156-linker-inputs) with an arm64e-capable linker and link `NativeMaliMetalV2.bundle` for `v12` using `patches/native-mali-v12/0001..0003`, `~/mesa-61a4146/build-v12` static archives, and `RothkoMaliCsfTransport.hpp`.
