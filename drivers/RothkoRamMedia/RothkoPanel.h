@@ -256,20 +256,22 @@ inline bool copyLayers(volatile uint32_t *primary, volatile uint32_t *secondary,
     bool compare = false;
     if (differential) {
         if (!history) return false;
-        const auto last = reinterpret_cast<uintptr_t>(history->words);
         compare = history->valid;
         history->valid = false;
         history->written = 0;
-        if (!last || (last&7) || last > UINTPTR_MAX-secondBytes ||
-            (last < a+bytes && a < last+secondBytes) ||
-            (last < b+secondBytes && b < last+secondBytes) ||
-            (last < src+length && src < last+secondBytes)) return false;
     }
     if (!a || !b || !src || ((a | b) & 7) || stride < packed || stride > length / height ||
         a > UINTPTR_MAX - bytes || b > UINTPTR_MAX - secondBytes ||
         length > UINTPTR_MAX - src || (a < b + secondBytes && b < a + bytes) ||
         (src < a + bytes && a < src + length) || (src < b + secondBytes && b < src + length))
         return false;
+    if (differential) {
+        const auto last = reinterpret_cast<uintptr_t>(history->words);
+        if (!last || (last&7) || last > UINTPTR_MAX-secondBytes ||
+            (last < a+bytes && a < last+secondBytes) ||
+            (last < b+secondBytes && b < last+secondBytes) ||
+            (last < src+length && src < last+secondBytes)) return false;
+    }
     const bool reuse = sample && differential && compare && history->counted;
     unsigned total = reuse ? history->rgb : 0;
     for (unsigned y = 0; y < height; ++y) {

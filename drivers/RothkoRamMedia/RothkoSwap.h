@@ -55,6 +55,8 @@ struct Validated {
 
 inline bool format(uint32_t code, uint32_t planes)
 {
-    return (code == 0x42475241 && !planes) || (code == 0x26424741 && planes <= 1);
+    // The CPU copier, tile sampler and USB preview require linear bytes.
+    // No producer contract or decompressor exists here for lossless &BGA.
+    return code == 0x42475241 && !planes;
 }
 }

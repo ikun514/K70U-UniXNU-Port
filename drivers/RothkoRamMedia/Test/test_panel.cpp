@@ -326,6 +326,12 @@ int main()
     assert(draw()==secondBytes);
     assert((!copyLayers<false,true>(p,q,rows+1,bytes-1,pitch,ink,&delta)));
     assert(!delta.valid && draw()==secondBytes);
+    auto *wrapped = reinterpret_cast<uint32_t *>(UINTPTR_MAX-7);
+    assert((!copyLayers<false,true>(wrapped,q,rows+1,bytes,pitch,ink,&delta)));
+    assert(!delta.valid && !delta.written);
+    assert((!copyLayers<false,true>(p,wrapped,rows+1,bytes,pitch,ink,&delta)));
+    assert((!copyLayers<false,true>(p,q,wrapped,bytes,pitch,ink,&delta)));
+    assert((!copyLayers<false,true>(p,q,rows+1,UINT64_MAX,pitch,ink,&delta)));
     delta.words=reinterpret_cast<uint64_t *>(p);
     assert((!copyLayers<false,true>(p,q,rows+1,bytes,pitch,ink,&delta)));
     assert(!delta.valid);

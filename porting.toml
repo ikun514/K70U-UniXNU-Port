@@ -778,6 +778,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Host panel tests reject wrapped primary, secondary, source and length ranges before comparing the differential history. A refused swap still invalidates history. Both plane counts for lossless BGRA are rejected by test_mobile.py.",
   "The MCU records at most three numeric GWORK events before confirming a dispatched crop. No user pixels or surface addresses are recorded.",
   "At Data xid 13208 the single LS cache contains application path tokens for Preferences (4) and MobilePhone (8), zero for the five staged apps, despite bundle identifiers for all five. --app-paths reads a single regular cache of at most 32 MiB.",
   "APPVIEW binds only a read-only APFS directory before mounting Data. APPLIVE checks two lower and five upper executables after mounting Data. Normal application state and the existing writable staging directory are left alone by this kernel trial.",
@@ -1200,6 +1201,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "K70U accepts only single-buffer linear BGRA (zero planes). The CPU copier has no lossless &BGA decoder or producer guarantee. F46ci through F46cr sampled 480 plain BGRA validations. This is not evidence of a compressed-frame artifact.",
   "Both simulated gradient and source-over streams distinguish the three individual job timings from prefix and display retirement waits. The CPU display callback takes no new lock.",
   "The standalone synthetic bitmap probe was cross-linked and its 4 KiB signature verified. It compares direct CoreGraphics with IFGraphicsContext over 30 color, size and scale combinations. It has not yet run on iOS.",
   "For the bounded crossfade, retain the same 32x12 position over three frames. Keep earlier input as backdrop, current input as premultiplied foreground and copy only 384 verified output pixels to each layer.",

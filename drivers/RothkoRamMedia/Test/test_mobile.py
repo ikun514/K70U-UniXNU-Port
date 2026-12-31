@@ -46,6 +46,7 @@ int main() {
     set(kRequestMasks,3); assert(!fullFrame(data,1220,2712));
     set(kRequestMasks,1); set(kRequestMasks+4,1); assert(!fullFrame(data,1220,2712));
     set(kRequestMasks+4,0); assert(!fullFrame(data,1220,2711));
+    assert(!format(0x26424741,0) && !format(0x26424741,1));
     assert(format(0x42475241,0) && !format(0x42475241,1) && !format(0,0));
     assert(!native_legacy_surface_bounds(1220,2712,4879,20000000,20000000));
     assert(!native_legacy_surface_bounds(1220,2712,4992,100,100));
