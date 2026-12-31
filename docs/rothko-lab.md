@@ -1959,3 +1959,10 @@ d172d55，iOS 27.2.1 / 24B156，23052cf RELEASE FD。18 份 IIG、严格预链�
 - 182.419 秒发出 IDLE，前后 SPM 信号量第 3 位为 0、MFG0 应答齐全。约 2 ms 后邮箱发送位和接收位均为零，固件进度 0x2a03014b，GREF 41 仍为 1/1。未见回复和关电，约 24 秒后 ACM 离线。延后请求和清复位中断均未解决。约 643 秒 ADB 返回，Android A Enforcing，boot_b 全量回读一致。Data 13 个有效检查点，xid 7888 → 8132，仅 .GlobalPreferences.plist 变化，4 份偏好可解析，独立复读 5 项一致。
 - 只读比对 gpueb_b 前 798720 字节与同机型固件完全一致。固件写进度 0x4b 后检查 POST_ACTIVE 计数，未先 PRE_SLEEP 就进入错误路径，检查早于 SMMU 和 DVM 退出。机上 Mali r44 两处调用与 GPUFREQ 封装核对为命令 17、参数 18 和 -1。参考 kbase 电源状态机在 L2 就绪且无过渡时先通知 MFG2_BEFORE_OFF。
 - cd 沿用 cc 的 --lab-gpu-release 和延迟窗口。仅在 shader、tiler、MCU 和 AS0 收尾通过、L2 仍就绪时配对一次通知。必须有匹配回包、进度低字节 0x86 → 0x87、两个引用均为 1，且共享状态无 SLEEP 或 POWEROFF。配置回复不能充当引用计数。失败时不再发 IDLE。主机新增 17 条邮箱路径及 4 条 L2 拒绝路径，released 检查要求 GPRE 在队列完成和复位之间。需实机验证。
+
+### F46cd 区分 L2 开关前后的 active_count
+
+8466d36，签名 boot_b 的 SHA-256 为 ba574158e6b19382d9907d1fff78d54b70e28d757c70af34329f8339001cb5a0。严格预链接、AVB 和父链通过，构建后已停机留盘。
+
+- G720 计算及行校验完成、AS0 已恢复，步骤 69 为 0x2a030186。未到步骤 70，步骤 20 只完成 31。WinUSB 多次观测 power_count=1、active_count=2、dvfs=0，GPU 和 STACK 为 260000 kHz。应用侧 ACTIVE 请求的返回值仍为 1。cd 将此前 L2 关闭后的计数条件提前到了关闭前，因此拒绝发命令 17，未发布图层。SSH exit=0。
+- ce 把 L2 开启、通知完成和关闭后分开检查。开启时有额外的活动引用，不用命令 7 代为释放。步骤 74 和 75 分别采集通知前后的 active_count。后续 IDLE 仍要求 L2 关闭、1/1 及 0x87。主机检查补充了过早退引用和 GSCAN 丢失路径。

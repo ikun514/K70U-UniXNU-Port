@@ -99,6 +99,14 @@ def main():
     gradient = job[:1] + [(55, 2480, 1)] + job[2:7] + [(62, 4095, 3), (63, 4095, 3)]
     assert "gradient_confirmed=True" in list(csf_summary(gradient))[1]
     assert "gradient_confirmed=False" in list(csf_summary(gradient[:-1]))[1]
+    prepare = [(69, 0x2a030186, 1), (70, 17, 2), (71, 2, 3), (72, 0x2a030187, 4),
+               (73, 0x100, 5), (17, 0, 6)]
+    assert list(csf_summary(prepare)) == ["GPUEB pre_sleep_confirmed=True"]
+    for i, (step, value, ms) in enumerate(prepare):
+        assert list(csf_summary(prepare[:i] + prepare[i+1:])) == ["GPUEB pre_sleep_confirmed=False"]
+        if i < 5:
+            bad = prepare[:i] + [(step, value ^ 2, ms)] + prepare[i+1:]
+            assert list(csf_summary(bad)) == ["GPUEB pre_sleep_confirmed=False"]
     steps = [(40, 1, 5), (65, 6, 6), (41, 1, 7), (66, 7, 9),
              (67, 4, 9), (68, 12, 9), (47, 7, 10), (32, 0, 10),
              (33, 0, 510), (34, 0, 511)]

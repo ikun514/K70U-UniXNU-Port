@@ -48,18 +48,22 @@ struct Gpueb {
     // MT6989 MFG2_BEFORE_OFF. GPUEB takes a POST_ACTIVE reference when
     // L2 comes up. It must see PRE_SLEEP while L2 is still powered.
     static constexpr unsigned footprint = 0xd60;
+    enum class L2 { on, prepared, off };
     template<class Bus>
-    bool matchesL2(Bus &bus, bool prepared) const {
-        return bus.ready() && bus.shared[7] == 1 && bus.shared[11] == 1 &&
+    bool matchesL2(Bus &bus, L2 stage) const {
+        // The L2 power domain holds an additional active reference until
+        // the hardware power-off request. Never release it through IPI 7.
+        return bus.ready() && bus.shared[7] == 1 &&
+               bus.shared[11] == (stage == L2::off ? 1u : 2u) &&
                !((bus.status(send) | bus.status(recv)) & mask) &&
-               (bus.load(footprint) & 0xff) == (prepared ? 0x87u : 0x86u) &&
+               (bus.load(footprint) & 0xff) == (stage == L2::on ? 0x86u : 0x87u) &&
                // The shared DVFS snapshot can lag the private PRE_SLEEP bit.
                !(bus.shared[0xcc/4] & 0x22); // neither POWER_OFF nor SLEEP
     }
     template<class Bus>
     bool beforeL2Off(Bus &bus, uint64_t now) {
         if (phase != Phase::completed || !cookie || command != 7 || result != 1 ||
-            !matchesL2(bus, false)) return false;
+            !matchesL2(bus, L2::on)) return false;
         submit(bus, now, 17, 18, ~0u); // SET_MFGSYS_CONFIG, BEFORE_OFF, IGNORE
         return true;
     }

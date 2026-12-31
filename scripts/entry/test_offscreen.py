@@ -22,19 +22,24 @@ class Gradient(unittest.TestCase):
         released = prefix[:4] + prepared + prefix[4:] + [("GREF", 40, 1, 1), ("GREF", 41, 1, 1),
                              ("GREF", 32, 1, 0), ("GREF", 33, 1, 0), ("GREF", 34, 0, 0)]
         check_power(capture(held), "held")
-        check_power(capture(released), "released")
+        with self.assertRaises(ValueError):
+            check_power(capture(released), "released")
         retired = [("GSCAN", 3, 1, 1)]
-        check_power(capture(released[:9] + retired + released[9:]), "released")
+        complete = released[:9] + retired + released[9:]
+        check_power(capture(complete), "released")
+        for bad in [("GSCAN", 0, 1, 1), ("GSCAN", 3, 0, 1), ("GSCAN", 3, 1, 0)]:
+            with self.assertRaises(ValueError):
+                check_power(capture(released[:9] + [bad] + released[9:]), "released")
         for pos in (8, 10, 13):
             with self.assertRaises(ValueError):
                 check_power(capture(released[:pos] + retired + released[pos:]), "released")
         for bad in ([], prepared*2, [("GPRE", 0, 0x87, 0)], [("GPRE", 0x86, 0x86, 0)],
                     [("GPRE", 0x86, 0x87, 2)], [("GPRE", 0x86, 0x87, 32)]):
             with self.assertRaises(ValueError):
-                check_power(capture(released[:4] + bad + released[5:]), "released")
-        for rows in (held, released[:-3], released[:-1], released + held,
-                     released[:-1] + [("GREF", 34, 1, 0)],
-                     released[:6] + [("GASEND", 1, 0, 1)] + released[7:]):
+                check_power(capture(complete[:4] + bad + complete[5:]), "released")
+        for rows in (held, complete[:-3], complete[:-1], complete + held,
+                     complete[:-1] + [("GREF", 34, 1, 0)],
+                     complete[:6] + [("GASEND", 1, 0, 1)] + complete[7:]):
             with self.assertRaises(ValueError):
                 check_power(capture(rows), "released")
 

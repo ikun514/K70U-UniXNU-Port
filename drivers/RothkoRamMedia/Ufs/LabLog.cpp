@@ -834,6 +834,7 @@ bool McuBus::beforeL2Off()
     if (!gpuBus.ready()) return false;
     const auto prior = gpuBus.load(G::footprint);
     mcuMark(69, prior);
+    mcuMark(74, gpuBus.shared[11]);
     if (!channel.beforeL2Off(gpuBus, rothkoTraceUsec())) return false;
     mcuMark(70, channel.command);
     while (channel.poll(gpuBus, rothkoTraceUsec(), 100000) == G::Phase::waiting)
@@ -845,7 +846,8 @@ bool McuBus::beforeL2Off()
     rothkoTrace35("GPRE", prior, after, dvfs);
     mcuMark(72, after);
     mcuMark(73, dvfs);
-    return channel.matchesL2(gpuBus, true);
+    mcuMark(75, gpuBus.shared[11]);
+    return channel.matchesL2(gpuBus, G::L2::prepared);
 }
 #endif
 // Run in the worker, outside liveBusy. Preserve the last completed boundary
@@ -1107,7 +1109,7 @@ static void ecmWorker(void *, wait_result_t)
                     __atomic_load_n(&tileRetired, __ATOMIC_ACQUIRE) != 0);
                 if (decision != Drain::defer) {
                     if (decision != Drain::release || !gpuBus.ready() ||
-                        !gpuTrial.power.matchesL2(gpuBus, true)) {
+                        !gpuTrial.power.matchesL2(gpuBus, G::L2::off)) {
                         gpuTrial.state = Rothko::GpuIdTrial::held;
                     } else {
                         // Capture only the SPM semaphore bit and MFG0 power ACKs.

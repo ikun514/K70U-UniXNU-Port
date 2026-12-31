@@ -84,6 +84,9 @@ def check_power(raw, expected):
     for line in decode(raw):
         name, _, rest = line.partition(" ")
         if name == "GSCAN":
+            seq, mask, complete = (int(item.split("=")[1], 0) for item in rest.split())
+            if not seq or (mask, complete) != (1, 1):
+                raise ValueError("incomplete GPU tile retirement")
             retired.append(events[-1] if events else None)
         if name not in ("GREF", "GPRE", "GRESET", "GASEND", "GQUIET", "GQUEUE"):
             continue
@@ -118,7 +121,7 @@ def check_power(raw, expected):
         refs(48, 1, 1)
     elif expected == "released":
         refs(40, 1, 1)
-        if retired and retired != [("GREF", (40, 1, 1))]:
+        if retired != [("GREF", (40, 1, 1))]:
             raise ValueError("release did not follow tile retirement")
         refs(41, 1, None)
         refs(32, 1, 0)

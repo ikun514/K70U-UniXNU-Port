@@ -46,7 +46,7 @@ static void presleep() {
         g.result = i == 3 ? 0 : 1;
         b.on = i != 4;
         b.shared[7] = i == 5 ? 2 : 1;
-        b.shared[11] = i == 6 ? 0 : 1;
+        b.shared[11] = i == 6 ? 1 : 2;
         b.ram[0xd60/4] = i == 7 ? 0x87 : 0x2a030186;
         b.shared[0xcc/4] = i == 8 ? 0x20 : 0x100;
         b.request = i == 9 ? 2 : 0;
@@ -70,7 +70,11 @@ static void presleep() {
         if (i == 14) b.shared[11] = 0;
         if (i == 15) b.shared[0xcc/4] |= 2;
         if (i == 16) b.reply = 2;
-        assert(g.matchesL2(b, true) == !i);
+        assert(g.matchesL2(b, G::L2::prepared) == !i);
+        assert(!g.matchesL2(b, G::L2::off));
+        b.shared[11] = 1;
+        assert(!g.matchesL2(b, G::L2::prepared));
+        assert(g.matchesL2(b, G::L2::off) == (!i || i == 14));
     }
 }
 #endif

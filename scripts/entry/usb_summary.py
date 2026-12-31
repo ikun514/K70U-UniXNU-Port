@@ -34,6 +34,12 @@ def csf_summary(steps):
                 yield f"CSF gradient_confirmed={ok}"
         else:
             yield "CSF incomplete compute observations"
+    if any(i in values for i in range(69, 74)):
+        stages = [step for step, _, _ in steps if step in (69, 70, 71, 72, 73, 17)]
+        complete = (stages == [69, 70, 71, 72, 73, 17] and
+                    values[69] & 255 == 0x86 and values[70] == 17 and values[71] == 2 and
+                    values[72] & 255 == 0x87 and not values[73] & 0x22)
+        yield f"GPUEB pre_sleep_confirmed={complete}"
     if 64 in values:
         yield f"GPU reset interrupt cleared={values[64] == 1}"
     for step, label in ((65, "before"), (66, "after")):
