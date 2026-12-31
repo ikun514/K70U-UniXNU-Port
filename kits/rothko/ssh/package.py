@@ -154,7 +154,7 @@ def encode(files):
 # This optional seventh file is outside every union view and has no job.
 OVER_SHA256 = "5e8c2a33a89f83af3eba68084e98f4a60dec32a2ac1d4a59a1d57b21e3cd3b6e"
 # Exact M3 standalone Phase-1/live-submit client from metal/mali_csf_smoke.c.
-MALI_SMOKE_SHA256 = "6bb279de70a80a49c45433d69220e3d1d3f5f350649a7507d15f98f2fdd97b07"
+MALI_SMOKE_SHA256 = "8752c51a1ff1574312c42438617660e5b7924645fd1e5b43c2647a45f7173ab3"
 
 
 def add_over(blob, binary):

@@ -92,6 +92,15 @@ int hw_enqueue(void *ctx, uint32_t, uint32_t, uint64_t, uint64_t, uint32_t, uint
 
 int hw_terminate(void *, uint32_t, uint64_t) { return 0; }
 
+int hw_write_qword(void *, void *, uint64_t, uint64_t) { return ROTHKO_MALI_OK; }
+
+int hw_read_ts(void *ctx, uint64_t *ts_out, uint32_t *flush_out) {
+    auto *h = static_cast<HwState *>(ctx);
+    *ts_out = 13000000ULL + uint64_t(h->packets) * 1000ULL;
+    *flush_out = h->packets;
+    return ROTHKO_MALI_OK;
+}
+
 struct FakeMapper final : rothko::mali::IMemoryMapper {
     std::unordered_map<uint32_t, uint8_t *> maps;
     uint32_t map_calls = 0, unmap_calls = 0;
@@ -115,7 +124,7 @@ int main() {
     Pool pool{};
     HwState hw{};
     FakeMapper mapper{};
-    RothkoMaliHwOps hops{ &hw, hw_release, nullptr, hw_sync, hw_enqueue, hw_terminate };
+    RothkoMaliHwOps hops{ &hw, hw_release, nullptr, hw_sync, hw_enqueue, hw_terminate, hw_write_qword, hw_read_ts };
     RothkoLpaeOps lops{ &pool, p_alloc, p_free, p_map, nullptr };
     RothkoLpaeTableMeta meta[64];
     RothkoMaliClient kmd{};
@@ -136,7 +145,13 @@ int main() {
     assert(props.page_size == 4096U);
 
     assert(tr.create_group(2U, 65536U));
-    assert(!tr.create_tiler_heap(2097152U, 8U, 16U)); /* honestly deferred to ABI v2 */
+    assert(tr.create_tiler_heap(2097152U, 2U, 8U));
+    assert(tr.tiler_heap().handle == 1ULL);
+    assert(tr.tiler_heap().ctx_gpu_va == ROTHKO_MALI_KERN_TILER_VA_BASE);
+    assert(tr.tiler_heap().first_chunk_gpu_va == ROTHKO_MALI_KERN_TILER_VA_BASE + 0x10000ULL);
+    uint64_t ts0 = 0;
+    uint32_t fl0 = 99U;
+    assert(tr.read_timestamp(ts0, &fl0) && ts0 == 13000000ULL && fl0 == 0U);
 
     // Exec shader BO + CPU-mapped data BO + GPU-only BO (36 MiB -> 2 chunks!) + imported BO.
     rothko::mali::RothkoTransportBo shader{}, data{}, gpu_only{}, imported{};
@@ -171,7 +186,7 @@ int main() {
     assert(tr.free_bo(shader.handle));
     tr.close();
     assert(mapper.map_calls == 2U && mapper.unmap_calls == 2U && mapper.maps.empty());
-    assert(hw.releases == 5U); /* shader + data + 2 gpu_only chunks + imported */
+    assert(hw.releases == 8U); /* shader + data + 2 gpu_only chunks + imported + tiler ctx + 2 tiler chunks */
     assert(rothko_mali_client_close(&kmd) == ROTHKO_MALI_OK);
     assert(pool.allocs == pool.frees);
     for (auto *pg : pool.pages) std::free(pg);

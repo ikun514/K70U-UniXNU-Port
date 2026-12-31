@@ -170,7 +170,7 @@ static void test_lpae_defects_fixed(void) {
 
 static void init_client(RothkoMaliClient *c, MockHw *hw, MockPool *pool,
                         RothkoLpaeTableMeta *meta, uint32_t max_tables) {
-    RothkoMaliHwOps hops = { hw, hw_release_bo, hw_flush_tlb, hw_sync, hw_enqueue, hw_terminate };
+    RothkoMaliHwOps hops = { hw, hw_release_bo, hw_flush_tlb, hw_sync, hw_enqueue, hw_terminate, NULL, NULL };
     RothkoLpaeOps lops = { pool, pool_alloc, pool_free, pool_pa_to_cpu, pool_flush };
     assert(rothko_mali_init(c, &hops, &lops, meta, max_tables,
                             ROTHKO_MALI_DEV_FLAG_HW_LIVE | ROTHKO_MALI_DEV_FLAG_MCU_READY) == ROTHKO_MALI_OK);
@@ -397,6 +397,22 @@ static void test_dispatch_and_v12_encoder(void) {
                                   ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE, 0U };
     assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_VM_MAP,
                                 &low_vm, sizeof(low_vm), &vmr, sizeof(vmr), &wrote) == ROTHKO_MALI_ERR_RANGE);
+    RothkoMaliAbiTimestampReply ts0, ts1;
+    assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_READ_TIMESTAMP,
+                                NULL, 0U, &ts0, sizeof(ts0), &wrote) == ROTHKO_MALI_OK);
+    assert(wrote == sizeof(ts0) && ts0.timestamp > 0ULL);
+
+    RothkoMaliAbiTilerHeapCreate thc = { 2097152U, 2U, 4U, 65535U };
+    RothkoMaliAbiTilerHeapCreateReply thr;
+    assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_TILER_HEAP_CREATE,
+                                &thc, sizeof(thc), &thr, sizeof(thr), &wrote) == ROTHKO_MALI_OK);
+    assert(wrote == sizeof(thr) && thr.handle == 1ULL);
+    assert(thr.tiler_heap_ctx_gpu_va == ROTHKO_MALI_KERN_TILER_VA_BASE);
+    assert(thr.first_heap_chunk_gpu_va == ROTHKO_MALI_KERN_TILER_VA_BASE + 0x10000ULL);
+    assert(rothko_mali_tiler_encode_chunk_ptr(thr.first_heap_chunk_gpu_va + 2097152ULL, 2097152U) ==
+           ((thr.first_heap_chunk_gpu_va + 2097152ULL) | 0x200ULL));
+
+    /* Destroy while fence 1 is in flight -> deferred until fence 1 completes! */
     RothkoMaliAbiGroupCreate gc = { 1U, 0U, 0ULL, 4096ULL, 0U };
     RothkoMaliAbiGroupCreateReply gcr;
     assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_GROUP_CREATE,
@@ -405,11 +421,19 @@ static void test_dispatch_and_v12_encoder(void) {
     RothkoMaliAbiGroupSubmitReply srep;
     assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_GROUP_SUBMIT,
                                 &sub, sizeof(sub), &srep, sizeof(srep), &wrote) == ROTHKO_MALI_OK);
+    RothkoMaliAbiTilerHeapDestroy thd = { thr.handle };
+    assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_TILER_HEAP_DESTROY,
+                                &thd, sizeof(thd), NULL, 0U, &wrote) == ROTHKO_MALI_OK);
+    assert(hw.releases == 0U);
     RothkoMaliAbiGroupWait gw = { gcr.group_id, srep.fence, 1000ULL, 0U, 0U };
     RothkoMaliAbiGroupWaitReply gwr;
     assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_GROUP_WAIT,
                                 &gw, sizeof(gw), &gwr, sizeof(gwr), &wrote) == ROTHKO_MALI_ERR_TIMEOUT);
     assert(rothko_mali_complete_and_retire(&c, gcr.group_id, 0U, srep.fence, srep.ring_insert_off, 0U, NULL, NULL) == ROTHKO_MALI_OK);
+    assert(hw.releases == 3U); /* ctx + 2 tiler chunks reclaimed once fence 1 retired! */
+    assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_READ_TIMESTAMP,
+                                NULL, 0U, &ts1, sizeof(ts1), &wrote) == ROTHKO_MALI_OK);
+    assert(ts1.timestamp > ts0.timestamp);
     assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_GROUP_WAIT,
                                 &gw, sizeof(gw), &gwr, sizeof(gwr), &wrote) == ROTHKO_MALI_OK);
     assert(gwr.completed_fence == srep.fence);

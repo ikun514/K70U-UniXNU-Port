@@ -96,7 +96,7 @@ int hw_terminate(void *, uint32_t, uint64_t) { return 0; }
 int main() {
     Pool pool{};
     HwState hw{};
-    RothkoMaliHwOps hops{ &hw, hw_release, nullptr, hw_sync, hw_enqueue, hw_terminate };
+    RothkoMaliHwOps hops{ &hw, hw_release, nullptr, hw_sync, hw_enqueue, hw_terminate, nullptr, nullptr };
     RothkoLpaeOps lops{ &pool, p_alloc, p_free, p_map, nullptr };
     RothkoLpaeTableMeta meta[32];
     RothkoMaliClient kmd{};

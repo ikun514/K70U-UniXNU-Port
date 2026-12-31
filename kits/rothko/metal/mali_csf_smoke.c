@@ -312,7 +312,7 @@ static int run_iosurface_over_linear(
     stream[n++] = rothko_csf_v12_move32(35U, 0U);
     stream[n++] = rothko_csf_v12_move32(36U, 0U);
     stream[n++] = rothko_csf_v12_move32(37U, ((kW / 2U) + 7U) / 8U); /* 77 -> 616 >= 610 */
-    stream[n++] = rothko_csf_v12_move32(38U, kH / 4U);               /* 16 -> 64 */
+    stream[n++] = rothko_csf_v12_move32(38U, (kH + 3U) / 4U);        /* 678 -> 2712 */
     stream[n++] = rothko_csf_v12_move32(39U, 1U);
     stream[n++] = rothko_csf_v12_run_compute(4U, 1U);
     stream[n++] = rothko_csf_v12_wait_sb(8U);
@@ -344,14 +344,14 @@ static int run_iosurface_over_linear(
     RothkoMaliAbiGroupWaitReply wrep = { 0, 0, 0 };
     int done = 0;
     for (unsigned i = 0; i < 500U; ++i) {
-        RothkoMaliAbiGroupWait wreq = { group_id, srep.fence, 10000000ULL, 0U, 0U };
+        RothkoMaliAbiGroupWait wreq = { group_id, srep.fence, 5000000000ULL, 0U, 0U };
         out_sz = sizeof(wrep);
         if (call(conn, ROTHKO_MALI_METHOD_GROUP_WAIT, &wreq, sizeof(wreq), &wrep, &out_sz) == KERN_SUCCESS &&
             wrep.completed_fence >= srep.fence) {
             done = 1;
             break;
         }
-        usleep(10000U);
+        usleep(1000U);
     }
     if (!done) { puts("FAIL linear group_wait timeout"); rc = 87; goto cleanup; }
     const uint64_t t_sync_from_0 = mono_us();
@@ -400,7 +400,8 @@ static int run_iosurface_over_linear(
         rc = 89;
         goto cleanup;
     }
-    printf("PASS mali_csf_iosurface_over_linear[4] backing=%s %ux%u bpr=%u pages=%llu px=%u/%u pad=%u/%u sync=%llu fence=%llu state=%u sync_to_us=%llu wait_us=%llu sync_from_us=%llu\n",
+    printf("PASS mali_csf_iosurface_over_linear[%llu] backing=%s %ux%u bpr=%u pages=%llu px=%u/%u pad=%u/%u sync=%llu fence=%llu state=%u sync_to_us=%llu wait_us=%llu sync_from_us=%llu\n",
+           (unsigned long long)(expected_fence - 1ULL),
            using_iosurface ? "iosurface" : "mmap", kW, kH, dst_bpr,
            (unsigned long long)(dst_bytes / 4096ULL), total_px, total_px,
            total_pad, total_pad,
@@ -408,6 +409,86 @@ static int run_iosurface_over_linear(
            (unsigned long long)(t_submit_0 - t_sync_to_0),
            (unsigned long long)(t_sync_from_0 - t_submit_0),
            (unsigned long long)(t_done - t_sync_from_0));
+
+    /* Back-to-back hot full-screen pass on subqueue 1 using single-syscall WAIT_SYNC. */
+    memset(dst_ptr, 0xA5, (size_t)dst_bytes);
+    for (uint32_t y = 0U; y < kH; ++y) {
+        uint32_t *drow = (uint32_t *)(dst_ptr + (size_t)y * dst_bpr);
+        for (uint32_t x = 0U; x < kW; ++x) {
+            drow[x] = premul_px((x * 5U + y * 3U + 17U) & 255U,
+                                (x * 11U + y + 29U) & 255U,
+                                (y * 13U + x * 7U + 5U) & 255U, 255U);
+        }
+    }
+    sync_buf[1] = 0ULL;
+    const uint64_t t2_sync_to = mono_us();
+    for (int idx = 2; idx <= 3; ++idx) {
+        uint64_t sz_i = (idx == 3) ? dst_bytes : sizes[idx];
+        RothkoMaliAbiBoCpuSync sy = { bos[idx].handle, 0ULL, sz_i, ROTHKO_MALI_SYNC_TO_DEVICE, 0U };
+        size_t z = 0;
+        if (call(conn, ROTHKO_MALI_METHOD_BO_CPU_SYNC, &sy, sizeof(sy), NULL, &z) != KERN_SUCCESS) {
+            printf("FAIL hot sync_to[%d]\n", idx); rc = 90; goto cleanup;
+        }
+    }
+    const uint64_t t2_sub = mono_us();
+    RothkoMaliAbiGroupSubmit sub2 = {
+        group_id, kStreamVa, (uint32_t)(n * 8U), 1U, 0U, ROTHKO_MALI_SUBMIT_FLAG_WAIT_SYNC
+    };
+    RothkoMaliAbiGroupSubmitReply srep2 = { 0, 0 };
+    out_sz = sizeof(srep2);
+    if (call(conn, ROTHKO_MALI_METHOD_GROUP_SUBMIT, &sub2, sizeof(sub2), &srep2, &out_sz) != KERN_SUCCESS ||
+        srep2.fence != expected_fence + 1ULL) {
+        printf("FAIL hot wait_sync group_submit fence=%llu\n", (unsigned long long)srep2.fence);
+        rc = 91;
+        goto cleanup;
+    }
+    const uint64_t t2_after = mono_us();
+    for (int idx = 2; idx <= 3; ++idx) {
+        uint64_t sz_i = (idx == 3) ? dst_bytes : sizes[idx];
+        RothkoMaliAbiBoCpuSync rs = { bos[idx].handle, 0ULL, sz_i, ROTHKO_MALI_SYNC_FROM_DEVICE, 0U };
+        size_t z = 0;
+        if (call(conn, ROTHKO_MALI_METHOD_BO_CPU_SYNC, &rs, sizeof(rs), NULL, &z) != KERN_SUCCESS) {
+            printf("FAIL hot sync_from[%d]\n", idx); rc = 92; goto cleanup;
+        }
+    }
+    const uint64_t t2_done = mono_us();
+    bad_px = 0U;
+    bad_pad = 0U;
+    printed = 0U;
+    for (uint32_t y = 0U; y < kH; ++y) {
+        const uint32_t *drow = (const uint32_t *)(dst_ptr + (size_t)y * dst_bpr);
+        const uint32_t *frow = (const uint32_t *)(fg_ptr + (size_t)y * kBpr);
+        for (uint32_t x = 0U; x < kW; ++x) {
+            uint32_t bg = premul_px((x * 5U + y * 3U + 17U) & 255U,
+                                    (x * 11U + y + 29U) & 255U,
+                                    (y * 13U + x * 7U + 5U) & 255U, 255U);
+            uint32_t want = over_ref(bg, frow[x]);
+            if (drow[x] != want) {
+                if (printed < 4U) {
+                    printf("HMISS (%u,%u) bg=%08x fg=%08x got=%08x want=%08x\n", x, y, bg, frow[x], drow[x], want);
+                    printed++;
+                }
+                bad_px++;
+            }
+        }
+        const uint8_t *pad = dst_ptr + (size_t)y * dst_bpr + kW * 4U;
+        for (uint32_t p = 0U; p < dst_bpr - kW * 4U; ++p) {
+            if (pad[p] != 0xA5U) bad_pad++;
+        }
+    }
+    if (sync_buf[1] != 1ULL || bad_px || bad_pad) {
+        printf("FAIL hot_wait_sync sync=%llu bad_px=%u bad_pad=%u\n",
+               (unsigned long long)sync_buf[1], bad_px, bad_pad);
+        rc = 93;
+        goto cleanup;
+    }
+    printf("PASS mali_csf_hot_wait_sync_over_linear[%llu] subq=1 backing=%s %ux%u px=%u/%u pad=%u/%u fence=%llu sync_to_us=%llu wait_sync_us=%llu sync_from_us=%llu\n",
+           (unsigned long long)expected_fence,
+           using_iosurface ? "iosurface" : "mmap", kW, kH, total_px, total_px, total_pad, total_pad,
+           (unsigned long long)srep2.fence,
+           (unsigned long long)(t2_sub - t2_sync_to),
+           (unsigned long long)(t2_after - t2_sub),
+           (unsigned long long)(t2_done - t2_after));
 
 cleanup:
     for (int i = 4; i >= 0; --i) {
@@ -434,6 +515,179 @@ cleanup:
         munmap(dst_ptr, (size_t)dst_bytes);
     }
     if (fg_ptr) munmap(fg_ptr, (size_t)kPlaneBytes);
+    return rc;
+}
+
+static int run_tiler_heap_gpu_probe(
+    kern_return_t (*call)(mach_port_t, uint32_t, const void *, size_t, void *, size_t *),
+    kern_return_t (*map64)(mach_port_t, uint32_t, mach_port_t, mach_vm_address_t *, mach_vm_size_t *, uint32_t),
+    kern_return_t (*unmap64)(mach_port_t, uint32_t, mach_port_t, mach_vm_address_t),
+    mach_port_t conn, uint64_t group_id, uint64_t first_expected_fence) {
+    const uint32_t kChunkSz = 2097152U;
+    RothkoMaliAbiTilerHeapCreate thc = { kChunkSz, 2U, 4U, 65535U };
+    RothkoMaliAbiTilerHeapCreateReply thr = { 0, 0, 0 };
+    size_t out_sz = sizeof(thr);
+    if (call(conn, ROTHKO_MALI_METHOD_TILER_HEAP_CREATE, &thc, sizeof(thc), &thr, &out_sz) != KERN_SUCCESS ||
+        out_sz != sizeof(thr) || !thr.handle ||
+        thr.tiler_heap_ctx_gpu_va != ROTHKO_MALI_KERN_TILER_VA_BASE ||
+        thr.first_heap_chunk_gpu_va != ROTHKO_MALI_KERN_TILER_VA_BASE + 0x10000ULL) {
+        puts("FAIL tiler_heap_create");
+        return 94;
+    }
+
+    const uint64_t vas[3] = { 0x10040000ULL, 0x10041000ULL, 0x10042000ULL };
+    const uint32_t vm_flags[3] = {
+        ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE,
+        ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_EXEC | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE,
+        ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_WRITE | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE,
+    };
+    RothkoMaliAbiBoAllocReply bos[3];
+    RothkoMaliAbiBoCpuMapReply maps[3];
+    mach_vm_address_t uvas[3] = { 0, 0, 0 };
+    memset(bos, 0, sizeof(bos));
+    memset(maps, 0, sizeof(maps));
+
+    int rc = 0;
+    for (int i = 0; i < 3; ++i) {
+        RothkoMaliAbiBoAlloc ba = { 4096ULL, ROTHKO_MALI_BO_FLAG_WRITE_COMBINE | ROTHKO_MALI_BO_FLAG_CONTIGUOUS, 12U };
+        out_sz = sizeof(bos[i]);
+        if (call(conn, ROTHKO_MALI_METHOD_BO_ALLOC, &ba, sizeof(ba), &bos[i], &out_sz) != KERN_SUCCESS) {
+            rc = 95; goto cleanup;
+        }
+        RothkoMaliAbiBoCpuMap cm = { bos[i].handle };
+        out_sz = sizeof(maps[i]);
+        if (call(conn, ROTHKO_MALI_METHOD_BO_CPU_MAP, &cm, sizeof(cm), &maps[i], &out_sz) != KERN_SUCCESS) {
+            rc = 95; goto cleanup;
+        }
+        mach_vm_size_t sz = 0;
+        if (map64(conn, maps[i].token, mach_task_self(), &uvas[i], &sz, 1U) != KERN_SUCCESS || sz != 4096ULL) {
+            rc = 95; goto cleanup;
+        }
+        memset((void *)(uintptr_t)uvas[i], 0, 4096U);
+        RothkoMaliAbiVmMap vm = { bos[i].handle, vas[i], 4096ULL, 0ULL, vm_flags[i], 0U };
+        RothkoMaliAbiVmMapReply vr = { 0 };
+        out_sz = sizeof(vr);
+        if (call(conn, ROTHKO_MALI_METHOD_VM_MAP, &vm, sizeof(vm), &vr, &out_sz) != KERN_SUCCESS) {
+            rc = 95; goto cleanup;
+        }
+    }
+
+    uint64_t *code = (uint64_t *)(uintptr_t)uvas[1];
+    for (size_t i = 0U; i < 64U; ++i) code[0x200U / 8U + i] = kOverLinearV12[i];
+    code[0x120U / 8U] = ((1ULL << 48U) | 0x80000018U) | (0x3000ULL << 32U);
+    code[0x128U / 8U] = vas[1] + 0x200ULL;
+    code[0x140U / 8U] = 31ULL << 32U;
+
+    uint64_t *stream = (uint64_t *)(uintptr_t)uvas[0];
+    size_t n = 0U;
+    stream[n++] = rothko_csf_v12_enable_compute(1ULL);
+    stream[n++] = rothko_csf_v12_set_sb_entry(3U, 0U);
+    stream[n++] = rothko_csf_v12_move64(0U, 0ULL);
+    stream[n++] = rothko_csf_v12_move32(8U, (uint32_t)(vas[1] + 0x180ULL));
+    stream[n++] = rothko_csf_v12_move32(9U, 4U << 24U);
+    stream[n++] = rothko_csf_v12_move64(16U, vas[1] + 0x120ULL);
+    stream[n++] = rothko_csf_v12_move64(24U, vas[1] + 0x140ULL);
+    stream[n++] = rothko_csf_v12_move32(32U, 0U);
+    stream[n++] = rothko_csf_v12_move32(33U, (3U << 10U) | 7U);
+    stream[n++] = rothko_csf_v12_move32(34U, 0U);
+    stream[n++] = rothko_csf_v12_move32(35U, 0U);
+    stream[n++] = rothko_csf_v12_move32(36U, 0U);
+    stream[n++] = rothko_csf_v12_move32(37U, 1U);
+    stream[n++] = rothko_csf_v12_move32(38U, 1U);
+    stream[n++] = rothko_csf_v12_move32(39U, 1U);
+    stream[n++] = rothko_csf_v12_run_compute(4U, 1U);
+    stream[n++] = rothko_csf_v12_wait_sb(8U);
+    stream[n++] = rothko_csf_v12_set_sb_entry(3U, 2U);
+    stream[n++] = rothko_csf_v12_move64(0U, vas[2] + 8ULL);
+    stream[n++] = rothko_csf_v12_move64(2U, 1ULL);
+    stream[n++] = rothko_csf_v12_sync_add32(2U);
+
+    const uint64_t src_vas[2] = { thr.tiler_heap_ctx_gpu_va, thr.first_heap_chunk_gpu_va };
+    uint64_t out_qwords[2][4];
+    uint64_t ws_us[2] = { 0, 0 };
+    memset(out_qwords, 0, sizeof(out_qwords));
+
+    for (uint32_t pass = 0U; pass < 2U; ++pass) {
+        memset((void *)(uintptr_t)uvas[2], 0, 4096U);
+        code[0x180U / 8U + 0] = vas[2] + 0x100ULL; /* bg == 0 -> over(0, fg) == fg bit-exact */
+        code[0x180U / 8U + 1] = src_vas[pass];     /* 48-bit high-VA tiler_heap ctx / chunk0 */
+        code[0x180U / 8U + 2] = 4ULL | (1ULL << 32U); /* 4 pairs (32 B), 1 row */
+        code[0x180U / 8U + 3] = 32ULL | (32ULL << 32U);
+        for (int i = 0; i < 3; ++i) {
+            RothkoMaliAbiBoCpuSync sy = { bos[i].handle, 0ULL, 4096ULL, ROTHKO_MALI_SYNC_TO_DEVICE, 0U };
+            size_t z = 0;
+            if (call(conn, ROTHKO_MALI_METHOD_BO_CPU_SYNC, &sy, sizeof(sy), NULL, &z) != KERN_SUCCESS) {
+                rc = 96; goto cleanup;
+            }
+        }
+        const uint64_t t0 = mono_us();
+        RothkoMaliAbiGroupSubmit sub = {
+            group_id, vas[0], (uint32_t)(n * 8U), pass, 0U, ROTHKO_MALI_SUBMIT_FLAG_WAIT_SYNC
+        };
+        RothkoMaliAbiGroupSubmitReply srep = { 0, 0 };
+        out_sz = sizeof(srep);
+        if (call(conn, ROTHKO_MALI_METHOD_GROUP_SUBMIT, &sub, sizeof(sub), &srep, &out_sz) != KERN_SUCCESS ||
+            srep.fence != first_expected_fence + pass) {
+            printf("FAIL tiler probe submit[%u]\n", pass);
+            rc = 97;
+            goto cleanup;
+        }
+        ws_us[pass] = mono_us() - t0;
+        RothkoMaliAbiBoCpuSync rs = { bos[2].handle, 0ULL, 4096ULL, ROTHKO_MALI_SYNC_FROM_DEVICE, 0U };
+        size_t z = 0;
+        if (call(conn, ROTHKO_MALI_METHOD_BO_CPU_SYNC, &rs, sizeof(rs), NULL, &z) != KERN_SUCCESS) {
+            rc = 98; goto cleanup;
+        }
+        const uint64_t *res = (const uint64_t *)(uintptr_t)uvas[2];
+        if (res[1] != 1ULL) { rc = 98; goto cleanup; }
+        memcpy(out_qwords[pass], (const uint8_t *)res + 0x100U, 32U);
+    }
+
+    const uint64_t want_hdr0 = (thr.first_heap_chunk_gpu_va + kChunkSz) | ((uint64_t)(kChunkSz >> 12U));
+    if (out_qwords[0][0] != (uint64_t)kChunkSz ||
+        out_qwords[0][1] != thr.first_heap_chunk_gpu_va ||
+        out_qwords[0][2] != thr.first_heap_chunk_gpu_va + 64ULL ||
+        out_qwords[0][3] != thr.first_heap_chunk_gpu_va + kChunkSz ||
+        out_qwords[1][0] != want_hdr0) {
+        printf("FAIL tiler readback ctx=(0x%llx,0x%llx,0x%llx,0x%llx) hdr0=0x%llx want=0x%llx\n",
+               (unsigned long long)out_qwords[0][0], (unsigned long long)out_qwords[0][1],
+               (unsigned long long)out_qwords[0][2], (unsigned long long)out_qwords[0][3],
+               (unsigned long long)out_qwords[1][0], (unsigned long long)want_hdr0);
+        rc = 99;
+        goto cleanup;
+    }
+    printf("PASS mali_csf_tiler_heap handle=%llu ctx_va=0x%llx chunk0_va=0x%llx hdr0=0x%llx wait_sync_us=(%llu,%llu)\n",
+           (unsigned long long)thr.handle,
+           (unsigned long long)thr.tiler_heap_ctx_gpu_va,
+           (unsigned long long)thr.first_heap_chunk_gpu_va,
+           (unsigned long long)out_qwords[1][0],
+           (unsigned long long)ws_us[0], (unsigned long long)ws_us[1]);
+
+cleanup:
+    for (int i = 2; i >= 0; --i) {
+        size_t z = 0;
+        if (uvas[i]) unmap64(conn, maps[i].token, mach_task_self(), uvas[i]);
+        if (bos[i].handle) {
+            RothkoMaliAbiVmUnmap vu = { vas[i], 4096ULL };
+            (void)call(conn, ROTHKO_MALI_METHOD_VM_UNMAP, &vu, sizeof(vu), NULL, &z);
+        }
+        if (maps[i].token) {
+            RothkoMaliAbiBoCpuUnmap cu = { bos[i].handle, maps[i].token, 0U };
+            (void)call(conn, ROTHKO_MALI_METHOD_BO_CPU_UNMAP, &cu, sizeof(cu), NULL, &z);
+        }
+        if (bos[i].handle) {
+            RothkoMaliAbiBoFree bf = { bos[i].handle };
+            (void)call(conn, ROTHKO_MALI_METHOD_BO_FREE, &bf, sizeof(bf), NULL, &z);
+        }
+    }
+    if (thr.handle) {
+        RothkoMaliAbiTilerHeapDestroy thd = { thr.handle };
+        size_t z = 0;
+        if (call(conn, ROTHKO_MALI_METHOD_TILER_HEAP_DESTROY, &thd, sizeof(thd), NULL, &z) != KERN_SUCCESS && !rc) {
+            puts("FAIL tiler_heap_destroy");
+            rc = 100;
+        }
+    }
     return rc;
 }
 
@@ -621,7 +875,9 @@ static int run_hw_submit(
         }
     }
 
-    RothkoMaliAbiGroupSubmit sub = { group_id, kStreamVa, (uint32_t)(words_written * 8U), 0U, 0U, 0U };
+    const uint32_t subq_idx = (uint32_t)(pass_idx & 1);
+    const uint64_t t_sub0 = mono_us();
+    RothkoMaliAbiGroupSubmit sub = { group_id, kStreamVa, (uint32_t)(words_written * 8U), subq_idx, 0U, 0U };
     RothkoMaliAbiGroupSubmitReply srep = { 0, 0 };
     size_t out_sz = sizeof(srep);
     kern_return_t kr = call(conn, ROTHKO_MALI_METHOD_GROUP_SUBMIT, &sub, sizeof(sub), &srep, &out_sz);
@@ -634,15 +890,16 @@ static int run_hw_submit(
     RothkoMaliAbiGroupWaitReply wrep = { 0, 0, 0 };
     int done = 0;
     for (unsigned i = 0; i < 500U; ++i) {
-        RothkoMaliAbiGroupWait wreq = { group_id, srep.fence, 10000000ULL, 0U, 0U };
+        RothkoMaliAbiGroupWait wreq = { group_id, srep.fence, 5000000000ULL, subq_idx, 0U };
         out_sz = sizeof(wrep);
         if (call(conn, ROTHKO_MALI_METHOD_GROUP_WAIT, &wreq, sizeof(wreq), &wrep, &out_sz) == KERN_SUCCESS &&
             wrep.completed_fence >= srep.fence) {
             done = 1;
             break;
         }
-        usleep(10000U);
+        usleep(1000U);
     }
+    const uint64_t wait_us = mono_us() - t_sub0;
     if (!done) {
         printf("FAIL group_wait timeout fence=%llu got=%llu state=%u\n",
                (unsigned long long)srep.fence, (unsigned long long)wrep.completed_fence, wrep.group_state);
@@ -690,10 +947,11 @@ static int run_hw_submit(
             rc = 48;
             goto cleanup;
         }
-        printf("PASS mali_csf_%s[%d] tile_va=0x%llx alpha=%u px=384/384 fg=384/384 guards=48/48 sync=%llu fence=%llu state=%u\n",
+        printf("PASS mali_csf_%s[%d] subq=%u tile_va=0x%llx alpha=%u px=384/384 fg=384/384 guards=48/48 sync=%llu fence=%llu state=%u wait_us=%llu\n",
                use_import ? "import_over_bo" : "over_bo",
-               pass_idx, (unsigned long long)tile_va, fg_alpha,
-               (unsigned long long)res[1], (unsigned long long)wrep.completed_fence, wrep.group_state);
+               pass_idx, subq_idx, (unsigned long long)tile_va, fg_alpha,
+               (unsigned long long)res[1], (unsigned long long)wrep.completed_fence, wrep.group_state,
+               (unsigned long long)wait_us);
     } else {
         if (res[0] != expected_marker || res[1] != 1ULL || wrep.completed_fence != expected_fence) {
             printf("FAIL submit[%d] marker=0x%llx sync=%llu fence=%llu (want %llu)\n",
@@ -702,9 +960,10 @@ static int run_hw_submit(
             rc = 48;
             goto cleanup;
         }
-        printf("PASS mali_csf_submit[%d] va=0x%llx marker=0x%llx sync=%llu fence=%llu state=%u\n",
-               pass_idx, (unsigned long long)base_va, (unsigned long long)res[0],
-               (unsigned long long)res[1], (unsigned long long)wrep.completed_fence, wrep.group_state);
+        printf("PASS mali_csf_submit[%d] subq=%u va=0x%llx marker=0x%llx sync=%llu fence=%llu state=%u wait_us=%llu\n",
+               pass_idx, subq_idx, (unsigned long long)base_va, (unsigned long long)res[0],
+               (unsigned long long)res[1], (unsigned long long)wrep.completed_fence, wrep.group_state,
+               (unsigned long long)wait_us);
     }
 
 cleanup:
@@ -789,12 +1048,41 @@ int main(int argc, char **argv) {
     uint8_t dummy[16] = {0};
     if (!check_rejected(IOConnectCallStructMethod, conn, 8U, NULL, 0, dummy, 8, "sel8") ||
         !check_rejected(IOConnectCallStructMethod, conn, 11U, NULL, 0, dummy, 8, "sel11") ||
-        !check_rejected(IOConnectCallStructMethod, conn, 19U, NULL, 0, dummy, 8, "sel19") ||
+        !check_rejected(IOConnectCallStructMethod, conn, 19U, NULL, 0, dummy, 8, "sel19-short") ||
         !check_rejected(IOConnectCallStructMethod, conn, 23U, NULL, 0, dummy, 8, "sel23") ||
         !check_rejected(IOConnectCallStructMethod, conn, ROTHKO_MALI_METHOD_QUERY_DEVICE_INFO,
                         NULL, 0, dummy, 8, "info-short")) {
         rc = 6;
         goto close_conn;
+    }
+
+    if ((info.flags & (ROTHKO_MALI_DEV_FLAG_TILER_HEAP | ROTHKO_MALI_DEV_FLAG_TIMESTAMP)) !=
+        (ROTHKO_MALI_DEV_FLAG_TILER_HEAP | ROTHKO_MALI_DEV_FLAG_TIMESTAMP)) {
+        printf("FAIL missing tiler/timestamp flags=0x%x\n", info.flags);
+        rc = 6;
+        goto close_conn;
+    }
+    {
+        RothkoMaliAbiTimestampReply ts0 = { 0, 0, 0 }, ts1 = { 0, 0, 0 };
+        out_sz = sizeof(ts0);
+        if (IOConnectCallStructMethod(conn, ROTHKO_MALI_METHOD_READ_TIMESTAMP,
+                                      NULL, 0, &ts0, &out_sz) != KERN_SUCCESS || !ts0.timestamp) {
+            puts("FAIL read_timestamp[0]");
+            rc = 6;
+            goto close_conn;
+        }
+        usleep(1000U);
+        out_sz = sizeof(ts1);
+        if (IOConnectCallStructMethod(conn, ROTHKO_MALI_METHOD_READ_TIMESTAMP,
+                                      NULL, 0, &ts1, &out_sz) != KERN_SUCCESS || ts1.timestamp <= ts0.timestamp) {
+            puts("FAIL read_timestamp[1]");
+            rc = 6;
+            goto close_conn;
+        }
+        printf("PASS mali_read_timestamp t0=%llu t1=%llu dt=%llu hz=%llu\n",
+               (unsigned long long)ts0.timestamp, (unsigned long long)ts1.timestamp,
+               (unsigned long long)(ts1.timestamp - ts0.timestamp),
+               (unsigned long long)info.timestamp_frequency);
     }
 
     /* Negative check: low VA below 256 MiB CSF guard (0x04000000 shared window) must fail. */
@@ -867,7 +1155,7 @@ int main(int argc, char **argv) {
         goto close_conn;
     }
 
-    RothkoMaliAbiGroupCreate gcreate = { 1U, 0U, info.shader_present, 65536U, 0U };
+    RothkoMaliAbiGroupCreate gcreate = { 2U, 0U, info.shader_present, 65536U, 0U };
     RothkoMaliAbiGroupCreateReply grep = { 0, 0, 0, 0, 0 };
     out_sz = sizeof(grep);
     kr = IOConnectCallStructMethod(conn, ROTHKO_MALI_METHOD_GROUP_CREATE,
@@ -952,8 +1240,11 @@ int main(int argc, char **argv) {
                                    use_over[p], alphas[p], use_import[p]);
                 if (rc) goto close_conn;
             }
+            rc = run_tiler_heap_gpu_probe(IOConnectCallStructMethod, IOConnectMapMemory64,
+                                          IOConnectUnmapMemory64, conn, grep.group_id, 5ULL);
+            if (rc) goto close_conn;
             rc = run_iosurface_over_linear(IOConnectCallStructMethod, IOConnectMapMemory64,
-                                           IOConnectUnmapMemory64, conn, grep.group_id, 5ULL);
+                                           IOConnectUnmapMemory64, conn, grep.group_id, 7ULL);
             if (rc) goto close_conn;
         } else {
             printf("SKIP submit: HW_LIVE=0 (Phase-1 LPAE/ABI smoke only)\n");

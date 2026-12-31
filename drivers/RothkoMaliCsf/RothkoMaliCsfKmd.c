@@ -103,6 +103,31 @@ static void sweep_retires(RothkoMaliClient *c, uint32_t *retired_bos_out, uint32
         rb++;
     }
 
+    /* 3. Reclaim destroyed tiler heaps once all prior fences have completed. */
+    for (uint32_t i = 0; i < ROTHKO_MALI_MAX_TILER_HEAPS; ++i) {
+        RothkoMaliTilerHeap *th = &c->tiler_heaps[i];
+        if (!th->in_use || !th->free_requested || th->quarantined) continue;
+        if (th->destroy_fence > c->last_retired_fence) continue;
+        (void)rothko_lpae_unmap_page(&c->lpae, th->ctx_gpu_va);
+        for (uint32_t ch = 0; ch < th->chunk_count; ++ch) {
+            uint64_t base = th->first_chunk_gpu_va + (uint64_t)ch * th->chunk_size;
+            for (uint64_t off = 0ULL; off < th->chunk_size; off += ROTHKO_MALI_PAGE_SIZE) {
+                (void)rothko_lpae_unmap_page(&c->lpae, base + off);
+            }
+        }
+        if (c->hw.flush_as_tlb) c->hw.flush_as_tlb(c->hw.ctx);
+        if (c->hw.release_bo) {
+            c->hw.release_bo(c->hw.ctx, th->ctx_cookie, ROTHKO_MALI_PAGE_SIZE,
+                             ROTHKO_MALI_BO_FLAG_WRITE_COMBINE);
+            for (uint32_t ch = 0; ch < th->chunk_count; ++ch) {
+                c->hw.release_bo(c->hw.ctx, th->chunk_cookies[ch], th->chunk_size,
+                                 ROTHKO_MALI_BO_FLAG_WRITE_COMBINE);
+            }
+        }
+        memset(th, 0, sizeof(*th));
+        rb++;
+    }
+
     if (retired_bos_out) *retired_bos_out = rb;
     if (retired_vmas_out) *retired_vmas_out = rv;
 }
@@ -114,6 +139,9 @@ static uint32_t count_deferred_retires(const RothkoMaliClient *c) {
     }
     for (uint32_t i = 0; i < ROTHKO_MALI_MAX_VMAS; ++i) {
         if (c->vmas[i].in_use && c->vmas[i].unmap_pending) n++;
+    }
+    for (uint32_t i = 0; i < ROTHKO_MALI_MAX_TILER_HEAPS; ++i) {
+        if (c->tiler_heaps[i].in_use && c->tiler_heaps[i].free_requested) n++;
     }
     return n;
 }
@@ -155,7 +183,10 @@ void rothko_mali_query_info(const RothkoMaliClient *c, RothkoMaliAbiDeviceInfo *
     out->page_size = ROTHKO_MALI_PAGE_SIZE;
     out->va_bits = ROTHKO_MALI_VA_BITS;
     out->pa_bits = ROTHKO_MALI_PA_BITS;
-    out->flags = (uint32_t)c->hw_flags | ROTHKO_MALI_DEV_FLAG_NON_COHERENT;
+    out->flags = (uint32_t)c->hw_flags |
+                 ROTHKO_MALI_DEV_FLAG_NON_COHERENT |
+                 ROTHKO_MALI_DEV_FLAG_TILER_HEAP |
+                 ROTHKO_MALI_DEV_FLAG_TIMESTAMP;
     out->shader_present = ROTHKO_MALI_MAX_CORES_MASK;
     out->va_start = ROTHKO_MALI_USER_VA_MIN;
     out->va_size = ROTHKO_MALI_USER_VA_MAX - ROTHKO_MALI_USER_VA_MIN;
@@ -651,6 +682,192 @@ int rothko_mali_group_get_state(const RothkoMaliClient *c,
     return ROTHKO_MALI_ERR_NOT_FOUND;
 }
 
+uint64_t rothko_mali_tiler_encode_chunk_ptr(uint64_t next_chunk_va, uint32_t chunk_size) {
+    if (next_chunk_va == 0ULL) return 0ULL;
+    if ((next_chunk_va & ROTHKO_MALI_PAGE_MASK) != 0ULL ||
+        (chunk_size & ROTHKO_MALI_PAGE_MASK) != 0U) {
+        return 0ULL;
+    }
+    uint64_t enc_size = ((uint64_t)(chunk_size >> 12U)) & 0xFFFULL;
+    return (next_chunk_va & ~0xFFFULL) | enc_size;
+}
+
+int rothko_mali_tiler_heap_create(
+    RothkoMaliClient *c,
+    void *alloc_ctx,
+    int (*alloc_bo)(void *ctx, uint64_t bytes, uint32_t flags, uint32_t align_log2,
+                    uint64_t *pa_base_out, void **os_cookie_out,
+                    uint64_t (**page_pa_cb_out)(void *, uint64_t)),
+    const RothkoMaliAbiTilerHeapCreate *req,
+    RothkoMaliAbiTilerHeapCreateReply *rep) {
+    if (!c || !req || !rep) return ROTHKO_MALI_ERR_INVAL;
+    if (c->closing) return ROTHKO_MALI_ERR_CLOSING;
+    if (!alloc_bo) return ROTHKO_MALI_ERR_PERM;
+    if (req->chunk_size < ROTHKO_MALI_TILER_CHUNK_MIN ||
+        req->chunk_size > ROTHKO_MALI_TILER_CHUNK_MAX ||
+        (req->chunk_size & ROTHKO_MALI_PAGE_MASK) != 0U ||
+        req->initial_chunks == 0U || req->max_chunks < req->initial_chunks) {
+        return ROTHKO_MALI_ERR_INVAL;
+    }
+
+    int idx = -1;
+    for (uint32_t i = 0; i < ROTHKO_MALI_MAX_TILER_HEAPS; ++i) {
+        if (!c->tiler_heaps[i].in_use) { idx = (int)i; break; }
+    }
+    if (idx < 0) return ROTHKO_MALI_ERR_NOMEM;
+
+    uint32_t count = req->initial_chunks;
+    if (count > ROTHKO_MALI_TILER_MAX_CHUNKS) count = ROTHKO_MALI_TILER_MAX_CHUNKS;
+
+    const uint64_t ctx_va = ROTHKO_MALI_KERN_TILER_VA_BASE +
+                            (uint64_t)idx * ROTHKO_MALI_KERN_TILER_VA_STRIDE;
+    const uint64_t first_chunk_va = ctx_va + 0x10000ULL;
+    RothkoLpaeAttr nc_rw;
+    nc_rw.read = 1U;
+    nc_rw.write = 1U;
+    nc_rw.exec = 0U;
+    nc_rw.share_inner = 0U;
+    nc_rw.memattr_idx = ROTHKO_MALI_MEMATTR_IDX_NC;
+
+    uint64_t ctx_pa = 0ULL;
+    void *ctx_cookie = NULL;
+    uint64_t (*ctx_cb)(void *, uint64_t) = NULL;
+    int rc = alloc_bo(alloc_ctx, ROTHKO_MALI_PAGE_SIZE, ROTHKO_MALI_BO_FLAG_WRITE_COMBINE,
+                      12U, &ctx_pa, &ctx_cookie, &ctx_cb);
+    if (rc != ROTHKO_MALI_OK) return rc;
+    uint64_t pa0 = ctx_cb ? ctx_cb(ctx_cookie, 0ULL) : ctx_pa;
+    rc = rothko_lpae_map_page(&c->lpae, ctx_va, pa0, nc_rw);
+    if (rc != ROTHKO_MALI_OK) {
+        if (c->hw.release_bo) c->hw.release_bo(c->hw.ctx, ctx_cookie, ROTHKO_MALI_PAGE_SIZE,
+                                               ROTHKO_MALI_BO_FLAG_WRITE_COMBINE);
+        return rc;
+    }
+
+    void *chunk_cookies[ROTHKO_MALI_TILER_MAX_CHUNKS];
+    memset(chunk_cookies, 0, sizeof(chunk_cookies));
+    uint32_t allocated_chunks = 0U;
+    for (uint32_t ch = 0; ch < count; ++ch) {
+        uint64_t ch_pa = 0ULL;
+        void *ch_cookie = NULL;
+        uint64_t (*ch_cb)(void *, uint64_t) = NULL;
+        rc = alloc_bo(alloc_ctx, req->chunk_size, ROTHKO_MALI_BO_FLAG_WRITE_COMBINE,
+                      12U, &ch_pa, &ch_cookie, &ch_cb);
+        if (rc != ROTHKO_MALI_OK) goto fail_chunks;
+        chunk_cookies[ch] = ch_cookie;
+        allocated_chunks = ch + 1U;
+        uint64_t ch_va = first_chunk_va + (uint64_t)ch * req->chunk_size;
+        uint64_t mapped = 0ULL;
+        for (; mapped < req->chunk_size; mapped += ROTHKO_MALI_PAGE_SIZE) {
+            uint64_t p = ch_cb ? ch_cb(ch_cookie, mapped) : (ch_pa + mapped);
+            rc = rothko_lpae_map_page(&c->lpae, ch_va + mapped, p, nc_rw);
+            if (rc != ROTHKO_MALI_OK) {
+                for (uint64_t u = 0ULL; u < mapped; u += ROTHKO_MALI_PAGE_SIZE) {
+                    (void)rothko_lpae_unmap_page(&c->lpae, ch_va + u);
+                }
+                goto fail_chunks;
+            }
+        }
+    }
+
+    if (c->hw.write_bo_qword) {
+        /* Pack Valhall v12 TILER_HEAP context descriptor (size, base, bottom=base+64, top=base+size). */
+        if (c->hw.write_bo_qword(c->hw.ctx, ctx_cookie, 0ULL, (uint64_t)req->chunk_size) != ROTHKO_MALI_OK ||
+            c->hw.write_bo_qword(c->hw.ctx, ctx_cookie, 8ULL, first_chunk_va) != ROTHKO_MALI_OK ||
+            c->hw.write_bo_qword(c->hw.ctx, ctx_cookie, 16ULL, first_chunk_va + 64ULL) != ROTHKO_MALI_OK ||
+            c->hw.write_bo_qword(c->hw.ctx, ctx_cookie, 24ULL, first_chunk_va + req->chunk_size) != ROTHKO_MALI_OK) {
+            rc = ROTHKO_MALI_ERR_FAULT;
+            goto fail_mapped;
+        }
+        for (uint32_t ch = 0; ch < count; ++ch) {
+            uint64_t next_va = (ch + 1U < count)
+                ? (first_chunk_va + (uint64_t)(ch + 1U) * req->chunk_size)
+                : 0ULL;
+            uint64_t hdr0 = rothko_mali_tiler_encode_chunk_ptr(next_va, req->chunk_size);
+            if (c->hw.write_bo_qword(c->hw.ctx, chunk_cookies[ch], 0ULL, hdr0) != ROTHKO_MALI_OK) {
+                rc = ROTHKO_MALI_ERR_FAULT;
+                goto fail_mapped;
+            }
+        }
+    }
+
+    if (c->hw.flush_as_tlb) c->hw.flush_as_tlb(c->hw.ctx);
+
+    {
+        RothkoMaliTilerHeap *th = &c->tiler_heaps[idx];
+        memset(th, 0, sizeof(*th));
+        th->handle = ++c->next_tiler_handle;
+        th->ctx_gpu_va = ctx_va;
+        th->first_chunk_gpu_va = first_chunk_va;
+        th->chunk_size = req->chunk_size;
+        th->chunk_count = count;
+        th->max_chunks = req->max_chunks;
+        th->target_in_flight = req->target_in_flight;
+        th->ctx_cookie = ctx_cookie;
+        for (uint32_t ch = 0; ch < count; ++ch) th->chunk_cookies[ch] = chunk_cookies[ch];
+        th->in_use = 1U;
+
+        rep->handle = th->handle;
+        rep->tiler_heap_ctx_gpu_va = ctx_va;
+        rep->first_heap_chunk_gpu_va = first_chunk_va;
+    }
+    return ROTHKO_MALI_OK;
+
+fail_mapped:
+    for (uint32_t ch = 0; ch < count; ++ch) {
+        uint64_t ch_va = first_chunk_va + (uint64_t)ch * req->chunk_size;
+        for (uint64_t u = 0ULL; u < req->chunk_size; u += ROTHKO_MALI_PAGE_SIZE) {
+            (void)rothko_lpae_unmap_page(&c->lpae, ch_va + u);
+        }
+    }
+    goto release_all;
+
+fail_chunks:
+    for (uint32_t ch = 0; ch + 1U < allocated_chunks; ++ch) {
+        uint64_t ch_va = first_chunk_va + (uint64_t)ch * req->chunk_size;
+        for (uint64_t u = 0ULL; u < req->chunk_size; u += ROTHKO_MALI_PAGE_SIZE) {
+            (void)rothko_lpae_unmap_page(&c->lpae, ch_va + u);
+        }
+    }
+release_all:
+    (void)rothko_lpae_unmap_page(&c->lpae, ctx_va);
+    if (c->hw.release_bo) {
+        for (uint32_t ch = 0; ch < allocated_chunks; ++ch) {
+            c->hw.release_bo(c->hw.ctx, chunk_cookies[ch], req->chunk_size,
+                             ROTHKO_MALI_BO_FLAG_WRITE_COMBINE);
+        }
+        c->hw.release_bo(c->hw.ctx, ctx_cookie, ROTHKO_MALI_PAGE_SIZE,
+                         ROTHKO_MALI_BO_FLAG_WRITE_COMBINE);
+    }
+    return rc;
+}
+
+int rothko_mali_tiler_heap_destroy(RothkoMaliClient *c,
+                                   const RothkoMaliAbiTilerHeapDestroy *req) {
+    if (!c || !req || req->handle == 0ULL) return ROTHKO_MALI_ERR_INVAL;
+    for (uint32_t i = 0; i < ROTHKO_MALI_MAX_TILER_HEAPS; ++i) {
+        RothkoMaliTilerHeap *th = &c->tiler_heaps[i];
+        if (th->in_use && !th->free_requested && th->handle == req->handle) {
+            th->destroy_fence = c->next_fence;
+            th->free_requested = 1U;
+            sweep_retires(c, NULL, NULL);
+            return ROTHKO_MALI_OK;
+        }
+    }
+    return ROTHKO_MALI_ERR_NOT_FOUND;
+}
+
+int rothko_mali_read_timestamp(const RothkoMaliClient *c,
+                               RothkoMaliAbiTimestampReply *rep) {
+    if (!c || !rep) return ROTHKO_MALI_ERR_INVAL;
+    memset(rep, 0, sizeof(*rep));
+    if (c->hw.read_timestamp) {
+        return c->hw.read_timestamp(c->hw.ctx, &rep->timestamp, &rep->latest_flush);
+    }
+    rep->timestamp = c->total_submissions * 1000ULL + 1ULL;
+    rep->latest_flush = (uint32_t)c->total_completions;
+    return ROTHKO_MALI_OK;
+}
+
 int rothko_mali_client_close(RothkoMaliClient *c) {
     if (!c) return ROTHKO_MALI_ERR_INVAL;
     c->closing = 1U;
@@ -663,12 +880,15 @@ int rothko_mali_client_close(RothkoMaliClient *c) {
         if (g->resident) {
             if (rothko_mali_evict_csg_slot(c, g->csg_slot) != ROTHKO_MALI_OK) {
                 quarantined = 1;
-                /* Mark all BOs referenced by active VMAs quarantined so DMA cannot hit freed RAM. */
+                /* Mark all BOs and tiler heaps quarantined so DMA cannot hit freed RAM. */
                 for (uint32_t v = 0; v < ROTHKO_MALI_MAX_VMAS; ++v) {
                     if (c->vmas[v].in_use) {
                         RothkoMaliBo *bo = find_bo(c, c->vmas[v].bo_handle, 1);
                         if (bo) bo->quarantined = 1U;
                     }
+                }
+                for (uint32_t t = 0; t < ROTHKO_MALI_MAX_TILER_HEAPS; ++t) {
+                    if (c->tiler_heaps[t].in_use) c->tiler_heaps[t].quarantined = 1U;
                 }
             }
         }
@@ -685,6 +905,12 @@ int rothko_mali_client_close(RothkoMaliClient *c) {
             if (c->bos[b].in_use) {
                 c->bos[b].cpu_map_count = 0U;
                 c->bos[b].free_requested = 1U;
+            }
+        }
+        for (uint32_t t = 0; t < ROTHKO_MALI_MAX_TILER_HEAPS; ++t) {
+            if (c->tiler_heaps[t].in_use) {
+                c->tiler_heaps[t].destroy_fence = c->last_retired_fence;
+                c->tiler_heaps[t].free_requested = 1U;
             }
         }
         sweep_retires(c, NULL, NULL);

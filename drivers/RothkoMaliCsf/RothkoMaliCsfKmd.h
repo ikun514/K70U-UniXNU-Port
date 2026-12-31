@@ -93,6 +93,22 @@ typedef struct RothkoMaliCsgSlot {
     uint8_t quarantined;
 } RothkoMaliCsgSlot;
 
+typedef struct RothkoMaliTilerHeap {
+    uint64_t handle;
+    uint64_t ctx_gpu_va;
+    uint64_t first_chunk_gpu_va;
+    uint64_t destroy_fence;
+    uint32_t chunk_size;
+    uint32_t chunk_count;
+    uint32_t max_chunks;
+    uint32_t target_in_flight;
+    void *ctx_cookie;
+    void *chunk_cookies[ROTHKO_MALI_TILER_MAX_CHUNKS];
+    uint8_t free_requested;
+    uint8_t quarantined;
+    uint8_t in_use;
+} RothkoMaliTilerHeap;
+
 typedef struct RothkoMaliHwOps {
     void *ctx;
     /* Release OS backing storage once ref/map/fence barriers are all clear. */
@@ -107,6 +123,10 @@ typedef struct RothkoMaliHwOps {
                           uint64_t fence, uint32_t latest_flush);
     /* Request firmware CSG STOP+TERMINATE. Return 0 iff firmware ACKed TERMINATE. */
     int (*terminate_csg)(void *ctx, uint32_t csg_slot, uint64_t group_id);
+    /* Optional: write a 64-bit word into an allocated BO and clean to PoC (for tiler heap init). */
+    int (*write_bo_qword)(void *ctx, void *os_cookie, uint64_t offset, uint64_t value);
+    /* Optional: sample 13 MHz hardware timestamp + latest_flush counter. */
+    int (*read_timestamp)(void *ctx, uint64_t *ts_out, uint32_t *latest_flush_out);
 } RothkoMaliHwOps;
 
 typedef struct RothkoMaliClient {
@@ -116,8 +136,10 @@ typedef struct RothkoMaliClient {
     RothkoMaliVma vmas[ROTHKO_MALI_MAX_VMAS];
     RothkoMaliGroup groups[ROTHKO_MALI_MAX_GROUPS];
     RothkoMaliCsgSlot slots[ROTHKO_MALI_CSG_SLOT_COUNT];
+    RothkoMaliTilerHeap tiler_heaps[ROTHKO_MALI_MAX_TILER_HEAPS];
     uint64_t next_handle;
     uint64_t next_group_id;
+    uint64_t next_tiler_handle;
     uint64_t next_fence;
     uint64_t last_retired_fence;
     uint64_t total_submissions;
@@ -185,6 +207,23 @@ int rothko_mali_complete_and_retire(RothkoMaliClient *c,
 int rothko_mali_group_get_state(const RothkoMaliClient *c,
                                 const RothkoMaliAbiGroupGetState *req,
                                 RothkoMaliAbiGroupGetStateReply *rep);
+
+uint64_t rothko_mali_tiler_encode_chunk_ptr(uint64_t next_chunk_va, uint32_t chunk_size);
+
+int rothko_mali_tiler_heap_create(
+    RothkoMaliClient *c,
+    void *alloc_ctx,
+    int (*alloc_bo)(void *ctx, uint64_t bytes, uint32_t flags, uint32_t align_log2,
+                    uint64_t *pa_base_out, void **os_cookie_out,
+                    uint64_t (**page_pa_cb_out)(void *, uint64_t)),
+    const RothkoMaliAbiTilerHeapCreate *req,
+    RothkoMaliAbiTilerHeapCreateReply *rep);
+
+int rothko_mali_tiler_heap_destroy(RothkoMaliClient *c,
+                                   const RothkoMaliAbiTilerHeapDestroy *req);
+
+int rothko_mali_read_timestamp(const RothkoMaliClient *c,
+                               RothkoMaliAbiTimestampReply *rep);
 
 int rothko_mali_client_close(RothkoMaliClient *c);
 

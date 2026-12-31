@@ -11,6 +11,7 @@
 #include <IOKit/IOBufferMemoryDescriptor.h>
 #include <IOKit/IOMemoryDescriptor.h>
 #include <IOKit/IOUserClient.h>
+#include <kern/clock.h>
 #include <kern/task.h>
 #include <kern/task_ref.h>
 #include "RothkoMaliCsfDispatch.h"
@@ -89,8 +90,10 @@ struct HwBridge {
                           uint64_t ring_off, uint64_t stream_addr, uint32_t stream_size,
                           uint64_t fence, uint32_t latest_flush) = nullptr;
     int (*submit_live)(void *client_handle, uint64_t pgd_pa, uint64_t group_id,
-                       uint32_t csg_slot, uint32_t subq_idx, uint64_t stream_addr,
-                       uint32_t stream_size, uint64_t fence) = nullptr;
+                       uint64_t core_mask, uint32_t csg_slot, uint32_t subq_idx,
+                       uint64_t stream_addr, uint32_t stream_size, uint64_t fence) = nullptr;
+    int (*close_live)(void *client_handle) = nullptr;
+    uint32_t (*latest_flush_live)(void) = nullptr;
     int (*terminate_csg)(void *ctx, uint32_t csg_slot, uint64_t group_id) = nullptr;
     uint8_t hw_flags = 0U;
 };
@@ -111,6 +114,8 @@ class RothkoMaliUserClient final : public IOUserClient {
     bool kmd_ready_ = false;
     bool kmd_quarantined_ = false;
     bool live_busy_ = false;
+    bool live_session_opened_ = false;
+    bool closing_ = false;
 
     static bool permitted(task_t task) {
         return task && task == current_task() &&
@@ -226,14 +231,23 @@ class RothkoMaliUserClient final : public IOUserClient {
                 stream_size == 0U || stream_size > ROTHKO_MALI_PAGE_SIZE) {
                 return ROTHKO_MALI_ERR_RANGE;
             }
+            uint64_t core_mask = ROTHKO_MALI_MAX_CORES_MASK;
+            RothkoMaliGroup *g = rothko_mali_group_acquire(self->kmd_, self->live_group_id_);
+            if (g) {
+                if (g->compute_core_mask) core_mask = g->compute_core_mask;
+                rothko_mali_group_release(self->kmd_, g);
+            }
             self->retain();
             self->live_busy_ = true;
             const int rc = self->bridge_.submit_live(self, self->kmd_->lpae.pgd_pa,
-                                                     self->live_group_id_, csg_slot, subq_idx,
+                                                     self->live_group_id_, core_mask,
+                                                     csg_slot, subq_idx,
                                                      stream_addr, stream_size, fence);
             if (rc != ROTHKO_MALI_OK) {
                 self->live_busy_ = false;
                 self->release();
+            } else {
+                self->live_session_opened_ = true;
             }
             return rc;
         }
@@ -248,13 +262,43 @@ class RothkoMaliUserClient final : public IOUserClient {
         return sel == ROTHKO_MALI_METHOD_QUERY_DEVICE_INFO ||
                sel == ROTHKO_MALI_METHOD_GET_STATUS ||
                sel == ROTHKO_MALI_METHOD_GROUP_WAIT ||
-               sel == ROTHKO_MALI_METHOD_GROUP_GET_STATE;
+               sel == ROTHKO_MALI_METHOD_GROUP_GET_STATE ||
+               sel == ROTHKO_MALI_METHOD_READ_TIMESTAMP;
     }
 
     static int hw_terminate_cb(void *ctx, uint32_t csg_slot, uint64_t group_id) {
         auto *self = static_cast<RothkoMaliUserClient *>(ctx);
         if (!self->bridge_.terminate_csg) return 0;
         return self->bridge_.terminate_csg(self->bridge_.ctx, csg_slot, group_id);
+    }
+
+    static int hw_write_bo_qword_cb(void *, void *cookie, uint64_t offset, uint64_t value) {
+        auto *b = static_cast<RothkoMaliXnu::BoCookie *>(cookie);
+        if (!b || !b->desc || (offset & 7ULL) != 0ULL || offset + 8ULL > b->bytes) {
+            return ROTHKO_MALI_ERR_RANGE;
+        }
+        const uint64_t page_off = offset & ~ROTHKO_MALI_PAGE_MASK;
+        const uint64_t in_page = offset & ROTHKO_MALI_PAGE_MASK;
+        IOMemoryMap *m = b->desc->createMappingInTask(kernel_task, 0, kIOMapAnywhere,
+                                                      page_off, ROTHKO_MALI_PAGE_SIZE);
+        if (!m) return ROTHKO_MALI_ERR_NOMEM;
+        const uintptr_t va = static_cast<uintptr_t>(m->getVirtualAddress()) + static_cast<uintptr_t>(in_page);
+        *reinterpret_cast<volatile uint64_t *>(va) = value;
+        RothkoMaliXnu::clean_range(va, sizeof(uint64_t), ROTHKO_MALI_SYNC_TO_DEVICE);
+        m->release();
+        return ROTHKO_MALI_OK;
+    }
+
+    static int hw_read_timestamp_cb(void *ctx, uint64_t *ts_out, uint32_t *latest_flush_out) {
+        if (!ts_out || !latest_flush_out) return ROTHKO_MALI_ERR_INVAL;
+        auto *self = static_cast<RothkoMaliUserClient *>(ctx);
+        uint64_t cnt = 0ULL;
+#if defined(__aarch64__)
+        __asm__ volatile("isb\n mrs %0, cntpct_el0" : "=r"(cnt));
+#endif
+        *ts_out = cnt;
+        *latest_flush_out = self->bridge_.latest_flush_live ? self->bridge_.latest_flush_live() : 0U;
+        return ROTHKO_MALI_OK;
     }
 
     static int alloc_bo_cb(void *, uint64_t bytes, uint32_t flags, uint32_t,
@@ -356,7 +400,10 @@ public:
         bzero(meta_, sizeof(*meta_) * RothkoMaliXnu::kMaxTables);
         bzero(tables_, sizeof(*tables_) * RothkoMaliXnu::kMaxTables);
         bridge_ = bridge;
-        RothkoMaliHwOps hops = { this, hw_release_bo_cb, hw_flush_tlb_cb, hw_cache_sync_cb, hw_enqueue_cb, hw_terminate_cb };
+        RothkoMaliHwOps hops = {
+            this, hw_release_bo_cb, hw_flush_tlb_cb, hw_cache_sync_cb,
+            hw_enqueue_cb, hw_terminate_cb, hw_write_bo_qword_cb, hw_read_timestamp_cb
+        };
         RothkoLpaeOps lops = { this, lpae_alloc_cb, lpae_free_cb, lpae_pa_to_cpu_cb, lpae_flush_cb };
         if (rothko_mali_init(kmd_, &hops, &lops, meta_, RothkoMaliXnu::kMaxTables, bridge_.hw_flags) != ROTHKO_MALI_OK) {
             IODeleteData(tables_, RothkoMaliXnu::TableCookie, RothkoMaliXnu::kMaxTables); tables_ = nullptr;
@@ -372,10 +419,43 @@ public:
         return true;
     }
 
+    void drainAndCloseLiveSession() {
+        if (!lock_) return;
+        bool need_live_close = false;
+        IOLockLock(lock_);
+        closing_ = true;
+        if (live_busy_) {
+            AbsoluteTime deadline = 0;
+            clock_interval_to_deadline(15000U, kMillisecondScale, &deadline);
+            while (live_busy_) {
+                if (IOLockSleepDeadline(lock_, &live_busy_, deadline, THREAD_UNINT) != THREAD_AWAKENED) {
+                    break;
+                }
+            }
+        }
+        if (!live_busy_ && live_session_opened_ && bridge_.close_live) {
+            need_live_close = true;
+            live_session_opened_ = false;
+        } else if (live_busy_) {
+            kmd_quarantined_ = true;
+        }
+        IOLockUnlock(lock_);
+
+        if (need_live_close) {
+            const int lrc = bridge_.close_live(this);
+            if (lrc != 0) {
+                IOLockLock(lock_);
+                kmd_quarantined_ = true;
+                IOLockUnlock(lock_);
+            }
+        }
+    }
+
     void free() override {
+        drainAndCloseLiveSession();
         if (lock_) {
             IOLockLock(lock_);
-            if (kmd_ready_ && kmd_) {
+            if (kmd_ready_ && kmd_ && !kmd_quarantined_) {
                 const int rc = rothko_mali_client_close(kmd_);
                 if (rc == ROTHKO_MALI_OK) {
                     kmd_ready_ = false;
@@ -444,29 +524,32 @@ public:
                 rothkoTrace35("MLIVECMP", static_cast<unsigned long long>(rc < 0 ? -rc : 0),
                               fence, fault_flags);
             }
+            if (fault_flags & ROTHKO_MALI_GROUP_STATE_QUARANTINED) {
+                kmd_quarantined_ = true;
+            }
             live_busy_ = false;
             live_group_id_ = 0ULL;
+            IOLockWakeup(lock_, &live_busy_, false);
             IOLockUnlock(lock_);
         }
         release();
     }
 
     IOReturn clientClose() override {
+        drainAndCloseLiveSession();
         if (lock_) {
-            for (unsigned w = 0; w < 1500U; ++w) {
-                IOLockLock(lock_);
-                const bool busy = live_busy_;
-                IOLockUnlock(lock_);
-                if (!busy) break;
-                IOSleep(10);
-            }
             IOLockLock(lock_);
             if (kmd_ready_ && kmd_) {
-                const int rc = rothko_mali_client_close(kmd_);
-                rothkoTrace35("MALICLOSE", static_cast<unsigned long long>(rc < 0 ? -rc : 0),
-                              kmd_->total_submissions, kmd_->total_completions);
-                if (rc == ROTHKO_MALI_OK) kmd_ready_ = false;
-                else kmd_quarantined_ = true;
+                if (!kmd_quarantined_) {
+                    const int rc = rothko_mali_client_close(kmd_);
+                    rothkoTrace35("MALICLOSE", static_cast<unsigned long long>(rc < 0 ? -rc : 0),
+                                  kmd_->total_submissions, kmd_->total_completions);
+                    if (rc == ROTHKO_MALI_OK) kmd_ready_ = false;
+                    else kmd_quarantined_ = true;
+                } else {
+                    rothkoTrace35("MALICLOSE", 12ULL,
+                                  kmd_->total_submissions, kmd_->total_completions);
+                }
             }
             IOLockUnlock(lock_);
         }
@@ -520,15 +603,47 @@ public:
             IOLockUnlock(lock_);
             return kIOReturnNotOpen;
         }
+        if (closing_) {
+            IOLockUnlock(lock_);
+            return kIOReturnAborted;
+        }
         if (live_busy_ && !is_readonly_selector(selector)) {
             IOLockUnlock(lock_);
             return kIOReturnBusy;
         }
+        RothkoMaliAbiGroupSubmit sreq{};
+        bool have_sreq = false;
         if (selector == ROTHKO_MALI_METHOD_GROUP_SUBMIT &&
             args->structureInput && args->structureInputSize == sizeof(RothkoMaliAbiGroupSubmit)) {
-            RothkoMaliAbiGroupSubmit sreq{};
             memcpy(&sreq, args->structureInput, sizeof(sreq));
             live_group_id_ = sreq.group_id;
+            have_sreq = true;
+        }
+        if (selector == ROTHKO_MALI_METHOD_GROUP_WAIT &&
+            args->structureInput && args->structureInputSize == sizeof(RothkoMaliAbiGroupWait) &&
+            live_busy_) {
+            RothkoMaliAbiGroupWait wreq{};
+            memcpy(&wreq, args->structureInput, sizeof(wreq));
+            if (wreq.reserved == 0U && wreq.timeout_ns > 0ULL) {
+                uint64_t wait_us = (wreq.timeout_ns + 999ULL) / 1000ULL;
+                if (wait_us > 5000000ULL) wait_us = 5000000ULL;
+                AbsoluteTime deadline = 0;
+                clock_interval_to_deadline(static_cast<uint32_t>(wait_us), kMicrosecondScale, &deadline);
+                while (live_busy_ && kmd_ready_ && !closing_) {
+                    bool done = false;
+                    RothkoMaliGroup *g = rothko_mali_group_acquire(kmd_, wreq.group_id);
+                    if (!g || wreq.subqueue_idx >= g->subqueue_count) {
+                        if (g) rothko_mali_group_release(kmd_, g);
+                        break;
+                    }
+                    done = (g->subq[wreq.subqueue_idx].completed_fence >= wreq.fence);
+                    rothko_mali_group_release(kmd_, g);
+                    if (done) break;
+                    if (IOLockSleepDeadline(lock_, &live_busy_, deadline, THREAD_ABORTSAFE) != THREAD_AWAKENED) {
+                        break;
+                    }
+                }
+            }
         }
         if (selector == ROTHKO_MALI_METHOD_VM_MAP &&
             args->structureInput && args->structureInputSize == sizeof(RothkoMaliAbiVmMap)) {
@@ -550,11 +665,40 @@ public:
         }
         RothkoMaliAllocOps aops = { this, alloc_bo_cb, import_bo_cb };
         size_t wrote = 0;
-        const int rc = rothko_mali_dispatch(kmd_, &aops, selector,
-                                            args->structureInput, args->structureInputSize,
-                                            args->structureOutput, args->structureOutputSize,
-                                            &wrote);
+        int rc = rothko_mali_dispatch(kmd_, &aops, selector,
+                                      args->structureInput, args->structureInputSize,
+                                      args->structureOutput, args->structureOutputSize,
+                                      &wrote);
         args->structureOutputSize = static_cast<uint32_t>(wrote);
+        if (rc == ROTHKO_MALI_OK && have_sreq &&
+            (sreq.flags & ROTHKO_MALI_SUBMIT_FLAG_WAIT_SYNC) && bridge_.submit_live) {
+            RothkoMaliAbiGroupSubmitReply srep{};
+            if (args->structureOutput && wrote == sizeof(srep)) {
+                memcpy(&srep, args->structureOutput, sizeof(srep));
+            }
+            AbsoluteTime deadline = 0;
+            clock_interval_to_deadline(5000U, kMillisecondScale, &deadline);
+            while (live_busy_ && kmd_ready_) {
+                if (IOLockSleepDeadline(lock_, &live_busy_, deadline, THREAD_ABORTSAFE) != THREAD_AWAKENED) {
+                    break;
+                }
+            }
+            if (live_busy_ || !kmd_ready_) {
+                rc = ROTHKO_MALI_ERR_TIMEOUT;
+            } else {
+                RothkoMaliGroup *g = rothko_mali_group_acquire(kmd_, sreq.group_id);
+                if (!g || sreq.subqueue_idx >= g->subqueue_count) {
+                    if (g) rothko_mali_group_release(kmd_, g);
+                    rc = ROTHKO_MALI_ERR_NOT_FOUND;
+                } else {
+                    const uint64_t cmp = g->subq[sreq.subqueue_idx].completed_fence;
+                    const uint32_t gst = g->state;
+                    rothko_mali_group_release(kmd_, g);
+                    if (cmp < srep.fence) rc = ROTHKO_MALI_ERR_TIMEOUT;
+                    else if (gst & ROTHKO_MALI_GROUP_STATE_FATAL_FAULT) rc = ROTHKO_MALI_ERR_FAULT;
+                }
+            }
+        }
         IOLockUnlock(lock_);
         return to_io_return(rc);
     }
@@ -626,8 +770,10 @@ static inline bool rothkoStartMaliCsfService(IOService *provider, RothkoMaliXnu:
 #if defined(ROTHKO_LAB_MALI_LIVE)
 extern "C" {
 int rothkoMaliLivePost(void *client, uint64_t pgd_pa, uint64_t group_id,
-                       uint32_t csg_slot, uint32_t subq_idx,
+                       uint64_t core_mask, uint32_t csg_slot, uint32_t subq_idx,
                        uint64_t stream_addr, uint32_t stream_size, uint64_t fence);
+int rothkoMaliLiveClose(void *client);
+uint32_t rothkoMaliLiveLatestFlush(void);
 void rothkoMaliLiveLock(void *client) {
     static_cast<RothkoMaliUserClient *>(client)->liveLock();
 }

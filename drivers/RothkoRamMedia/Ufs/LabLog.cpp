@@ -1223,28 +1223,47 @@ void rothkoMaliLiveComplete(void *client, uint64_t group_id, uint32_t subq_idx,
 }
 
 namespace {
+enum MaliLiveOp : uint32_t {
+    kMaliLiveOpSubmit = 1U,
+    kMaliLiveOpClose  = 2U,
+};
+
 struct MaliLiveWork {
     void *client;
     uint64_t pgd_pa;
     uint64_t group_id;
+    uint64_t core_mask;
     uint32_t csg_slot;
     uint32_t subq_idx;
     uint64_t stream_addr;
     uint32_t stream_size;
     uint64_t fence;
+    uint32_t op;
 };
-static unsigned gMaliWorkState = 0; // 0=empty, 1=posting, 2=ready, 3=running
+static unsigned gMaliWorkState = 0; // 0=empty, 1=posting, 2=ready, 3=running, 4=quarantined
+static unsigned gMaliCloseDone = 0; // 0=pending, 1=clean, 2=quarantined
+static uint32_t gMaliLatestFlush = 0;
 static MaliLiveWork gMaliWork{};
 static constexpr unsigned kMaliLiveErrBusy = 7U;
 static constexpr uint32_t kMaliFaultFatal = 2U;
 static constexpr uint32_t kMaliFaultQuarantine = 4U;
 
+struct LiveAsRegisters {
+    bool idle() const { return !meters.mali[0x700/4] && !meters.mali[0x704/4]; }
+    uint32_t read(unsigned offset) const { return meters.asPage[offset/4]; }
+    void write(unsigned offset, uint32_t data) {
+        const_cast<volatile uint32_t *>(meters.asPage)[offset/4] = data;
+    }
+    void barrier() { __asm__ volatile("dsb sy" ::: "memory"); }
+    void delay() { IODelay(1); }
+};
+
 struct LiveMcuBus {
     volatile uint32_t *gpu;
     uint8_t *sharedCpu;
     uint8_t *csg0Cpu;
-    uint64_t streamAddr;
-    uint32_t streamSize;
+    uint64_t streamAddr = 0;
+    uint32_t streamSize = 0;
     uint32_t extract = 0;
     uint32_t lastSo = 0;
     uint32_t lastGo = 0;
@@ -1274,11 +1293,36 @@ struct LiveMcuBus {
     }
     bool flush() {
         constexpr unsigned bit = 1u << 17;
-        if (gpu[0x20/4] & bit) return false;
+        if (gpu[0x20/4] & bit) write(0x24, bit);
         write(0x30, 0x3304);
         if (!wait(0x20, bit, bit)) return false;
         write(0x24, bit);
         return true;
+    }
+    bool flushAs0() {
+        auto *as = const_cast<volatile uint32_t *>(meters.asPage);
+        as[0x004/4] = (1u << 16);
+        as[0x410/4] = 0x2Fu;
+        as[0x414/4] = 0u;
+        barrier();
+        as[0x418/4] = 2u; // MALI_AS_CMD_LOCK
+        barrier();
+        bool lockOk = false;
+        for (unsigned i = 0; i < 2000; ++i) {
+            if (!(as[0x428/4] & 1u)) { lockOk = true; break; }
+            IODelay(1);
+        }
+        const bool cacheOk = lockOk && flush();
+        as[0x418/4] = 3u; // MALI_AS_CMD_UNLOCK
+        barrier();
+        bool unlockOk = false;
+        for (unsigned i = 0; i < 2000; ++i) {
+            if (!(as[0x428/4] & 1u)) { unlockOk = true; break; }
+            IODelay(1);
+        }
+        as[0x004/4] = (1u << 16);
+        barrier();
+        return lockOk && cacheOk && unlockOk && !fault();
     }
     void control(unsigned value) {
         mcuMark(value ? 7 : 12, value);
@@ -1339,20 +1383,56 @@ struct LiveMcuBus {
         mcuSteps |= 2;
         return true;
     }
-    void onPing() {
+    bool bootResident() {
         constexpr unsigned va = 0x04000000u;
         constexpr unsigned in = RothkoCsf::Interface::input, out = RothkoCsf::Interface::output;
         constexpr unsigned gi = 0x3000, go = 0x7000, si = 0x3400, so = 0x7200;
         constexpr unsigned present = 0x7700bbu;
+        if (!flush()) return false;
+        mcuSteps |= 4;
+        if (load(0) || load(8) != va + in || load(12) != va + out ||
+            load(16) != 8u || load(20) != 0xa0u || load(in) || load(out)) {
+            return false;
+        }
+        control(2);
+        unsigned version = 0;
+        bool mcuReady = false;
+        for (unsigned i = 0; i < 10000; ++i) {
+            const unsigned st = status();
+            version = load(0);
+            if (st == 3 || fault()) return false;
+            if (version && st == 1) { mcuReady = true; break; }
+            delay();
+        }
+        if (!mcuReady) return false;
+        ready(version);
+        mcuTrial.version = version;
+        mcuTrial.flags |= RothkoCsf::Interface::ready;
+        if ((version >> 24) != 3) return false;
+
+        const unsigned ack0 = load(out);
+        const unsigned req0 = load(in);
+        if ((req0 ^ ack0) & RothkoCsf::Interface::ping) return false;
+        request(req0 ^ RothkoCsf::Interface::ping);
+        bool pingOk = false;
+        for (unsigned i = 0; i < 2000; ++i) {
+            if (status() != 1 || fault()) return false;
+            if ((load(out) ^ ack0) & RothkoCsf::Interface::ping) { pingOk = true; break; }
+            delay();
+        }
+        if (!pingOk) return false;
+        mcuTrial.phase = RothkoCsf::Interface::replied;
+        mcuTrial.flags |= RothkoCsf::Interface::echo;
+
         const unsigned cores = gpu[0x100/4];
-        if (load(0) != 0x03060000u || cores != present ||
+        if (version != 0x03060000u || cores != present ||
             load(0x1004) != va + gi || load(0x1008) != va + go ||
             load(0x100c) != 0x6c00u || load(0x1010) != 0x6c00u ||
             load(0x1040) != 0x7107fu || load(0x1014) != 8u || load(0x1018) != 12u ||
             load(0x1044) != va + si || load(0x1048) != va + so ||
             (load(go) & 7u) || (load(so) & 7u)) {
-            rothkoTrace35("MLIVE", 5, load(0), cores);
-            return;
+            rothkoTrace35("MLIVE", 45, version, cores);
+            return false;
         }
         constexpr unsigned mask = 0xeu;
         const unsigned req = (load(in) & ~mask) | (~load(out) & mask);
@@ -1362,7 +1442,26 @@ struct LiveMcuBus {
         put(in + 0x1c, 0u);
         put(in, req);
         ring();
-        if (!waitSh(out, mask, req & mask)) return;
+        return waitSh(out, mask, req & mask) && status() == 1 && !fault();
+    }
+    bool executeStream(uint64_t allowCores64) {
+        constexpr unsigned gi = 0x3000, go = 0x7000, si = 0x3400, so = 0x7200;
+        constexpr unsigned present = 0x7700bbu;
+        if (status() != 1 || fault() || (load(go) & 7u) || (load(so) & 7u)) {
+            lastGo = load(go);
+            lastSo = load(so);
+            rothkoTrace35("MLIVE", 54, lastGo, lastSo);
+            return false;
+        }
+        if (!flushAs0()) return false;
+
+        __builtin_memset(csg0Cpu, 0, 16u * RothkoCsf::pageSize);
+        cleanToPoc(csg0Cpu, 16u * RothkoCsf::pageSize);
+
+        uint32_t allowCores = static_cast<uint32_t>(allowCores64 & present);
+        if (!allowCores) allowCores = present;
+        const uint32_t coreLimit = static_cast<uint32_t>(__builtin_popcount(allowCores));
+
         auto addr = [&](unsigned off, uint64_t a) {
             put(off, static_cast<uint32_t>(a));
             put(off + 4, static_cast<uint32_t>(a >> 32));
@@ -1372,48 +1471,74 @@ struct LiveMcuBus {
         addr(si + 0x30, 0x0401e000ULL);
         addr(si + 0x38, 0x0401f000ULL);
         put(si + 4, 1u << 8);
-        put(si, 0x1501u);
-        addr(gi + 0x20, cores);
+        const uint32_t csAckPrev = load(so);
+        put(si, (csAckPrev & ~0x1507u) | 0x1501u);
+
+        addr(gi + 0x20, allowCores);
         addr(gi + 0x28, 0ULL);
         put(gi + 0x30, 0u);
-        put(gi + 0x34, 1u);
+        put(gi + 0x34, coreLimit);
         addr(gi + 0x40, 0x04010000ULL);
         addr(gi + 0x48, 0x04017000ULL);
         put(gi + 0x50, 0u);
         put(gi + 0x54, 1u);
-        const unsigned groupReq = (~load(go) & 0x10u) | 1u;
+        const uint32_t csgAckPrev = load(go);
+        const uint32_t groupReq = (csgAckPrev & ~0x17u) | ((~csgAckPrev) & 0x10u) | 1u;
         put(gi, groupReq);
         notify(true);
-        if (waitSh(go, 0x17u, groupReq) && waitSh(so, 7u, 1u)) {
+
+        unsigned peakCores = 0u;
+        if (waitSh(go, 0x17u, groupReq & 0x17u) && waitSh(so, 7u, 1u)) {
             putCsg64(0xe000u, streamSize);
             notify(true);
-            for (unsigned i = 0; i < 50000u; ++i) {
+            for (unsigned i = 0; i < 250000u; ++i) {
                 lastSo = load(so);
                 lastGo = load(go);
                 if (status() != 1 || fault() || (lastSo >> 30)) break;
+                const unsigned rdy = reg(0x140) & present;
+                if (rdy != peakCores && __builtin_popcount(rdy) > __builtin_popcount(peakCores)) {
+                    peakCores = rdy;
+                }
                 const uint64_t pos = readCsg64(0xf000u);
                 if (pos < extract || pos > streamSize) break;
                 extract = static_cast<uint32_t>(pos);
                 if (extract == streamSize) { streamOk = true; break; }
-                delay();
+                IODelay(2);
             }
-            rothkoTrace35("MLIVE", 6, extract, lastSo);
+            rothkoTrace35("MLIVE", 6, extract | (uint64_t(coreLimit) << 16), peakCores);
             if (status() == 1 && !fault()) {
-                put(gi, groupReq & ~7u);
+                put(si, load(si) & ~7u);
+                notify(true);
+                const bool csStopped = waitSh(so, 7u, 0u);
+                put(gi, load(gi) & ~7u);
                 notify(false);
-                terminated = waitSh(go, 7u, 0u);
+                terminated = csStopped && waitSh(go, 7u, 0u);
                 lastGo = load(go);
+                lastSo = load(so);
             }
         } else {
             lastSo = load(so);
             lastGo = load(go);
             rothkoTrace35("MLIVE", 55, lastGo, lastSo);
         }
+        return streamOk && terminated && flush() && !fault();
     }
-    bool run() {
-        if (!flush()) return false;
-        mcuSteps |= 4;
-        const bool stopped = mcuTrial.boot(*this);
+    bool haltResident() {
+        constexpr unsigned in = RothkoCsf::Interface::input;
+        if (status() == 1 && !fault()) {
+            const uint32_t req = load(in);
+            request(req | RothkoCsf::Interface::halt);
+            for (unsigned i = 0; i < 2000; ++i) {
+                if (status() == 2) { mcuTrial.flags |= RothkoCsf::Interface::halted; break; }
+                delay();
+            }
+        }
+        control(0);
+        bool stopped = false;
+        for (unsigned i = 0; i < 10000; ++i) {
+            if (!status()) { mcuTrial.flags |= RothkoCsf::Interface::disabled; stopped = true; break; }
+            delay();
+        }
         fault();
         mcuEnd = status();
         if (!stopped || mcuEnd) return false;
@@ -1436,174 +1561,66 @@ static bool waitGpuebPower(bool on, bool active, uint32_t expectRes, uint32_t ex
            gpuBus.shared[0x2c/4] == expectAct;
 }
 
-static uint32_t runMaliLiveJob(const MaliLiveWork &work) {
-    rothkoTrace35("MLIVE", 1, work.group_id, work.stream_size);
-    uint32_t faultFlags = kMaliFaultFatal;
-    uint64_t streamPa = 0, streamPte = 0;
-    uint64_t *mappedVas = nullptr;
-    unsigned mappedCount = 0;
+struct MaliLiveSession {
+    bool active = false;
+    bool gpuebOn = false;
+    bool gpuebActive = false;
+    bool lpaePinned = false;
+    bool mcuBooted = false;
+    void *client = nullptr;
+    uint64_t pgd_pa = 0ULL;
+    uint64_t savedAs0Attr = 0ULL;
     IOBufferMemoryDescriptor *mem = nullptr;
     uint8_t *cpu = nullptr;
-    unsigned totalBytes = 0;
-    bool gpuebOn = false, gpuebActive = false, lpaePinned = false;
-    bool mcuRunOk = false, streamDone = false, ackOk = false, pwrOffOk = false;
+    uint8_t *sharedCpu = nullptr;
+    uint8_t *csg0Cpu = nullptr;
+    unsigned totalPages = 0U;
+    unsigned totalBytes = 0U;
+    uint64_t *mappedVas = nullptr;
+    unsigned mappedCount = 0U;
+    uint32_t submitCount = 0U;
+};
+static MaliLiveSession gMaliSession{};
 
-    rothkoMaliLiveLock(work.client);
-    const int trc = rothkoMaliLiveTranslate(work.client, work.stream_addr, &streamPa, &streamPte);
-    rothkoMaliLiveUnlock(work.client);
-    if (trc != 0 || !work.pgd_pa || (work.pgd_pa & 4095ULL) || work.pgd_pa >= (1ULL << 40) ||
-        work.stream_addr < 0x10000000ULL || (work.stream_addr & 4095ULL) ||
-        !work.stream_size || work.stream_size > 4096U || (work.stream_size & 7U) ||
-        !gpuBus.ready() || gpuBus.exchange.phase != G::Phase::completed ||
-        gpuBus.shared[0x1c/4] || gpuBus.shared[0x2c/4]) {
-        rothkoTrace35("MLIVE", 10, static_cast<unsigned>(trc < 0 ? -trc : 0),
-                      gpuBus.shared ? gpuBus.shared[0x1c/4] : 99);
-        return faultFlags;
+static uint32_t closeMaliLiveSession() {
+    auto &s = gMaliSession;
+    if (!s.active && !s.gpuebOn && !s.gpuebActive && !s.lpaePinned && !s.mem && !s.mappedVas) {
+        return 0U;
     }
+    LiveAsRegisters registers{};
+    LiveMcuBus mcu{const_cast<volatile uint32_t *>(meters.mali), s.sharedCpu, s.csg0Cpu};
+    bool mcuHalted = !s.mcuBooted;
+    bool ackOk = false;
+    bool pwrOffOk = false;
 
-    RothkoCsf::Layout layout{};
-    if (!layout.parse(csfBlob, sizeof(csfBlob))) {
-        rothkoTrace35("MLIVE", 20, 0, 0);
-        return faultFlags;
+    if (s.mcuBooted && s.sharedCpu) {
+        mcuHalted = mcu.haltResident();
+        s.mcuBooted = false;
     }
-    constexpr unsigned csgPages = 16U;
-    const unsigned totalPages = layout.pages + csgPages;
-    totalBytes = ((totalPages * RothkoCsf::pageSize) + 16383U) & ~16383U;
-    mappedVas = static_cast<uint64_t *>(IOMalloc(sizeof(uint64_t) * totalPages));
-    mem = IOBufferMemoryDescriptor::inTaskWithOptions(
-        kernel_task,
-        static_cast<IOOptionBits>(kIODirectionInOut) | static_cast<IOOptionBits>(kIOMemoryPhysicallyContiguous),
-        totalBytes, 16384);
-    IOByteCount span = 0;
-    uint64_t paBase = mem ? mem->getPhysicalSegment(0, &span) : 0;
-    cpu = mem ? static_cast<uint8_t *>(mem->getBytesNoCopy()) : nullptr;
-    if (!mappedVas || !mem || !cpu || span < totalBytes || !paBase || (paBase & 4095ULL)) {
-        rothkoTrace35("MLIVE", 21, totalBytes, static_cast<unsigned>(span));
-        goto cleanup;
-    }
-    __builtin_memset(cpu, 0, totalBytes);
-
-    {
-        uint8_t *sharedCpu = nullptr;
-        uint8_t *csg0Cpu = nullptr;
-        unsigned pageIdx = 0;
-        uint8_t scratch[RothkoCsf::pageSize];
-        for (unsigned i = 0; i < layout.count; ++i) {
-            const auto &s = layout.segments[i];
-            if (s.secure()) continue;
-            if (s.start == 0x04000000U) sharedCpu = cpu + pageIdx * RothkoCsf::pageSize;
-            for (unsigned j = 0; j < s.pages(); ++j) {
-                if (!layout.stage(csfBlob, sizeof(csfBlob), i, j, scratch)) {
-                    rothkoTrace35("MLIVE", 22, i, j);
-                    goto cleanup;
-                }
-                __builtin_memcpy(cpu + (pageIdx + j) * RothkoCsf::pageSize, scratch, RothkoCsf::pageSize);
-            }
-            pageIdx += s.pages();
+    if (s.lpaePinned) {
+        asTrial.phase = RothkoCsf::As0::restoring;
+        if (mcuHalted && !mcu.fault() && registers.idle() &&
+            RothkoCsf::As0::update(registers, 0ULL, s.savedAs0Attr, 1ULL) &&
+            !RothkoCsf::As0::get(registers, RothkoCsf::As0::table) &&
+            RothkoCsf::As0::get(registers, RothkoCsf::As0::attr) == s.savedAs0Attr &&
+            RothkoCsf::As0::get(registers, RothkoCsf::As0::cfg) == 1ULL &&
+            registers.idle()) {
+            const_cast<volatile uint32_t *>(meters.asPage)[0x004/4] = (1u << 16);
+            registers.barrier();
+            asTrial.faults |= registers.read(RothkoCsf::As0::fault);
+            asTrial.checks |= 8u;
+            asTrial.pinned = false;
+            s.lpaePinned = false;
+            asTrial.phase = asTrial.faults ? RothkoCsf::As0::faulted
+                                           : (asTrial.checks == 15u ? RothkoCsf::As0::completed
+                                                                    : RothkoCsf::As0::mismatch);
+        } else {
+            asTrial.phase = RothkoCsf::As0::restoreFailed;
         }
-        csg0Cpu = cpu + pageIdx * RothkoCsf::pageSize;
-        if (!sharedCpu || pageIdx + csgPages != totalPages) {
-            rothkoTrace35("MLIVE", 23, pageIdx, totalPages);
-            goto cleanup;
-        }
-        cleanToPoc(cpu, totalBytes);
-
-        rothkoMaliLiveLock(work.client);
-        pageIdx = 0;
-        bool mapOk = true;
-        for (unsigned i = 0; i < layout.count && mapOk; ++i) {
-            const auto &s = layout.segments[i];
-            if (s.secure()) continue;
-            const uint8_t attrIdx = (s.cacheMode() == RothkoCsf::CacheMode::cached) ? 0U : 1U;
-            const uint8_t rd = (s.flags & 1U) ? 1U : 0U;
-            const uint8_t wr = (s.flags & 2U) ? 1U : 0U;
-            const uint8_t ex = (s.flags & 4U) ? 1U : 0U;
-            for (unsigned j = 0; j < s.pages(); ++j) {
-                const uint64_t va = uint64_t(s.start) + uint64_t(j) * RothkoCsf::pageSize;
-                const uint64_t pa = paBase + uint64_t(pageIdx + j) * RothkoCsf::pageSize;
-                if (rothkoMaliLiveMap(work.client, va, pa, rd, wr, ex, attrIdx) != 0) {
-                    mapOk = false;
-                    break;
-                }
-                mappedVas[mappedCount++] = va;
-            }
-            pageIdx += s.pages();
-        }
-        for (unsigned j = 0; j < csgPages && mapOk; ++j) {
-            const uint64_t va = 0x04010000ULL + uint64_t(j) * RothkoCsf::pageSize;
-            const uint64_t pa = paBase + uint64_t(pageIdx + j) * RothkoCsf::pageSize;
-            if (rothkoMaliLiveMap(work.client, va, pa, 1U, 1U, 0U, 1U) != 0) {
-                mapOk = false;
-                break;
-            }
-            mappedVas[mappedCount++] = va;
-        }
-        rothkoMaliLiveUnlock(work.client);
-        if (!mapOk) {
-            rothkoTrace35("MLIVE", 30, mappedCount, totalPages);
-            goto cleanup;
-        }
-        rothkoTrace35("MLIVE", 3, mappedCount, static_cast<unsigned>(work.pgd_pa >> 12));
-
-        asTrial = {};
-        mcuTrial = {};
-        mcuSteps = 0; mcuIrq = 0; mmuIrq = 0; mcuEnd = 0;
-        gpuTrial.power = gpuBus.exchange;
-        unsigned path[4]{};
-        if (!meters.gpuPath(path) || path[0] != 0x3312 ||
-            gpuBus.shared[0xc4/4] != 1 || gpuBus.shared[0xd0/4] != 0x7700bb) {
-            rothkoTrace35("MLIVE", 40, path[0], gpuBus.shared[0xc4/4]);
-            goto cleanup;
-        }
-        if (!waitGpuebPower(true, false, 1u, 1u, 0u)) {
-            rothkoTrace35("MLIVE", 41, gpuTrial.power.result, gpuBus.shared[0x1c/4]);
-            goto cleanup;
-        }
-        gpuebOn = true;
-        if (!waitGpuebPower(true, true, 1u, 1u, 1u)) {
-            rothkoTrace35("MLIVE", 42, gpuTrial.power.result, gpuBus.shared[0x2c/4]);
-            goto cleanup;
-        }
-        gpuebActive = true;
-        rothkoTrace35("GREF", 40, gpuBus.shared[0x1c/4], gpuBus.shared[0x2c/4]);
-        IOSleep(5);
-
-        unsigned id[4]{}, present[4]{}, features[4]{}, as0[4]{}, smmu[4]{};
-        if (!meters.gpuPath(path) || !meters.read(20, id) || id[0] != 0xc8700008u) {
-            rothkoTrace35("MLIVE", 43, id[0], path[0]);
-            goto power_down;
-        }
-        meters.capabilities(present, features);
-        meters.translation(as0, smmu);
-        if (as0[3] != 2 || as0[0] || as0[1] != 1 || smmu[0] != 0x080f363fu) {
-            rothkoTrace35("MLIVE", 44, as0[3], smmu[0]);
-            goto power_down;
-        }
-
-        struct Registers {
-            bool idle() const { return !meters.mali[0x700/4] && !meters.mali[0x704/4]; }
-            uint32_t read(unsigned offset) const { return meters.asPage[offset/4]; }
-            void write(unsigned offset, uint32_t data) {
-                const_cast<volatile uint32_t *>(meters.asPage)[offset/4] = data;
-            }
-            void barrier() { __asm__ volatile("dsb sy" ::: "memory"); }
-            void delay() { IODelay(1); }
-        } registers;
-
-        LiveMcuBus mcu{const_cast<volatile uint32_t *>(meters.mali), sharedCpu, csg0Cpu,
-                       work.stream_addr, work.stream_size};
-        if (registers.idle() && mcu.powerOn()) {
-            asTrial.run(registers, work.pgd_pa, [&] {
-                mcuRunOk = mcu.run();
-                return mcuRunOk;
-            });
-        }
-        lpaePinned = asTrial.pinned;
-        streamDone = mcu.streamOk && mcu.terminated;
         rothkoTrace35("GQUIET", mcuSteps, asTrial.phase, asTrial.pinned);
-        rothkoTrace35("MLIVE", 5, (mcuRunOk ? 1u : 0u) | (streamDone ? 2u : 0u) | (mcu.terminated ? 4u : 0u),
-                      mcuIrq | (mmuIrq << 16));
+    }
 
+    if (s.gpuebActive && !s.lpaePinned && mcuHalted) {
         RothkoCsf::Shutdown drain{};
         drain.run(mcu, mcuSteps, asTrial);
         if (drain.observed) {
@@ -1612,67 +1629,332 @@ static uint32_t runMaliLiveJob(const MaliLiveWork &work) {
             ackOk = drain.acknowledge(mcu);
         }
         rothkoTrace35("MLIVE", 7, ackOk ? 1u : 0u, asTrial.phase);
-        if (!drain.clean() || !ackOk || lpaePinned || asTrial.phase != RothkoCsf::As0::completed) {
-            rothkoTrace35("MLIVE", 77, drain.raw, lpaePinned ? 1u : 0u);
-            goto cleanup;
+        if (drain.clean() && ackOk && asTrial.phase == RothkoCsf::As0::completed) {
+            IOSleep(50);
+        } else {
+            rothkoTrace35("MLIVE", 77, drain.raw, s.lpaePinned ? 1u : 0u);
         }
-        IOSleep(500);
     }
 
-power_down:
-    if (!lpaePinned && gpuebActive) {
+    if (!s.lpaePinned && s.gpuebActive) {
         if (gpuBus.ready() && gpuBus.shared[0x1c/4] == 1 && gpuBus.shared[0x2c/4] == 1) {
             if (waitGpuebPower(false, true, 0u, 1u, 0u)) {
-                gpuebActive = false;
+                s.gpuebActive = false;
                 rothkoTrace35("GREF", 41, gpuBus.shared[0x1c/4], gpuBus.shared[0x2c/4]);
             }
         }
     }
-    if (!lpaePinned && gpuebOn && !gpuebActive) {
+    if (!s.lpaePinned && s.gpuebOn && !s.gpuebActive) {
         if (gpuBus.ready() && gpuBus.shared[0x1c/4] == 1 && !gpuBus.shared[0x2c/4]) {
             if (waitGpuebPower(false, false, 0u, 0u, 0u)) {
-                gpuebOn = false;
+                s.gpuebOn = false;
                 pwrOffOk = true;
                 rothkoTrace35("GREF", 42, gpuBus.shared[0x1c/4], gpuBus.shared[0x2c/4]);
             }
         }
     }
-    rothkoTrace35("MLIVE", 8, pwrOffOk ? 1u : 0u, asTrial.faults);
-    if (mcuRunOk && streamDone && ackOk && pwrOffOk && !asTrial.faults && !lpaePinned) {
-        faultFlags = 0U;
-    } else if (lpaePinned) {
-        faultFlags = kMaliFaultFatal | kMaliFaultQuarantine;
+    rothkoTrace35("MLIVE", 8, pwrOffOk ? 1u : 0u, s.submitCount);
+
+    s.active = false;
+    uint32_t closeFaults = kMaliFaultFatal;
+    if (mcuHalted && !s.lpaePinned && !s.gpuebOn && !s.gpuebActive && !asTrial.faults) {
+        closeFaults = 0U;
+    } else if (s.lpaePinned) {
+        closeFaults = kMaliFaultFatal | kMaliFaultQuarantine;
     }
 
-cleanup:
-    if (!lpaePinned) {
-        if (mappedCount > 0) {
-            rothkoMaliLiveLock(work.client);
-            for (unsigned i = 0; i < mappedCount; ++i) (void)rothkoMaliLiveUnmap(work.client, mappedVas[i]);
-            rothkoMaliLiveUnlock(work.client);
+    if (!s.lpaePinned) {
+        if (s.mappedCount > 0 && s.client) {
+            rothkoMaliLiveLock(s.client);
+            for (unsigned i = 0; i < s.mappedCount; ++i) {
+                (void)rothkoMaliLiveUnmap(s.client, s.mappedVas[i]);
+            }
+            rothkoMaliLiveUnlock(s.client);
         }
-        if (mem) {
-            if (cpu && totalBytes) __builtin_memset(cpu, 0, totalBytes);
-            mem->release();
+        if (s.mem) {
+            if (s.cpu && s.totalBytes) __builtin_memset(s.cpu, 0, s.totalBytes);
+            s.mem->release();
         }
-        if (mappedVas) IOFree(mappedVas, sizeof(uint64_t) * totalPages);
+        if (s.mappedVas) IOFree(s.mappedVas, sizeof(uint64_t) * s.totalPages);
+        s = {};
     }
-    rothkoTrace35("MLIVE", 9, faultFlags, asTrial.checks);
-    return faultFlags;
+    rothkoTrace35("MLIVE", 9, closeFaults, asTrial.checks);
+    return closeFaults;
+}
+
+static bool openMaliLiveSession(void *client, uint64_t pgd_pa) {
+    auto &s = gMaliSession;
+    if (s.active || s.lpaePinned || !client || !pgd_pa ||
+        (pgd_pa & 4095ULL) || pgd_pa >= (1ULL << 40) ||
+        !gpuBus.ready() || gpuBus.exchange.phase != G::Phase::completed ||
+        gpuBus.shared[0x1c/4] || gpuBus.shared[0x2c/4]) {
+        rothkoTrace35("MLIVE", 11, gpuBus.shared ? gpuBus.shared[0x1c/4] : 99,
+                      s.lpaePinned ? 1u : 0u);
+        return false;
+    }
+
+    RothkoCsf::Layout layout{};
+    if (!layout.parse(csfBlob, sizeof(csfBlob))) {
+        rothkoTrace35("MLIVE", 20, 0, 0);
+        return false;
+    }
+    constexpr unsigned csgPages = 16U;
+    s = {};
+    s.client = client;
+    s.pgd_pa = pgd_pa;
+    s.totalPages = layout.pages + csgPages;
+    s.totalBytes = ((s.totalPages * RothkoCsf::pageSize) + 16383U) & ~16383U;
+    s.mappedVas = static_cast<uint64_t *>(IOMalloc(sizeof(uint64_t) * s.totalPages));
+    s.mem = IOBufferMemoryDescriptor::inTaskWithOptions(
+        kernel_task,
+        static_cast<IOOptionBits>(kIODirectionInOut) | static_cast<IOOptionBits>(kIOMemoryPhysicallyContiguous),
+        s.totalBytes, 16384);
+    IOByteCount span = 0;
+    uint64_t paBase = s.mem ? s.mem->getPhysicalSegment(0, &span) : 0;
+    s.cpu = s.mem ? static_cast<uint8_t *>(s.mem->getBytesNoCopy()) : nullptr;
+    if (!s.mappedVas || !s.mem || !s.cpu || span < s.totalBytes || !paBase || (paBase & 4095ULL)) {
+        rothkoTrace35("MLIVE", 21, s.totalBytes, static_cast<unsigned>(span));
+        (void)closeMaliLiveSession();
+        return false;
+    }
+    __builtin_memset(s.cpu, 0, s.totalBytes);
+
+    unsigned pageIdx = 0;
+    uint8_t scratch[RothkoCsf::pageSize];
+    for (unsigned i = 0; i < layout.count; ++i) {
+        const auto &seg = layout.segments[i];
+        if (seg.secure()) continue;
+        if (seg.start == 0x04000000U) s.sharedCpu = s.cpu + pageIdx * RothkoCsf::pageSize;
+        for (unsigned j = 0; j < seg.pages(); ++j) {
+            if (!layout.stage(csfBlob, sizeof(csfBlob), i, j, scratch)) {
+                rothkoTrace35("MLIVE", 22, i, j);
+                (void)closeMaliLiveSession();
+                return false;
+            }
+            __builtin_memcpy(s.cpu + (pageIdx + j) * RothkoCsf::pageSize, scratch, RothkoCsf::pageSize);
+        }
+        pageIdx += seg.pages();
+    }
+    s.csg0Cpu = s.cpu + pageIdx * RothkoCsf::pageSize;
+    if (!s.sharedCpu || pageIdx + csgPages != s.totalPages) {
+        rothkoTrace35("MLIVE", 23, pageIdx, s.totalPages);
+        (void)closeMaliLiveSession();
+        return false;
+    }
+    cleanToPoc(s.cpu, s.totalBytes);
+
+    rothkoMaliLiveLock(client);
+    pageIdx = 0;
+    bool mapOk = true;
+    for (unsigned i = 0; i < layout.count && mapOk; ++i) {
+        const auto &seg = layout.segments[i];
+        if (seg.secure()) continue;
+        const uint8_t attrIdx = (seg.cacheMode() == RothkoCsf::CacheMode::cached) ? 0U : 1U;
+        const uint8_t rd = (seg.flags & 1U) ? 1U : 0U;
+        const uint8_t wr = (seg.flags & 2U) ? 1U : 0U;
+        const uint8_t ex = (seg.flags & 4U) ? 1U : 0U;
+        for (unsigned j = 0; j < seg.pages(); ++j) {
+            const uint64_t va = uint64_t(seg.start) + uint64_t(j) * RothkoCsf::pageSize;
+            const uint64_t pa = paBase + uint64_t(pageIdx + j) * RothkoCsf::pageSize;
+            if (rothkoMaliLiveMap(client, va, pa, rd, wr, ex, attrIdx) != 0) {
+                mapOk = false;
+                break;
+            }
+            s.mappedVas[s.mappedCount++] = va;
+        }
+        pageIdx += seg.pages();
+    }
+    for (unsigned j = 0; j < csgPages && mapOk; ++j) {
+        const uint64_t va = 0x04010000ULL + uint64_t(j) * RothkoCsf::pageSize;
+        const uint64_t pa = paBase + uint64_t(pageIdx + j) * RothkoCsf::pageSize;
+        if (rothkoMaliLiveMap(client, va, pa, 1U, 1U, 0U, 1U) != 0) {
+            mapOk = false;
+            break;
+        }
+        s.mappedVas[s.mappedCount++] = va;
+    }
+    rothkoMaliLiveUnlock(client);
+    if (!mapOk) {
+        rothkoTrace35("MLIVE", 30, s.mappedCount, s.totalPages);
+        (void)closeMaliLiveSession();
+        return false;
+    }
+    rothkoTrace35("MLIVE", 3, s.mappedCount, static_cast<unsigned>(pgd_pa >> 12));
+
+    asTrial = {};
+    mcuTrial = {};
+    mcuSteps = 0; mcuIrq = 0; mmuIrq = 0; mcuEnd = 0;
+    gpuTrial.power = gpuBus.exchange;
+    unsigned path[4]{};
+    if (!meters.gpuPath(path) || path[0] != 0x3312 ||
+        gpuBus.shared[0xc4/4] != 1 || gpuBus.shared[0xd0/4] != 0x7700bb) {
+        rothkoTrace35("MLIVE", 40, path[0], gpuBus.shared[0xc4/4]);
+        (void)closeMaliLiveSession();
+        return false;
+    }
+    if (!waitGpuebPower(true, false, 1u, 1u, 0u)) {
+        rothkoTrace35("MLIVE", 41, gpuTrial.power.result, gpuBus.shared[0x1c/4]);
+        (void)closeMaliLiveSession();
+        return false;
+    }
+    s.gpuebOn = true;
+    if (!waitGpuebPower(true, true, 1u, 1u, 1u)) {
+        rothkoTrace35("MLIVE", 42, gpuTrial.power.result, gpuBus.shared[0x2c/4]);
+        (void)closeMaliLiveSession();
+        return false;
+    }
+    s.gpuebActive = true;
+    rothkoTrace35("GREF", 40, gpuBus.shared[0x1c/4], gpuBus.shared[0x2c/4]);
+    IOSleep(5);
+
+    unsigned id[4]{}, present[4]{}, features[4]{}, as0[4]{}, smmu[4]{};
+    if (!meters.gpuPath(path) || !meters.read(20, id) || id[0] != 0xc8700008u) {
+        rothkoTrace35("MLIVE", 43, id[0], path[0]);
+        (void)closeMaliLiveSession();
+        return false;
+    }
+    meters.capabilities(present, features);
+    meters.translation(as0, smmu);
+    if (as0[3] != 2 || as0[0] || as0[1] != 1 || smmu[0] != 0x080f363fu) {
+        rothkoTrace35("MLIVE", 44, as0[3], smmu[0]);
+        (void)closeMaliLiveSession();
+        return false;
+    }
+
+    LiveAsRegisters registers{};
+    LiveMcuBus mcu{const_cast<volatile uint32_t *>(meters.mali), s.sharedCpu, s.csg0Cpu};
+    if (!registers.idle() || !mcu.powerOn()) {
+        rothkoTrace35("MLIVE", 46, mcuSteps, mcu.status());
+        (void)closeMaliLiveSession();
+        return false;
+    }
+    if (registers.read(RothkoCsf::As0::status) || registers.read(RothkoCsf::As0::fault) ||
+        RothkoCsf::As0::get(registers, RothkoCsf::As0::table) ||
+        RothkoCsf::As0::get(registers, RothkoCsf::As0::cfg) != 1ULL) {
+        rothkoTrace35("MLIVE", 47, registers.read(RothkoCsf::As0::status), registers.read(RothkoCsf::As0::fault));
+        (void)closeMaliLiveSession();
+        return false;
+    }
+    s.savedAs0Attr = RothkoCsf::As0::get(registers, RothkoCsf::As0::attr);
+    s.lpaePinned = true;
+    asTrial.pinned = true;
+    asTrial.phase = RothkoCsf::As0::updating;
+    if (!RothkoCsf::As0::update(registers, pgd_pa, RothkoCsf::As0::memattr, RothkoCsf::As0::config)) {
+        asTrial.phase = RothkoCsf::As0::timeout;
+        rothkoTrace35("MLIVE", 48, 0, 0);
+        (void)closeMaliLiveSession();
+        return false;
+    }
+    const_cast<volatile uint32_t *>(meters.asPage)[0x004/4] = (1u << 16);
+    registers.barrier();
+    asTrial.observed = registers.read(RothkoCsf::As0::cfg);
+    asTrial.checks = (RothkoCsf::As0::get(registers, RothkoCsf::As0::table) == pgd_pa) ? 1u : 0u;
+    if (RothkoCsf::As0::get(registers, RothkoCsf::As0::attr) == RothkoCsf::As0::memattr) asTrial.checks |= 2u;
+    if (RothkoCsf::As0::get(registers, RothkoCsf::As0::cfg) == RothkoCsf::As0::config) asTrial.checks |= 4u;
+    asTrial.faults = registers.read(RothkoCsf::As0::fault);
+    if (asTrial.checks != 7u || asTrial.faults || !mcu.bootResident()) {
+        rothkoTrace35("MLIVE", 49, asTrial.checks, asTrial.faults | (mcu.status() << 16));
+        (void)closeMaliLiveSession();
+        return false;
+    }
+    s.mcuBooted = true;
+    s.active = true;
+    rothkoTrace35("MLIVE", 4, mcuTrial.version, 0x7700bbu);
+    return true;
+}
+
+static uint32_t runMaliLiveJob(const MaliLiveWork &work) {
+    rothkoTrace35("MLIVE", 1, work.group_id | (uint64_t(work.subq_idx) << 16), work.stream_size);
+    uint64_t streamPa = 0, streamPte = 0;
+    rothkoMaliLiveLock(work.client);
+    const int trc = rothkoMaliLiveTranslate(work.client, work.stream_addr, &streamPa, &streamPte);
+    rothkoMaliLiveUnlock(work.client);
+    if (trc != 0 || !work.pgd_pa || (work.pgd_pa & 4095ULL) || work.pgd_pa >= (1ULL << 40) ||
+        work.stream_addr < 0x10000000ULL || (work.stream_addr & 4095ULL) ||
+        !work.stream_size || work.stream_size > 4096U || (work.stream_size & 7U) ||
+        !gpuBus.ready() || gpuBus.exchange.phase != G::Phase::completed) {
+        rothkoTrace35("MLIVE", 10, static_cast<unsigned>(trc < 0 ? -trc : 0),
+                      gpuBus.shared ? gpuBus.shared[0x1c/4] : 99);
+        return kMaliFaultFatal;
+    }
+
+    if (gMaliSession.active &&
+        (gMaliSession.client != work.client || gMaliSession.pgd_pa != work.pgd_pa)) {
+        const uint32_t crc = closeMaliLiveSession();
+        if (crc != 0U) return crc;
+    }
+
+    const bool wasCold = !gMaliSession.active;
+    if (wasCold && !openMaliLiveSession(work.client, work.pgd_pa)) {
+        return kMaliFaultFatal | (gMaliSession.lpaePinned ? kMaliFaultQuarantine : 0U);
+    }
+
+    const uint64_t tHw0 = rothkoTraceUsec();
+    LiveMcuBus mcu{const_cast<volatile uint32_t *>(meters.mali),
+                   gMaliSession.sharedCpu, gMaliSession.csg0Cpu,
+                   work.stream_addr, work.stream_size};
+    const bool ok = mcu.executeStream(work.core_mask);
+    const uint64_t hwExecUs = rothkoTraceUsec() - tHw0;
+    rothkoTrace35("MLIVE", 5,
+                  (wasCold ? 8u : 0u) | (mcu.terminated ? 4u : 0u) | (mcu.streamOk ? 2u : 0u) | (ok ? 1u : 0u),
+                  hwExecUs);
+    if (!ok) {
+        const uint32_t crc = closeMaliLiveSession();
+        return kMaliFaultFatal | (crc & kMaliFaultQuarantine);
+    }
+    gMaliSession.submitCount++;
+    __atomic_add_fetch(&gMaliLatestFlush, 1U, __ATOMIC_RELEASE);
+    return 0U;
 }
 } // namespace
 
+extern "C" uint32_t rothkoMaliLiveLatestFlush(void) {
+    return 0U;
+}
+
 extern "C" int rothkoMaliLivePost(void *client, uint64_t pgd_pa, uint64_t group_id,
-                                  uint32_t csg_slot, uint32_t subq_idx,
+                                  uint64_t core_mask, uint32_t csg_slot, uint32_t subq_idx,
                                   uint64_t stream_addr, uint32_t stream_size, uint64_t fence) {
     unsigned expected = 0U;
     if (!__atomic_compare_exchange_n(&gMaliWorkState, &expected, 1U, false,
                                      __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
         return -static_cast<int>(kMaliLiveErrBusy);
     }
-    gMaliWork = { client, pgd_pa, group_id, csg_slot, subq_idx, stream_addr, stream_size, fence };
+    gMaliWork = { client, pgd_pa, group_id, core_mask, csg_slot, subq_idx,
+                  stream_addr, stream_size, fence, kMaliLiveOpSubmit };
     __atomic_store_n(&gMaliWorkState, 2U, __ATOMIC_RELEASE);
     return 0;
+}
+
+extern "C" int rothkoMaliLiveClose(void *client) {
+    if (!client) return 0;
+    if (!__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) || frozen()) {
+        return (__atomic_load_n(&gMaliWorkState, __ATOMIC_ACQUIRE) == 4U) ? -12 : 0;
+    }
+    bool posted = false;
+    for (unsigned w = 0; w < 5000U; ++w) {
+        const unsigned st = __atomic_load_n(&gMaliWorkState, __ATOMIC_ACQUIRE);
+        if (st == 4U) return -12;
+        unsigned expected = 0U;
+        if (__atomic_compare_exchange_n(&gMaliWorkState, &expected, 1U, false,
+                                         __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+            posted = true;
+            break;
+        }
+        if (!__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) || frozen()) return 0;
+        IOSleep(1);
+    }
+    if (!posted) return -9;
+    __atomic_store_n(&gMaliCloseDone, 0U, __ATOMIC_RELEASE);
+    gMaliWork = { client, 0ULL, 0ULL, 0ULL, 0U, 0U, 0ULL, 0U, 0ULL, kMaliLiveOpClose };
+    __atomic_store_n(&gMaliWorkState, 2U, __ATOMIC_RELEASE);
+    for (unsigned w = 0; w < 10000U; ++w) {
+        const unsigned done = __atomic_load_n(&gMaliCloseDone, __ATOMIC_ACQUIRE);
+        if (done != 0U) return (done == 1U) ? 0 : -12;
+        if (!__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) || frozen()) return 0;
+        IOSleep(1);
+    }
+    return -9;
 }
 #endif
 
@@ -1778,12 +2060,22 @@ static void ecmWorker(void *, wait_result_t)
             __atomic_store_n(&gMaliWorkState, 3U, __ATOMIC_RELEASE);
             const MaliLiveWork job = gMaliWork;
             gMaliWork = {};
-            const uint32_t maliFaults = runMaliLiveJob(job);
-            /* Release slot before waking userspace so immediate back-to-back submits cannot race BUSY;
-             * latch state 4 on quarantine so pinned pages are never overwritten. */
-            __atomic_store_n(&gMaliWorkState,
-                             (maliFaults & kMaliFaultQuarantine) ? 4U : 0U, __ATOMIC_RELEASE);
-            rothkoMaliLiveComplete(job.client, job.group_id, job.subq_idx, job.fence, maliFaults);
+            if (job.op == kMaliLiveOpClose) {
+                uint32_t closeFaults = 0U;
+                if (gMaliSession.client == job.client) {
+                    closeFaults = closeMaliLiveSession();
+                }
+                const bool q = (closeFaults & kMaliFaultQuarantine) != 0U;
+                __atomic_store_n(&gMaliWorkState, q ? 4U : 0U, __ATOMIC_RELEASE);
+                __atomic_store_n(&gMaliCloseDone, q ? 2U : 1U, __ATOMIC_RELEASE);
+            } else {
+                const uint32_t maliFaults = runMaliLiveJob(job);
+                /* Release slot before waking userspace so immediate back-to-back submits cannot race BUSY;
+                 * latch state 4 on quarantine so pinned pages are never overwritten. */
+                __atomic_store_n(&gMaliWorkState,
+                                 (maliFaults & kMaliFaultQuarantine) ? 4U : 0U, __ATOMIC_RELEASE);
+                rothkoMaliLiveComplete(job.client, job.group_id, job.subq_idx, job.fence, maliFaults);
+            }
         }
 #elif defined(ROTHKO_LAB_GPU_ID)
 #if defined(ROTHKO_LAB_GPU_SURFACE)
@@ -1944,7 +2236,11 @@ static void ecmWorker(void *, wait_result_t)
             if (!more) break;
             IODelay(5);
         }
+#if defined(ROTHKO_LAB_MALI_LIVE)
+        if (__atomic_load_n(&gMaliWorkState, __ATOMIC_ACQUIRE) != 2U) IOSleep(1);
+#else
         IOSleep(1);
+#endif
     }
 #if defined(ROTHKO_LAB_CPU_STEP)
     if (trial.active) trial.stop(bus, 9);
@@ -1954,8 +2250,21 @@ static void ecmWorker(void *, wait_result_t)
         __atomic_store_n(&gMaliWorkState, 3U, __ATOMIC_RELEASE);
         const MaliLiveWork job = gMaliWork;
         gMaliWork = {};
-        rothkoMaliLiveComplete(job.client, job.group_id, job.subq_idx, job.fence, kMaliFaultFatal);
-        __atomic_store_n(&gMaliWorkState, 0U, __ATOMIC_RELEASE);
+        if (job.op == kMaliLiveOpClose) {
+            const uint32_t cf = (gMaliSession.client == job.client) ? closeMaliLiveSession() : 0U;
+            const bool q = (cf & kMaliFaultQuarantine) != 0U;
+            __atomic_store_n(&gMaliWorkState, q ? 4U : 0U, __ATOMIC_RELEASE);
+            __atomic_store_n(&gMaliCloseDone, q ? 2U : 1U, __ATOMIC_RELEASE);
+        } else {
+            rothkoMaliLiveComplete(job.client, job.group_id, job.subq_idx, job.fence, kMaliFaultFatal);
+            __atomic_store_n(&gMaliWorkState, 0U, __ATOMIC_RELEASE);
+        }
+    }
+    if (gMaliSession.active || gMaliSession.gpuebOn || gMaliSession.gpuebActive) {
+        const uint32_t cf = closeMaliLiveSession();
+        if (cf & kMaliFaultQuarantine) {
+            __atomic_store_n(&gMaliWorkState, 4U, __ATOMIC_RELEASE);
+        }
     }
 #endif
 #if defined(ROTHKO_LAB_GPU_CLIENT)

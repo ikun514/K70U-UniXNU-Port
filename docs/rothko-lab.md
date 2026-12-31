@@ -2725,3 +2725,45 @@ python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 15103 -
   - `PASS mali_csf_iosurface_over_linear[4] backing=mmap 1220x2712 bpr=4928 pages=3263 px=3308640/3308640 pad=130176/130176 sync=1 fence=5 state=0 sync_to_us=29933 wait_us=971486 sync_from_us=17347`
   - `PASS mali_csf_smoke sub=5 cmp=5 faults=0 q=0 def=0`
 - `boot_trace.py` 解析 `pmsg46dn.raw`（105,663 B）：`MALISVC ok=1 hw_flags=11 abi_version=1`，5 次提交均完成 `MLIVE 1/3/6/5/7/8/9`（`step=8 arg0=1 arg1=0` 即 `pwrOffOk=1, faults=0`）与 `MLIVECMP error=0 fence=1..5 fault_flags=0`，`MALICLOSE error=0 submissions=5 completions=5`。注：`wait_us=971,486 µs` 含 `runMaliLiveJob` 固定 `IOSleep(500)`、GPUEB/CSF 冷启停及 10 ms 轮询周期；`sync_to_us=29,933 µs`（25.5 MiB）、`sync_from_us=17,347 µs`（12.75 MiB）。零 `K70PAN/K70DAT/APPFAULT/APPTRAP/VMERR/NOSPACE`（仅 1 次早期 `LBA 1 UFSERR 0x60102`）。
+
+### F46do 常驻 12 核 GPU 会话、毫秒级全屏连续提交、48 位高地址 Tiler Heap 与双子队列实机验收
+
+在 `4c46d25` 基础上一次性打通 `RothkoMaliCsf` 的常驻会话模型与 `NativeMaliMetal` 所需的 Phase-2 内核接口，消除 `F46dn` 中每次提交冷启停 GPUEB/CSF MCU、`IOSleep(500)` 冷却等待以及单着色器核上限导致的 `971.49 ms` 瓶颈：
+
+1. **常驻 12 核 `MaliLiveSession` 与延迟关电（`LabLog.cpp` / `RothkoCPUDisplay.cpp` / `RothkoMaliCsfService.h`）**：
+   - 首次提交执行冷启动：`GREF 40(1,1)` 上电 GPUEB，一次性将 196 页 CSF 固件与 `CSG0` 共享区映射入客户端 4 KiB LPAE `PGD`，上电 L2、绑定 `AS0`、启动 CSF 3.6 MCU（`0x03060000`）并完成 `PING` + `GLB_CFG`（`0x7700bb`），随后保持 MCU 常驻运行（`MCU_STATUS == 1`）。
+   - 每次热提交前执行 `flushAs0()`（`MALI_AS_CMD_LOCK` `0x2F` → 清 `GPU_IRQ_CLEAR` bit 17 → `0x3304` `CACHE_CLN_INV_L2_LSC` → `MALI_AS_CMD_UNLOCK`）与 `csg0Cpu` 16 页清零 + `cleanToPoc`，保留固件 `CS0`/`CSG0` 翻转位重启流，按组 `core_mask` 解锁全部 **12 个着色器核（`0x7700bb`，`coreLimit = 12`）**，以 `2 µs` 间隔轮询流推进，完成后按“先停 `CS0`（`waitSh(so, 7, 0)`）→ 再终止 `CSG0`（`waitSh(go, 7, 0)`）→ 刷 L2/LSC（`0x3304`）”顺序收口，**全程零 `IOSleep`**。
+   - 客户端关闭（`RothkoMaliUserClient::clientClose()` → 无锁 `drainAndCloseLiveSession()` → `rothkoMaliLiveClose()`，或窗口退出兜底）时统一执行单次关电：`HALT`（`steps=31`）→ `AS0` 恢复（`checks=15, pinned=0`）→ `RothkoCsf::Shutdown`（`beforeL2Off`、关 L2、软复位 `0x100`）→ `50 ms` 静置 → `GREF 41(1,0)` / `GREF 42(0,0)` → 解除 196 页固件映射并释放。
+2. **扩展 18 选择器 ABI、`WAIT_SYNC` 阻塞唤醒与 48 位高地址 `TILER_HEAP`（`RothkoMaliCsfABI.h` / `Kmd.{h,c}` / `Dispatch.c` / `Transport.hpp`）**：
+   - 选择器由 15 个扩展至 **18 个**（`1..7`, `12..22`，`INFO flags = 0x3f`），新增 `TILER_HEAP_CREATE`（`19`）、`TILER_HEAP_DESTROY`（`20`）与 `READ_TIMESTAMP`（`21`）。
+   - 预留 `[0x0000FC0000000000, 0x0000FE0000000000)` 作为内核托管 Tiler Heap 高地址区（`ROTHKO_MALI_USER_VA_MAX = 0x0000FC0000000000`，单堆 256 MiB 步长，落于 48 位 LPAE `L0[504..507]`），在内核中分配并写入 Valhall `v12` 32 字节 `TILER_HEAP` 描述符 `{size, base, bottom=base+64, top=base+size}` 与 `chunk[i]` 单链表头 `next_va | (chunk_size >> 12)`（PoC 刷写），并按最近提交 `fence` 延迟回收。
+   - `READ_TIMESTAMP` 直接读取 `CNTPCT_EL0`（`13 MHz`，`latest_flush=0`），避免在 GPUEB 断电态或 `meters.mali` 4 KiB 映射外（`USER_LATEST_FLUSH = +0x10000`）触发异常。
+   - `RothkoMaliUserClient` 新增 `IOLockSleepDeadline` / `IOLockWakeup` 完成唤醒，支持 `GROUP_WAIT` 微秒级阻塞超时与 `ROTHKO_MALI_SUBMIT_FLAG_WAIT_SYNC` 单系统调用同步提交+等待。主机 3 份 C11/C++17 测试套件（`-Wall -Wextra -Werror`）与 9 份 Python 测试套件（59 项）全过。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `rothko-mali-smoke`（`67,216 B`，CDHash `a90188f9fdb0231fb3dd481da898e5e4e9274279`，`usb-do.private` `714,512 B`） | `8752c51a1ff1574312c42438617660e5b7924645fd1e5b43c2647a45f7173ab3` |
+| `F46do.offline.bin`（`50,765,824 B`） | `3f2bb0a7948355c124f5cbbff1fe619ecc047af47b3bbff7c673fc2882828bad` |
+| `K70U-F46do/boot.lab.bin`（`67,108,864 B`） | `dd47c8f3ff6648833132cfc184f6bb8efaec9b9b31171c2de87975dbcaba0258` |
+
+- **构建与刷写**：严格预链接 `0 missing, 0 stubbed, 214 + 50 = 264 branches`（`kernel.macho` `95526000ea7e496ca7a14a023b4694f8fab8761ee169d1b35de034b2d50fad35`）。仅刷 `boot_b`，Android A `411 s` 自动回切，`Enforcing`，`boot_b` 64 MiB 全量回读一致。
+- **USB SSH 实机 8 连发验收（第 14 次连接一次通过，`MALI_RC=0`，单组双子队列 `subqueue_count=2` 交替提交）**：
+  - `INFO ok ver=1 id=0xc8700008 arch=12 pg=4096 cores=0x7700bb flags=0x3f nc=1`
+  - `PASS mali_read_timestamp t0=1612542904 t1=1612999948 dt=457044 hz=13000000`
+  - `PASS mali_ro_import_guard`
+
+| 序号 / 子队列 | 负载与验证目标 | 用户态等待耗时 | 内核 `exec_us` / `peakCores` | 结果校验 |
+| --- | --- | --- | --- | --- |
+| `[0]` `subq=0` | 冷启动 GPUEB+CSF 3.6 + `0x10000000` 标记写回 | `wait_us=22,689 µs`（`22.69 ms`） | `875 µs` / `0x3` | `marker=0x4b37305543534631`, `sync=1`, `fence=1` |
+| `[1]` `subq=1` | 热态 `over_bo`（`0x10012200`, `alpha=160`） | `wait_us=620 µs`（**`0.62 ms`**） | `438 µs` / **`0x7700bb`（12 核）** | `384/384 px`, `384/384 fg`, `48/48 guards`, `fence=2` |
+| `[2]` `subq=0` | 复用 VA `0x10002200` `over_bo`（验证 `flushAs0` TLB 刷新，`alpha=96`） | `wait_us=1,724 µs`（`1.72 ms`） | `488 µs` / `0x7700bb` | `384/384 px`, `384/384 fg`, `48/48 guards`, `fence=3` |
+| `[3]` `subq=1` | 双页 `mmap` 零拷贝 `BO_IMPORT` `over_bo`（`0x10023200`, `alpha=224`） | `wait_us=3,158 µs`（`3.16 ms`） | `704 µs` / `0x7700bb` | `384/384 px`, `384/384 fg`, `48/48 guards`, `fence=4` |
+| `[4..5]` `subq=0/1` | 48 位高地址 `TILER_HEAP`（`2 × 2 MiB` chunk，`WAIT_SYNC`）GPU DMA 读回 | `wait_sync_us=1,116 / 1,649 µs` | `496 / 576 µs` / `0x7700bb` | `ctx_va=0xfc0000000000`, `chunk0_va=0xfc0000010000`, `hdr0=0xfc0000210200`, `fence=5,6` |
+| `[6]` `subq=0` | 全屏 `1220×2712` `over_linear`（`6,526` 页 `BO_IMPORT`，`52,206` 工作组） | `wait_us=35,837 µs`（**`35.84 ms`**，较 `F46dn` `971.49 ms` 提速 **`27.1×`**） | `35,131 µs` / `0x7700bb` | `3,308,640/3,308,640 px`, `130,176/130,176 pad`, `sync_to=38.03 ms`, `sync_from=17.61 ms`, `fence=7` |
+| `[7]` `subq=1` | 全屏 `1220×2712` 二次热提交（二次翻转数据 + 单调用 `WAIT_SYNC`） | `wait_sync_us=35,442 µs`（**`35.44 ms`**） | `35,045 µs` / `0x7700bb` | `3,308,640/3,308,640 px`, `130,176/130,176 pad`, `sync_to=45.34 ms`, `sync_from=35.57 ms`, `fence=8` |
+
+  - `NOTE iosurface_create=NULL max_w=0`（诚实报告 `backing=mmap`）
+  - `PASS mali_csf_smoke sub=8 cmp=8 faults=0 q=0 def=0`
+
+两次全屏测试的同步至设备、等待和同步回 CPU 三段合计分别为 91.476 ms 和 116.352 ms。未计入图像生成、结果校验及显示。27.1 倍仅比较等待字段，包含常驻模式省去的冷启停开销。两次使用 mmap，未验证 IOSurface 或系统桌面帧率。
+- **保留日志 `pmsg46do.raw`（`108,634 B`，单次启动，CRC 正确）**：`MALISVC ok=1 hw_flags=11 abi_version=1`。用户态 `INFO flags=0x3f` 在桥接标志 0x0b 上增加了非一致性、Tiler Heap 和时间戳能力；整轮 8 次提交仅触发 **1 次** `GREF step=40 power=1 active=1` 与 `MLIVE step=4 version=0x03060000 cores=0x7700bb`，连续完成 `MLIVECMP error=0 fence=1..8 fault_flags=0`，并在句柄关闭时一次性完成 `GQUIET(31,7,0)` → `GRESET(0x100,0,0)` → `GASEND(1,0,0)` → `MLIVE 7(1,7)` → `GREF 41(1,0)` → `GREF 42(0,0)` → `MLIVE 8(pwrOffOk=1, submitCount=8)` → `MLIVE 9(0,15)` → `MALICLOSE(0,8,8)`。`SpringBoard`、`backboardd`、`lsd` 存活至 `180 s` 窗口结束（`287` 进程），零 `K70PAN/K70DAT/APPFAULT/APPTRAP/VMERR/NOSPACE`（仅 1 次早期 `LBA 1 UFSERR 0x60102`）。

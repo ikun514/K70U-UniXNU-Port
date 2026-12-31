@@ -48,8 +48,14 @@ extern "C" {
 /* Start user GPU VAs above MT6989 CSF 0.3 FW (0x00800000), shared (0x04000000),
  * CSG0 (0x04010000), and lab arena (0x08010000..0x08040000) windows. */
 #define ROTHKO_MALI_USER_VA_MIN          0x0000000010000000ULL /* 256 MiB CSF guard */
-#define ROTHKO_MALI_USER_VA_MAX          0x0000FD0000000000ULL
+#define ROTHKO_MALI_USER_VA_MAX          0x0000FC0000000000ULL
+#define ROTHKO_MALI_KERN_TILER_VA_BASE   0x0000FC0000000000ULL
+#define ROTHKO_MALI_KERN_TILER_VA_STRIDE 0x0000000010000000ULL /* 256 MiB per tiler heap */
 #define ROTHKO_MALI_KERN_GROUP_VA_BASE   0x0000FE0000000000ULL
+#define ROTHKO_MALI_TILER_CHUNK_MIN      (128U * 1024U)
+#define ROTHKO_MALI_TILER_CHUNK_MAX      (8U * 1024U * 1024U)
+#define ROTHKO_MALI_TILER_MAX_CHUNKS     8U
+#define ROTHKO_MALI_MAX_TILER_HEAPS      4U
 #define ROTHKO_MALI_MAX_BO_BYTES         (128ULL * 1024ULL * 1024ULL) /* sized for 7.5 GiB XNU window */
 #define ROTHKO_MALI_GROUP_MAX_SUBQUEUES  4U
 #define ROTHKO_MALI_CSG_SLOT_COUNT       8U
@@ -74,24 +80,27 @@ enum {
     ROTHKO_MALI_ERR_QUARANTINE = -12
 };
 
-/* External method selectors (15 active Phase-1 selectors; 8..11 & 19..21/23..24 reserved) */
+/* External method selectors (18 active Phase-1/2 selectors; 8..11 & 23..24 reserved) */
 enum {
-    ROTHKO_MALI_METHOD_QUERY_DEVICE_INFO = 1U,
-    ROTHKO_MALI_METHOD_BO_ALLOC          = 2U,
-    ROTHKO_MALI_METHOD_BO_FREE           = 3U,
-    ROTHKO_MALI_METHOD_BO_CPU_MAP        = 4U,
-    ROTHKO_MALI_METHOD_BO_CPU_UNMAP      = 5U,
-    ROTHKO_MALI_METHOD_VM_MAP            = 6U,
-    ROTHKO_MALI_METHOD_VM_UNMAP          = 7U,
-    ROTHKO_MALI_METHOD_GET_STATUS        = 12U,
-    ROTHKO_MALI_METHOD_BO_IMPORT         = 13U,
-    ROTHKO_MALI_METHOD_GROUP_CREATE      = 14U,
-    ROTHKO_MALI_METHOD_GROUP_DESTROY     = 15U,
-    ROTHKO_MALI_METHOD_GROUP_SUBMIT      = 16U,
-    ROTHKO_MALI_METHOD_GROUP_WAIT        = 17U,
-    ROTHKO_MALI_METHOD_GROUP_GET_STATE   = 18U,
-    ROTHKO_MALI_METHOD_BO_CPU_SYNC       = 22U,
-    ROTHKO_MALI_METHOD_MAX               = 22U
+    ROTHKO_MALI_METHOD_QUERY_DEVICE_INFO  = 1U,
+    ROTHKO_MALI_METHOD_BO_ALLOC           = 2U,
+    ROTHKO_MALI_METHOD_BO_FREE            = 3U,
+    ROTHKO_MALI_METHOD_BO_CPU_MAP         = 4U,
+    ROTHKO_MALI_METHOD_BO_CPU_UNMAP       = 5U,
+    ROTHKO_MALI_METHOD_VM_MAP             = 6U,
+    ROTHKO_MALI_METHOD_VM_UNMAP           = 7U,
+    ROTHKO_MALI_METHOD_GET_STATUS         = 12U,
+    ROTHKO_MALI_METHOD_BO_IMPORT          = 13U,
+    ROTHKO_MALI_METHOD_GROUP_CREATE       = 14U,
+    ROTHKO_MALI_METHOD_GROUP_DESTROY      = 15U,
+    ROTHKO_MALI_METHOD_GROUP_SUBMIT       = 16U,
+    ROTHKO_MALI_METHOD_GROUP_WAIT         = 17U,
+    ROTHKO_MALI_METHOD_GROUP_GET_STATE    = 18U,
+    ROTHKO_MALI_METHOD_TILER_HEAP_CREATE  = 19U,
+    ROTHKO_MALI_METHOD_TILER_HEAP_DESTROY = 20U,
+    ROTHKO_MALI_METHOD_READ_TIMESTAMP     = 21U,
+    ROTHKO_MALI_METHOD_BO_CPU_SYNC        = 22U,
+    ROTHKO_MALI_METHOD_MAX                = 22U
 };
 
 /* Device feature flags */
@@ -99,7 +108,9 @@ enum {
     ROTHKO_MALI_DEV_FLAG_HW_LIVE      = (1U << 0),
     ROTHKO_MALI_DEV_FLAG_MCU_READY    = (1U << 1),
     ROTHKO_MALI_DEV_FLAG_NON_COHERENT = (1U << 2),
-    ROTHKO_MALI_DEV_FLAG_HOST_IMPORT  = (1U << 3)
+    ROTHKO_MALI_DEV_FLAG_HOST_IMPORT  = (1U << 3),
+    ROTHKO_MALI_DEV_FLAG_TILER_HEAP   = (1U << 4),
+    ROTHKO_MALI_DEV_FLAG_TIMESTAMP    = (1U << 5)
 };
 
 /* BO flags */
@@ -289,6 +300,29 @@ typedef struct RothkoMaliAbiGroupGetStateReply {
     uint32_t fatal_queues;
 } RothkoMaliAbiGroupGetStateReply;
 
+typedef struct RothkoMaliAbiTilerHeapCreate {
+    uint32_t chunk_size;        /* 128 KiB..8 MiB, 4 KiB-aligned */
+    uint32_t initial_chunks;    /* >= 1 (clamped to ROTHKO_MALI_TILER_MAX_CHUNKS) */
+    uint32_t max_chunks;        /* >= initial_chunks */
+    uint32_t target_in_flight;
+} RothkoMaliAbiTilerHeapCreate;
+
+typedef struct RothkoMaliAbiTilerHeapCreateReply {
+    uint64_t handle;
+    uint64_t tiler_heap_ctx_gpu_va;
+    uint64_t first_heap_chunk_gpu_va;
+} RothkoMaliAbiTilerHeapCreateReply;
+
+typedef struct RothkoMaliAbiTilerHeapDestroy {
+    uint64_t handle;
+} RothkoMaliAbiTilerHeapDestroy;
+
+typedef struct RothkoMaliAbiTimestampReply {
+    uint64_t timestamp;
+    uint32_t latest_flush;
+    uint32_t reserved;
+} RothkoMaliAbiTimestampReply;
+
 #if defined(__cplusplus)
 #define ROTHKO_MALI_STATIC_ASSERT(cond, msg) static_assert(cond, msg)
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
@@ -319,6 +353,10 @@ ROTHKO_MALI_STATIC_ASSERT(sizeof(RothkoMaliAbiGroupWait) == 32, "GroupWait size"
 ROTHKO_MALI_STATIC_ASSERT(sizeof(RothkoMaliAbiGroupWaitReply) == 16, "GroupWaitReply size");
 ROTHKO_MALI_STATIC_ASSERT(sizeof(RothkoMaliAbiGroupGetState) == 8, "GroupGetState size");
 ROTHKO_MALI_STATIC_ASSERT(sizeof(RothkoMaliAbiGroupGetStateReply) == 8, "GroupGetStateReply size");
+ROTHKO_MALI_STATIC_ASSERT(sizeof(RothkoMaliAbiTilerHeapCreate) == 16, "TilerHeapCreate size");
+ROTHKO_MALI_STATIC_ASSERT(sizeof(RothkoMaliAbiTilerHeapCreateReply) == 24, "TilerHeapCreateReply size");
+ROTHKO_MALI_STATIC_ASSERT(sizeof(RothkoMaliAbiTilerHeapDestroy) == 8, "TilerHeapDestroy size");
+ROTHKO_MALI_STATIC_ASSERT(sizeof(RothkoMaliAbiTimestampReply) == 16, "TimestampReply size");
 
 #ifdef __cplusplus
 }

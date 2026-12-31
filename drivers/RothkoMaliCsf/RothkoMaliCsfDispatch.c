@@ -247,6 +247,42 @@ int rothko_mali_dispatch(RothkoMaliClient *c,
         }
         break;
     }
+    case ROTHKO_MALI_METHOD_TILER_HEAP_CREATE: {
+        rc = check_io(in_buf, in_size, sizeof(RothkoMaliAbiTilerHeapCreate),
+                      out_buf, out_size, sizeof(RothkoMaliAbiTilerHeapCreateReply));
+        if (rc != ROTHKO_MALI_OK) break;
+        if (!alloc_ops || !alloc_ops->alloc_bo) { rc = ROTHKO_MALI_ERR_PERM; break; }
+        RothkoMaliAbiTilerHeapCreate req;
+        RothkoMaliAbiTilerHeapCreateReply rep;
+        memcpy(&req, in_buf, sizeof(req));
+        rc = rothko_mali_tiler_heap_create(c, alloc_ops->ctx, alloc_ops->alloc_bo, &req, &rep);
+        if (rc == ROTHKO_MALI_OK) {
+            memcpy(out_buf, &rep, sizeof(rep));
+            wrote = sizeof(rep);
+        }
+        break;
+    }
+    case ROTHKO_MALI_METHOD_TILER_HEAP_DESTROY: {
+        rc = check_io(in_buf, in_size, sizeof(RothkoMaliAbiTilerHeapDestroy), out_buf, out_size, 0U);
+        if (rc == ROTHKO_MALI_OK) {
+            RothkoMaliAbiTilerHeapDestroy req;
+            memcpy(&req, in_buf, sizeof(req));
+            rc = rothko_mali_tiler_heap_destroy(c, &req);
+        }
+        break;
+    }
+    case ROTHKO_MALI_METHOD_READ_TIMESTAMP: {
+        rc = check_io(in_buf, in_size, 0U, out_buf, out_size, sizeof(RothkoMaliAbiTimestampReply));
+        if (rc == ROTHKO_MALI_OK) {
+            RothkoMaliAbiTimestampReply rep;
+            rc = rothko_mali_read_timestamp(c, &rep);
+            if (rc == ROTHKO_MALI_OK) {
+                memcpy(out_buf, &rep, sizeof(rep));
+                wrote = sizeof(rep);
+            }
+        }
+        break;
+    }
     case ROTHKO_MALI_METHOD_BO_CPU_SYNC: {
         rc = check_io(in_buf, in_size, sizeof(RothkoMaliAbiBoCpuSync), out_buf, out_size, 0U);
         if (rc == ROTHKO_MALI_OK) {
@@ -257,7 +293,7 @@ int rothko_mali_dispatch(RothkoMaliClient *c,
         break;
     }
     default:
-        /* Reject reserved legacy slots (8..11) and deferred selectors (19..21, >22). */
+        /* Reject reserved legacy slots (8..11) and unallocated selectors (>22). */
         rc = ROTHKO_MALI_ERR_INVAL;
         break;
     }

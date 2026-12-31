@@ -76,6 +76,15 @@ struct RothkoTransportGroup {
     uint64_t fence_bytes = 0;
 };
 
+struct RothkoTransportTilerHeap {
+    uint64_t handle = 0;
+    uint64_t ctx_gpu_va = 0;
+    uint64_t first_chunk_gpu_va = 0;
+    uint32_t chunk_size = 0;
+    uint32_t initial_chunks = 0;
+    uint32_t max_chunks = 0;
+};
+
 // Optional CPU memory map hook (implemented by Darwin IOKit or host test harness).
 class IMemoryMapper {
 public:
@@ -193,6 +202,7 @@ class RothkoMaliTransport {
     IMemoryMapper *mapper_;
     RothkoMaliAbiDeviceInfo info_{};
     RothkoTransportGroup group_{};
+    RothkoTransportTilerHeap tiler_heap_{};
     bool opened_ = false;
     mutable std::mutex mu_;
     uint64_t next_exec_va_ = kRothkoDefaultExecVaBase;
@@ -310,6 +320,11 @@ public:
 
     void close() {
         if (!opened_) return;
+        if (tiler_heap_.handle) {
+            RothkoMaliAbiTilerHeapDestroy td{ tiler_heap_.handle };
+            (void)tr_.call(ROTHKO_MALI_METHOD_TILER_HEAP_DESTROY, &td, sizeof(td), nullptr, 0U);
+            tiler_heap_ = {};
+        }
         if (group_.group_id) {
             RothkoMaliAbiGroupDestroy gd{ group_.group_id };
             (void)tr_.call(ROTHKO_MALI_METHOD_GROUP_DESTROY, &gd, sizeof(gd), nullptr, 0U);
@@ -328,6 +343,7 @@ public:
 
     const RothkoMaliAbiDeviceInfo &device_info() const { return info_; }
     const RothkoTransportGroup &group() const { return group_; }
+    const RothkoTransportTilerHeap &tiler_heap() const { return tiler_heap_; }
     std::string last_error() const {
         std::lock_guard<std::mutex> lk(mu_);
         return last_error_;
@@ -575,22 +591,64 @@ public:
         return true;
     }
 
-    /* Phase-2 ABI selectors (tiler heap, scanout handoff) are intentionally absent in ABI v1. */
-    bool create_tiler_heap(uint32_t, uint32_t, uint32_t) {
-        set_err("tiler_heap requires Phase-2 ABI v2");
-        return false;
+    bool create_tiler_heap(uint32_t chunk_size = 2097152U,
+                           uint32_t initial_chunks = 4U,
+                           uint32_t max_chunks = 8U,
+                           uint32_t target_in_flight = 65535U) {
+        if (!opened_) return false;
+        if (tiler_heap_.handle) return true;
+        RothkoMaliAbiTilerHeapCreate req{ chunk_size, initial_chunks, max_chunks, target_in_flight };
+        RothkoMaliAbiTilerHeapCreateReply rep{};
+        auto r = tr_.call(ROTHKO_MALI_METHOD_TILER_HEAP_CREATE, &req, sizeof(req), &rep, sizeof(rep));
+        if (r.rc != ROTHKO_MALI_OK || r.written != sizeof(rep) || !rep.handle) {
+            set_err("create_tiler_heap failed");
+            return false;
+        }
+        tiler_heap_.handle = rep.handle;
+        tiler_heap_.ctx_gpu_va = rep.tiler_heap_ctx_gpu_va;
+        tiler_heap_.first_chunk_gpu_va = rep.first_heap_chunk_gpu_va;
+        tiler_heap_.chunk_size = chunk_size;
+        tiler_heap_.initial_chunks = initial_chunks;
+        tiler_heap_.max_chunks = max_chunks;
+        return true;
+    }
+
+    bool destroy_tiler_heap() {
+        if (!opened_ || !tiler_heap_.handle) return false;
+        RothkoMaliAbiTilerHeapDestroy req{ tiler_heap_.handle };
+        auto r = tr_.call(ROTHKO_MALI_METHOD_TILER_HEAP_DESTROY, &req, sizeof(req), nullptr, 0U);
+        if (r.rc != ROTHKO_MALI_OK) return false;
+        tiler_heap_ = {};
+        return true;
+    }
+
+    bool read_timestamp(uint64_t &ts_out, uint32_t *latest_flush_out = nullptr) const {
+        ts_out = 0;
+        if (!opened_) return false;
+        RothkoMaliAbiTimestampReply rep{};
+        auto r = tr_.call(ROTHKO_MALI_METHOD_READ_TIMESTAMP, nullptr, 0U, &rep, sizeof(rep));
+        if (r.rc != ROTHKO_MALI_OK || r.written != sizeof(rep)) return false;
+        ts_out = rep.timestamp;
+        if (latest_flush_out) *latest_flush_out = rep.latest_flush;
+        return true;
     }
 
     bool submit(uint32_t subq_idx, uint64_t stream_addr, uint32_t stream_size,
-                uint32_t latest_flush, uint64_t &fence_out) {
+                uint32_t latest_flush, uint64_t &fence_out, uint32_t flags = 0U) {
         fence_out = 0;
         if (!opened_ || !group_.group_id) return false;
-        RothkoMaliAbiGroupSubmit req{ group_.group_id, stream_addr, stream_size, subq_idx, latest_flush, 0U };
+        RothkoMaliAbiGroupSubmit req{ group_.group_id, stream_addr, stream_size, subq_idx, latest_flush, flags };
         RothkoMaliAbiGroupSubmitReply rep{};
         auto r = tr_.call(ROTHKO_MALI_METHOD_GROUP_SUBMIT, &req, sizeof(req), &rep, sizeof(rep));
         if (r.rc != ROTHKO_MALI_OK || r.written != sizeof(rep) || !rep.fence) return false;
         fence_out = rep.fence;
         return true;
+    }
+
+    bool submit_sync(uint32_t subq_idx, uint64_t stream_addr, uint32_t stream_size,
+                     uint32_t latest_flush, uint64_t &fence_out) {
+        return submit(subq_idx, stream_addr, stream_size, latest_flush, fence_out,
+                      ROTHKO_MALI_SUBMIT_FLAG_WAIT_SYNC);
     }
 
     bool wait(uint32_t subq_idx, uint64_t fence, uint64_t timeout_ns, uint64_t &completed_out) {
