@@ -6,7 +6,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 +#if DEVELOPMENT && defined(ROTHKO_24B156)
 +#include <pexpert/device_tree.h>
 +extern int rothkoVarDevice(char *, size_t, dev_t *);
-+extern unsigned rothkoVarSeed(void *, unsigned);
++extern uint64_t rothkoVarSeed(void *, unsigned);
 +
 +struct rothko_var_dir {
 +	uint16_t uid, gid, mode;

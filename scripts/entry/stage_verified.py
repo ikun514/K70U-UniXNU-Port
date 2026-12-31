@@ -78,7 +78,7 @@ def ram_var(media, mib=128):
         subprocess.run(["apfsck", path], check=True)
         pages = seed_pages(path, size, container, volume)
     with (media / "UfsConfig.h").open("a", encoding="ascii", newline="\n") as config:
-        config.write(f"#define ROTHKO_VAR_BYTES {size}U\n")
+        config.write(f"#define ROTHKO_VAR_BYTES {size}ULL\n")
         if mib in (512, 1024, 2048):
             config.write("#define ROTHKO_SPARSE_VAR 1\n")
     with (media / "RamVar.h").open("x", encoding="ascii", newline="\n") as out:

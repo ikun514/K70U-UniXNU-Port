@@ -45,7 +45,7 @@ struct IOBlockStorageDevice {
 };
 struct IOMemoryDescriptor {
     int direction = kIODirectionOut;
-    unsigned char bytes[12288] = {};
+    unsigned char bytes[33*4096] = {};
     UInt64 available = 4096;
     UInt64 getLength(){return available;}
     int getDirection(){return direction;}
@@ -56,7 +56,7 @@ struct IOStorageCompletion {
     unsigned target=0,parameter=0;
     void (*action)(unsigned,unsigned,int,UInt64);
 };
-extern "C" unsigned rothkoVarSeed(void *,unsigned);
+extern "C" uint64_t rothkoVarSeed(void *,unsigned);
 static int rothkoUfsRead;
 static struct {
     template<typename... Args> bool transfer(Args...){abort();}
@@ -144,6 +144,66 @@ int main(){
 """
 
 
+STORE = r"""
+#define ROTHKO_VARSTORE 1
+namespace Rothko {
+struct VarStore { static constexpr unsigned batch=32, bytes=batch*4096; };
+}
+static bool rothkoStoreOpen(unsigned char *p){return p != nullptr;}
+static UInt64 nextBlock;
+static unsigned batches;
+static bool writing;
+static unsigned char payload[33*4096];
+static bool rothkoStoreIo(bool write, uint64_t block, unsigned n, void *p){
+    assert(write==writing && block==nextBlock && batches<2);
+    assert(n==(batches==0 ? 32 : 1));
+    auto *pos = payload + batches * 32 * 4096;
+    if(write) memcpy(pos,p,n*4096);
+    else memcpy(p,pos,n*4096);
+    nextBlock+=n;
+    ++batches;
+    return true;
+}
+"""
+STORE_MAIN = r"""
+int main(){
+    constexpr UInt64 end = ROTHKO_VAR_BYTES / 4096;
+    static int calls;
+    RothkoRamMedia disk;
+    UInt64 last=0;
+    assert(rothkoVarSeed(nullptr,0)==ROTHKO_VAR_BYTES);
+    assert(disk.configureVar() && disk.isVar());
+    assert(!disk.reportMaxValidBlock(&last) && last==end-1);
+    IOMemoryDescriptor buf;
+    buf.available=sizeof(payload);
+    IOStorageCompletion done{0,0,[](unsigned,unsigned,int ret,UInt64 n){
+        assert(!ret && n==sizeof(payload)); ++calls;
+    }};
+    auto io = [&](UInt64 b,UInt64 n){return disk.doAsyncReadWrite(&buf,b,n,nullptr,&done);};
+    assert(io(end,1)==kIOReturnBadArgument && io(end-32,33)==kIOReturnBadArgument);
+    assert(io(UINT64_MAX,1)==kIOReturnBadArgument && io(0,UINT64_MAX)==kIOReturnBadArgument);
+    assert(io(0,0)==kIOReturnBadArgument && io(0,34)==kIOReturnBadArgument);
+    assert(failures==6 && !calls && !batches);
+    const UInt64 starts[]={0, end/2-1, end-33};
+    for(auto first: starts){
+        for(unsigned i=0;i<sizeof(payload);++i) buf.bytes[i]=(i/4096)+1;
+        for(int pass=0;pass<2;++pass){
+            writing=!pass;
+            nextBlock=first;
+            batches=0;
+            buf.direction=writing ? kIODirectionOut : kIODirectionIn;
+            if(!writing) memset(buf.bytes,0,sizeof(payload));
+            assert(!io(first,33) && batches==2 && nextBlock==first+33);
+        }
+        for(unsigned i=0;i<sizeof(payload);++i) assert(buf.bytes[i]==(i/4096)+1);
+    }
+    assert(calls==6);
+    disk.free();
+    assert(!outstanding);
+}
+"""
+
+
 CACHE = r"""
 #define ROTHKO_CPU_COMPOSITOR 1
 static constexpr uint32_t kBlockBytes = 4096;
@@ -210,9 +270,15 @@ def run(compiler):
             cpp.write_text(f"#define ROTHKO_VAR_BYTES {mib << 20}U\n" + sparse + HOST + seed + body + MAIN)
             subprocess.run([*compiler, "-std=c++17", cpp, "-o", exe], check=True)
             subprocess.run([exe], check=True)
+        for gib in (2, 4, 256):
+            cpp.write_text(f"#define ROTHKO_VAR_BYTES {gib << 30}ULL\n" + HOST + STORE + seed + body + STORE_MAIN)
+            subprocess.run([*compiler, "-std=c++17", cpp, "-o", exe], check=True)
+            subprocess.run([exe], check=True)
+        print("Persistent Data mock passed at 2, 4 and 256 GiB including final 32+1 blocks and bounds")
         engine = (Path(__file__).resolve().parents[1] / "Ufs/RothkoUfsEngine.cpp").read_text()
         cache = engine[engine.index("struct RawPageCache {"):engine.index("RawPageCache rawPages;")] + "RawPageCache rawPages;\n"
-        fetch = engine[engine.rindex("static bool fetchPolicyPage("):].rsplit("#endif", 1)[0]
+        start = engine.rindex("static bool fetchPolicyPage(")
+        fetch = engine[start:engine.index("\n}\n", start)+2] + "\n"
         cpp.write_text("#define ROTHKO_VAR_BYTES 0U\n" + HOST + CACHE + cache + fetch + CACHE_MAIN)
         subprocess.run([*compiler, "-std=c++17", cpp, "-o", exe], check=True)
         subprocess.run([exe], check=True)

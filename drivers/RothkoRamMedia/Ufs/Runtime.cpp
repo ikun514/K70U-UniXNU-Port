@@ -75,7 +75,7 @@ extern "C" void rothkoStartRamMedia(uintptr_t base, uintptr_t size)
 
 // The caller owns the zeroed buffer or sparse table, including any pages
 // installed before a failed allocation. A null query returns logical capacity.
-extern "C" unsigned rothkoVarSeed(void *base, unsigned size)
+extern "C" uint64_t rothkoVarSeed(void *base, unsigned size)
 {
 #if defined(ROTHKO_VARSTORE)
     return (!base && !size) ? ROTHKO_VAR_BYTES : 0;

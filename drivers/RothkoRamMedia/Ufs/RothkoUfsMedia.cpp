@@ -27,16 +27,20 @@ void rothkoStoreStats();
 static_assert(sizeof(IOBlockStorageDevice) == 144, "24B156 storage class size");
 static constexpr UInt64 kBlockBytes = 4096;
 #if ROTHKO_UFS_TRACE
-extern "C" unsigned rothkoVarSeed(void *, unsigned);
+extern "C" uint64_t rothkoVarSeed(void *, unsigned);
 #ifdef ROTHKO_VAR_BYTES
-static constexpr unsigned kVarBytes = ROTHKO_VAR_BYTES;
+static constexpr UInt64 kVarBytes = ROTHKO_VAR_BYTES;
+static_assert(kVarBytes % kBlockBytes == 0, "Data must contain whole blocks");
+#ifndef ROTHKO_VARSTORE
+static_assert(kVarBytes <= 0xffffffffULL, "RAM seed has a 32-bit allocation size");
+#endif
 #if defined(ROTHKO_SPARSE_VAR) && !defined(ROTHKO_VARSTORE)
 static constexpr unsigned kVarBlocks = kVarBytes / kBlockBytes;
 static constexpr unsigned kTableBytes = kVarBlocks * sizeof(unsigned char *);
 static unsigned gVarPages;
 #endif
 #else
-static constexpr unsigned kVarBytes = 0;
+static constexpr UInt64 kVarBytes = 0;
 #endif
 #endif
 static unsigned gOsReads, gSysReads, gAppReads;
@@ -100,7 +104,7 @@ public:
         varPages = static_cast<unsigned char **>(IOMalloc(kTableBytes));
         if (!varPages) return false;
         bzero(varPages, kTableBytes);
-        const unsigned seeded = rothkoVarSeed(varPages, kTableBytes);
+        const UInt64 seeded = rothkoVarSeed(varPages, kTableBytes);
         unsigned used = 0;
         for (unsigned i = 0; i < kVarBlocks; ++i) used += varPages[i] != nullptr;
         __atomic_add_fetch(&gVarPages, used, __ATOMIC_RELAXED);
