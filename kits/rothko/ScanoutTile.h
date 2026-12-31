@@ -42,6 +42,36 @@ bool composite(Bus &bus, const uint64_t *pixels, const Target &a, const Target &
                unsigned &primary, unsigned &packed) {
     primary = packed = 0;
     if (!pixels || !a.fits() || !b.fits() || a.data == b.data) return false;
+#if defined(ROTHKO_LAB_GPU_BAND)
+    // Same aligned 64-bit N12 transactions as the CPU layer copy. Read
+    // every pair once per target, counting errors independently per pixel.
+    static_assert(zoom==1 && width==1220 && height==12);
+    using Pair = uint64_t __attribute__((may_alias));
+    if ((uintptr_t(pixels) | uintptr_t(&a.at(0,0)) | uintptr_t(&b.at(0,0)) |
+         a.stride | b.stride) & 7) return false;
+    for (unsigned y=0; y<height; ++y) {
+        auto *p = reinterpret_cast<volatile Pair *>(&a.at(0,y));
+        auto *q = reinterpret_cast<volatile Pair *>(&b.at(0,y));
+        const auto *src = pixels+y*(width/2);
+        for (unsigned i=0; i<width/2; ++i) p[i]=src[i];
+        for (unsigned i=0; i<width/2; ++i) q[i]=src[i];
+    }
+    bus.barrier();
+    auto check = [&](const Target &target) {
+        unsigned matches = 0;
+        for (unsigned y=0; y<height; ++y) {
+            const auto *p = reinterpret_cast<const volatile Pair *>(&target.at(0,y));
+            const auto *src = pixels+y*(width/2);
+            for (unsigned i=0; i<width/2; ++i) {
+                const uint64_t diff = p[i]^src[i];
+                matches += (uint32_t(diff)==0) + ((diff>>32)==0);
+            }
+        }
+        return matches;
+    };
+    primary = check(a);
+    packed = check(b);
+#else
     for (unsigned y=0; y<height*zoom; ++y) {
         for (unsigned x=0; x<width*zoom; ++x) {
             const auto v = color(pixels, x, y);
@@ -57,6 +87,7 @@ bool composite(Bus &bus, const uint64_t *pixels, const Target &a, const Target &
             packed += b.at(x,y) == v;
         }
     }
+#endif
     return primary == area && packed == area;
 }
 }

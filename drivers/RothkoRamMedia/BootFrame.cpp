@@ -426,15 +426,23 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
             if (const auto *pixels = rothkoTakeTile()) {
 #endif
                 unsigned a, b;
+#if defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_GPU_BAND)
+                const auto blitStart = rothkoLaunchdTime();
+#endif
                 const bool matches = RothkoTile::composite(live, pixels,
                     {primaryPixels, bytes, pitch, x, y}, {packedPixels, secondBytes, packed, x, y}, a, b);
+#if defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_GPU_BAND)
+                const auto blitTime = rothkoLaunchdTime()-blitStart;
+#endif
                 rothkoTrace35("GTILE", sequence+1, a, b);
                 if (matches) {
                     tile = sequence+1;
 #if defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_GPU_BAND)
                     static_assert(RothkoTile::width == width && RothkoTile::height == 12 &&
                                   RothkoTile::zoom == 1);
+                    const auto historyStart = rothkoLaunchdTime();
                     remembered = delta && !x && rememberBand(*delta,y,pixels);
+                    rothkoTrace35("MBLIT",sequence+1,blitTime,rothkoLaunchdTime()-historyStart);
 #endif
                 } else {
                     // Restore both ordinary copies before allowing DSI to run.

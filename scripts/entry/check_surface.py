@@ -136,6 +136,38 @@ def records(raw, stream=False, over=False, band=False):
     return selected, seq, dst
 
 
+def history(raw, first, last):
+    """Validate the three post-overlay snapshots against their own swaps."""
+    from collections import defaultdict
+    from window_summary import damage_summary
+    if raw.startswith(b"GPU1") or last-first!=2:
+        raise ValueError("band history requires a PMSG stream")
+    rows = defaultdict(list)
+    tags = ("MDIRTY","GTILE","MBLIT","MBAND","MCOMMIT","GSCAN")
+    events = []
+    for line in decode(raw):
+        name, _, fields = line.partition(" ")
+        if name not in tags:
+            continue
+        data = dict(item.split("=",1) for item in fields.split())
+        rows[name].append(data)
+        seq = int(data["sequence"])
+        if first<=seq<=last or name in ("MBAND","MBLIT"):
+            events.append((seq,name))
+    path = [t for t in tags if t!="MBLIT" or rows["MBLIT"]]
+    if events!=[(i,t) for i in range(first,last+1) for t in path]:
+        raise ValueError("missing or reordered band history")
+    summary = list(damage_summary(rows))
+    if not summary or not summary[-1].startswith("MDIRTY samples=48 "):
+        raise ValueError("invalid post-band damage history")
+    for i,r in enumerate(rows["MBLIT"],first):
+        blit, patch = int(r["copies_and_readback_us"]), int(r["history_us"])
+        if not 0 < blit < 1000000 or not 0 <= patch < 1000000:
+            raise ValueError("invalid band copy timing")
+        summary.append(f"MBLIT sequence={i} copies_and_readback_us={blit} history_us={patch}")
+    return summary
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture", type=Path)
@@ -144,6 +176,7 @@ def main():
     parser.add_argument("--band", action="store_true", help="require 1220x12 output on each swap")
     parser.add_argument("--over", action="store_true", help="verify a three-swap premultiplied crossfade")
     parser.add_argument("--core-limit", type=int, choices=(1,12), help="require the recorded compute request")
+    parser.add_argument("--history", action="store_true", help="require three retained band updates in PMSG")
     parser.add_argument("--work", action="store_true", help="require three timed dispatches")
     args = parser.parse_args()
     raw = args.capture.read_bytes()
@@ -153,6 +186,11 @@ def main():
         raise ValueError("missing or different compute core request")
     if args.work and not any(line.startswith("GWORK ") for line in rows):
         raise ValueError("missing per-swap dispatch timing")
+    if args.history:
+        if not args.band:
+            raise ValueError("--history requires --band")
+        for line in history(raw,src,dst):
+            print(line)
     if args.match_usb:
         usb = args.match_usb.read_bytes()
         if raw.startswith(b"GPU1") or not usb.startswith(b"GPU1"):

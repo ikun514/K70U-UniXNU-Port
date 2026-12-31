@@ -3,7 +3,7 @@ import struct
 import unittest
 import zlib
 
-from check_surface import GPU_TAGS, records
+from check_surface import GPU_TAGS, history, records
 
 
 def usb(rows):
@@ -14,6 +14,28 @@ def usb(rows):
 
 
 class SurfaceTest(unittest.TestCase):
+    def test_history(self):
+        def trace(rows):
+            return b"K70U-F44:UFSIN!\n"+b"".join(
+                f"[S]{tag}: 0x0 {i:#x} {b:#x} {c:#x}\n".encode() for tag,i,b,c in rows)
+        rows = []
+        for i in range(1,49):
+            rows.append(("MDIRTY",i,13234560 if i==1 else 64,9000))
+            if 2<=i<=4:
+                rows += [("GTILE",i,14640,14640), ("MBLIT",i,4000,60), ("MBAND",i,14640,138)]
+            rows.append(("MCOMMIT",i,150,3))
+            if 2<=i<=4:
+                rows.append(("GSCAN",i,1,1))
+        self.assertEqual(len(history(trace(rows),2,4)),5)
+        old = [r for r in rows if r[0]!="MBLIT"]
+        self.assertEqual(len(history(trace(old),2,4)),2)
+        for at in (3,4,5,6,7):
+            with self.assertRaises(ValueError):
+                history(trace(rows[:at]+rows[at+1:]),2,4)
+        rows[3],rows[5] = rows[5],rows[3]
+        with self.assertRaises(ValueError):
+            history(trace(rows),2,4)
+
     def test_stream(self):
         rows = []
         for i in range(1,4):

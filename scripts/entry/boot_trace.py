@@ -156,6 +156,7 @@ FIELDS = {
     "MQUEUE": "layers validated full", "MREAD": "sequence nonblack different",
     "MAIR": "mair reserved0 reserved1", "APPMAP": "pid mair policy",
     "MTOUCH": "sequence sample pulse down_us entry_delta_us end_delta_us",
+    "MBLIT": "sequence copies_and_readback_us history_us",
     "MBAND": "sequence pixels nonblack",
     "MDIRTY": "sequence bytes_per_layer copy_us",
     "MCOMMIT": "sequence nonblack pulse",

@@ -498,6 +498,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
             same(kind, "AKSSTATE") ? aks : swaps;
         if (next(budget) > 48) return 0;
 #if defined(ROTHKO_LAB_DAMAGE)
+    } else if (same(kind, "MBLIT")) {
+        static unsigned blits;
+        if (next(blits) > 3) return 0;
     } else if (same(kind, "MBAND")) {
         static unsigned bands;
         if (next(bands) > 3) return 0;
