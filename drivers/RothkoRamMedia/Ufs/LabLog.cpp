@@ -44,6 +44,14 @@ static Rothko::GpuCapture gpuCapture{};
 #endif
 #if defined(ROTHKO_LAB_COMPUTE)
 #include "CsfSubmit.h"
+#if defined(ROTHKO_LAB_GPU_CLIENT)
+#include "metal/OverCommand.h"
+RothkoCsf::OverCommand::Work *rothkoClaimOver();
+void rothkoStopOver();
+bool rothkoRetireOver(bool quiet, bool success);
+static RothkoCsf::OverCommand::Work *clientWork;
+static bool clientRetired;
+#endif
 #if defined(ROTHKO_LAB_GPU_STREAM)
 #include "CsfStream.h"
 static RothkoCsf::FrameStream frameStream{};
@@ -56,7 +64,9 @@ static_assert(RothkoCsf::Compute::width == RothkoTile::width &&
 #else
               RothkoCsf::Compute::height == RothkoTile::height, "tile geometry");
 #endif
+#if !defined(ROTHKO_LAB_GPU_CLIENT)
 static unsigned tileReady;
+#endif
 #if defined(ROTHKO_LAB_GPU_SURFACE)
 static bool surfaceBound, surfaceVerified;
 void rothkoOfferSurface(const void *, uint64_t, uint64_t, unsigned);
@@ -90,12 +100,14 @@ const uint8_t csfBlob[] = {
 static_assert(sizeof(csfBlob) == 303104, "unexpected K70U firmware size");
 unsigned csfResult[4]{};
 #if defined(ROTHKO_LAB_COMPUTE)
+#if !defined(ROTHKO_LAB_GPU_CLIENT)
 RothkoCsf::Compute csfJob{};
 RothkoCsf::Submit csfSubmit{};
+#endif
 constexpr bool withJob = true;
 #if defined(ROTHKO_LAB_GPU_TILE)
 #if defined(ROTHKO_LAB_GPU_OVER)
-static_assert(sizeof(csfSubmit.pixels) == 2*RothkoTile::pairs*sizeof(uint64_t), "output and retained foreground");
+static_assert(sizeof(RothkoCsf::Submit::pixels) == 2*RothkoTile::pairs*sizeof(uint64_t), "output and retained foreground");
 #else
 static_assert(sizeof(csfSubmit.pixels) == RothkoTile::pairs * sizeof(uint64_t), "tile extent");
 #endif
@@ -122,6 +134,10 @@ void cleanToPoc(void *cpu, unsigned length)
 // The worker owns the allocation. Never release pages while AS0 may use them.
 void stageCsf()
 {
+#if defined(ROTHKO_LAB_GPU_CLIENT)
+    if (!clientWork) return;
+    auto &csfJob = clientWork->job;
+#endif
     RothkoCsf::Arena arena{};
     unsigned offset = 0, length = 0;
     csfResult[0] = 1;
@@ -439,6 +455,10 @@ struct McuBus {
     }
 #endif
     void onPing() {
+#if defined(ROTHKO_LAB_GPU_CLIENT)
+        auto &csfSubmit = clientWork->submit;
+        auto &csfJob = clientWork->job;
+#endif
         mcuMark(50);
         csfSubmit.run(*this, csfJob);
         mcuMark(51, csfSubmit.phase);
@@ -488,11 +508,17 @@ struct McuBus {
         resetAcknowledged = drain.acknowledge(*this);
         mcuMark(64, resetAcknowledged);
 #endif
+#if defined(ROTHKO_LAB_GPU_CLIENT)
+        // Only return the result to its owner. Never publish it to scanout.
+        clientRetired = drain.clean() && resetAcknowledged && !asTrial.pinned &&
+            asTrial.phase == RothkoCsf::As0::completed;
+#else
         if (csfSubmit.phase == RothkoCsf::Submit::completed && csfJob.offscreen && drain.clean())
 #if defined(ROTHKO_LAB_GPU_SURFACE)
             surfaceVerified = true;
 #else
             __atomic_store_n(&tileReady, 1u, __ATOMIC_RELEASE);
+#endif
 #endif
 #endif
     }
@@ -520,6 +546,10 @@ struct McuBus {
         mcuSteps |= 16;
         mcuMark(16);
 #if defined(ROTHKO_LAB_COMPUTE)
+#if defined(ROTHKO_LAB_GPU_CLIENT)
+        auto &csfSubmit = clientWork->submit;
+        auto &csfJob = clientWork->job;
+#endif
         csfSubmit.verify(*this, csfJob);
         mcuMark(58, unsigned(csfSubmit.value));
         mcuMark(59, unsigned(csfSubmit.value >> 32));
@@ -537,6 +567,9 @@ struct McuBus {
         rothkoTrace35("GRESULT", csfSubmit.value, csfSubmit.count, csfSubmit.guards);
 #if defined(ROTHKO_LAB_GPU_STREAM)
         // Per-dispatch GBLEND was recorded before each release to the display.
+#elif defined(ROTHKO_LAB_GPU_CLIENT)
+        // Only masks. Neither input nor output pixels belong in PMSG.
+        rothkoTrace35("GCLIENT", 3, csfSubmit.rows, csfSubmit.guards);
 #elif defined(ROTHKO_LAB_GPU_SURFACE)
         // Never log source pixels, computed colors or coordinates.
         rothkoTrace35("GBLEND", csfJob.surface.frame, csfSubmit.rows, csfSubmit.guards);
@@ -1174,6 +1207,9 @@ static void ecmWorker(void *, wait_result_t)
     auto *image = static_cast<uint8_t *>(IOMalloc(2 * Ecm::bytes));
     if (image) setPreview(reinterpret_cast<uint16_t *>(image + Ecm::bytes));
     const auto begin = rothkoTraceUsec();
+#if defined(ROTHKO_LAB_GPU_CLIENT)
+    bool clientStopped = false;
+#endif
 #if defined(ROTHKO_LAB_GPU_STREAM)
     frameStream.arm(begin);
 #endif
@@ -1242,6 +1278,28 @@ static void ecmWorker(void *, wait_result_t)
             if (!surfaceBound) gpuTrial.state = Rothko::GpuIdTrial::refused;
         }
         if (surfaceBound && gpuBus.attempted) {
+#elif defined(ROTHKO_LAB_GPU_CLIENT)
+        // Share the display experiment's existing power admission window.
+        // Only a successfully staged request can initiate a power transition.
+        if (gpuTrial.state == Rothko::GpuIdTrial::idle && !clientWork &&
+            gpuBus.exchange.phase == G::Phase::completed && timedPilot() &&
+            start-begin >= 60000000 && start-begin < 140000000) {
+            clientWork = rothkoClaimOver();
+            if (clientWork) {
+                stageCsf();
+                rothkoTrace35("GCLIENT", 2, csfResult[0], 0);
+                if (!csfMemory || csfResult[0] != 5) {
+                    rothkoRetireOver(true,false);
+                    clientWork = nullptr;
+                }
+            }
+        }
+        if (!clientStopped && start-begin >= 140000000) {
+            rothkoStopOver();
+            clientStopped = true;
+            rothkoTrace35("GCLIENT", 5, csfResult[0], clientRetired);
+        }
+        if ((clientWork && csfMemory) || gpuTrial.state != Rothko::GpuIdTrial::idle) {
 #else
         if (start-begin >= 60000000 && gpuBus.attempted) {
 #endif
@@ -1255,6 +1313,8 @@ static void ecmWorker(void *, wait_result_t)
                 using Drain = RothkoCsf::Shutdown;
 #if defined(ROTHKO_LAB_GPU_STREAM)
                 const bool retired = surfaceVerified && frameStream.allRetired();
+#elif defined(ROTHKO_LAB_GPU_CLIENT)
+                const bool retired = clientRetired;
 #else
                 const bool retired = __atomic_load_n(&tileRetired, __ATOMIC_ACQUIRE) != 0;
 #endif
@@ -1318,8 +1378,16 @@ static void ecmWorker(void *, wait_result_t)
 #endif
         }
 #if defined(ROTHKO_LAB_AS0)
+#if defined(ROTHKO_LAB_GPU_CLIENT)
+        if (clientWork && clientRetired) {
+            const bool delivered = rothkoRetireOver(true,true);
+            clientWork = nullptr;
+            rothkoTrace35("GCLIENT", 4, delivered, 0);
+        }
+#else
         if (!csfResult[0] && gpuBus.exchange.phase == G::Phase::completed &&
             gpuTrial.state == Rothko::GpuIdTrial::idle) stageCsf();
+#endif
         const bool done = gpuTrial.state >= Rothko::GpuIdTrial::finished &&
                           gpuTrial.state <= Rothko::GpuIdTrial::badReply;
         if (csfMemory && !asTrial.pinned && (done || gpuTrial.state == Rothko::GpuIdTrial::held)) {
@@ -1356,6 +1424,16 @@ static void ecmWorker(void *, wait_result_t)
     }
 #if defined(ROTHKO_LAB_CPU_STEP)
     if (trial.active) trial.stop(bus, 9);
+#endif
+#if defined(ROTHKO_LAB_GPU_CLIENT)
+    if (!clientStopped) {
+        rothkoStopOver();
+        rothkoTrace35("GCLIENT", 5, csfResult[0], clientRetired);
+    }
+    if (clientWork) {
+        // Keep the reference when hardware quiescence cannot be established.
+        rothkoRetireOver(false,false);
+    }
 #endif
     setPreview(nullptr);
     if (image) IOFree(image, 2 * Ecm::bytes);
@@ -1678,7 +1756,11 @@ const uint64_t *rothkoTakeSurface(const void *p, uint64_t bytes, uint64_t stride
 #if defined(ROTHKO_LAB_GPU_TILE)
 const uint64_t *rothkoTakeTile()
 {
+#if defined(ROTHKO_LAB_GPU_CLIENT)
+    return nullptr;
+#else
     return __atomic_exchange_n(&tileReady, 0u, __ATOMIC_ACQUIRE) ? csfSubmit.pixels : nullptr;
+#endif
 }
 #endif
 

@@ -870,6 +870,17 @@ int main() {
     uint8_t out[sizeof(gpuCapture.data)]{};
     rothkoTrace35("GREF", 31, 0, 0);
     rothkoTrace35("GREF", 38, 1, 0);
+    const unsigned pos=page[1];
+    rothkoTrace35("GCLIENT", 0, 1, 0);
+    rothkoTrace35("GCLIENT", 6, 1, 0);
+    assert(page[1]==pos);
+    for (unsigned i=1; i<=5; ++i) {
+        const unsigned old=page[1];
+        rothkoTrace35("GCLIENT", i, 1, 0);
+        const unsigned once=page[1];
+        rothkoTrace35("GCLIENT", i, 1, 0);
+        assert(once>old && page[1]==once);
+    }
     assert(!gpuCapture.copy(out) && !gpuCapture.incomplete());
     rothkoTrace35("GREF", 34, 0, 0);
     assert(gpuCapture.copy(out)==108 && gpuCapture.data[1]==3);

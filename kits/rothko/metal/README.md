@@ -170,6 +170,34 @@ zig c++ -std=c++20 -Wall -Wextra -Werror -UNDEBUG kits/rothko/metal/test_over_ra
 /tmp/over-race
 ~~~
 
+## Opt-in kernel service
+
+Add `--lab-gpu-client` to a timed `--lab-gpu-blend` build. Omit the
+surface, stream and over switches. This selects the two-plane shader
+internally and creates a sibling of the CPU display service. Only the
+opening task can call the connection, subject to the XNU foreground GPU
+check. No client program or signing exception is installed by this option.
+Run the lifetime model with
+`python drivers/RothkoRamMedia/Test/test_over_service.py clang++`.
+
+The worker may claim one request from 60 s through just before 140 s
+on its own clock, after the GPUEB handshake. The normal delayed runtime
+idle decision remains separate. Check the five bounded GCLIENT records
+in PMSG. They do not extend the GPU1 capture format.
+
+| Step | Value | Detail |
+| --- | --- | --- |
+| 1 | service registration attempted after successful start (1) or failed (0) | reserved |
+| 2 | arena staging result (5 required) | reserved |
+| 3 | verified row mask | guard mask |
+| 4 | checked result available to owner (1) or withheld (0) | reserved |
+| 5 | staging result at cutoff or exit (0 if idle) | clean retirement flag |
+
+With no request expect only steps 1 and 5, no GPU reference acquisition
+and no scanout of client content. Step 4 alone cannot establish that a
+process retrieved the pixels. Require the standalone client's comparison
+and a matching shutdown trace before claiming an end-to-end result.
+
 ## Isolate bitmap creation for Preferences
 
 F46cq reached the resize branch in _IconServices_SwiftUI, then trapped

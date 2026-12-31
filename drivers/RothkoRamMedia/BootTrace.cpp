@@ -278,6 +278,10 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "FDVOTE") || same(kind, "FDAPPLY") || same(kind, "FDRESET")) {
         static unsigned frequencyRecords;
         if (next(frequencyRecords) > 24) return 0;
+    } else if (same(kind, "GCLIENT")) {
+        static unsigned stages[5];
+        if (!a || a > 5 || next(stages[a-1]) > 1) return 0;
+        ticket = static_cast<unsigned>(rothkoTraceUsec());
     } else if (same(kind, "APPVIEW") || same(kind, "APPLIVE")) {
         static unsigned appView;
         if (next(appView) > 2) return 0;

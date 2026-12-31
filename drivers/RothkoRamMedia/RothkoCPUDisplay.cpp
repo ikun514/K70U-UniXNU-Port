@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Match the existing 24B156 IOGPUFamily base. No Metal/GL plug-in, GPU
-// resources, command submission or new user client. CPU scanout stays in
+// resources or command submission on this class. CPU scanout stays in
 // NativeLegacyDisplay. This is a service discovery endpoint only.
+#include "UfsConfig.h"
 #include <IOKit/IOService.h>
+#if defined(ROTHKO_LAB_GPU_CLIENT)
+#include "RothkoOverService.h"
+#endif
 #include <libkern/c++/OSSymbol.h>
 #include <libkern/OSKextLib.h>
 #include <mach/kmod.h>
@@ -52,4 +56,8 @@ void rothkoStartCPUDisplay(IOService *provider)
     if (query) query->release();
     rothkoTrace35("CPUDISP", 4, match != nullptr, match == cpu);
     if (match) match->release();
+#if defined(ROTHKO_LAB_GPU_CLIENT)
+    // Sibling service. No change to IOAcceleratorES methods or display clients.
+    rothkoTrace35("GCLIENT", 1, startOverService(provider), 0);
+#endif
 }
