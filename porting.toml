@@ -637,6 +637,7 @@ next_action = [
   "Distinguish a pending deadline and an idle IPI target from a missed interrupt using per-core progress during a sustained workload.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid-900", revision = "80c37aab9f1d2a76f469e449522651e674ecd647", result = "K70U-F46cy/boot.lab.bin. Eight CPUs and 29 snapshots checked separately. Vote duration failed at 147.002 s. All requests restored."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid-900", revision = "0ec6379599aa3bf4f7b7878f5fa3e5f90a932bed", result = "K70U-F46cx/boot.lab.bin. 29 snapshots, 150.123 s trial, votes restored."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid-900", revision = "6f5137be5f60be0cc8d1f9167114426d1de9bdb8", result = "K70U-F46cw/boot.lab.bin. 29 eight-core snapshots passed separately. Trial lasted 147.409 s and failed the duration check. All requests restored."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid-900", revision = "24f569d6d3681a4ff62c7ee28926071714ba1adf", result = "K70U-F46cv/boot.lab.bin. Eight CPUs and 29 snapshots passed, 150.122 s interval. All requests restored."},
@@ -748,6 +749,7 @@ next_action = [
   "Repeat the allocated-page sweep over longer workloads and reconcile DMA reachability before any further expansion.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_memory_window.py PMSG --window-mib 7744 --sweep", revision = "80c37aab9f1d2a76f469e449522651e674ecd647", result = "K70U-F46cy/boot.lab.bin. 5120 MiB sweep passed. Minimum 565435 free pages."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_memory_window.py PMSG --window-mib 7744 --sweep", revision = "0ec6379599aa3bf4f7b7878f5fa3e5f90a932bed", result = "K70U-F46cx/boot.lab.bin. 5120 MiB sweep passed. Minimum 563922 free pages."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_memory_window.py PMSG --window-mib 7744 --sweep", revision = "6f5137be5f60be0cc8d1f9167114426d1de9bdb8", result = "K70U-F46cw/boot.lab.bin. 5120 MiB sweep passed, minimum 564146 free pages."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_memory_window.py PMSG --window-mib 7744 --sweep", revision = "24f569d6d3681a4ff62c7ee28926071714ba1adf", result = "K70U-F46cv/boot.lab.bin. 5120 MiB sweep passed. 564669 pages minimum free, 1875389 recovered."},
@@ -1036,6 +1038,7 @@ next_action = [
   "Characterize LBA 1 error 0x60102. Verify 4096-byte logical sectors and tail data preservation in an offline scratch environment, then encrypted recovery and rollback before changing the dual-boot layout.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "80c37aab9f1d2a76f469e449522651e674ecd647", result = "K70U-F46cy/boot.lab.bin. CRC passed despite missing events. LBA 1 error 0x60102. Android A ready at 347 s, full boot_b readback matched."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "0ec6379599aa3bf4f7b7878f5fa3e5f90a932bed", result = "K70U-F46cx/boot.lab.bin. Single sealed boot. One LBA 1 error 0x60102. Android A ready at 348 s, full boot_b readback matched."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 14448 --over-program --app-paths --staged-apps", revision = "6f5137be5f60be0cc8d1f9167114426d1de9bdb8", result = "K70U-F46cw/boot.lab.bin. Data xid 14595, client 50352 bytes, 0:0 mode 0755, single link, digest matched. Five packages verified, user paths absent."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 14227 --app-paths --staged-apps", revision = "24f569d6d3681a4ff62c7ee28926071714ba1adf", result = "K70U-F46cv/boot.lab.bin. Data xid 14448. Five staged packages verified, their paths remain in the system cache only."},
@@ -1437,6 +1440,7 @@ next_action = [
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_surface.py PMSG --stream --over --band --work --core-limit 12 --history", revision = "80c37aab9f1d2a76f469e449522651e674ecd647", result = "K70U-F46cy/boot.lab.bin. Three MBAND updates and incremental writes on frames 2 to 4. Missing commit 27 failed full history. Frame 112 lock screen, no touch reports."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "0ec6379599aa3bf4f7b7878f5fa3e5f90a932bed", result = "K70U-F46cx/boot.lab.bin. 47 startup gaps median 38.495 ms, five full writes, median copy 15.933 ms. Lock screen frame 101. No touch reports."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "6f5137be5f60be0cc8d1f9167114426d1de9bdb8", result = "K70U-F46cw/boot.lab.bin. Frame 105 lock screen. Median 39.733 ms between 47 startup commits, median copy 17.200 ms. No touch reports."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "24f569d6d3681a4ff62c7ee28926071714ba1adf", result = "K70U-F46cv/boot.lab.bin. Lock screen preview at frame 104. Startup median interval 40.243 ms, median copy 15.918 ms. No touch reports."},
@@ -1739,6 +1743,7 @@ next_action = [
   "Measure per-dispatch cost separately from frame waits before scaling the verified 32x12 region. Keep per-frame validation, bounded shutdown and CPU fallback.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_surface.py PMSG --stream --over --band --work --core-limit 12", revision = "80c37aab9f1d2a76f469e449522651e674ecd647", result = "K70U-F46cy/boot.lab.bin. Three full-width blends checked in PMSG. Ready peak 0x7700bb, median 250 us submit to sync. Failed final 48-frame timing due to missing commit 27."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_surface.py PMSG --stream --over --band --work --match-usb GPU1", revision = "0ec6379599aa3bf4f7b7878f5fa3e5f90a932bed", result = "K70U-F46cx/boot.lab.bin. Swaps 2 through 4 checked 14640 output pixels each, retained source and 48 guards, median 2507 us submit to sync. Power released."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_gpu_client.py PMSG --client over.stdout", revision = "6f5137be5f60be0cc8d1f9167114426d1de9bdb8", result = "K70U-F46cw/boot.lab.bin. Mobile shell returned 126 EPERM with no stdout. No client activation or GPU job, positive check failed. Idle check passed separately. USB GPU1 reported incomplete."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_gpu_client.py PMSG --idle", revision = "24f569d6d3681a4ff62c7ee28926071714ba1adf", result = "K70U-F46cv/boot.lab.bin. IOKit service started and called registerService at 22.391416 s. Cutoff with zero staging at 162.232090 s. No power transitions. User matching and submission untested."},
@@ -1839,6 +1844,7 @@ findings = [
   "WinUSB ipcheck sends ARP and ICMP with 32, 900 and 1472 byte payloads to kue0. Console is a local diagnostic client.",
   "Use the BSD kpi_interface compile record for the new kue0 XNU Ethernet path. It multiplexes ARP and IPv4 alongside the private screenshot and status frames.","No radio service selected.", "F46al enables XNU IPv4 separately from private Ethernet diagnostics. F46al had no shell."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "80c37aab9f1d2a76f469e449522651e674ecd647", result = "K70U-F46cy/boot.lab.bin. USB capture incomplete. ACM observed commit 27 but lacks the BUSY result. No dual-channel pass."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_surface.py PMSG --stream --over --band --work --match-usb GPU1", revision = "0ec6379599aa3bf4f7b7878f5fa3e5f90a932bed", result = "K70U-F46cx/boot.lab.bin. All 194 USB events through power release matched PMSG."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_gpu_client.py PMSG --idle", revision = "6f5137be5f60be0cc8d1f9167114426d1de9bdb8", result = "K70U-F46cw/boot.lab.bin. Pinned USB mobile login succeeded, shell could not execute the standalone diagnostic. No shader work or power transition recorded."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "scripts/entry/usb_ssh.py Stream over WinUSB", revision = "df5c7f6454f3da77b9d0a57bfc82d19e2650c90a", result = "K70U-F46bq/boot.lab.bin second trial. Ed25519 mobile authentication and /bin/sh command exit 0 at 97.6 s, no stderr."},
@@ -2546,6 +2552,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_staged_apps.py PMSG --view --services", revision = "80c37aab9f1d2a76f469e449522651e674ecd647", result = "K70U-F46cy/boot.lab.bin. Read-only view passed. Two successful user cache renames preceded Calculator metadata lookup, activation unverified."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_staged_apps.py PMSG --view --services", revision = "0ec6379599aa3bf4f7b7878f5fa3e5f90a932bed", result = "K70U-F46cx/boot.lab.bin. Five upper executables and two lower verified. Two user cache renames observed before Calculator metadata lookup."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_staged_apps.py PMSG --view --services", revision = "6f5137be5f60be0cc8d1f9167114426d1de9bdb8", result = "K70U-F46cw/boot.lab.bin. Two lsd user cache rename results returned zero with one vn_rename call each. Last observed 6.275476 s before Calculator metadata lookup. No target activation. One LBA 1 UFS error."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_staged_apps.py PMSG --view --services", revision = "24f569d6d3681a4ff62c7ee28926071714ba1adf", result = "K70U-F46cv/boot.lab.bin. User rename lookups preceded the observed Calculator Info lookup. No target executable activation. One LBA 1 UFS error persists."},
