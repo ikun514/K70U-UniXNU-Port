@@ -2586,3 +2586,26 @@ python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid-
 python scripts/entry/check_staged_apps.py PMSG --view --services
 python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 14448 --app-paths --validate-plists --staged-apps
 ```
+
+### F46da 24 档透明度区分与单次 `installd` 枚举全部五应用
+
+构建版本 `e4f75822571226e8c9fb4a4da8e7d6036f199816`，UEFI `23052cf`，24B156 arm64e、4 KiB 页。包含 `920215d`（第 4 至 24 帧前景透明度递增 `225..245`）、`7031257`（`0060` 补追踪其余四应用 `Info.plist`）以及 `e4f7582`（将 `0060` 补登 `scripts/resolve-iphone.py`）。仅刷 boot_b，云机 `k70u-f46a-1229` 已确认 `TERMINATED` 留盘。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46da.offline.bin | e2b66fec859efc3c4408925e694785fe18a47dab84ac0f908b118c311e0f6de1 |
+| K70U-F46da/boot.lab.bin | e745e630254151b95bb2220b7079e48548ccb5b8c01113253771f16696bc0fe2 |
+
+- **24 帧递增前景双路严格验收通过**：`check_surface.py --stream --over --band --recycle --ramp --core-limit 12 --work --history --match-usb GPU1` 退出 0。PMSG 97,593 字节，单次启动，CRC 正确且无尾部数据，`GLOSS=0`。USB `gpu46da.bin`（11,628 字节）与 PMSG 截至 `GPUEB` 关电（`GREF step=34 power=0 active=0`）共 **363 条事件完全一致**。
+- **核心与耗时**：`GCORES limit=12 ready_union=0x7700bb ready_peak=0x7700bb`；`GSTREAM completed=24 reason=0 elapsed_us=1186555`；`GSTEP sequence=1..24 extract=480..6368 count=1..24`；`GOVER` 覆盖 `alpha=96, 160, 224..245`（第 1–3 帧 `changed=1547/1684/1684`，第 4–24 帧为 `0`）。每帧核对 14,640 个输出像素、14,640 个保留前景像素、48 个行保护值及两份送显副本。`GWORK` 提交至观察到同步为 233–302 µs（中位数 **252.5 µs**），刷新及校验为 125–256 µs（中位数 **177.0 µs**）；`GWAIT` 仅 1 帧为 1 µs、其余 23 帧为 0 µs。`MBLIT` `copies_and_readback_us` 呈双峰分布（约 233–283 µs 或 2683–2847 µs，中位数 **2700.5 µs**），`history_us` 中位数 **20.5 µs**。
+- **关键定位（`0060` 全部五应用已被 `installd` 枚举）**：`check_staged_apps.py --view --services --installer` 退出 0。`lsd` PID 123 两次用户缓存改名均 `error=0`（96.727 s / 127.520 s）。`installd` PID 279（118.365 s 启动）在单次生命周期内依次查到全部五个 `Info.plist`：`Calculator`（128.116 s）、`MobileTimer`（128.233 s）、`Contacts`（128.320 s）、`Files`（128.345 s）、`MobileCal`（128.426 s），随后 130.197 s 查到 `Preferences`。但 `Data`（`xid=15244`，13 个有效检查点，4 份设置字典可读）中 `SystemDataOnly` 缓存（11,461,864 B）仍为 `4/8/3/2/1/7/4`，而活动与保留用户缓存（10,158,080 B）仍为 `4/8/0/0/0/0/0`——说明**五应用缺失发生在 `installd` 枚举之后的用户态 LaunchServices 缓存更新/过滤阶段**。
+- **整屏与平台**：`MCOMMIT=48/48`（40.866447–43.976995 s，47 个间隔中位数 **42.245 ms**）；`MDIRTY=48`（跳过 **1,242,725,504 B** CPU 写入，复制中位数 **23.737 ms**）。本轮未触控（`HID reports=0`）。8 核 29 份快照、`CPU4` 27 → 35 → 27 持续 **150.046 s**（全恢复）、`5120 MiB` 内存扫描（3.010 s，min_free=564,432 页）全部通过。零 `K70PAN/K70DAT/KSTATE/APPFAULT/APPTRAP/VMERR/VRERR/BIOERR/NOSPACE`，保留 1 次启动早期 `LBA 1 UFSERR 0x60102`。Android A 332 s 连接、347 s 就绪，Enforcing，`boot_b` 全量回读一致。
+
+```sh
+python scripts/entry/check_surface.py PMSG --stream --over --band --recycle --ramp --core-limit 12 --work --history --match-usb GPU1
+python scripts/entry/window_summary.py PMSG
+python scripts/entry/check_memory_window.py PMSG --window-mib 7744 --sweep
+python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid-900
+python scripts/entry/check_staged_apps.py PMSG --view --services --installer
+python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 15103 --app-paths --validate-plists --staged-apps
+```
