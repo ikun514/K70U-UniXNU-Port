@@ -7,7 +7,12 @@
 #include <initializer_list>
 
 static constexpr unsigned prior[8] = {39,39,39,39,27,27,27,49};
-static constexpr unsigned higher[8] = {43,43,43,43,39,39,39,54};
+#if defined(ROTHKO_LAB_CPU_MID_900)
+static constexpr unsigned mid = 35, target = 900;
+#else
+static constexpr unsigned mid = 39, target = 1000;
+#endif
+static constexpr unsigned higher[8] = {43,43,43,43,mid,mid,mid,54};
 
 struct Probe {
     uint32_t cpu[1024]{}, mcu[1024]{};
@@ -21,7 +26,7 @@ struct Probe {
         for (unsigned d = 0; d < 3; ++d) {
             auto *lut = cpu + (0x360 + d*0x120)/4;
             lut[0] = d == 0 ? 2000 : d == 1 ? 2850 : 3400;
-            lut[1] = d == 0 ? 1100 : d == 1 ? 1000 : 1400;
+            lut[1] = d == 0 ? 1100 : d == 1 ? target : 1400;
             lut[0x8c/4] = 3;
             lut[0x88/4] = d == 0 ? 1014000 : d == 1 ? 702000 : 1274000;
         }

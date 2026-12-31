@@ -529,6 +529,7 @@ inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
 findings = [
+  "F46cg adds --lab-cpu-mid-900 to test the middle cluster at 35 votes after F46cf encountered the LVTS guard. The 39-vote baseline and thermal thresholds are unchanged.",
   "F46cb host trials check all three FDVFS tables and all eight prior votes before requesting 43/39/54. F46cb verified the requests and restoration over 150.225 s. Peak valid USB reading 47.902 C.",
   "Optional --lab-core-sample requests one local PACIA/AUTIA round trip on a real IPI on each core. Report PMU state and a short rate sample only if PMCCNTR is enabled, undivided and counting at EL1. No PMU writes.",
   "F46al passed two 300 s windows. F46bg CPU7 had an unexpired timer with SGI progress. F46bh passed all eight cores over 120 s.",

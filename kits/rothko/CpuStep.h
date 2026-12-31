@@ -13,7 +13,12 @@ struct CpuStep {
 #endif
     static constexpr unsigned bank(unsigned i) { return i < 4 ? 0 : i < 7 ? 1 : 2; }
     static constexpr unsigned initial(unsigned i) { return i < 4 ? 39 : i < 7 ? 27 : 49; }
-    static constexpr unsigned targetMHz(unsigned i) { return i < 4 ? 1100 : i < 7 ? 1000 : 1400; }
+#if defined(ROTHKO_LAB_CPU_MID_900)
+    static constexpr unsigned middleMHz = 900;
+#else
+    static constexpr unsigned middleMHz = 1000;
+#endif
+    static constexpr unsigned targetMHz(unsigned i) { return i < 4 ? 1100 : i < 7 ? middleMHz : 1400; }
     static constexpr unsigned vote(unsigned i) { return (targetMHz(i) + 25) / 26; }
     static const volatile uint32_t *domain(const volatile uint32_t *cpu, unsigned i) {
         return cpu + (0x360 + 0x120*bank(i))/4;

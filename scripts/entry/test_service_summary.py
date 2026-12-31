@@ -34,6 +34,12 @@ class ServiceSummary(unittest.TestCase):
                       f"VOTELVT worker_ms={t} retries={i} fault=0",
                       f"VOTERAW min_count={16000-i} max_count=16823 grace_samples={i}"]
         self.assertIn("149.998 s", check_timed_vote(lines))
+        lower = [line.replace("vote4=39", "vote4=35") for line in lines]
+        self.assertIn("27 -> 35 -> 27", check_timed_vote(lower, True))
+        with self.assertRaises(ValueError):
+            check_timed_vote(lower)
+        with self.assertRaises(ValueError):
+            check_timed_vote(lines, True)
         warmup = lines.copy()
         warmup[1] = "VOTELVT worker_ms=3000 retries=1 fault=147592"
         warmup[2] = "VOTERAW min_count=18000 max_count=15000 grace_samples=0"
@@ -70,6 +76,17 @@ class ServiceSummary(unittest.TestCase):
                  + group("FDAPPLY", [43]*4+[39]*3+[54]) + ["CPUVOTE phase=9"]
                  + group("FDRESET", before))
         self.assertIn("restored", check_all_votes(lines))
+        lower = lines[:10] + group("FDAPPLY", [43]*4+[35]*3+[54]) + lines[18:]
+        self.assertIn("1118/910/1404", check_all_votes(lower, True))
+        with self.assertRaises(ValueError):
+            check_all_votes(lines, True)
+        with self.assertRaises(ValueError):
+            check_all_votes(lower)
+        for i in range(14, 17):
+            mixed = lower.copy()
+            mixed[i] = lines[i]
+            with self.assertRaises(ValueError):
+                check_all_votes(mixed, True)
         for i, line in enumerate(lines):
             with self.assertRaises(ValueError):
                 check_all_votes(lines[:i] + lines[i+1:])
