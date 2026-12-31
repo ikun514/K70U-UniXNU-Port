@@ -40,6 +40,34 @@ class Budget(unittest.TestCase):
         self.assertEqual(budget.estimate(f2fs(), 100000000, 256),
                          (53834752, 56798464, 56798976, 123907840))
 
+    def test_offline_candidate(self):
+        tail = bytes(32768)
+        initial = primary() + tail
+        for gib in (1, 64, 128, 256):
+            candidate = primary()
+            # Synthetic array only. There is no device or file writer here.
+            first = 123907840 - gib * 262144
+            struct.pack_into("<Q", candidate, 4096+90*128+40, first-513)
+            struct.pack_into("<16s16sQQQ72s", candidate, 4096+93*128, b"type", b"unique",
+                             first-512, 123907839, 0, "unixnu_data".encode("utf-16-le"))
+            checksum(candidate)
+            self.assertEqual(budget.check_projection(initial, candidate+tail, gib),
+                             (first-512, first, 123907840))
+        self.assertEqual(initial, primary()+tail)
+        with self.assertRaises(ValueError):
+            budget.check_projection(initial, candidate+tail, 128)
+        with self.assertRaises(ValueError):
+            budget.check_projection(initial, candidate+tail[:-1]+b"x", 256)
+        # Mutate valid rows and recompute both CRCs. Reject even changes to
+        # unrelated attributes, GUIDs, padding or a single boundary block.
+        for pos in (128, 4096+3*128+16, 4096+90*128+40, 4096+91*128+48,
+                    4096+92*128+16, 4096+93*128, 4096+93*128+32, 4096+93*128+48):
+            bad = candidate.copy()
+            bad[pos] ^= 1
+            checksum(bad)
+            with self.subTest(pos=pos), self.assertRaises(ValueError):
+                budget.check_projection(initial, bad+tail, 256)
+
     def test_layout_changes(self):
         with self.assertRaises(ValueError):
             budget.lab_layout(primary(), b"x"+bytes(32767))

@@ -1223,3 +1223,11 @@ F46ck 回到 Android A 后，只读检查该机的启动镜像。按 [AOSP vendo
 Android A 运行时的 /system/bin/resize.f2fs 指向 349992 字节的 fsck.f2fs，版本为 1.16.0。实验在 /data/local/tmp 的新临时目录中进行，目标仅为常规稀疏文件。make_f2fs 创建 2 GiB 文件系统，sload_f2fs 写入一个测试文件，fsck.f2fs 检查后用安全缩容模式将目标设为 2097152 个 512 字节扇区。两个超级块的 4 KiB 块数均为 262144，原始值 524288。随后截短临时文件到 1 GiB，再次检查通过。临时文件已清理，未挂载镜像，未单独校验种子文件内容。实验没有改变 GPT、userdata 边界或 iOS Data，无法由此推断现有加密卷可直接缩容。
 
 [K90 双系统](https://github.com/iola1999/hackios-redmi-k90-annibale)把开机选择、只读系统和独立可写数据卷分开。K70U 的 256 GiB 目标沿用这个划分。后续需要在本机恢复环境验证真实几何下的离线缩容与恢复，在镜像中验证 GPT 特例和 Data 回退，再在独立 UEFI 仓库测试开机选择。
+
+### 离线分区表差异检查
+
+`python scripts/entry/dual_boot_budget.py --compare-tables ORIGINAL PROPOSED --data-gib 256` 只比较本地文件，不调用 ADB。每份输入由 LU2 的 LBA 1 至 5 和盘尾八个 4096 字节块依次拼接。文件包含设备标识，请保留在仓库外。检查器不生成分区镜像。
+
+候选方案暂定第 94 项名为 `unixnu_data`，类型与现有 `unixnu` 相同，属性为零，使用独立 GUID。原表只允许变化两项 CRC、userdata 末块和原先空白的第 94 项。其他分区和表头填充必须逐字节保持原样，盘尾保留区仍需全零。
+
+`python drivers/RothkoRamMedia/Test/test_dual_boot_budget.py` 使用内存中的模拟表检查 1、64、128、256 GiB 方案，并验证即使重算 CRC，也会拒绝边界偏移、无关 GUID 或属性改变。通过检查不代表 F2FS 已缩容、数据已迁移或断电后能恢复。真机驱动仍只访问原有 2 GiB Data。

@@ -25,7 +25,7 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def lab_layout(primary, tail):
+def _layout(primary, tail, fixed):
     """Identify the exact factory exceptions documented in handover-f27-f34."""
     require(len(primary) == BLOCK * 5 and tail == bytes(8 * BLOCK), "unrecognized GPT regions")
     h = bytearray(primary[:92])
@@ -51,10 +51,40 @@ def lab_layout(primary, tail):
         names.add(name)
         ids.add(guid)
         entries[i+1] = name, start, last+1
-    require(set(entries) == set(range(1, 94)) and
-            all(entries[i] == item for i, item in FIXED.items()), "unexpected lab partitions")
+    require(set(entries) == set(range(1, max(fixed)+1)) and
+            all(entries[i] == item for i, item in fixed.items()), "unexpected lab partitions")
     ordered = sorted(entries.values(), key=lambda item: item[1])
     require(all(a[2] <= b[1] for a, b in zip(ordered, ordered[1:])), "overlapping partitions")
+
+
+def lab_layout(primary, tail):
+    _layout(primary, tail, FIXED)
+
+
+def check_projection(original, proposed, gib):
+    """Compare two offline LU2 extracts, each LBA 1..5 plus the last eight blocks.
+
+    This verifies a candidate table, never the state of either filesystem.
+    The new entry number and label are a proposal, not a device write policy.
+    """
+    require(len(original) == len(proposed) == BLOCK * 13, "expected 13 blocks per extract")
+    require(type(gib) is int and 1 <= gib <= 256, "expected 1..256 GiB")
+    prev, new = original[:5*BLOCK], proposed[:5*BLOCK]
+    lab_layout(prev, original[5*BLOCK:])
+    label, start, end = FIXED[91]
+    split = end - gib*GIB - SEGMENT
+    fixed = {**FIXED, 91: (label, start, split), 94: ("unixnu_data", split, end)}
+    _layout(new, proposed[5*BLOCK:], fixed)
+
+    # The existing array is immutable except for userdata's inclusive last
+    # LBA and the previously empty row 94. Check header padding as well.
+    last = BLOCK + 90*128 + 40
+    extra = BLOCK + 93*128
+    for a, b in ((0,16), (20,88), (92,last), (last+8,extra), (extra+128,len(prev))):
+        require(prev[a:b] == new[a:b], "unrelated GPT change")
+    require(new[extra:extra+16] == prev[extra-128:extra-112] and
+            new[extra+48:extra+56] == bytes(8), "unexpected Data type or flags")
+    return split, split+SEGMENT, end
 
 
 def estimate(superblocks, available, gib):
@@ -112,7 +142,21 @@ def probe(gib):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-gib", type=int, default=256)
+    parser.add_argument("--compare-tables", nargs=2, metavar=("ORIGINAL", "PROPOSED"),
+                        help="offline only, two 13-block LU2 extracts, no ADB")
     try:
-        probe(parser.parse_args().data_gib)
+        args = parser.parse_args()
+        if args.compare_tables:
+            from pathlib import Path
+            data = []
+            for name in args.compare_tables:
+                path = Path(name)
+                require(path.is_file() and path.stat().st_size == BLOCK*13, "expected 13-block file")
+                data.append(path.read_bytes())
+            marker, first, end = check_projection(*data, args.data_gib)
+            print(f"Offline GPT delta OK, marker {marker}, Data [{first},{end}).")
+            print("Filesystem shrink, APFS migration and rollback remain unverified.")
+        else:
+            probe(args.data_gib)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

@@ -206,6 +206,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Candidate layout reserves two MiB before Data. The existing unixnu and flashinfo records, GPT header padding and zero tail are immutable in the offline comparison.",
   "Host-side SMP reporting now includes the recorded CPU vote boundaries when a timing requirement fails.",
   "Expose the source wait through the existing numeric USB and pmsg decoders. No pixel data is added.",
   "Android post-boot inspection retains the pinned filesystem parser. Only compare migration records after both pass type, length and plist validation.",
@@ -754,6 +755,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "An offline array comparison allows only header checksums, the userdata last LBA and proposed entry 94 to differ. Synthetic 1, 64, 128 and 256 GiB cases pass. Live layout and the 2 GiB driver authorization are unchanged.",
   "In surface mode BootTrace admits one additional numeric GWAIT record for the source sequence, elapsed microseconds and completion flags.",
   "Read-only APFS migration inspection compares regenerated and saved validated preferences byte for byte without reporting their contents.",
   "Host only: VarExtent encodes READ(10) and FUA WRITE(10) at every start block of the 2 GiB and projected 256 GiB volumes. The projected final LBA is 123907839, the marker is 56798464. Only the legacy extent is instantiated by the driver. Device migration remains untested.",
@@ -1715,6 +1717,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The capacity script accepts paired 13-block LU2 extracts for offline validation, without requiring a device connection.",
   "The CPU timing diagnostic uses existing VOTELVT fields and changes no kernel flags or image contents.",
   "Same-frame admission only affects the opt-in surface trial. The default build and synthetic workloads do not wait.",
   "The migration-state option adds a nullable preferences_identical result. The image and its defaults are unchanged.",
@@ -2061,6 +2064,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Four capacity tests pass, including recomputed CRCs after unauthorized metadata and boundary mutations. This cannot verify recovery, filesystem shrink or power-loss behavior.",
   "Fourteen host service summary tests pass, including diagnosis of F46cm delayed admission. Replay still reports both the short trial and the independent restoration result.",
   "Require GWAIT flags 3 after reset acknowledgement, below the deadline and immediately before GTILE. Reject stale frames and mismatched sources. Surface and four offscreen host tests passed.",
   "Nine varstore host tests pass, including absent, identical and changed migration preference cases. File equality alone does not establish plugin execution.",
