@@ -529,7 +529,7 @@ def decode(log):
                                 ("no_match", words[1] & ~words[2])):
                 found = [name for i, name in enumerate(SERVICES) if bits & (1 << i)]
                 fields.append(field + "=" + (",".join(found) or "-"))
-        if ticket and kind in ("WINDOW", "MCOMMIT", "APPSTART", "CHILD", "APPEXEC", "APPLOOK"):
+        if ticket and kind in ("WINDOW", "MCOMMIT", "APPSTART", "CHILD", "APPEXEC", "APPLOOK", "GCLIENT"):
             fields.append(f"us32={ticket}")
         yield label + " " + " ".join(fields)
     while marker:

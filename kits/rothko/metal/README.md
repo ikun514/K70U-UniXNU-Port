@@ -198,6 +198,19 @@ and no scanout of client content. Step 4 alone cannot establish that a
 process retrieved the pixels. Require the standalone client's comparison
 and a matching shutdown trace before claiming an end-to-end result.
 
+Check the two cases separately using one sealed boot per invocation.
+Capture the unmodified stdout of one standalone invocation in the same
+boot for the active case. The two files have no common run identifier,
+so keep them together at collection time. The idle check requires the
+registration and cutoff records without any GPU power or queue records.
+It cannot establish userspace matching or client access.
+
+~~~sh
+python drivers/RothkoRamMedia/Test/test_gpu_client.py
+python scripts/entry/check_gpu_client.py idle.pmsg --idle
+python scripts/entry/check_gpu_client.py submitted.pmsg --client over.stdout
+~~~
+
 ## Isolate bitmap creation for Preferences
 
 F46cq reached the resize branch in _IconServices_SwiftUI, then trapped

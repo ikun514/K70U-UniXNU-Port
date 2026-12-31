@@ -134,12 +134,18 @@ def compare_buffer(rgb, data):
                 raise ValueError(f"candidate mismatch at ({x},{y})")
 
 
-def check_power(raw, expected, *, stream=False):
+def check_power(raw, expected, *, stream=False, client=False):
     """Check a sealed F46bw or later capture after readback(raw)."""
     events = []
     retired = []
     for line in decode(raw):
         name, _, rest = line.partition(" ")
+        if client and name == "GCLIENT" and rest.startswith("step=4 "):
+            if stream or not rest.startswith("step=4 value=1 detail=0 "):
+                raise ValueError("invalid owner delivery")
+            retired.append(events[-1] if events else None)
+        if client and name == "GSCAN":
+            raise ValueError("private result reached display")
         if name == "GSCAN":
             seq, mask, complete = (int(item.split("=")[1], 0) for item in rest.split())
             if not seq or (mask, complete) != (1, 1):
@@ -185,7 +191,7 @@ def check_power(raw, expected, *, stream=False):
         reset = ("GREF", (40, 1, 1))
         allowed = [[running, running, final] for final in (running, reset)] if stream else [[reset]]
         if retired not in allowed:
-            raise ValueError("release did not follow tile retirement")
+            raise ValueError("release did not follow retirement")
         refs(41, 1, None)
         refs(32, 1, 0)
         refs(33, None, 0)

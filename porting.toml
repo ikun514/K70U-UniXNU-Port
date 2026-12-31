@@ -216,6 +216,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Sealed PMSG client checks preserve the existing USB GPU1 layout. F46cu still matched all 194 GPU1 records using the shared power parser.",
   "GCLIENT remains outside the 23-tag GPU1 stream. No change to the private CSF firmware or mailbox ABI.",
   "The pinned 24B156 launch plists for com.apple.lsd and com.apple.lsd.system both use /usr/libexec/lsd. A successful exec cannot by itself distinguish sessions.",
   "The separate SystemDataOnly measurement is host-side only. The one-shot experiment retains the original user cache.",
@@ -793,6 +794,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Synthetic sealed PMSG tests cover missing, duplicate, extra, corrupt and inconsistent idle and submitted service evidence.",
   "The lab media worker retains the owner through clean shutdown and keeps unconfirmed work referenced. No change to UFS writes or layout.",
   "At xid 14086 a read-only directory record scan found one LastBuildInfo and no SystemAppState, LastLaunchServicesMap or PreInstallConsentSet plist anywhere in Data. No explicit per-user removal decision established.",
   "Do not repeat the cache move. Identify when the user app paths diverge from the system record and verify a real application activation.",
@@ -1232,6 +1234,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "The service checker accepts ordinary CPU swaps and rejects private scanout records. It does not establish hardware desktop compositing.",
   "The optional offscreen service registers beside the CPU display. Client pixels never feed scanout or GPIXEL.",
   "Offscreen queue cancellation does not signal display retirement. The single-command worker must independently establish quiescence.",
   "The over command adapter accepts no display memory descriptors. The caller must still enforce connection ownership and hold a worker reference through shutdown.",
@@ -1623,6 +1626,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "Separate the zero-request service baseline from a submitted command. Require a checked owner result between reset and runtime idle, the paired fence, all 24 rows and guards, and independent client stdout. The latter path is synthetic only.",
   "Opt-in RothkoOverService shares the GPUEB worker for one owner-bound two-plane job. Host model passed lifetime and foreground checks. Pending arm64e link, service publication and an authorized client round trip.",
   "F46cu verified batch invalidation. Measured median flush plus validation fell from 187 to 50 us across two three-swap samples. No general frame-rate claim.",
   "OverQueue holds one connection reference through completion or confirmed shutdown. Host tests include timeout followed by late drain, connection close and 256 threaded publish, close and stop iterations.",
@@ -1857,6 +1861,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The host checker consumes the standalone client output alongside PMSG from one boot. Keep raw captures outside the repository.",
   "Stage the offscreen queue headers and IOKit service only for lab GPU client builds. No client executable is packaged by this switch.",
   "The lookup patch follows 0056 without changing the app view or requiring a new cache move. Synthetic replay and C path classification pass.",
   "Use --app-paths after a second boot to check persistence against the paired system cache and SpringBoard layout.",
@@ -2228,6 +2233,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Decode GCLIENT monotonic microsecond tickets. Reject missing, duplicate or out-of-order phases and any private tile or pixel event. A prior F46cu stream correctly failed the idle check.",
   "Decode five bounded GCLIENT steps in PMSG. Service publication, staging, row masks, delivery and cutoff are distinct from client validation.",
   "APPLOOK 17..24 records namei intent for matching absolute cache paths only. Correlate with successful exec by PID until exit. Missing or successful lookups are not evidence of a completed mutation.",
   "Eleven varstore tests pass, including duplicate, mismatched, aliased and short SystemDataOnly caches.",
