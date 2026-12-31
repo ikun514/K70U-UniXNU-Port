@@ -4,12 +4,16 @@ import json
 import re
 import stat
 
+import boot_trace
 from check_staged_apps import check
 
 
 def stacks(raw):
     active, found = {}, {}
-    for line in check(raw, migration=True, services=True).splitlines():
+    # The app view excludes the migration request. Validate its own mount
+    # sequence and service control instead of requiring APPMIG on every boot.
+    view = any(row.startswith("APPVIEW ") for row in boot_trace.decode(raw))
+    for line in check(raw, migration=not view, services=True, view=view).splitlines():
         if "service=Preferences" not in line:
             continue
         tag, *parts = line.split()

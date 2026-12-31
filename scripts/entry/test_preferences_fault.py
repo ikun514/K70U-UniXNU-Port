@@ -33,6 +33,13 @@ def volume(*reports):
 
 
 class Preferences(unittest.TestCase):
+    def test_view_boot(self):
+        before = [("APPVIEW", 5, 0, 0)]
+        records = [("APPLIVE", 127, 0, 0)] + events()[3:]
+        self.assertEqual(stacks(capture(records, before=before)), {317: [100, 104, 108]})
+        with self.assertRaises(ValueError):
+            stacks(capture(records + [("APPMIG", 3, 0, 0)], before=before))
+
     def test_full_correlation(self):
         stale = report()
         stale["threads"][0]["frames"][2]["imageOffset"] = 4

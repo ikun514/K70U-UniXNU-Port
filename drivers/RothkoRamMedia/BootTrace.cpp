@@ -475,7 +475,8 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "APPFAULT") || same(kind, "APPATTR") || same(kind, "APPTRAP") || same(kind, "APPESR") ||
                same(kind, "APPSTACK") || same(kind, "APPFRAME")) {
         static unsigned traps;
-        if (next(traps) > 64) return 0;
+        // Four full traps already require 76 records, before other roles.
+        if (next(traps) > 128) return 0;
     } else if (same(kind, "IOPATH") || same(kind, "IOCHILD") || same(kind, "IOPROP")) {
         static unsigned discovery[3];
         if (a < 1 || a > 3 || !b || next(discovery[a - 1]) > 96) return 0;

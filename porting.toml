@@ -213,6 +213,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The two application boot modes have separate admission checks for matching Preferences reports. Both require the same sealed F44 trace and SpringBoard control.",
   "The APFS seed validator reuses the existing host-side Data checksum implementation. Runtime media limits and firmware interfaces are unchanged.",
   "No CSF program changes. GWORK times the observed completion and validation on the host CPU using the existing MCU bus clock.",
   "The app-view trace checker requires APPVIEW before VARMNT and APPLIVE after it. It rejects mixed Data copy or migration records without changing the firmware ABI.",
@@ -780,6 +781,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The shared bounded application trap quota is now 128. Four repeated 16-frame trap stacks and an earlier short stack survived the host replay. Synthetic full trace 342564 bytes, low log 41260 bytes.",
   "Require valid APFS Fletcher checksums and the exact APSB volume UUID field at offset 240. Confirmed both on the lab Data superblock at xid 13341. Temporary seed tests reject a valid checksum with UUID in another field.",
   "Host panel tests reject wrapped primary, secondary, source and length ranges before comparing the differential history. A refused swap still invalidates history. Both plane counts for lossless BGRA are rejected by test_mobile.py.",
   "The MCU records at most three numeric GWORK events before confirming a dispatched crop. No user pixels or surface addresses are recorded.",
@@ -1801,6 +1803,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The Preferences fault analysis accepts app-view images with complete mount evidence and no migration request, as well as the previous Data migration images.",
   "Reject out-of-profile volatile capacities before invoking file creation or mkapfs. Large sparse seed_pages verification remains independent.",
   "The surface checker continues to read pre-GWORK streams. --work requires the three timing observations on new images.",
   "Offline --view verification requires the sealed F44 trace, reopened Data and separate lower and upper executables. LS path counts are host diagnostics only.",
@@ -2164,6 +2167,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Four Preferences report tests pass, including the validated read-only app view and a rejected mixed-mode trace. The trap quota remains shared and bounded.",
   "Four test_stage cases pass on Windows, including corruption in either APFS header. The opt-in Linux mkapfs case was skipped for this change.",
   "Reject missing, duplicate or out-of-order per-swap timing records within a timed stream. Timing and blend results share the USB and pmsg comparison.",
   "Seven staged-app and nine VarStore host tests cover mode exclusion, timing order, all seven path bits, LS identifier-only false positives, short reads and duplicate caches. Cache strings alone cannot prove registration.",

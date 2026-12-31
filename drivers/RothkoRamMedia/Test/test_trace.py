@@ -339,6 +339,13 @@ int main() {
     rothkoTrace35("APPESR", 29, 1, 0xf2000001);
     rothkoTrace35("APPSTACK", 29, 1, 0);
     rothkoTrace35("APPFRAME", 29, 0, 0x190000120);
+    for (unsigned pid=301; pid<=304; ++pid) {
+        rothkoTrace35("APPTRAP", pid, 0x190000120, 0x191112220);
+        rothkoTrace35("APPESR", pid, 23, 0xf2000001);
+        rothkoTrace35("APPSTACK", pid, 16, 0);
+        for (unsigned i=0; i<16; ++i)
+            rothkoTrace35("APPFRAME", pid, i, 0x190000120 + i*4);
+    }
     rothkoTrace35("REGISTRY", 731, 36, 0x6080);
     rothkoTrace35("SERVICES", 731, 65534, 24576);
     rothkoTrace35("CPUS", 0, 0, 1);
@@ -798,6 +805,9 @@ def run(compiler):
         assert "APPESR pid=29 role=SpringBoard esr=0xf2000001" in lines
         assert "APPSTACK pid=29 frames=1 error=0" in lines
         assert "APPFRAME pid=29 index=0 pc=0x190000120" in lines
+        for pid in range(301, 305):
+            assert [s for s in lines if s.startswith(f"APPFRAME pid={pid} ")] == [
+                f"APPFRAME pid={pid} index={i} pc={0x190000120+i*4:#x}" for i in range(16)]
         assert sum(line.startswith("IOMETHOD ") for line in lines) == 48
         assert "MSLIMIT width=8192 height=8192 row_bytes=32768" in lines
         assert [s for s in lines if s.startswith("MRENDER ")] == [
