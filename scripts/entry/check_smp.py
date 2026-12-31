@@ -37,7 +37,34 @@ def check_core_samples(rows, count):
               f"cycle_counter={row['cc_enabled']} sample_mhz={row['sample_mhz']}")
 
 
-def verify(data, count, core_sample=False):
+def check_timed_vote(lines):
+    """Require the timed CPU4-6 request and CPU4 restore readback, not a PMU rate."""
+    tags = ["CPUVOTE", "VOTELVT", "VOTERAW"]
+    records = [line.split() for line in lines if line.partition(" ")[0] in tags]
+    require([r[0] for r in records] == tags * 3, "incomplete or reordered vote observations")
+    values = [{k: int(v, 0) for k, v in (field.split("=") for field in r[1:])}
+              for r in records]
+    votes, sensors, ranges = (values[i::3] for i in range(3))
+    require([v["phase"] for v in votes] == [0, 1, 9],
+            "expected admission and timed exit, check CPUVOTE and VOTELVT for early stop")
+    require(all(v["mode"] == 3 for v in votes) and [v["vote4"] for v in votes] == [27, 39, 27],
+            "unexpected FDVFS mode, request or restore")
+    start, begin, end = [r["worker_ms"] for r in sensors]
+    require(3000 <= start < begin < 155000 <= end and
+            149000 <= end - begin <= 151000, "vote outside the 150 s trial")
+    require(all(v["fault"] == 0 for v in sensors), "unresolved sensor fault")
+    for row in ranges:
+        require(15000 <= row["min_count"] <= row["max_count"] <= 18000,
+                "LVTS samples outside the admitted band")
+    for rows, key in ((sensors, "retries"), (ranges, "grace_samples"), (ranges, "max_count")):
+        require(rows[0][key] <= rows[1][key] <= rows[2][key], f"decreasing {key}")
+    require(ranges[0]["min_count"] >= ranges[1]["min_count"] >= ranges[2]["min_count"],
+            "increasing LVTS low watermark")
+    return (f"CPU4 vote 27 -> 39 -> 27, worker interval {(end-begin)/1000:.3f} s, "
+            f"LVTS counts {ranges[-1]['min_count']}..{ranges[-1]['max_count']}")
+
+
+def verify(data, count, core_sample=False, timed_vote=False):
     require(len(START.findall(data)) == 1, "expected a single boot")
     lines = list(decode(data))
     require(lines[0] == "RESET remaining=5 crc=ok trailing=0", "incomplete first-try evidence")
@@ -55,6 +82,9 @@ def verify(data, count, core_sample=False):
             "expected a matching 80, 120, 240 or 300 s trial")
     span = (int(window[1]["us32"]) - int(window[0]["us32"])) & 0xffffffff
     require(span >= seconds * 1000000, "short window")
+    if timed_vote:
+        require(count == 8 and seconds == 120, "expected the 120 s eight-core trial")
+        print(check_timed_vote(lines))
     summaries = events("CPUS")
     require(len(summaries) >= 2, "insufficient snapshots")
     full = (1 << count) - 1
@@ -110,8 +140,10 @@ if __name__ == "__main__":
     cli.add_argument("--cpus", required=True, type=int, choices=(2, 4, 8))
     cli.add_argument("--core-sample", action="store_true",
                      help="require one PAC round trip per CPU and report optional rate samples")
+    cli.add_argument("--timed-vote", action="store_true",
+                     help="require F46bx 39-vote admission, full timed interval and CPU4 restoration")
     args = cli.parse_args()
     try:
-        verify(args.pmsg.read_bytes(), args.cpus, args.core_sample)
+        verify(args.pmsg.read_bytes(), args.cpus, args.core_sample, args.timed_vote)
     except (ValueError, KeyError) as exc:
         cli.error(str(exc))

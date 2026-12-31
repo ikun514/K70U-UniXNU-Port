@@ -2,7 +2,7 @@
 import unittest
 
 from boot_trace import decode
-from check_smp import check_core_samples
+from check_smp import check_core_samples, check_timed_vote
 from window_summary import summary
 
 
@@ -26,6 +26,26 @@ class ServiceSummary(unittest.TestCase):
         for i, pulse, ink in [(1, 3, 0), (2, 3, 4), (3, 3, 2), (4, 5, 2), (6, 3, 2)]:
             raw += f"[S]MCOMMIT: {i*20000:#x} {i:#x} {ink:#x} {pulse:#x}\n".encode()
         self.assertIn("Nonblack BUSY cycles samples=1 median_ms=20.000", list(summary(raw)))
+
+    def test_timed_vote(self):
+        lines = []
+        for i, (phase, vote, t) in enumerate(((0, 27, 3000), (1, 39, 5006), (9, 27, 155004))):
+            lines += [f"CPUVOTE phase={phase} mode=3 vote4={vote}",
+                      f"VOTELVT worker_ms={t} retries={i} fault=0",
+                      f"VOTERAW min_count={16000-i} max_count=16823 grace_samples={i}"]
+        self.assertIn("149.998 s", check_timed_vote(lines))
+        for idx, before, after in ((6, "phase=9", "phase=4"), (6, "vote4=27", "vote4=39"),
+                                   (3, "mode=3", "mode=1"), (3, "vote4=39", "vote4=47"),
+                                   (7, "155004", "154999"), (4, "5006", "6100"),
+                                   (7, "fault=0", "fault=1"), (7, "retries=2", "retries=0"),
+                                   (8, "15998", "14999"), (8, "15998", "16001")):
+            bad = lines.copy()
+            bad[idx] = bad[idx].replace(before, after)
+            with self.subTest(idx=idx, before=before), self.assertRaises(ValueError):
+                check_timed_vote(bad)
+        for bad in (lines[:-1], lines + lines, lines[::-1]):
+            with self.assertRaises(ValueError):
+                check_timed_vote(bad)
 
     def test_core_sample(self):
         def sample(flags):

@@ -463,7 +463,11 @@ struct GpuStatusBus {
     }
 #endif
 #if defined(ROTHKO_LAB_GPU_HOLD)
-    bool usedMcu() const { return mcuTrial.phase >= RothkoCsf::Interface::waiting; }
+    // An L2 request can time out before the MCU interface is started.
+    // Preserve both references even on that partial bring-up path.
+    bool usedMcu() const {
+        return (mcuSteps & 1) || mcuTrial.phase >= RothkoCsf::Interface::waiting;
+    }
 #endif
     // Single owner: the lab worker, independently of any USB request.
     void start(uint64_t now) {

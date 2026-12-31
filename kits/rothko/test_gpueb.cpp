@@ -159,6 +159,8 @@ static void idleFailure(unsigned test) {
     if (test == 1) bus.ram[0xe6c/4] = 6;
     if (test == 2) bus.ram[0xe78/4] = ~0u;
     if (test == 3) bus.shared[11] = 1;
+    if (test == 4) bus.ram[0xe78/4] = 1;
+    if (test == 5) bus.shared[7] = 0;
     probe.step(bus, meters, 599999);
     if (test == 0) {
         assert(probe.state == Trial::waitIdle);
@@ -170,14 +172,68 @@ static void idleFailure(unsigned test) {
     }
     for (unsigned i = 1; i <= 3; ++i)
         probe.step(bus, meters, 600000 + i*500000);
-    assert(bus.count == 3 && bus.shared[7] == 1 && probe.offResult == ~0u);
+    assert(bus.count == 3 && bus.shared[7] == unsigned(test != 5) && probe.offResult == ~0u);
     if (!test) assert(bus.pending && probe.state == Trial::noReply);
+}
+
+static void inconsistentAcquisition(unsigned test) {
+    using Trial = Rothko::GpuIdTrial;
+    TrialBus bus{};
+    Rothko::BoardMeters meters{};
+    Trial probe{};
+    bus.shared[0xc8/4] = 1;
+    probe.power.phase = G::Phase::completed;
+    probe.power.cookie = 42;
+    const bool active = test >= 2 && test <= 4;
+    bus.shared[7] = bus.count = unsigned(active);
+    assert(probe.power.power(bus, 0, true, active));
+    probe.state = active ? Trial::waitActive : Trial::waitOn;
+    if (test == 0 || test == 2) bus.ram[0xe78/4] = 2;
+    if (test == 1) bus.shared[11] = 1;
+    if (test == 3) bus.shared[7] = 0;
+    if (test == 4) bus.shared[11] = 0;
+    if (test == 5) bus.ram[0xe78/4] = ~0u;
+    probe.step(bus, meters, 10);
+    probe.step(bus, meters, 1000000);
+    assert(probe.state == Trial::badReply && !bus.pending);
+    assert(bus.count == 1 + unsigned(active));
+}
+
+static void releaseFailure(unsigned test) {
+    using Trial = Rothko::GpuIdTrial;
+    TrialBus bus{};
+    Rothko::BoardMeters meters{};
+    Trial probe{};
+    bus.shared[0xc8/4] = 1;
+    bus.shared[7] = 1;
+    bus.count = 3;
+    probe.state = Trial::release;
+    probe.activeResult = 1;
+    probe.idleResult = 0;
+    probe.power.phase = G::Phase::completed;
+    probe.power.cookie = 42;
+    probe.step(bus, meters, 499999);
+    assert(probe.state == Trial::release && !bus.pending);
+    if (test == 0) bus.shared[7] = 2;
+    if (test == 1) bus.shared[11] = 1;
+    probe.step(bus, meters, 500000);
+    if (test < 2) {
+        assert(!bus.pending && bus.count == 3);
+    } else {
+        assert(probe.state == Trial::waitOff && bus.pending && bus.count == 4);
+        if (test == 2) bus.ram[0xe78/4] = 1;
+        if (test == 3) bus.shared[11] = 1;
+        probe.step(bus, meters, 500001);
+    }
+    assert(probe.state == Trial::badReply);
 }
 #endif
 
 int main() {
 #if defined(ROTHKO_LAB_MCU)
-    for (unsigned i = 0; i < 4; ++i) idleFailure(i);
+    for (unsigned i = 0; i < 6; ++i) inconsistentAcquisition(i);
+    for (unsigned i = 0; i < 6; ++i) idleFailure(i);
+    for (unsigned i = 0; i < 4; ++i) releaseFailure(i);
 #endif
     trial(false, false);
     trial(false, true);

@@ -92,7 +92,7 @@ struct GpuIdTrial {
         if ((state >= finished && state <= badReply) || state == held) return;
         if (state == idle) {
             if (bus.exchange.phase != Phase::completed || bus.exchange.result ||
-                !bus.ready() || bus.shared[0x1c/4] || bus.shared[0xc4/4] != 1 ||
+                !bus.ready() || bus.shared[0x1c/4] || bus.shared[0x2c/4] || bus.shared[0xc4/4] != 1 ||
                 bus.shared[0xd0/4] != 0x7700bb || !meters.gpuPath(path) || path[0] != 0x3312) {
                 state = refused;
                 return;
@@ -109,12 +109,18 @@ struct GpuIdTrial {
             since = now;
             if (state == waitOff) {
                 offResult = power.result;
-                state = ok && !bus.shared[0x1c/4] ? finished : badReply;
+                state = ok && !offResult && !bus.shared[0x1c/4] && !bus.shared[0x2c/4] ?
+                        finished : badReply;
                 return;
             }
             if (state == waitIdle) {
                 idleResult = power.result;
-                if (!ok || bus.shared[0x2c/4]) { state = badReply; return; }
+                // F46at/av returned zero on the last IDLE. A positive count
+                // contradicts a zero active count in the status page.
+                if (!ok || idleResult || bus.shared[0x1c/4] != 1 || bus.shared[0x2c/4]) {
+                    state = badReply;
+                    return;
+                }
                 state = release;
 #if defined(ROTHKO_LAB_MCU)
                 // Make the IDLE acknowledgement observable before POWER_OFF.
@@ -122,25 +128,24 @@ struct GpuIdTrial {
 #endif
             } else if (state == waitActive) {
                 activeResult = power.result;
-                if (phase != Phase::completed) { state = badReply; return; }
-                if (ok && bus.shared[0x2c/4] == 1) state = sample;
-                else state = (ok || bus.shared[0x2c/4]) ? deactivate : release;
+                if (phase != Phase::completed || bus.shared[0x1c/4] != 1) {
+                    state = badReply;
+                    return;
+                }
+                if (activeResult == 1 && bus.shared[0x2c/4] == 1) state = sample;
+                else if (!ok && !bus.shared[0x2c/4]) state = release;
+                else { state = badReply; return; }
             } else {
                 onResult = power.result;
-                if (!ok) {
-                    if (phase != Phase::completed || bus.shared[0x1c/4] != 1) {
-                        state = badReply;
-                        return;
-                    }
-                    state = release;
-                } else {
-                    if (bus.shared[0xc8/4] == 1 && bus.shared[0x1c/4] == 1 &&
-                        !bus.shared[0x2c/4] && power.power(bus, now, true, true)) {
-                        state = waitActive;
-                        return;
-                    }
-                    state = sample;
+                if (!ok || onResult != 1 || bus.shared[0x1c/4] != 1 || bus.shared[0x2c/4]) {
+                    state = badReply;
+                    return;
                 }
+                if (bus.shared[0xc8/4] == 1 && power.power(bus, now, true, true)) {
+                    state = waitActive;
+                    return;
+                }
+                state = sample;
             }
         }
         if (state == sample) {
@@ -187,6 +192,12 @@ struct GpuIdTrial {
             if (activeResult == 1) settle = 500000;
 #endif
             if (now - since < settle) return;
+            // Recheck after the settling delay. Only release the sole
+            // reference that this single-owner trial can account for.
+            if (!bus.ready() || bus.shared[0x1c/4] != 1 || bus.shared[0x2c/4] != unsigned(active)) {
+                state = badReply;
+                return;
+            }
             if (power.power(bus, now, false, active)) state = active ? waitIdle : waitOff;
             else if (now - since >= settle + 100000) state = noReply;
         }
