@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 
 
 def build(zig, lld, sdk, output, program="icon"):
-    source = {"icon": "icon_context.c", "over": "over_client.c"}[program]
+    source = {"icon": "icon_context.c", "over": "over_client.c", "mali": "mali_csf_smoke.c"}[program]
     if output.exists() or output.resolve().is_relative_to(HERE.parents[2]):
         raise ValueError("choose a new output file outside the device tree")
     with tempfile.TemporaryDirectory() as folder:
@@ -36,5 +36,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("zig", "lld", "sdk", "output"):
         parser.add_argument("--"+arg, type=Path, required=True)
-    parser.add_argument("--program", choices=("icon", "over"), default="icon")
+    parser.add_argument("--program", choices=("icon", "over", "mali"), default="icon")
     build(**vars(parser.parse_args()))

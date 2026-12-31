@@ -1,0 +1,517 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#pragma once
+// XNU IOService + IOUserClient wrapper around the host-verified RothkoMaliCsf
+// Phase-1 C11 core (ABI v1, 4 KiB 48-bit LPAE, fenced KMD, 15-selector dispatch).
+//
+// Sibling service "RothkoMaliCsf" — does NOT override IOAcceleratorES, does NOT
+// bypass launch constraints, and does NOT write to QuartzCore shared cache.
+// Compiled only when ROTHKO_LAB_MALI_CSF is enabled on the kernel build.
+#include <IOKit/IOLib.h>
+#include <IOKit/IOLocks.h>
+#include <IOKit/IOBufferMemoryDescriptor.h>
+#include <IOKit/IOMemoryDescriptor.h>
+#include <IOKit/IOUserClient.h>
+#include <kern/task.h>
+#include <kern/task_ref.h>
+#include "RothkoMaliCsfDispatch.h"
+
+namespace RothkoMaliXnu {
+
+static constexpr uint64_t kMaliPaMask40 = 0x000000FFFFFFF000ULL;
+static constexpr uint64_t kMaliPaLimit  = (1ULL << ROTHKO_MALI_PA_BITS);
+static constexpr uint32_t kMaxTables    = 256U;
+static constexpr uint32_t kCacheLine    = 64U;
+
+struct BoCookie {
+    IOMemoryDescriptor *desc = nullptr;
+    uint64_t bytes = 0ULL;
+    uint32_t flags = 0U;
+    uint8_t prepared = 0U;
+    uint8_t read_only = 0U;
+    uint8_t write_combine = 0U;
+};
+
+struct TableCookie {
+    IOBufferMemoryDescriptor *desc = nullptr;
+    uint64_t pa = 0ULL;
+    uint64_t *cpu = nullptr;
+    uint8_t in_use = 0U;
+};
+
+static inline void clean_range(uintptr_t start, size_t size, uint32_t direction) {
+    if (!start || !size) return;
+    const uintptr_t aligned = start & ~(uintptr_t)(kCacheLine - 1U);
+    const uintptr_t end = (start + size + kCacheLine - 1U) & ~(uintptr_t)(kCacheLine - 1U);
+#if defined(__aarch64__)
+    for (uintptr_t a = aligned; a < end; a += kCacheLine) {
+        if (direction == ROTHKO_MALI_SYNC_TO_DEVICE) {
+            __asm__ volatile("dc cvac, %0" :: "r"(a) : "memory");
+        } else {
+            __asm__ volatile("dc civac, %0" :: "r"(a) : "memory");
+        }
+    }
+    __asm__ volatile("dsb sy" ::: "memory");
+#else
+    (void)aligned; (void)end; (void)direction;
+#endif
+}
+
+static inline uint64_t bo_page_pa_lookup(void *os_cookie, uint64_t off) {
+    auto *b = static_cast<BoCookie *>(os_cookie);
+    if (!b || !b->desc || (off & ROTHKO_MALI_PAGE_MASK) != 0ULL || off >= b->bytes) return 0ULL;
+    IOByteCount seg_len = 0;
+    addr64_t pa = b->desc->getPhysicalSegment(static_cast<IOByteCount>(off), &seg_len, kIOMemoryMapperNone);
+    if (!pa || (pa & ROTHKO_MALI_PAGE_MASK) != 0ULL || seg_len < ROTHKO_MALI_PAGE_SIZE ||
+        pa >= kMaliPaLimit || ROTHKO_MALI_PAGE_SIZE > kMaliPaLimit - pa) {
+        return 0ULL;
+    }
+    return static_cast<uint64_t>(pa);
+}
+
+static inline void release_bo_cookie(BoCookie *b) {
+    if (!b) return;
+    if (b->desc) {
+        if (b->prepared) b->desc->complete();
+        b->desc->release();
+    }
+    IODeleteData(b, BoCookie, 1);
+}
+
+// Optional hardware bridge injected by the GPUEB/CSF platform provider.
+struct HwBridge {
+    void *ctx = nullptr;
+    void (*flush_as_tlb)(void *ctx) = nullptr;
+    int (*enqueue_packet)(void *ctx, uint32_t csg_slot, uint32_t subq_idx,
+                          uint64_t ring_off, uint64_t stream_addr, uint32_t stream_size,
+                          uint64_t fence, uint32_t latest_flush) = nullptr;
+    int (*terminate_csg)(void *ctx, uint32_t csg_slot, uint64_t group_id) = nullptr;
+    uint8_t hw_flags = 0U;
+};
+
+} // namespace RothkoMaliXnu
+
+extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
+
+class RothkoMaliUserClient final : public IOUserClient {
+    OSDeclareDefaultStructors(RothkoMaliUserClient)
+
+    task_t owner_ = nullptr;
+    IOLock *lock_ = nullptr;
+    RothkoMaliClient *kmd_ = nullptr;
+    RothkoLpaeTableMeta *meta_ = nullptr;
+    RothkoMaliXnu::TableCookie *tables_ = nullptr;
+    RothkoMaliXnu::HwBridge bridge_{};
+    bool kmd_ready_ = false;
+    bool kmd_quarantined_ = false;
+
+    static bool permitted(task_t task) {
+        return task && task == current_task() &&
+            clientHasPrivilege(task, kIOClientPrivilegeForeground) == kIOReturnSuccess;
+    }
+
+    static IOReturn to_io_return(int rc) {
+        switch (rc) {
+        case ROTHKO_MALI_OK:             return kIOReturnSuccess;
+        case ROTHKO_MALI_ERR_INVAL:      return kIOReturnBadArgument;
+        case ROTHKO_MALI_ERR_UNALIGNED:  return kIOReturnNotAligned;
+        case ROTHKO_MALI_ERR_RANGE:      return kIOReturnBadArgument;
+        case ROTHKO_MALI_ERR_NOMEM:      return kIOReturnNoMemory;
+        case ROTHKO_MALI_ERR_NOT_FOUND:  return kIOReturnNotFound;
+        case ROTHKO_MALI_ERR_EXISTS:     return kIOReturnBusy;
+        case ROTHKO_MALI_ERR_BUSY:       return kIOReturnBusy;
+        case ROTHKO_MALI_ERR_PERM:       return kIOReturnNotPrivileged;
+        case ROTHKO_MALI_ERR_TIMEOUT:    return kIOReturnTimeout;
+        case ROTHKO_MALI_ERR_FAULT:      return kIOReturnIOError;
+        case ROTHKO_MALI_ERR_CLOSING:    return kIOReturnAborted;
+        case ROTHKO_MALI_ERR_QUARANTINE: return kIOReturnNotReady;
+        default:                         return kIOReturnError;
+        }
+    }
+
+    static uint64_t *lpae_alloc_cb(void *ctx, uint64_t *pa_out) {
+        auto *self = static_cast<RothkoMaliUserClient *>(ctx);
+        int idx = -1;
+        for (uint32_t i = 0; i < RothkoMaliXnu::kMaxTables; ++i) {
+            if (!self->tables_[i].in_use) { idx = static_cast<int>(i); break; }
+        }
+        if (idx < 0) return nullptr;
+        auto *desc = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(
+            kernel_task,
+            static_cast<IOOptionBits>(kIODirectionInOut) | static_cast<IOOptionBits>(kIOMemoryPhysicallyContiguous),
+            ROTHKO_MALI_PAGE_SIZE, RothkoMaliXnu::kMaliPaMask40);
+        if (!desc) return nullptr;
+        if (desc->prepare(kIODirectionInOut) != kIOReturnSuccess) {
+            desc->release();
+            return nullptr;
+        }
+        IOByteCount seg_len = 0;
+        addr64_t pa = desc->getPhysicalSegment(0, &seg_len, kIOMemoryMapperNone);
+        auto *cpu = static_cast<uint64_t *>(desc->getBytesNoCopy());
+        if (!cpu || !pa || (pa & ROTHKO_MALI_PAGE_MASK) != 0ULL || seg_len < ROTHKO_MALI_PAGE_SIZE ||
+            pa >= RothkoMaliXnu::kMaliPaLimit) {
+            desc->complete();
+            desc->release();
+            return nullptr;
+        }
+        self->tables_[idx] = { desc, static_cast<uint64_t>(pa), cpu, 1U };
+        *pa_out = static_cast<uint64_t>(pa);
+        return cpu;
+    }
+
+    static void lpae_free_cb(void *ctx, uint64_t pa, uint64_t *cpu) {
+        auto *self = static_cast<RothkoMaliUserClient *>(ctx);
+        for (uint32_t i = 0; i < RothkoMaliXnu::kMaxTables; ++i) {
+            auto &t = self->tables_[i];
+            if (t.in_use && t.pa == pa && t.cpu == cpu) {
+                if (t.desc) {
+                    t.desc->complete();
+                    t.desc->release();
+                }
+                t = {};
+                return;
+            }
+        }
+    }
+
+    static uint64_t *lpae_pa_to_cpu_cb(void *ctx, uint64_t pa) {
+        auto *self = static_cast<RothkoMaliUserClient *>(ctx);
+        for (uint32_t i = 0; i < RothkoMaliXnu::kMaxTables; ++i) {
+            if (self->tables_[i].in_use && self->tables_[i].pa == pa) return self->tables_[i].cpu;
+        }
+        return nullptr;
+    }
+
+    static void lpae_flush_cb(void *, uint64_t *cpu, size_t bytes) {
+        RothkoMaliXnu::clean_range(reinterpret_cast<uintptr_t>(cpu), bytes, ROTHKO_MALI_SYNC_TO_DEVICE);
+    }
+
+    static void hw_release_bo_cb(void *, void *cookie, uint64_t, uint32_t) {
+        RothkoMaliXnu::release_bo_cookie(static_cast<RothkoMaliXnu::BoCookie *>(cookie));
+    }
+
+    static void hw_flush_tlb_cb(void *ctx) {
+        auto *self = static_cast<RothkoMaliUserClient *>(ctx);
+        if (self->bridge_.flush_as_tlb) self->bridge_.flush_as_tlb(self->bridge_.ctx);
+    }
+
+    static int hw_cache_sync_cb(void *, void *cookie, uint64_t offset, uint64_t size, uint32_t direction) {
+        auto *b = static_cast<RothkoMaliXnu::BoCookie *>(cookie);
+        if (!b || !b->desc || offset > b->bytes || size > b->bytes - offset) return ROTHKO_MALI_ERR_RANGE;
+        if (b->write_combine) {
+#if defined(__aarch64__)
+            __asm__ volatile("dsb oshst" ::: "memory");
+#endif
+            return ROTHKO_MALI_OK;
+        }
+        IOMemoryMap *m = b->desc->createMappingInTask(kernel_task, 0, kIOMapAnywhere, offset, size);
+        if (!m) return ROTHKO_MALI_ERR_NOMEM;
+        RothkoMaliXnu::clean_range(static_cast<uintptr_t>(m->getVirtualAddress()), static_cast<size_t>(size), direction);
+        m->release();
+        return ROTHKO_MALI_OK;
+    }
+
+    static int hw_enqueue_cb(void *ctx, uint32_t csg_slot, uint32_t subq_idx,
+                             uint64_t ring_off, uint64_t stream_addr, uint32_t stream_size,
+                             uint64_t fence, uint32_t latest_flush) {
+        auto *self = static_cast<RothkoMaliUserClient *>(ctx);
+        if (!self->bridge_.enqueue_packet) return ROTHKO_MALI_ERR_PERM;
+        return self->bridge_.enqueue_packet(self->bridge_.ctx, csg_slot, subq_idx,
+                                            ring_off, stream_addr, stream_size, fence, latest_flush);
+    }
+
+    static int hw_terminate_cb(void *ctx, uint32_t csg_slot, uint64_t group_id) {
+        auto *self = static_cast<RothkoMaliUserClient *>(ctx);
+        if (!self->bridge_.terminate_csg) return 0;
+        return self->bridge_.terminate_csg(self->bridge_.ctx, csg_slot, group_id);
+    }
+
+    static int alloc_bo_cb(void *, uint64_t bytes, uint32_t flags, uint32_t,
+                           uint64_t *pa_base_out, void **os_cookie_out,
+                           uint64_t (**page_pa_cb_out)(void *, uint64_t)) {
+        IOOptionBits opts = kIODirectionInOut;
+        if (flags & ROTHKO_MALI_BO_FLAG_CONTIGUOUS) opts |= kIOMemoryPhysicallyContiguous;
+        auto *desc = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(
+            kernel_task, opts, static_cast<mach_vm_size_t>(bytes), RothkoMaliXnu::kMaliPaMask40);
+        if (!desc) return ROTHKO_MALI_ERR_NOMEM;
+        if (desc->prepare(kIODirectionInOut) != kIOReturnSuccess) {
+            desc->release();
+            return ROTHKO_MALI_ERR_NOMEM;
+        }
+        for (uint64_t off = 0; off < bytes; off += ROTHKO_MALI_PAGE_SIZE) {
+            IOByteCount seg_len = 0;
+            addr64_t pa = desc->getPhysicalSegment(static_cast<IOByteCount>(off), &seg_len, kIOMemoryMapperNone);
+            if (!pa || (pa & ROTHKO_MALI_PAGE_MASK) != 0ULL || seg_len < ROTHKO_MALI_PAGE_SIZE ||
+                pa >= RothkoMaliXnu::kMaliPaLimit) {
+                desc->complete();
+                desc->release();
+                return ROTHKO_MALI_ERR_RANGE;
+            }
+        }
+        void *cpu = desc->getBytesNoCopy();
+        if (cpu) {
+            bzero(cpu, static_cast<size_t>(bytes));
+            RothkoMaliXnu::clean_range(reinterpret_cast<uintptr_t>(cpu), static_cast<size_t>(bytes),
+                                       ROTHKO_MALI_SYNC_TO_DEVICE);
+        }
+        auto *cookie = IONewData(RothkoMaliXnu::BoCookie, 1);
+        if (!cookie) { desc->complete(); desc->release(); return ROTHKO_MALI_ERR_NOMEM; }
+        *cookie = { desc, bytes, flags, 1U, 0U,
+                    static_cast<uint8_t>((flags & ROTHKO_MALI_BO_FLAG_WRITE_COMBINE) ? 1U : 0U) };
+        *pa_base_out = 0ULL;
+        *os_cookie_out = cookie;
+        *page_pa_cb_out = RothkoMaliXnu::bo_page_pa_lookup;
+        return ROTHKO_MALI_OK;
+    }
+
+    static int import_bo_cb(void *ctx, uint64_t user_va, uint64_t bytes, uint32_t flags,
+                            uint64_t *pa_base_out, void **os_cookie_out,
+                            uint64_t (**page_pa_cb_out)(void *, uint64_t)) {
+        auto *self = static_cast<RothkoMaliUserClient *>(ctx);
+        if (!self->owner_ || self->owner_ != current_task()) return ROTHKO_MALI_ERR_PERM;
+        uint8_t ro = 0U;
+        IOMemoryDescriptor *desc = IOMemoryDescriptor::withAddressRange(
+            static_cast<mach_vm_address_t>(user_va), static_cast<mach_vm_size_t>(bytes),
+            kIODirectionInOut, self->owner_);
+        if (!desc) return ROTHKO_MALI_ERR_NOMEM;
+        if (desc->prepare(kIODirectionInOut) != kIOReturnSuccess) {
+            desc->release();
+            desc = IOMemoryDescriptor::withAddressRange(
+                static_cast<mach_vm_address_t>(user_va), static_cast<mach_vm_size_t>(bytes),
+                kIODirectionOut, self->owner_);
+            if (!desc) return ROTHKO_MALI_ERR_NOMEM;
+            if (desc->prepare(kIODirectionOut) != kIOReturnSuccess) {
+                desc->release();
+                return ROTHKO_MALI_ERR_PERM;
+            }
+            ro = 1U;
+        }
+        for (uint64_t off = 0; off < bytes; off += ROTHKO_MALI_PAGE_SIZE) {
+            IOByteCount seg_len = 0;
+            addr64_t pa = desc->getPhysicalSegment(static_cast<IOByteCount>(off), &seg_len, kIOMemoryMapperNone);
+            if (!pa || (pa & ROTHKO_MALI_PAGE_MASK) != 0ULL || seg_len < ROTHKO_MALI_PAGE_SIZE ||
+                pa >= RothkoMaliXnu::kMaliPaLimit) {
+                desc->complete();
+                desc->release();
+                return ROTHKO_MALI_ERR_RANGE;
+            }
+        }
+        auto *cookie = IONewData(RothkoMaliXnu::BoCookie, 1);
+        if (!cookie) { desc->complete(); desc->release(); return ROTHKO_MALI_ERR_NOMEM; }
+        *cookie = { desc, bytes, flags, 1U, ro, 0U };
+        *pa_base_out = 0ULL;
+        *os_cookie_out = cookie;
+        *page_pa_cb_out = RothkoMaliXnu::bo_page_pa_lookup;
+        return ROTHKO_MALI_OK;
+    }
+
+public:
+    bool bind(task_t task, void *security, OSDictionary *properties, RothkoMaliXnu::HwBridge bridge) {
+        if (owner_ || !permitted(task) || !initWithTask(task, security, 0, properties)) return false;
+        lock_ = IOLockAlloc();
+        if (!lock_) return false;
+        kmd_ = IONewData(RothkoMaliClient, 1);
+        meta_ = IONewData(RothkoLpaeTableMeta, RothkoMaliXnu::kMaxTables);
+        tables_ = IONewData(RothkoMaliXnu::TableCookie, RothkoMaliXnu::kMaxTables);
+        if (!kmd_ || !meta_ || !tables_) {
+            if (tables_) { IODeleteData(tables_, RothkoMaliXnu::TableCookie, RothkoMaliXnu::kMaxTables); tables_ = nullptr; }
+            if (meta_) { IODeleteData(meta_, RothkoLpaeTableMeta, RothkoMaliXnu::kMaxTables); meta_ = nullptr; }
+            if (kmd_) { IODeleteData(kmd_, RothkoMaliClient, 1); kmd_ = nullptr; }
+            IOLockFree(lock_);
+            lock_ = nullptr;
+            return false;
+        }
+        bzero(kmd_, sizeof(*kmd_));
+        bzero(meta_, sizeof(*meta_) * RothkoMaliXnu::kMaxTables);
+        bzero(tables_, sizeof(*tables_) * RothkoMaliXnu::kMaxTables);
+        bridge_ = bridge;
+        RothkoMaliHwOps hops = { this, hw_release_bo_cb, hw_flush_tlb_cb, hw_cache_sync_cb, hw_enqueue_cb, hw_terminate_cb };
+        RothkoLpaeOps lops = { this, lpae_alloc_cb, lpae_free_cb, lpae_pa_to_cpu_cb, lpae_flush_cb };
+        if (rothko_mali_init(kmd_, &hops, &lops, meta_, RothkoMaliXnu::kMaxTables, bridge_.hw_flags) != ROTHKO_MALI_OK) {
+            IODeleteData(tables_, RothkoMaliXnu::TableCookie, RothkoMaliXnu::kMaxTables); tables_ = nullptr;
+            IODeleteData(meta_, RothkoLpaeTableMeta, RothkoMaliXnu::kMaxTables); meta_ = nullptr;
+            IODeleteData(kmd_, RothkoMaliClient, 1); kmd_ = nullptr;
+            IOLockFree(lock_);
+            lock_ = nullptr;
+            return false;
+        }
+        task_reference(task);
+        owner_ = task;
+        kmd_ready_ = true;
+        return true;
+    }
+
+    void free() override {
+        if (lock_) {
+            IOLockLock(lock_);
+            if (kmd_ready_ && kmd_) {
+                const int rc = rothko_mali_client_close(kmd_);
+                if (rc == ROTHKO_MALI_OK) {
+                    kmd_ready_ = false;
+                } else {
+                    kmd_quarantined_ = true;
+                }
+            }
+            IOLockUnlock(lock_);
+            IOLockFree(lock_);
+            lock_ = nullptr;
+        }
+        if (!kmd_quarantined_) {
+            if (tables_) { IODeleteData(tables_, RothkoMaliXnu::TableCookie, RothkoMaliXnu::kMaxTables); tables_ = nullptr; }
+            if (meta_) { IODeleteData(meta_, RothkoLpaeTableMeta, RothkoMaliXnu::kMaxTables); meta_ = nullptr; }
+            if (kmd_) { IODeleteData(kmd_, RothkoMaliClient, 1); kmd_ = nullptr; }
+        }
+        if (owner_) {
+            task_deallocate(owner_);
+            owner_ = nullptr;
+        }
+        IOUserClient::free();
+    }
+
+    IOReturn clientClose() override {
+        if (lock_) {
+            IOLockLock(lock_);
+            if (kmd_ready_ && kmd_) {
+                const int rc = rothko_mali_client_close(kmd_);
+                rothkoTrace35("MALICLOSE", static_cast<unsigned long long>(rc < 0 ? -rc : 0),
+                              kmd_->total_submissions, kmd_->total_completions);
+                if (rc == ROTHKO_MALI_OK) kmd_ready_ = false;
+                else kmd_quarantined_ = true;
+            }
+            IOLockUnlock(lock_);
+        }
+        terminate();
+        return kIOReturnSuccess;
+    }
+
+    IOReturn clientMemoryForType(UInt32 type, IOOptionBits *options, IOMemoryDescriptor **memory) override {
+        if (!memory || !options || !type) return kIOReturnBadArgument;
+        *memory = nullptr;
+        if (!lock_ || !permitted(owner_)) return kIOReturnNotPrivileged;
+        IOReturn rc = kIOReturnNotFound;
+        IOLockLock(lock_);
+        if (kmd_ready_ && kmd_) {
+            for (uint32_t i = 0; i < ROTHKO_MALI_MAX_BOS; ++i) {
+                const auto &bo = kmd_->bos[i];
+                if (bo.in_use && !bo.free_requested && bo.cpu_map_token == type && bo.cpu_map_count > 0U) {
+                    auto *cookie = static_cast<RothkoMaliXnu::BoCookie *>(bo.os_cookie);
+                    if (cookie && cookie->desc) {
+                        cookie->desc->retain();
+                        *memory = cookie->desc;
+                        *options = cookie->write_combine ? kIOMapWriteCombineCache : kIOMapDefaultCache;
+                        if (cookie->read_only) *options |= kIOMapReadOnly;
+                        rc = kIOReturnSuccess;
+                    }
+                    break;
+                }
+            }
+        }
+        IOLockUnlock(lock_);
+        return rc;
+    }
+
+    IOReturn externalMethod(uint32_t selector, IOExternalMethodArguments *args,
+                            IOExternalMethodDispatch *, OSObject *, void *) override {
+        if (!args || !lock_) return kIOReturnBadArgument;
+        if (!permitted(owner_)) {
+            args->scalarOutputCount = 0;
+            args->structureOutputSize = 0;
+            args->structureOutputDescriptorSize = 0;
+            return kIOReturnNotPrivileged;
+        }
+        if (args->scalarInputCount || args->scalarOutputCount ||
+            args->structureInputDescriptor || args->structureOutputDescriptor) {
+            return kIOReturnBadArgument;
+        }
+        IOLockLock(lock_);
+        if (!kmd_ready_ || !kmd_) {
+            IOLockUnlock(lock_);
+            return kIOReturnNotOpen;
+        }
+        if (selector == ROTHKO_MALI_METHOD_VM_MAP &&
+            args->structureInput && args->structureInputSize == sizeof(RothkoMaliAbiVmMap)) {
+            RothkoMaliAbiVmMap req{};
+            memcpy(&req, args->structureInput, sizeof(req));
+            if (req.flags & ROTHKO_MALI_VM_FLAG_WRITE) {
+                for (uint32_t i = 0; i < ROTHKO_MALI_MAX_BOS; ++i) {
+                    const auto &bo = kmd_->bos[i];
+                    if (bo.in_use && !bo.free_requested && bo.handle == req.handle) {
+                        auto *cookie = static_cast<RothkoMaliXnu::BoCookie *>(bo.os_cookie);
+                        if (cookie && cookie->read_only) {
+                            IOLockUnlock(lock_);
+                            return kIOReturnNotPrivileged;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        RothkoMaliAllocOps aops = { this, alloc_bo_cb, import_bo_cb };
+        size_t wrote = 0;
+        const int rc = rothko_mali_dispatch(kmd_, &aops, selector,
+                                            args->structureInput, args->structureInputSize,
+                                            args->structureOutput, args->structureOutputSize,
+                                            &wrote);
+        args->structureOutputSize = static_cast<uint32_t>(wrote);
+        IOLockUnlock(lock_);
+        return to_io_return(rc);
+    }
+};
+OSDefineMetaClassAndStructors(RothkoMaliUserClient, IOUserClient)
+
+class RothkoMaliCsfService final : public IOService {
+    OSDeclareDefaultStructors(RothkoMaliCsfService)
+    RothkoMaliXnu::HwBridge bridge_{};
+
+    IOReturn openClient(task_t task, void *security, UInt32 type, OSDictionary *properties,
+                        IOUserClient **out) {
+        if (!out) return kIOReturnBadArgument;
+        *out = nullptr;
+        if (type != 0U && type != 0x4147U) return kIOReturnBadArgument;
+        if (!task || task != current_task() ||
+            IOUserClient::clientHasPrivilege(task, kIOClientPrivilegeForeground) != kIOReturnSuccess) {
+            return kIOReturnNotPrivileged;
+        }
+        auto *client = new RothkoMaliUserClient;
+        if (!client) return kIOReturnNoMemory;
+        if (!client->bind(task, security, properties, bridge_) || !client->attach(this)) {
+            client->release();
+            return kIOReturnError;
+        }
+        if (!client->start(this)) {
+            client->detach(this);
+            client->release();
+            return kIOReturnError;
+        }
+        *out = client;
+        return kIOReturnSuccess;
+    }
+
+public:
+    void setBridge(RothkoMaliXnu::HwBridge b) { bridge_ = b; }
+
+    IOReturn newUserClient(task_t t, void *s, UInt32 type, OSDictionary *p, IOUserClient **out) override {
+        return openClient(t, s, type, p, out);
+    }
+    IOReturn newUserClient(task_t t, void *s, UInt32 type, IOUserClient **out) override {
+        return openClient(t, s, type, nullptr, out);
+    }
+};
+OSDefineMetaClassAndStructors(RothkoMaliCsfService, IOService)
+
+static inline bool rothkoStartMaliCsfService(IOService *provider, RothkoMaliXnu::HwBridge bridge = {}) {
+    bridge.hw_flags |= ROTHKO_MALI_DEV_FLAG_HOST_IMPORT;
+    auto *service = new RothkoMaliCsfService;
+    if (!service) return false;
+    service->setBridge(bridge);
+    bool attached = service->init() && service->attach(provider);
+    if (!attached || !service->start(provider)) {
+        if (attached) service->detach(provider);
+        service->release();
+        rothkoTrace35("MALISVC", 0, 0, 0);
+        return false;
+    }
+    service->registerService();
+    service->release();
+    rothkoTrace35("MALISVC", 1, bridge.hw_flags, ROTHKO_MALI_ABI_VERSION);
+    return true;
+}

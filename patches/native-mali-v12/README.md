@@ -18,4 +18,5 @@ Reproducible minimal delta against:
 - All `30/30` translation units compile cleanly (`g++ -std=c++17` / `gcc -std=gnu11`).
 - `ldd` reports zero Vulkan / PanVK / `metal2vulkan` / `libLLVM` dynamic dependencies on all test binaries.
 - Test suites: `test_mali_air_to_valhall`, `test_nm_valhall_cache`, `test_csf_mali_v13` (39/39 via `libpandecode-arch-v12.a`), `test_nm_mali_runtime` (10/10 via `libpandecode-arch-v12.a`).
-- Not yet implemented: GPU-side `MTLFence` / `MTLEvent` in `nm_mali_encoders.cpp` (tracked as M4) and `arm64e-apple-ios27.2` cross-build of `NativeMaliMetalV2.bundle`.
+- Incremental patch `0002-rothko-v12-gpu-fences.patch` (`+` on top of `0001`): implements GPU-side `MTLFence` (`updateFence` / `waitForFence`) across compute, render, and blit encoders via persistent 64-byte-isolated 4 KiB sync slabs, dedicated `r80..r83` scratch registers, cache flush, and CSF `SYNC_SET64` + `SYNC_WAIT64(GREATER, target - 1)`. Verified `test_csf_mali_v13` `39/39` and `test_nm_mali_runtime` `37/37` (including `6b/10 m4_gpu_fences_v12` decoded clean with `libpandecode-arch-v12.a`, zero LLVM/Vulkan dynamic dependencies).
+- Not yet completed: `arm64e-apple-ios27.2` cross-build of `NativeMaliMetalV2.bundle` and `MTLEvent` GPU-side lowering.

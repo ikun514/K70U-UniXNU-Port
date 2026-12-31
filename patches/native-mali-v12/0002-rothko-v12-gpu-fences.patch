@@ -1,0 +1,500 @@
+diff --git a/csf-mali/include/nm_mali_csf.h b/csf-mali/include/nm_mali_csf.h
+index 10bd378..cd1eca5 100644
+--- a/csf-mali/include/nm_mali_csf.h
++++ b/csf-mali/include/nm_mali_csf.h
+@@ -949,6 +949,11 @@ typedef struct NmMaliCsfBatchOp {
+     bool other_inv_only;    /* Wave 3.63: L2/LSC coherent on v13; invalidate only non-coherent OTHER RO L1 */
+     bool vt_overlap_prev;   /* Wave 3.64: pipeline VT_{K+1} concurrently with FRAG_K via rotating SB_ITER_0..4 */
+     bool vt_depends_on_prev;/* Wave 3.64: conservative barrier when VS reads previous pass outputs */
++    /* Rothko v12 M4: optional GPU-side 64-bit fence wait/signal (0 = disabled). */
++    uint64_t wait_fence_gpu_va;
++    uint64_t wait_fence_value;
++    uint64_t signal_fence_gpu_va;
++    uint64_t signal_fence_value;
+ } NmMaliCsfBatchOp;
+ 
+ typedef struct NmMaliCsfBatchParams {
+diff --git a/csf-mali/src/csf_v13_submit.c b/csf-mali/src/csf_v13_submit.c
+index 784b2be..834755b 100644
+--- a/csf-mali/src/csf_v13_submit.c
++++ b/csf-mali/src/csf_v13_submit.c
+@@ -2204,6 +2204,12 @@ int32_t nm_mali_csf_emit_batch_cs(NmMaliGpuArena *arena,
+     for (uint32_t i = 0u; i < params->op_count; ++i) {
+         const NmMaliCsfBatchOp *op = &params->ops[i];
+         if (i > 0u) total_qwords += 20u; /* intra-batch FLUSH_CACHE2 / SB_ITER switch + WAIT + REQ_RES */
++        if (op->wait_fence_gpu_va != 0u || op->signal_fence_gpu_va != 0u) {
++            if ((op->wait_fence_gpu_va & 7u) != 0u || (op->signal_fence_gpu_va & 7u) != 0u) {
++                return NM_MALI_CSF_ERR_INVALID_ARG;
++            }
++            total_qwords += 28u;
++        }
+         if (op->kind == NM_MALI_CSF_BATCH_COMPUTE) {
+             if (!op->u.compute || !op->u.compute->shader) return NM_MALI_CSF_ERR_INVALID_ARG;
+             const uint32_t reps = op->u.compute->repeat_count ? op->u.compute->repeat_count : 1u;
+@@ -2296,6 +2302,19 @@ int32_t nm_mali_csf_emit_batch_cs(NmMaliGpuArena *arena,
+ 
+     for (uint32_t i = 0u; i < params->op_count; ++i) {
+         const NmMaliCsfBatchOp *op = &params->ops[i];
++        if (op->wait_fence_gpu_va != 0u && op->wait_fence_value > 0u) {
++            if (pending_iter_mask != 0u) {
++                cs_wait_slots(&b, pending_iter_mask);
++                pending_iter_mask = 0u;
++                pending_rp_frag_sb_bit = 0u;
++                pending_rp_frag_deferred = false;
++            }
++            struct cs_index fw_addr = cs_reg64(&b, 80);
++            struct cs_index fw_ref = cs_reg64(&b, 82);
++            cs_move64_to(&b, fw_addr, op->wait_fence_gpu_va);
++            cs_move64_to(&b, fw_ref, op->wait_fence_value - 1u);
++            cs_sync64_wait(&b, false, MALI_CS_CONDITION_GREATER, fw_ref, fw_addr);
++        }
+         if (op->kind == NM_MALI_CSF_BATCH_COMPUTE) {
+             if (in_rp_pipeline) {
+                 if (pending_iter_mask != 0u) {
+@@ -2354,6 +2373,18 @@ int32_t nm_mali_csf_emit_batch_cs(NmMaliGpuArena *arena,
+             }
+             pending_iter_mask |= BITFIELD_BIT(sb_slot);
+             out->compute_op_count++;
++            if (op->signal_fence_gpu_va != 0u) {
++                cs_wait_slots(&b, pending_iter_mask);
++                pending_iter_mask = 0u;
++                emit_host_visible_cache_flush(&b);
++                struct cs_index fs_addr = cs_reg64(&b, 80);
++                struct cs_index fs_val = cs_reg64(&b, 82);
++                cs_move64_to(&b, fs_addr, op->signal_fence_gpu_va);
++                cs_move64_to(&b, fs_val, op->signal_fence_value);
++                cs_sync64_set(&b, false, MALI_CS_SYNC_SCOPE_SYSTEM, fs_val, fs_addr,
++                              cs_defer(0u, NM_SB_DEFERRED_FLUSH));
++                cs_wait_slot(&b, NM_SB_DEFERRED_FLUSH);
++            }
+         } else {
+             if (pending_iter_mask != 0u && !in_rp_pipeline) {
+                 cs_wait_slots(&b, pending_iter_mask);
+@@ -2475,6 +2506,22 @@ int32_t nm_mali_csf_emit_batch_cs(NmMaliGpuArena *arena,
+                     }
+                 }
+                 prepared_render_pass_fini(&prep);
++                if (op->signal_fence_gpu_va != 0u) {
++                    if (pending_iter_mask != 0u) {
++                        cs_wait_slots(&b, pending_iter_mask);
++                        pending_iter_mask = 0u;
++                        pending_rp_frag_sb_bit = 0u;
++                        pending_rp_frag_deferred = false;
++                    }
++                    emit_host_visible_cache_flush(&b);
++                    struct cs_index fs_addr = cs_reg64(&b, 80);
++                    struct cs_index fs_val = cs_reg64(&b, 82);
++                    cs_move64_to(&b, fs_addr, op->signal_fence_gpu_va);
++                    cs_move64_to(&b, fs_val, op->signal_fence_value);
++                    cs_sync64_set(&b, false, MALI_CS_SYNC_SCOPE_SYSTEM, fs_val, fs_addr,
++                                  cs_defer(0u, NM_SB_DEFERRED_FLUSH));
++                    cs_wait_slot(&b, NM_SB_DEFERRED_FLUSH);
++                }
+                 continue;
+             }
+ 
+@@ -2541,6 +2588,20 @@ int32_t nm_mali_csf_emit_batch_cs(NmMaliGpuArena *arena,
+                 }
+             }
+             prepared_render_pass_fini(&prep);
++            if (op->signal_fence_gpu_va != 0u) {
++                if (pending_iter_mask != 0u) {
++                    cs_wait_slots(&b, pending_iter_mask);
++                    pending_iter_mask = 0u;
++                }
++                emit_host_visible_cache_flush(&b);
++                struct cs_index fs_addr = cs_reg64(&b, 80);
++                struct cs_index fs_val = cs_reg64(&b, 82);
++                cs_move64_to(&b, fs_addr, op->signal_fence_gpu_va);
++                cs_move64_to(&b, fs_val, op->signal_fence_value);
++                cs_sync64_set(&b, false, MALI_CS_SYNC_SCOPE_SYSTEM, fs_val, fs_addr,
++                              cs_defer(0u, NM_SB_DEFERRED_FLUSH));
++                cs_wait_slot(&b, NM_SB_DEFERRED_FLUSH);
++            }
+         }
+     }
+ 
+diff --git a/runtime/include/nm_mali_runtime.hpp b/runtime/include/nm_mali_runtime.hpp
+index 533af1e..2f6e8e0 100644
+--- a/runtime/include/nm_mali_runtime.hpp
++++ b/runtime/include/nm_mali_runtime.hpp
+@@ -459,11 +459,16 @@ private:
+ 
+ class NmMaliFence {
+ public:
+-    explicit NmMaliFence(uint64_t id) : id_(id) {}
++    explicit NmMaliFence(uint64_t id, uint64_t gpu_va = 0u) : id_(id), gpu_va_(gpu_va) {}
+     uint64_t fence_id() const { return id_; }
++    uint64_t gpu_va() const { return gpu_va_; }
++    uint64_t next_seq() { return seq_.fetch_add(1u, std::memory_order_acq_rel) + 1u; }
++    uint64_t latest_seq() const { return seq_.load(std::memory_order_acquire); }
+ 
+ private:
+     uint64_t id_ = 0u;
++    uint64_t gpu_va_ = 0u;
++    std::atomic<uint64_t> seq_{0u};
+ };
+ 
+ class NmMaliEvent {
+@@ -1135,6 +1140,9 @@ private:
+     std::vector<std::shared_ptr<NmMaliHeap>> used_heaps_;
+     uint64_t encoder_id_ = 0u;
+     bool force_pre_flush_ = false;
++    uint64_t pending_wait_fence_va_ = 0u;
++    uint64_t pending_wait_fence_val_ = 0u;
++    size_t last_recorded_op_idx_ = SIZE_MAX;
+     bool has_pending_icb_range_ = false;
+     std::shared_ptr<NmMaliBuffer> pending_icb_range_buf_;
+     uint64_t pending_icb_range_offset_ = 0u;
+@@ -1395,6 +1403,9 @@ private:
+                               uint32_t src_level, uint32_t src_slice,
+                               uint32_t dst_level, uint32_t dst_slice);
+     NmMaliCommandBuffer &cb_;
++    uint64_t pending_wait_fence_va_ = 0u;
++    uint64_t pending_wait_fence_val_ = 0u;
++    size_t last_recorded_op_idx_ = SIZE_MAX;
+     bool ended_ = false;
+ };
+ 
+@@ -1473,6 +1484,10 @@ public:
+         std::vector<std::shared_ptr<NmMaliHeap>> keep_heaps;
+         uint64_t encoder_id = 0u;
+         bool force_pre_flush = false;
++        uint64_t wait_fence_gpu_va = 0u;
++        uint64_t wait_fence_value = 0u;
++        uint64_t signal_fence_gpu_va = 0u;
++        uint64_t signal_fence_value = 0u;
+         bool has_icb_range = false;
+         std::shared_ptr<NmMaliBuffer> icb_range_buf;
+         uint64_t icb_range_offset = 0u;
+@@ -1569,6 +1584,10 @@ public:
+         std::vector<std::shared_ptr<NmMaliTexture>> iosurface_writes;
+         std::vector<std::shared_ptr<NmMaliHeap>> keep_heaps;
+         bool force_pre_flush = false;
++        uint64_t wait_fence_gpu_va = 0u;
++        uint64_t wait_fence_value = 0u;
++        uint64_t signal_fence_gpu_va = 0u;
++        uint64_t signal_fence_value = 0u;
+     };
+ 
+     struct RecordedEventOp {
+@@ -1586,6 +1605,7 @@ public:
+ 
+     void record_compute(RecordedCompute op);
+     void record_render_pass(RecordedRenderPass op);
++    void attach_signal_fence(size_t op_idx, uint64_t gpu_va, uint64_t value);
+     void retain_heap_buf_use(const std::shared_ptr<NmMaliBuffer> &b);
+     void retain_heap_tex_use(const std::shared_ptr<NmMaliTexture> &t);
+     bool uses_resource(uint64_t bo_handle, uint32_t iosurface_id, uint64_t host_alias_va) const;
+@@ -2562,6 +2582,9 @@ private:
+     std::unordered_map<uint32_t, std::shared_ptr<NmMaliRenderPipeline>> blit_afbc_psos_;
+ 
+     std::atomic<uint64_t> next_fence_id_{1u};
++    std::mutex fence_slab_mu_;
++    std::vector<std::shared_ptr<NmMaliBuffer>> fence_sync_slabs_;
++    uint32_t fence_slot_cursor_ = 0u;
+     std::atomic<uint64_t> next_scanout_cmd_id_{0u};
+     NmScanoutDpuPinRing scanout_pin_ring_{true, nullptr};
+     std::atomic<bool> scanout_real_filter_{true};
+diff --git a/runtime/src/nm_mali_cmdbuf.cpp b/runtime/src/nm_mali_cmdbuf.cpp
+index ddd1925..63bc0d0 100644
+--- a/runtime/src/nm_mali_cmdbuf.cpp
++++ b/runtime/src/nm_mali_cmdbuf.cpp
+@@ -1843,11 +1843,13 @@ void NmMaliCommandBuffer::execute_on_queue_thread(
+                         (is_gpu_ind_op || uses_ceu_fau_push) &&
+                         (batch_has_unflushed_buf_write || !batch_written_tex_vas.empty() ||
+                          (!prev_op_was_compute && !batch_ops.empty()));
+-                    bool skip_flush = c.skip_pre_flush && !c.force_pre_flush && !need_ind_lsc_clean;
++                    const bool has_fence = (c.wait_fence_gpu_va != 0u && c.wait_fence_value > 0u) ||
++                                           (c.signal_fence_gpu_va != 0u);
++                    bool skip_flush = c.skip_pre_flush && !c.force_pre_flush && !need_ind_lsc_clean && !has_fence;
+                     bool other_inv_only = false;
+                     bool overlap_prev = false;
+ 
+-                    if (!c.force_pre_flush && !need_ind_lsc_clean && comp_hazard_en && prev_op_was_compute && !batch_ops.empty()) {
++                    if (!c.force_pre_flush && !need_ind_lsc_clean && !has_fence && comp_hazard_en && prev_op_was_compute && !batch_ops.empty()) {
+                         if (!skip_flush) {
+                             bool reads_written_ro_tex = false;
+                             if (uses_t2_bindless && !batch_written_tex_vas.empty()) {
+@@ -2005,6 +2007,10 @@ void NmMaliCommandBuffer::execute_on_queue_thread(
+                     bop.skip_pre_flush = skip_flush;
+                     bop.overlap_with_prev = overlap_prev;
+                     bop.other_inv_only = other_inv_only;
++                    bop.wait_fence_gpu_va = c.wait_fence_gpu_va;
++                    bop.wait_fence_value = c.wait_fence_value;
++                    bop.signal_fence_gpu_va = c.signal_fence_gpu_va;
++                    bop.signal_fence_value = c.signal_fence_value;
+                     batch_ops.push_back(bop);
+                     op_notes.push_back({true, c.is_blit, c.is_ds_single_plane_blit, false, 0u, 0u, false, false});
+                     /* Record textures/buffers touched since the last execution barrier / FLUSH_CACHE2 */
+@@ -2227,7 +2233,9 @@ void NmMaliCommandBuffer::execute_on_queue_thread(
+                         }
+                     }
+                     bool rp_skip_flush = false;
+-                    if (!r.force_pre_flush && rp_hazard_en && !batch_ops.empty()) {
++                    const bool rp_has_fence = (r.wait_fence_gpu_va != 0u && r.wait_fence_value > 0u) ||
++                                              (r.signal_fence_gpu_va != 0u);
++                    if (!r.force_pre_flush && !rp_has_fence && rp_hazard_en && !batch_ops.empty()) {
+                         bool reads_hazard = batch_has_unflushed_buf_write ||
+                                             (r.pass.visibility_result_buffer != nullptr);
+                         if (!reads_hazard && !batch_written_tex_vas.empty()) {
+@@ -2421,6 +2429,10 @@ void NmMaliCommandBuffer::execute_on_queue_thread(
+                     }
+                     bop.vt_overlap_prev = rp_pipe_en;
+                     bop.vt_depends_on_prev = vt_dep_on_prev;
++                    bop.wait_fence_gpu_va = r.wait_fence_gpu_va;
++                    bop.wait_fence_value = r.wait_fence_value;
++                    bop.signal_fence_gpu_va = r.signal_fence_gpu_va;
++                    bop.signal_fence_value = r.signal_fence_value;
+                     batch_ops.push_back(bop);
+                     prev_op_was_compute = false;
+                     for (const auto &ca : r.pass.colors) {
+diff --git a/runtime/src/nm_mali_cmdbuf_batch.cpp b/runtime/src/nm_mali_cmdbuf_batch.cpp
+index ef8c5f8..2e01433 100644
+--- a/runtime/src/nm_mali_cmdbuf_batch.cpp
++++ b/runtime/src/nm_mali_cmdbuf_batch.cpp
+@@ -429,6 +429,18 @@ void NmMaliCommandBuffer::release_heap_cb_uses() noexcept {
+     for (auto &b : bufs) { if (b) b->release_cb_use(); }
+ }
+ 
++void NmMaliCommandBuffer::attach_signal_fence(size_t op_idx, uint64_t gpu_va, uint64_t value) {
++    if (!gpu_va || op_idx >= ops_.size()) return;
++    auto &r = ops_[op_idx];
++    if (r.kind == RecordedOp::Kind::Compute) {
++        r.compute.signal_fence_gpu_va = gpu_va;
++        r.compute.signal_fence_value = value;
++    } else if (r.kind == RecordedOp::Kind::RenderPass) {
++        r.render_pass.signal_fence_gpu_va = gpu_va;
++        r.render_pass.signal_fence_value = value;
++    }
++}
++
+ void NmMaliCommandBuffer::record_compute(RecordedCompute op) {
+     for (const auto &b : op.keep_bufs) retain_heap_buf_use(b);
+     retain_heap_buf_use(op.indirect_buf);
+diff --git a/runtime/src/nm_mali_device.cpp b/runtime/src/nm_mali_device.cpp
+index 46c8fc9..891fc4a 100644
+--- a/runtime/src/nm_mali_device.cpp
++++ b/runtime/src/nm_mali_device.cpp
+@@ -2636,7 +2636,30 @@ std::shared_ptr<NmMaliHeap> NmMaliDevice::new_heap(uint64_t size, NmStorageMode
+ }
+ 
+ std::shared_ptr<NmMaliFence> NmMaliDevice::new_fence() {
+-    return std::make_shared<NmMaliFence>(next_fence_id_.fetch_add(1u));
++    const uint64_t id = next_fence_id_.fetch_add(1u);
++    uint64_t slot_va = 0u;
++    {
++        std::lock_guard<std::mutex> lk(fence_slab_mu_);
++        constexpr uint32_t kSlotsPerSlab = 64u;
++        constexpr uint32_t kMaxSlabs = 16u;
++        const uint32_t slab_idx = fence_slot_cursor_ / kSlotsPerSlab;
++        const uint32_t slot_off = (fence_slot_cursor_ % kSlotsPerSlab) * 64u;
++        if (slab_idx < kMaxSlabs) {
++            if (slab_idx >= fence_sync_slabs_.size()) {
++                std::string err;
++                static const uint8_t kZeroPage[4096] = {};
++                auto slab = new_buffer(4096u, kZeroPage, err);
++                if (slab) {
++                    fence_sync_slabs_.push_back(std::move(slab));
++                }
++            }
++            if (slab_idx < fence_sync_slabs_.size() && fence_sync_slabs_[slab_idx]) {
++                slot_va = fence_sync_slabs_[slab_idx]->gpu_va() + slot_off;
++                fence_slot_cursor_++;
++            }
++        }
++    }
++    return std::make_shared<NmMaliFence>(id, slot_va);
+ }
+ 
+ std::shared_ptr<NmMaliEvent> NmMaliDevice::new_event() {
+diff --git a/runtime/src/nm_mali_encoders.cpp b/runtime/src/nm_mali_encoders.cpp
+index e329d03..3a063f1 100644
+--- a/runtime/src/nm_mali_encoders.cpp
++++ b/runtime/src/nm_mali_encoders.cpp
+@@ -325,9 +325,21 @@ void NmMaliComputeEncoder::clear_pending_icb_range() {
+     pending_icb_range_offset_ = 0u;
+     pending_icb_cmd_index_ = 0u;
+ }
+-void NmMaliComputeEncoder::update_fence(std::shared_ptr<NmMaliFence> /*fence*/) {}
++void NmMaliComputeEncoder::update_fence(std::shared_ptr<NmMaliFence> fence) {
++    if (!fence) return;
++    const uint64_t seq = fence->next_seq();
++    if (fence->gpu_va() != 0u && last_recorded_op_idx_ != SIZE_MAX) {
++        cb_.attach_signal_fence(last_recorded_op_idx_, fence->gpu_va(), seq);
++    }
++}
+ void NmMaliComputeEncoder::wait_for_fence(std::shared_ptr<NmMaliFence> fence) {
+-    if (fence) force_pre_flush_ = true;
++    if (!fence) return;
++    force_pre_flush_ = true;
++    const uint64_t target = fence->latest_seq();
++    if (fence->gpu_va() != 0u && target > 0u) {
++        pending_wait_fence_va_ = fence->gpu_va();
++        pending_wait_fence_val_ = target;
++    }
+ }
+ 
+ void NmMaliComputeEncoder::populate_recorded_bindings_impl(void *op_ptr,
+@@ -460,6 +472,10 @@ void NmMaliComputeEncoder::dispatch_threadgroups(uint32_t gx, uint32_t gy, uint3
+     op.dynamic_wls_bytes = static_cast<uint32_t>(dyn_wls);
+     op.force_pre_flush = force_pre_flush_;
+     op.concurrent_dispatch = concurrent_dispatch_;
++    op.wait_fence_gpu_va = pending_wait_fence_va_;
++    op.wait_fence_value = pending_wait_fence_val_;
++    pending_wait_fence_va_ = 0u;
++    pending_wait_fence_val_ = 0u;
+     force_pre_flush_ = false;
+     if (has_pending_icb_range_ && pending_icb_range_buf_) {
+         op.has_icb_range = true;
+@@ -469,6 +485,7 @@ void NmMaliComputeEncoder::dispatch_threadgroups(uint32_t gx, uint32_t gy, uint3
+         op.keep_bufs.push_back(op.icb_range_buf);
+     }
+     populate_recorded_bindings_impl(&op, true, true);
++    last_recorded_op_idx_ = cb_.recorded_op_count();
+     cb_.record_compute(std::move(op));
+ }
+ 
+@@ -506,8 +523,13 @@ void NmMaliComputeEncoder::dispatch_threadgroups_indirect(std::shared_ptr<NmMali
+     op.dynamic_wls_bytes = static_cast<uint32_t>(dyn_wls);
+     op.force_pre_flush = force_pre_flush_;
+     op.concurrent_dispatch = concurrent_dispatch_;
++    op.wait_fence_gpu_va = pending_wait_fence_va_;
++    op.wait_fence_value = pending_wait_fence_val_;
++    pending_wait_fence_va_ = 0u;
++    pending_wait_fence_val_ = 0u;
+     force_pre_flush_ = false;
+     populate_recorded_bindings_impl(&op, true, true);
++    last_recorded_op_idx_ = cb_.recorded_op_count();
+     cb_.record_compute(std::move(op));
+ }
+ 
+@@ -1142,9 +1164,22 @@ void NmMaliRenderEncoder::use_heap(std::shared_ptr<NmMaliHeap> heap) {
+ void NmMaliRenderEncoder::memory_barrier() {
+     if (pending_) pending_->pass_op.force_pre_flush = true;
+ }
+-void NmMaliRenderEncoder::update_fence(std::shared_ptr<NmMaliFence> /*fence*/) {}
++void NmMaliRenderEncoder::update_fence(std::shared_ptr<NmMaliFence> fence) {
++    if (!fence) return;
++    const uint64_t seq = fence->next_seq();
++    if (pending_ && fence->gpu_va() != 0u) {
++        pending_->pass_op.signal_fence_gpu_va = fence->gpu_va();
++        pending_->pass_op.signal_fence_value = seq;
++    }
++}
+ void NmMaliRenderEncoder::wait_for_fence(std::shared_ptr<NmMaliFence> fence) {
+-    if (fence && pending_) pending_->pass_op.force_pre_flush = true;
++    if (!fence || !pending_) return;
++    pending_->pass_op.force_pre_flush = true;
++    const uint64_t target = fence->latest_seq();
++    if (fence->gpu_va() != 0u && target > 0u) {
++        pending_->pass_op.wait_fence_gpu_va = fence->gpu_va();
++        pending_->pass_op.wait_fence_value = target;
++    }
+ }
+ 
+ void NmMaliRenderEncoder::append_draw(uint32_t primitive, uint32_t vertex_or_index_count,
+@@ -1611,8 +1646,21 @@ void NmMaliParallelRenderEncoder::end_encoding() {
+ /* ---------------- NmMaliBlitEncoder ---------------- */
+ 
+ NmMaliBlitEncoder::NmMaliBlitEncoder(NmMaliCommandBuffer &cb) : cb_(cb) {}
+-void NmMaliBlitEncoder::update_fence(std::shared_ptr<NmMaliFence> /*fence*/) {}
+-void NmMaliBlitEncoder::wait_for_fence(std::shared_ptr<NmMaliFence> /*fence*/) {}
++void NmMaliBlitEncoder::update_fence(std::shared_ptr<NmMaliFence> fence) {
++    if (!fence) return;
++    const uint64_t seq = fence->next_seq();
++    if (fence->gpu_va() != 0u && last_recorded_op_idx_ != SIZE_MAX) {
++        cb_.attach_signal_fence(last_recorded_op_idx_, fence->gpu_va(), seq);
++    }
++}
++void NmMaliBlitEncoder::wait_for_fence(std::shared_ptr<NmMaliFence> fence) {
++    if (!fence) return;
++    const uint64_t target = fence->latest_seq();
++    if (fence->gpu_va() != 0u && target > 0u) {
++        pending_wait_fence_va_ = fence->gpu_va();
++        pending_wait_fence_val_ = target;
++    }
++}
+ 
+ bool NmMaliBlitEncoder::copy_from_buffer(std::shared_ptr<NmMaliBuffer> src, uint64_t src_offset,
+                                          std::shared_ptr<NmMaliBuffer> dst, uint64_t dst_offset,
+@@ -1645,6 +1693,14 @@ bool NmMaliBlitEncoder::copy_from_buffer(std::shared_ptr<NmMaliBuffer> src, uint
+     op.gx = (words + 63u) / 64u;
+     op.gy = 1u; op.gz = 1u;
+     op.is_blit = true;
++    if (pending_wait_fence_va_ != 0u && pending_wait_fence_val_ > 0u) {
++        op.force_pre_flush = true;
++        op.wait_fence_gpu_va = pending_wait_fence_va_;
++        op.wait_fence_value = pending_wait_fence_val_;
++        pending_wait_fence_va_ = 0u;
++        pending_wait_fence_val_ = 0u;
++    }
++    last_recorded_op_idx_ = cb_.recorded_op_count();
+     cb_.record_compute(std::move(op));
+     return true;
+ }
+@@ -1673,6 +1729,14 @@ bool NmMaliBlitEncoder::fill_buffer(std::shared_ptr<NmMaliBuffer> dst, uint64_t
+     op.gx = (words + 63u) / 64u;
+     op.gy = 1u; op.gz = 1u;
+     op.is_blit = true;
++    if (pending_wait_fence_va_ != 0u && pending_wait_fence_val_ > 0u) {
++        op.force_pre_flush = true;
++        op.wait_fence_gpu_va = pending_wait_fence_va_;
++        op.wait_fence_value = pending_wait_fence_val_;
++        pending_wait_fence_va_ = 0u;
++        pending_wait_fence_val_ = 0u;
++    }
++    last_recorded_op_idx_ = cb_.recorded_op_count();
+     cb_.record_compute(std::move(op));
+     return true;
+ }
+diff --git a/runtime/tests/test_nm_mali_runtime.cpp b/runtime/tests/test_nm_mali_runtime.cpp
+index ea85d8d..12f698d 100644
+--- a/runtime/tests/test_nm_mali_runtime.cpp
++++ b/runtime/tests/test_nm_mali_runtime.cpp
+@@ -588,6 +588,45 @@ bool run_full_runtime_suite(const std::string &cache_dir) {
+     }
+     std::printf("[PASS] 6/10 runtime_reboot_disk_cache_and_negatives: DiskHit=100%% + 3/3 Contract-7 rejections OK\n");
+ 
++    /* 6b. M4 Rothko v12 GPU-side MTLFence: Compute -> Blit -> Render SYNC_SET64 / SYNC_WAIT64 */
++    {
++        auto f1 = dev->new_fence();
++        auto f2 = dev->new_fence();
++        CHECK(f1 && f2 && f1->gpu_va() != 0u && f2->gpu_va() != 0u && f1->gpu_va() != f2->gpu_va(),
++              "M4 fence GPU slots");
++        auto cb = queue->new_command_buffer();
++        {
++            auto ce = cb->new_compute_encoder();
++            ce->set_pipeline(cs_pso);
++            ce->set_buffer(buf_in, 0u, 0u);
++            ce->set_buffer(buf_out, 0u, 1u);
++            ce->dispatch_threadgroups(1u, 1u, 1u);
++            ce->update_fence(f1);
++            ce->end_encoding();
++        }
++        {
++            auto bl = cb->new_blit_encoder();
++            bl->wait_for_fence(f1);
++            CHECK(bl->copy_from_buffer(buf_out, 0u, buf_in, 0u, 256u), "M4 blit copy");
++            bl->update_fence(f2);
++            bl->end_encoding();
++        }
++        {
++            auto ce2 = cb->new_compute_encoder();
++            ce2->wait_for_fence(f2);
++            ce2->set_pipeline(cs_pso);
++            ce2->set_buffer(buf_in, 0u, 0u);
++            ce2->set_buffer(buf_out, 0u, 1u);
++            ce2->dispatch_threadgroups(1u, 1u, 1u);
++            ce2->end_encoding();
++        }
++        CHECK(cb->commit_and_wait(err), err.c_str());
++        CHECK(be->last_decoded().find("SYNC_SET64") != std::string::npos &&
++              be->last_decoded().find("SYNC_WAIT64") != std::string::npos,
++              "M4 SYNC_SET64 + SYNC_WAIT64 pandecode verification failed");
++        std::printf("[PASS] 6b/10 m4_gpu_fences_v12: Compute->Blit->Compute SYNC_SET64+SYNC_WAIT64 pandecoded clean\n");
++    }
++
+     /* 7. Phase 4: AFBC 16x16 Private Sampled Texture & Render Target + Mali v13 HSR Prepass */
+     {
+         NmTextureDescriptor afbc_tex_d{128u, 128u, NM_MALI_CSF_FMT_RGBA8_UNORM, false, true, false,

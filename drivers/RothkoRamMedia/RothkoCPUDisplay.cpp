@@ -7,6 +7,9 @@
 #if defined(ROTHKO_LAB_GPU_CLIENT)
 #include "RothkoOverService.h"
 #endif
+#if defined(ROTHKO_LAB_MALI_CSF)
+#include "RothkoMaliCsfService.h"
+#endif
 #include <libkern/c++/OSSymbol.h>
 #include <libkern/OSKextLib.h>
 #include <mach/kmod.h>
@@ -59,5 +62,9 @@ void rothkoStartCPUDisplay(IOService *provider)
 #if defined(ROTHKO_LAB_GPU_CLIENT)
     // Sibling service. No change to IOAcceleratorES methods or display clients.
     rothkoTrace35("GCLIENT", 1, startOverService(provider), 0);
+#endif
+#if defined(ROTHKO_LAB_MALI_CSF)
+    // Phase-1 standalone RothkoMaliCsf sibling service (4 KiB LPAE, 15 selectors).
+    rothkoStartMaliCsfService(provider);
 #endif
 }

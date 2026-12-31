@@ -2610,3 +2610,16 @@ python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid-
 python scripts/entry/check_staged_apps.py PMSG --view --services --installer
 python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 15103 --app-paths --validate-plists --staged-apps
 ```
+
+### F46db 上线独立旁路 `IOService("RothkoMaliCsf")`（Phase 1）
+
+在 F46da 全部配置上新增 `--lab-mali-csf`（`drivers/RothkoMaliCsf/RothkoMaliCsfService.h`、`RothkoCPUDisplay.cpp`、`drivers/RothkoRamMedia/Ufs/build.py`、`scripts/build-iphone-linux.py`），并将 `RothkoMaliUserClient` 内部 `kmd_`/`meta_`/`tables_` 移至内核堆（满足 `IOUserClient <= 16 KiB`）、强制校验只读导入 BO 禁止写映射与 `kIOMapReadOnly`、完善 `lpae_alloc_cb` `prepare()/complete()`。仅刷 `boot_b`。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46db.offline.bin | 7d87a5da6914e94a96f42e8b7ec713c893a90862fc68da2cff198d0aa8e59f6c |
+| K70U-F46db/boot.lab.bin | 90bffa313413c9368a2ce6168e396056d6e2eb190d3860a549461415a8c37384 |
+
+- **服务注册**：`pmsg46db.raw`（98,172 B，单次启动，CRC 正确无尾数据）记录 `[S]MALISVC: 0x0 0x1 0x8 0x1`（`ok=1`, `hw_flags=ROTHKO_MALI_DEV_FLAG_HOST_IMPORT`, `abi_version=1`）。严格预链接保持 `0 missing, 0 stubbed, 214 + 50 = 264 branches`。注：`scripts/entry/boot_trace.py` 尚未内置 `MALISVC` 格式化规则，原始 `pmsg` 已核验。
+- **GPU 与显示双路回归**：`check_surface.py --stream --over --band --recycle --ramp --core-limit 12 --work --history --match-usb GPU1` 退出 0，`gpu46db.bin`（11,628 B）与 PMSG 至 `GPUEB` 关电（`GREF step=34 power=0 active=0`）共 **363 条事件完全一致**，`GLOSS=0`。`GSTREAM completed=24 reason=0 elapsed_us=1335480`，`GCORES limit=12 ready_union=0x7700bb ready_peak=0x7700bb`，`GWORK` 中位数 **249.5 / 179.5 µs**，`MBLIT` 仍呈 `249–288 µs` vs `2705–2990 µs` 双峰（中位数 **2775.0 µs**），`history_us` 中位数 **21.0 µs**。`MDIRTY=48` 跳过 **1,242,223,616 B**，47 个相邻间隔中位数 **48.888 ms**。实时 WinUSB 抓屏 `frame=98`（1,654,320 B，368.9 ms）。
+- **平台与 Data**：`MEM_RC=0`（5120 MiB 扫描 `fault=0`, `3.027 s`, `RAMEND free_pages=1,874,147`）、`SMP_RC=0`（八核 PAC/PMU/严格快照全过）、`APPS_RC=0`（`installd pid=282` 枚举全部五应用 `Info.plist`）、`VAR_RC=0`（`Data xid=15571`, 13 个有效检查点, 4 份设置字典可读）。零 `K70PAN/K70DAT/KSTATE/APPFAULT/APPTRAP/VMERR/VRERR/BIOERR/NOSPACE`，保留启动早期 1 次 `LBA 1 UFSERR 0x60102`。Android A 331 s 连接、347 s 就绪，Enforcing，`boot_b` 全量回读一致。

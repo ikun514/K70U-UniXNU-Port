@@ -84,11 +84,16 @@ def build(tree: Path, storage: Path, output: Path):
                 hid_headers(tree, root)
                 sources += (touch,)
         cpp_record = record
+        ufs_cfg = (HERE / "UfsConfig.h").read_text() if (HERE / "UfsConfig.h").is_file() else ""
+        mali_csf = "ROTHKO_LAB_MALI_CSF" in ufs_cfg
+        if (HERE / "UfsAnchor.h").is_file() or mali_csf:
+            c_record = json.loads((obj.parents[1] / "osfmk/DEVELOPMENT/startup.o.json").read_text().strip().rstrip(","))
         if (HERE / "UfsAnchor.h").is_file():
             sources += (HERE / "verified_root.c", HERE / "xnu_crypto.c")
-            c_record = json.loads((obj.parents[1] / "osfmk/DEVELOPMENT/startup.o.json").read_text().strip().rstrip(","))
+        if mali_csf:
+            sources += (HERE / "RothkoMaliCsfLpae.c", HERE / "RothkoMaliCsfKmd.c", HERE / "RothkoMaliCsfDispatch.c")
         network = HERE / "UsbNetwork.c"
-        if network.is_file() and "ROTHKO_LAB_IP" in (HERE / "UfsConfig.h").read_text():
+        if network.is_file() and "ROTHKO_LAB_IP" in ufs_cfg:
             sources += (network,)
         for path in sources:
             record = c_record if path.suffix == ".c" else cpp_record
@@ -106,6 +111,8 @@ def build(tree: Path, storage: Path, output: Path):
                 flags += ["-Wno-deprecated-declarations", "-Wno-unknown-warning-option"]
             if path == base:
                 flags.append("-Wno-error=deprecated-declarations")
+            if path.name.startswith("RothkoMaliCsf") and path.suffix == ".c":
+                flags += ["-Wno-error=unused-parameter", "-Wno-error=missing-prototypes"]
             cmd = compiler(record, path, dest, ["-I", str(root), "-I", str(HERE)], flags)
             if path in (base, HERE / "RothkoUfsMedia.cpp", display, aks, cpu, touch):
                 symbol = "__GLOBAL__sub_I_" + path.name
