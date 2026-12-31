@@ -164,13 +164,23 @@ struct Submit {
         if (!job.surface.published()) return false;
 #endif
         rows = guards = 0;
+#if defined(ROTHKO_LAB_GPU_STREAM)
+        // SYNC_ADD and GPU flush precede this read. The next dispatch
+        // cannot reuse the tile until all pixels and guards are checked.
+        const unsigned first = job.resultOff + C::image - 8;
+        const auto *view = b.beginImage(first,C::height*C::stride);
+        if (!view) return false;
+        auto read = [&](unsigned off) { return view[(off-first)/8]; };
+#else
+        auto read = [&](unsigned off) { return b.read64(off); };
+#endif
         for (unsigned y = 0; y < C::height; ++y) {
             const unsigned row = job.resultOff+C::offset(y,0);
-            if (b.read64(row-8) == C::guard &&
-                b.read64(row+C::width*4) == C::guard) guards |= 1u << y;
+            if (read(row-8) == C::guard &&
+                read(row+C::width*4) == C::guard) guards |= 1u << y;
             bool match = true;
             for (unsigned p = 0; p < C::pairs; ++p) {
-                const auto pair = b.read64(row+p*8);
+                const auto pair = read(row+p*8);
                 dst[y*C::pairs+p] = pair;
                 if (uint32_t(pair) != expected(2*p,y) ||
                     uint32_t(pair >> 32) != expected(2*p+1,y)) match = false;

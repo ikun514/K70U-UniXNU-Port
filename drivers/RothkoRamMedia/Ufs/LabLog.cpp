@@ -385,6 +385,20 @@ struct McuBus {
         return *p;
     }
 #if defined(ROTHKO_LAB_GPU_STREAM)
+    const volatile uint64_t *beginImage(unsigned off, unsigned length) const {
+        if (!csfMemory || csfResult[0] != 5 || off >= csfResult[1] ||
+            !length || length > csfResult[1]-off) return nullptr;
+        auto *start = base - csfResult[2] + off;
+        uint64_t ctr;
+        __asm__ volatile("mrs %0, ctr_el0" : "=r"(ctr));
+        const unsigned line = 4u << ((ctr >> 16) & 15);
+        // Never discard a partial line shared with CPU-owned fields.
+        if ((uintptr_t(start) | length) & (line-1)) return nullptr;
+        for (unsigned i=0; i<length; i+=line)
+            __asm__ volatile("dc ivac, %0" :: "r"(start+i) : "memory");
+        barrier();
+        return reinterpret_cast<const volatile uint64_t *>(start);
+    }
     static void pause() { IOSleep(1); }
     static uint64_t now() { return rothkoLaunchdTime(); }
     bool stage(const RothkoCsf::FrameStream &frames, const RothkoCsf::Compute &job, unsigned i) {

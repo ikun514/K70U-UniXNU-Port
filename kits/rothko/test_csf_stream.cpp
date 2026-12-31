@@ -96,7 +96,18 @@ struct Bus {
         if (test==7 && n==2) store(0x200,0);
         if (test==9 && n==2) store(C::offset(23,15),0);
     }
+    unsigned views=0;
+    uint64_t snapshot[3456/8]{};
+    const volatile uint64_t *beginImage(unsigned off,unsigned length) {
+        assert(off==job.resultOff+512 && length==sizeof(snapshot));
+        assert(flushed==views+1 || (flushed==C::frames && views==C::frames));
+        if (test==11 && flushed==2) return nullptr;
+        ++views;
+        memcpy(snapshot,memory+off,length);
+        return snapshot;
+    }
     uint64_t read64(unsigned off) {
+        assert(off < job.resultOff+512);
         if (off==0xf000) return pos;
         uint64_t v;
         assert(off>=job.resultOff && off+8<=sizeof(memory));
@@ -130,7 +141,7 @@ int main() {
         memset(frame,0,sizeof(frame));
     }
 #endif
-    for (unsigned test=0;test<=10;++test) {
+    for (unsigned test=0;test<=11;++test) {
         Bus b{};
         b.setup(test);
         S submit{};
@@ -139,7 +150,7 @@ int main() {
         assert(submit.terminated == (test!=8));
         if (!test) {
             assert(submit.phase==S::completed && submit.extract==992 && submit.count==3);
-            assert(b.queue.completed==3 && b.ready==3 && b.bells==7);
+            assert(b.views==4 && b.queue.completed==3 && b.ready==3 && b.bells==7);
             assert(!b.queue.allRetired());
             assert(!b.queue.retire(b.job,4) && !b.queue.allRetired());
             assert(b.queue.retire(b.job,3) && b.queue.allRetired());
@@ -161,5 +172,5 @@ int main() {
             assert(!b.queue.frames[2].available);
         }
     }
-    puts("Three swaps in one CSG and ten failure paths passed");
+    puts("Three swaps in one CSG and eleven failure paths passed");
 }
