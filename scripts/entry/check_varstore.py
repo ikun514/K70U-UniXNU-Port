@@ -196,6 +196,7 @@ def migration_state(volume, app_paths=False):
 
     result = {}
     preferences = {}
+    saved_store = None
     for key, path in (
         ("ls_saved", "/db/.rothko-24B156-ls-v1"),
         ("saved", "/db/.rothko-24B156-migration-v1.plist"),
@@ -211,8 +212,10 @@ def migration_state(volume, app_paths=False):
         node = volume.inode(item[0])
         if item[1] != 8 or not stat.S_ISREG(node.mode):
             raise ValueError(f"invalid migration file type for {key}")
-        if key == "ls_saved" and node.size != 10108928:
-            raise ValueError("unexpected size of retained LaunchServices cache")
+        if key == "ls_saved":
+            if node.size != 10108928:
+                raise ValueError("unexpected size of retained LaunchServices cache")
+            saved_store = item[0]
         if key == "trigger" and node.size:
             raise ValueError("expected an empty migration trigger")
         if key in ("saved", "current"):
@@ -258,8 +261,20 @@ def migration_state(volume, app_paths=False):
             raise ValueError("short LaunchServices cache read")
         # Names and bundle identifiers can exist before registration. Report
         # only known path tokens, never unrelated strings from the database.
-        result["app_path_hits"] = {name: data.count(f"/Applications/{name}.app".encode())
-                                   for name in ("Preferences", "MobilePhone", *SYSTEM_APPS)}
+        def hits(blob):
+            return {name: blob.count(f"/Applications/{name}.app".encode())
+                    for name in ("Preferences", "MobilePhone", *SYSTEM_APPS)}
+
+        result["app_path_hits"] = hits(data)
+        result["ls_bytes"] = len(data)
+        if saved_store is not None:
+            if saved_store == stores[0]:
+                raise ValueError("active and retained caches share an inode")
+            old = volume.inode(saved_store).contents()
+            if len(old) != 10108928:
+                raise ValueError("short retained cache read")
+            result["ls_identical"] = old == data
+            result["saved_path_hits"] = hits(old)
     return result
 
 

@@ -214,6 +214,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The retained-cache comparison uses the host APFS reader without changing the boot payload.",
   "APPLS reports cache move or skip before RAMVAR after the APPLIVE view check.",
   "The host decoder recognizes ECM status 5 only for an incomplete GPU capture. No changes to the hardware control protocol or firmware image.",
   "The two application boot modes have separate admission checks for matching Preferences reports. Both require the same sealed F44 trace and SpringBoard control.",
@@ -784,6 +785,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "A single APFS transaction can compare retained and active LaunchServices caches. Reject inode aliases and short reads before reporting byte equality and separate path counts.",
   "The LabLog GPU bus restricts bulk image invalidation to a live allocation and a whole-line range derived from CTR_EL0. The isolated helper assembles for AArch64.",
   "At Data xid 13341 one eligible single-link 501:501 0660 csstore (10108928 bytes) exists across 21 daemon directories. Require an exclusive same-mount move and preserve the saved copy.",
   "Synthetic F44 writer replay matched POWER_OFF, ordering, numeric payload and CRC, then forced lock timeout and checked that the failed GPU event did not use the panic fallback.",
@@ -1817,6 +1819,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "After an app view rebuild, use check_varstore --app-paths to check that the live cache is a distinct file.",
   "Only the app view accepts --lab-ls-rebuild. Keep migration and staged copies mutually exclusive with this mode.",
   "The owner USB reader handles the new terminal capture error. Earlier PMSG and GPU1 files remain readable.",
   "The Preferences fault analysis accepts app-view images with complete mount evidence and no migration request, as well as the previous Data migration images.",
@@ -2183,6 +2186,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Never merge saved and active app path hits. The synthetic read-only verifier covers a path present only in the retained cache.",
   "Check APPLS and the retained copy separately from active LaunchServices paths. A move alone provides no registration evidence.",
   "The USB host no longer retries incomplete GPU captures as busy. Fall back to diagnosing the sealed persistent log independently.",
   "Four Preferences report tests pass, including the validated read-only app view and a rejected mixed-mode trace. The trap quota remains shared and bounded.",

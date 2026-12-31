@@ -130,6 +130,23 @@ class CheckpointTests(unittest.TestCase):
         self.assertNotIn("private", repr(measured))
         self.assertEqual(measured["app_path_hits"]["Calculator"], 0)
         self.assertEqual(measured["app_path_hits"]["Preferences"], 1)
+        saved = "/db/.rothko-24B156-ls-v1"
+        paths[saved] = (15, 8)
+        old = b"/Applications/Calculator.app".ljust(10108928, b" ")
+        files[15] = SimpleNamespace(mode=0o100660, size=len(old), contents=lambda: old)
+        measured = vs.migration_state(vol, True)
+        self.assertFalse(measured["ls_identical"])
+        self.assertEqual(measured["saved_path_hits"]["Calculator"], 1)
+        self.assertEqual(measured["app_path_hits"]["Calculator"], 0)
+        self.assertNotIn("private", repr(measured))
+        dirs[5][0] = ("com.apple.LaunchServices-private", 15, 8)
+        with self.assertRaisesRegex(ValueError, "share an inode"):
+            vs.migration_state(vol, True)
+        dirs[5][0] = ("com.apple.LaunchServices-private", 12, 8)
+        old = old[:-1]
+        with self.assertRaisesRegex(ValueError, "short retained"):
+            vs.migration_state(vol, True)
+        del paths[saved]
         files[12].size += 1
         with self.assertRaises(ValueError):
             vs.migration_state(vol, True)
