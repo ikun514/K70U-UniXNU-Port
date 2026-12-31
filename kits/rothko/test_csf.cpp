@@ -115,6 +115,14 @@ static void walk(const Layout &layout, const uint8_t *blob, unsigned size) {
     assert(ring[18] == (0x0100000000000000ULL | (Compute::result+0x148)));
     assert(ring[20] == 0x2500000200000000ULL);
     for (unsigned i = 21; i < 32; ++i) assert(!ring[i]);
+    for (unsigned i = 32; i < 60; ++i) assert(!ring[i]);
+    assert(!compute.publish(arena, compute.ringOff + 65535));
+    ring[59] = 1;
+    assert(!compute.publish(arena, job.bytes()) && !ring[32]);
+    ring[59] = 0;
+    assert(compute.publish(arena, job.bytes()) && !compute.publish(arena, job.bytes()));
+    assert(!memcmp(&ring[32], compute.tail, sizeof(compute.tail)));
+    assert(!ring[31] && !ring[60]);
     assert(ring[32+3] == (0x0208000000000000ULL | (Compute::shader+0x180)));
     assert(ring[32+25] == (0x0100000000000000ULL | (Compute::result+0x108)));
 #endif

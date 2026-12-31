@@ -1171,3 +1171,13 @@ ROTHKO_SPARSE_APFS_TEST=1 python3 drivers/RothkoRamMedia/Test/test_stage.py
 ~~~sh
 python scripts/entry/check_varstore.py --diting DITING --staged-apps --validate-plists
 ~~~
+
+### CS0 运行中追加命令
+
+F46cj 之后的双提交实验把第二段指令保留在 CPU 侧。第一次完成计数为 1 且 EXTRACT 保持 168 才开始写入。先确认环中 [256,480) 全零，写入 28 个固定指令字，清理 CPU 缓存并逐字回读。再次检查 CS0 状态和读取位置，通过后才推进 INSERT。GAPPEND 报告偏移量、校验通过的字节数和目标位置。GPU 是否看到了新内容需由第二个标记、像素和完成计数共同确认。
+
+~~~sh
+python scripts/entry/check_offscreen.py PMSG --pair --append --air --scanout --power released --timing --match-usb GPU1 --compare-bgra fixture.bgra
+~~~
+
+主机模型通过 27 个提交用例和实际固件布局检查。F46cj 旧 USB 记录可通过 --fence，按预期被 --append 拒绝。实验仍只允许内置程序与固定输出。

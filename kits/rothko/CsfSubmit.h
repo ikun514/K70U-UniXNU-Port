@@ -16,6 +16,7 @@ struct Submit {
     uint64_t firstValue = 0, firstCount = 0;
     unsigned fencePolls = 0;
     uint64_t fenceSync = 0;
+    unsigned published = 0;
     bool terminated = false;
     unsigned rows = 0, guards = 0;
     uint64_t pixels[Compute::height * Compute::pairs]{};
@@ -113,8 +114,8 @@ struct Submit {
         b.put(gi, groupReq);
         notify(b, true);
         if (wait(b, go, 0x17, groupReq) && wait(b, so, 7, 1)) {
-            // Only advance INSERT once CS0 consumed the complete prefix.
-            // Neither submission changes the ring or its descriptors.
+            // The second INSERT follows an acknowledged prefix and a
+            // cache-cleaned append. Never patch live shader descriptors.
             bool ready = true;
             if (job.paired()) {
                 ready = submit(b, job, Compute::basicBytes);
@@ -123,6 +124,15 @@ struct Submit {
                     phase = failed;
                     ready = false;
                 }
+#if defined(ROTHKO_LAB_GPU_PAIR)
+                if (ready) {
+                    if (b.publish(job)) published = Compute::imageBytes;
+                    else {
+                        phase = failed;
+                        ready = false;
+                    }
+                }
+#endif
             }
             if (ready && submit(b, job, job.insert)) phase = extracted;
         }
@@ -143,7 +153,7 @@ struct Submit {
         if (job.paired()) {
             firstValue = b.read64(job.resultOff+0x140);
             firstCount = b.read64(job.resultOff+0x148);
-            if (!fencePolls || fenceSync != 1 || firstExtract != Compute::basicBytes ||
+            if (published != Compute::imageBytes || !fencePolls || fenceSync != 1 || firstExtract != Compute::basicBytes ||
                 firstValue != Compute::firstExpected ||
                 firstCount != 1) return;
         }

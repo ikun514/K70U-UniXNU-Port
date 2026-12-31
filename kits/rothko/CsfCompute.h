@@ -64,6 +64,20 @@ struct Compute {
     unsigned insert = 0;
     bool paired() const { return tileStart && offscreen; }
     unsigned end() const { return offscreen ? tileStart+imageBytes : basicBytes; }
+#if defined(ROTHKO_LAB_GPU_PAIR)
+    // Hold the second stream outside the GPU mapping until the first sync.
+    uint64_t tail[imageBytes/8]{};
+    bool publish(uint8_t *cpu, unsigned size) const {
+        if (!paired() || !cpu || (uintptr_t(cpu) & 7) || (ringOff & 4095) ||
+            ringOff > size || size-ringOff < 65536 || insert != end() ||
+            !tail[0] || tail[imageBytes/8-1] != 0x2500000200000000ULL) return false;
+        auto *dst = reinterpret_cast<volatile uint64_t *>(cpu + ringOff + tileStart);
+        for (unsigned i = 0; i < imageBytes/8; ++i)
+            if (dst[i]) return false;
+        for (unsigned i = 0; i < imageBytes/8; ++i) dst[i] = tail[i];
+        return true;
+    }
+#endif
     bool prepare(const Arena &a, uint8_t *cpu, bool gradient = false) {
         insert = 0;
         offscreen = gradient;
@@ -87,7 +101,15 @@ struct Compute {
         auto *q = reinterpret_cast<uint64_t *>(cpu + ringOff);
         unsigned n = 0;
         auto emit = [&](unsigned op, unsigned reg, uint64_t value) {
-            q[n++] = (uint64_t(op) << 56) | (uint64_t(reg) << 48) | value;
+            const uint64_t word = (uint64_t(op) << 56) | (uint64_t(reg) << 48) | value;
+#if defined(ROTHKO_LAB_GPU_PAIR)
+            if (paired() && n >= tileStart/8) {
+                if (n < (tileStart+imageBytes)/8) tail[n-tileStart/8] = word;
+                ++n;
+                return;
+            }
+#endif
+            q[n++] = word;
         };
         auto marker = [&](unsigned uniforms) {
             emit(34, 0, 1); // request compute
@@ -115,6 +137,8 @@ struct Compute {
             finish(0x148);
             if (n*8 != basicBytes) return false;
             while (n < tileStart/8) q[n++] = 0; // CS NOP
+            for (unsigned i = tileStart/8; i < end()/8; ++i)
+                if (q[i]) return false;
         }
         marker(0x180);
         if (offscreen) {

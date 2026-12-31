@@ -331,6 +331,20 @@ struct McuBus {
     }
     unsigned cores() const { return gpu[0x100/4]; }
     unsigned shaderReady() const { return gpu[0x140/4]; }
+#if defined(ROTHKO_LAB_GPU_PAIR)
+    bool publish(const RothkoCsf::Compute &job) {
+        auto *cpu = base - csfResult[2];
+        if (!csfMemory || csfResult[0] != 5 || status() != 1 || fault() ||
+            !job.publish(cpu, csfResult[1])) return false;
+        using C = RothkoCsf::Compute;
+        const unsigned offset = job.ringOff + C::tileStart;
+        cleanToPoc(cpu + offset, C::imageBytes);
+        for (unsigned i = 0; i < C::imageBytes/8; ++i)
+            if (read64(offset + 8*i) != job.tail[i]) return false;
+        return status() == 1 && !fault() && !(load(RothkoCsf::Submit::so) >> 30) &&
+               read64(job.groupOff+0xf000) == C::basicBytes;
+    }
+#endif
     void insert(const RothkoCsf::Compute &job, unsigned end) {
         auto *p = reinterpret_cast<volatile uint64_t *>(base - csfResult[2] + job.groupOff + 0xe000);
         *p = end;
@@ -429,6 +443,7 @@ struct McuBus {
         mcuMark(63, csfSubmit.guards);
 #if defined(ROTHKO_LAB_GPU_PAIR)
         rothkoTrace35("GFENCE", csfSubmit.firstExtract, csfSubmit.fenceSync, csfSubmit.fencePolls);
+        rothkoTrace35("GAPPEND", RothkoCsf::Compute::tileStart, csfSubmit.published, csfJob.insert);
         rothkoTrace35("GFIRST", csfSubmit.firstExtract, csfSubmit.firstValue, csfSubmit.firstCount);
 #endif
         rothkoTrace35("GQUEUE", csfSubmit.extract, csfSubmit.terminated, csfSubmit.phase);

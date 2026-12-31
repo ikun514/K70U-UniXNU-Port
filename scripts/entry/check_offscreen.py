@@ -8,7 +8,7 @@ import zlib
 
 from boot_trace import START, FIELDS, decode as decode_pmsg
 
-GPU_TAGS = "GREF GQUEUE GRESULT GPIXEL GPRE GRESET GASEND GQUIET MSWAP MQUEUE GTILE MCOMMIT GSCAN GFIRST GFENCE".split()
+GPU_TAGS = "GREF GQUEUE GRESULT GPIXEL GPRE GRESET GASEND GQUIET MSWAP MQUEUE GTILE MCOMMIT GSCAN GFIRST GFENCE GAPPEND".split()
 
 
 def decode(raw):
@@ -47,10 +47,15 @@ def queue_bytes(width, height, air, pair=False):
     return 224 if air else 176 + width*height*12
 
 
-def check_fence(raw):
+def check_fence(raw, append=False):
     """Verify the live sync observation independently of the post-clean result."""
-    rows = [r for r in decode(raw) if r.partition(" ")[0] in ("GFENCE", "GFIRST", "GQUEUE")]
-    if [r.split()[0] for r in rows] != ["GFENCE", "GFIRST", "GQUEUE"]:
+    tags = ["GFENCE", "GFIRST", "GQUEUE"]
+    rows = [r for r in decode(raw) if r.partition(" ")[0] in (*tags, "GAPPEND")]
+    if append or any(r.startswith("GAPPEND ") for r in rows):
+        tags.insert(1, "GAPPEND")
+        if len(rows) < 2 or rows[1] != "GAPPEND offset=256 written=224 target=480":
+            raise ValueError("missing or incomplete live queue append")
+    if [r.split()[0] for r in rows] != tags:
         raise ValueError("missing, duplicate or late CS0 fence")
     row = dict(s.split("=") for s in rows[0].split()[1:])
     if row["extract"] != "168" or row["sync"] != "1" or not 1 <= int(row["polls"]) <= 5000:
@@ -287,6 +292,7 @@ if __name__ == "__main__":
     parser.add_argument("--power", choices=("held", "released"), help="also check F46bw reset and GPUEB counts")
     parser.add_argument("--pair", action="store_true", help="require both same-CS0 submissions (168 then 480)")
     parser.add_argument("--fence", action="store_true", help="require a live CS0 sync before the second INSERT")
+    parser.add_argument("--append", action="store_true", help="require publication of the second stream after sync")
     parser.add_argument("--air", action="store_true", help="require the 224-byte NativeMetal tile queue")
     parser.add_argument("--tile", action="store_true", help="require the 32x24 F46bz target")
     parser.add_argument("--scanout", action="store_true", help="also require the one-shot tile on a completed swap")
@@ -305,18 +311,18 @@ if __name__ == "__main__":
                 raise ValueError("GPU1 requires --air --scanout --power released")
         rgb = readback(raw, args.tile or args.scanout or args.air, args.air, args.pair)
         width, height = geometry(rgb)
-        if args.fence:
+        if args.fence or args.append:
             if not args.pair:
                 raise ValueError("--fence requires --pair")
-            print(f"First live CS0 sync verified after {check_fence(raw)} polls")
+            print(f"First live CS0 sync verified, polls={check_fence(raw, args.append)}")
         if args.pair:
             print("First CS0 marker verified, extract=168, sync=1")
         if args.repeat:
             if not args.scanout or not args.air or args.power != "released":
                 raise ValueError("--repeat requires --air --scanout --power released")
             second = args.repeat.read_bytes()
-            if args.fence:
-                check_fence(second)
+            if args.fence or args.append:
+                check_fence(second, args.append)
             for i, report in enumerate(check_repeat(raw, second, args.pair), 1):
                 print(f"Run {i}: {report}, GPUEB references released")
                 if args.timing:

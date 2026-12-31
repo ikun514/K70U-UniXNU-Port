@@ -88,6 +88,11 @@ class Gradient(unittest.TestCase):
         paired = example(prefix + rows[1:])
         fence = ("GFENCE", 168, 1, 4)
         self.assertEqual(check_fence(example([fence] + prefix + rows[1:])), 4)
+        append = ("GAPPEND", 256, 224, 480)
+        self.assertEqual(check_fence(example([fence, append]+prefix), True), 4)
+        for bad in ([fence], [append, fence], [fence, append, append], [fence, ("GAPPEND", 256, 0, 480)]):
+            with self.assertRaises(ValueError):
+                check_fence(example(bad+prefix), True)
         for bad in (prefix, [fence, fence]+prefix, prefix+[fence],
                     [("GFENCE", 168, 2, 1)]+prefix, [("GFENCE", 168, 1, 5001)]+prefix,
                     [("GFENCE", 168, 1, 0)]+prefix, [("GFENCE", 160, 1, 2)]+prefix):

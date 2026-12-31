@@ -7,7 +7,12 @@ using C = RothkoCsf::Compute;
 struct Model {
     unsigned test;
     unsigned page[0xc000/4]{};
-    unsigned bells = 0, pos = 0, polls = 0;
+    unsigned bells = 0, pos = 0, polls = 0, writes = 0;
+    bool publish(const C &job) {
+        assert(job.paired() && bells == 3 && pos == 168 && polls && !writes);
+        ++writes;
+        return test != 26;
+    }
     unsigned status() const { return 1; }
     unsigned cores() const { return 0x7700bb; }
     unsigned shaderReady() const { return 1; }
@@ -23,7 +28,7 @@ struct Model {
             assert(end == (job.paired() ? 168 : job.insert));
         } else {
             assert(job.paired() && bells == 3 && pos == 168 && end == 480);
-            assert(polls == (test == 22 ? 4u : 1u));
+            assert(polls == (test == 22 ? 4u : 1u) && writes == 1);
         }
         pos = end;
     }
@@ -83,7 +88,7 @@ struct Model {
     }
 };
 int main() {
-    for (unsigned i = 0; i < (C::tileStart ? 26u : 13u); ++i) {
+    for (unsigned i = 0; i < (C::tileStart ? 27u : 13u); ++i) {
         Model bus{i};
         bus.put(0, 0x03060000);
         bus.put(0x1040, 0x7107f);
@@ -113,7 +118,9 @@ int main() {
         if (i == 1) assert(!bus.bells);
         if (i == 2) assert(bus.bells == 1);
         if (i >= 3) {
-            const bool second = job.paired() && i != 13 && i != 14 && i != 18 && i != 19 && i != 23 && i != 24;
+            const bool second = job.paired() && i != 13 && i != 14 && i != 18 && i != 19 && i != 23 && i != 24 && i != 26;
+            assert(bus.writes == unsigned(second || i == 26));
+            assert(probe.published == (second ? C::imageBytes : 0));
             if (i == 19) assert(probe.fencePolls == 5000 && !probe.fenceSync);
             if (i == 22) assert(probe.fencePolls == 4 && probe.fenceSync == 1);
             assert(bus.bells == (second ? 5u : 4u));
