@@ -2178,3 +2178,31 @@ python scripts/entry/check_offscreen.py PMSG --pair --append --air --blend --sca
 python scripts/entry/check_staged_apps.py PMSG --migration --services
 python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12052 --staged-apps --migration-state --validate-plists
 ~~~
+
+### F46cm 首次混合真实 IOSurface 图块
+
+构建于 `08e82de44811b102de637b4de2a95901e1343a14`，UEFI `23052cf`，24B156 arm64e，4 KiB 页，7744 MiB 窗口。F46cl 参数增加 `--lab-gpu-surface`。只写 boot_b，332 秒后恢复 ADB，347 秒后 Android A 就绪，B 镜像回读一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46cm.offline.bin | 2b8b5eafbac43e6fa4e01f560c813fd849d0892bb331d3aca56c24af9e8751bb |
+| K70U-F46cm/boot.lab.bin | 534c94aab67d3f55b686a7f749f79be159087cdc22ce56691e2f560a9088a80c |
+
+第 1 帧取到 32×24 图块，223 个非黑像素。G720 在 EXTRACT 168 同步后继续到 480。GBLEND 的两项掩码均为 0xffffff，768 个像素与 48 个保护值通过设备端检查。未记录原始像素。
+
+**首个失败点**为显示端没有消费结果。MCOMMIT 1 在 123.891862 秒，早于 GQUIET 和 GREF 40，之后没有 GTILE 或 GSCAN。GREF 48 保留两项引用各 1，未封存 GPU1。缺少后续帧的逐次比较记录，无法确定哪一处像素变化。下一轮只在原始帧等待就绪，记录 GWAIT 并保留超时回退。没有把本轮计入送显成功。
+
+- 第 102 帧为锁屏，本轮无触摸报告。窗口 120.036047 秒，CRC 正确，48 次非黑提交均观察到 BUSY，47 个间隔中位数 38.593 ms。八核 29 次采样、5 GiB 内存扫描通过。调频请求从 7.761 秒持续至 155.131 秒，147.370 秒未达 149 秒下限。八核 FDRESET 均与基线相同。
+- 首次 GPT LBA 1 出现一次 0x60102，之后 Data 重新挂载。无 KSTATE、APPFAULT、APPTRAP、VMERR、VRERR 或 BIOERR。APFS 最新有效事务 12348。五个应用仍在暂存区，标识与可执行文件校验通过。重建的迁移偏好文件与保存件字节相同，触发文件仍存在。
+- 观察到 SpringBoard、datamigrator、installd、MobileInstallationHelperService 和 installcoordinationd 激活。APPLOOK 只捕获应用目录和迁移偏好文件各两次成功查找。相对路径、缓存命中或其他访问方式可能绕开此观察点，不能据此断言插件从未运行。
+
+~~~sh
+python scripts/entry/boot_trace.py PMSG
+python scripts/entry/window_summary.py PMSG
+python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample
+# 以下两项预期失败，分别缺少送显和足够长的调频时间
+python scripts/entry/check_surface.py PMSG
+python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid-900
+python scripts/entry/check_staged_apps.py PMSG --migration --services
+python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12196 --staged-apps --migration-state --validate-plists
+~~~
