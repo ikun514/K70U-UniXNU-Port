@@ -2448,3 +2448,20 @@ python scripts/entry/check_surface.py PMSG --stream --over --work --match-usb GP
 python scripts/entry/check_staged_apps.py PMSG --view --services
 python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 14086 --app-paths --validate-plists --staged-apps
 ~~~
+
+### F46cv 独立 IOKit 服务的空闲基线
+
+构建版本 `24f569d6d3681a4ff62c7ee28926071714ba1adf`，UEFI `23052cf`，iOS 27.2.1 24B156，arm64e，4 KiB 页。沿用 F46cu 的定时 CPU 合成、脏行复制、八核和只读应用视图。保留 `--lab-gpu-blend`，用 `--lab-gpu-client` 取代 surface、stream 和 over 三个选项。只刷 boot_b。独立客户端未装入此镜像。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46cv.offline.bin | d609042b1f7920d1528ff9f40aff127c6ea5abd0b743075ab13bc364b9f29cbf |
+| K70U-F46cv/boot.lab.bin | 2d9583f9f90200b0e106b7df26a030b28545409d34f82d6a5dc626d3cbdfb897 |
+
+使用 `7bf9215` 的 `python scripts/entry/check_gpu_client.py PMSG --idle` 复核。单次启动，87516 字节，CRC 通过，无尾部数据。CPUDISP 四步完成。在 22.391416 秒，RothkoOverService 启动并调用 registerService。162.232090 秒关闭接收窗口，暂存状态与回收标记均为 0。无队列、像素或 GPU 电源切换记录。22.9 至 192.7 秒间 15 组 WinUSB 样本均显示电源和活动引用为 0，AS0 和 CSF 启动步骤均为 0。没有请求时不会产生以关电事件封口的 GPU1 文件。
+
+SpringBoard 在 84.093684 秒激活。125.721969 秒首个非黑提交。47 个相邻提交间隔中位数 40.243 毫秒，48 次复制中位数 15.918 毫秒。第 104 帧预览显示锁屏。FTSCAN 累计 6500 次，未收到触控报告。没有应用陷阱或内核崩溃。仍出现一次 LBA 1 的 UFSERR，错误码 0x60102。八核 29 份样本，调频试验 150.122 秒，八核请求恢复。5120 MiB 扫描已通过。
+
+lsd 在 96.235399 和 126.440960 秒查找用户缓存改名目标。installd 在 121.821572 秒激活，132.991915 秒首次观察到计算器 Info.plist 查找。改名意图无法证明写入完成。332 秒 ADB 返回，347 秒 Android A 就绪，Enforcing，boot_b 全量回读一致。Data 有 13 个有效检查点，最新 xid 14448。五个包的标识和主程序摘要通过，系统缓存中路径命中分别为 3、2、1、7、4，当前与保留的用户缓存均为零。两份图标列表中各有五项，未见相应的主程序激活。
+
+本轮只证明服务启动与空闲行为。还需要在有权限的独立进程中实测服务匹配、打开、提交和取回，核对 384 个像素、关电与进程退出。锁屏提交间隔没有覆盖滑动、桌面切换或日常应用。
