@@ -658,7 +658,8 @@ public:
         RothkoMaliAbiGroupWaitReply rep{};
         auto r = tr_.call(ROTHKO_MALI_METHOD_GROUP_WAIT, &req, sizeof(req), &rep, sizeof(rep));
         if (r.written == sizeof(rep)) completed_out = rep.completed_fence;
-        return r.rc == ROTHKO_MALI_OK && completed_out >= fence;
+        return r.rc == ROTHKO_MALI_OK && r.written == sizeof(rep) &&
+               rep.group_state == ROTHKO_MALI_GROUP_STATE_OK && completed_out >= fence;
     }
 
     bool query_status(RothkoMaliAbiStatus &st) const {

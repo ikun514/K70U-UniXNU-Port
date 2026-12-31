@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#include "RothkoComputeBackend.hpp"
+#include "TransportFixture.hpp"
+#include "ComputeMarker.h"
+
+using namespace nm::mali::rt;
+using namespace rothko::mali;
+
+// The host dispatcher enqueues only. Emulate the worker's retire step before
+// returning to the caller and check that the adapter also validates GROUP_WAIT.
+struct Worker final : ITransport {
+    RothkoMaliClient &kmd;
+    LoopbackTransport loop;
+    uint32_t fault = 0;
+    uint32_t packets = 0;
+    uint64_t offsets[2]{};
+    explicit Worker(RothkoMaliClient &c, RothkoMaliAllocOps &a) : kmd(c), loop(&c, &a) {}
+    TransportResult call(uint32_t method, const void *in, size_t len, void *out, size_t cap) override {
+        auto r = loop.call(method, in, len, out, cap);
+        if (r.rc == ROTHKO_MALI_OK && method == ROTHKO_MALI_METHOD_GROUP_SUBMIT) {
+            auto &s = *static_cast<const RothkoMaliAbiGroupSubmit *>(in);
+            auto &reply = *static_cast<RothkoMaliAbiGroupSubmitReply *>(out);
+            assert(s.flags == ROTHKO_MALI_SUBMIT_FLAG_WAIT_SYNC);
+            assert(s.subqueue_idx == (packets % 2));
+            assert(s.stream_addr == kRothkoDefaultDataVaBase && s.stream_size == 168);
+            offsets[s.subqueue_idx] += ROTHKO_MALI_SUBMIT_PKT_BYTES;
+            assert(rothko_mali_complete_and_retire(&kmd, s.group_id, s.subqueue_idx,
+                    reply.fence, offsets[s.subqueue_idx], fault, nullptr, nullptr) == ROTHKO_MALI_OK);
+            ++packets;
+        }
+        return r;
+    }
+};
+
+int main() {
+    uint64_t code[512]{}, words[21]{};
+    assert(rothko_compute_marker(code, words, 0x100000000ULL, 0x200001000ULL, 42) == 21);
+    assert(words[3] == rothko_csf_v12_move32(8, 0x180));
+    assert(words[4] == rothko_csf_v12_move32(9, 0x02000001));
+    assert(code[0x180/8] == 0x200001000ULL && code[0x188/8] == 42);
+    assert(rothko_compute_marker(code, words, 0x10001000ULL, 0x10002000ULL, 42) == 21);
+    assert(words[4] == rothko_csf_v12_move32(9, 0x02000000));
+    Pool pool{};
+    HwState hw{};
+    FakeMapper mapper{};
+    RothkoMaliHwOps hops{ &hw, hw_release, nullptr, hw_sync, hw_enqueue, hw_terminate, hw_write_qword, hw_read_ts };
+    RothkoLpaeOps lops{ &pool, p_alloc, p_free, p_map, nullptr };
+    RothkoLpaeTableMeta meta[64];
+    RothkoMaliClient kmd{};
+    assert(rothko_mali_init(&kmd, &hops, &lops, meta, 64U, ROTHKO_MALI_DEV_FLAG_HW_LIVE |
+                            ROTHKO_MALI_DEV_FLAG_MCU_READY) == ROTHKO_MALI_OK);
+    RothkoMaliAllocOps aops{ &hw, hw_alloc, hw_import };
+    Worker worker(kmd, aops);
+    {
+        RothkoComputeBackend backend(worker, mapper);
+        INmMaliBackend &be = backend;
+        assert(backend.open() && backend.open());
+        assert(be.hw_props().core_count == 12 && be.hw_props().core_id_range == 23);
+        assert(be.hw_props().cs_reg_count == 128 && be.hw_props().gpu_id == NM_MALI_CSF_GPU_ID_ROTHKO_G720);
+        assert(be.tiler_heap_ctx_va() == ROTHKO_MALI_KERN_TILER_VA_BASE);
+        assert(mapper.maps.size() == 1);
+        auto *ring = mapper.maps.begin()->second;
+        NmGpuAllocation data{}, scratch{};
+        assert(!be.alloc_bo(64, 8192, false, data));
+        assert(be.alloc_bo(8192, 64, false, data));
+        assert(be.alloc_bo_gpu_only(8192, 64, scratch) && !scratch.cpu_ptr);
+        assert(!be.sync_cpu_to_gpu(data, UINT64_MAX, 1));
+        assert(be.sync_cpu_to_gpu(data, 0, 256));
+        assert(be.sync_gpu_to_cpu(data, 0, 256));
+        std::memset(data.cpu_ptr + 64, 0x47, 168);
+        NmMaliGpuArena a{data.cpu_ptr, data.gpu_va, data.size_bytes, 512, 0, 512};
+        NmMaliCsfStreamOut cs{};
+        cs.cs_gpu_va = a.gpu_va_base + 64;
+        cs.cs_bytes = 168;
+        std::string err;
+        assert(be.submit_compute(a, cs, err));
+        assert(std::memcmp(ring, data.cpu_ptr+64, 168) == 0 && !ring[168]);
+        NmMaliCsfBatchOut b{};
+        b.cs_gpu_va = cs.cs_gpu_va;
+        b.cs_bytes = cs.cs_bytes;
+        b.compute_op_count = 1;
+        assert(!be.submit_batch_flags_on(2, a, b, 0, err));
+        assert(!be.submit_batch_flags(a, b, INmMaliBackend::kBatchFlagChainContinuation, err));
+        b.render_pass_count = 1;
+        assert(!be.submit_batch(a, b, err));
+        b.render_pass_count = 0;
+        assert(be.submit_batch_flags_on(1, a, b, INmMaliBackend::kBatchFlagGpuPrivate, err));
+        assert(hw.sync_to == 3 && hw.sync_from == 1);
+        assert(!be.scanout_write_begin(1, nullptr, 0));
+        NmGpuAllocation imp{};
+        assert(!be.import_host_bo(data.cpu_ptr, data.size_bytes, false, imp));
+        b.cs_gpu_va = a.gpu_va_base + 384;
+        assert(!be.submit_batch(a, b, err));
+        b.cs_gpu_va = a.gpu_va_base;
+        a.used = a.capacity;
+        b.cs_bytes = 4104;
+        assert(!be.submit_batch(a, b, err) && worker.packets == 2);
+        be.free_bo(scratch);
+        worker.fault = ROTHKO_MALI_GROUP_STATE_FATAL_FAULT;
+        assert(!be.submit_compute(a, cs, err));
+        assert(!be.submit_compute(a, cs, err) && worker.packets == 3);
+    }
+    assert(mapper.maps.empty() && mapper.map_calls == mapper.unmap_calls);
+    assert(rothko_mali_client_close(&kmd) == ROTHKO_MALI_OK);
+    assert(pool.allocs == pool.frees);
+    for (auto *pg : pool.pages) std::free(pg);
+    std::puts("PASS: NativeMaliMetal G720 compute backend, ring staging, two queues, fault stop");
+}

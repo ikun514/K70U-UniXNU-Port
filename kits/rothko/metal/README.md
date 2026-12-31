@@ -376,3 +376,33 @@ bundle with subtype 0x80000002 and all nine expected install names.
 The script preserves weak names and rejects TLS. All ten assembly inputs
 passed locally. The revised script still needs the full Linux link check.
 No Objective-C++ driver code was loaded.
+
+### Offscreen NativeMaliMetal compute
+
+Use the external NativeMaliMetal checkout and patches in
+[the v12 notes](../../../patches/native-mali-v12/README.md). Set NM to its root.
+Build the Lpae, Kmd and Dispatch C objects as in
+[the transport tests](../../../drivers/RothkoMaliCsf/README.md).
+
+```sh
+c++ -std=c++20 -DPAN_ARCH=12 -DNM_TARGET_IOS_24B156 -Idrivers/RothkoMaliCsf \
+  -I"$NM/air-to-nir/include" -I"$NM/compiler/include" -I"$NM/cache/include" \
+  -I"$NM/csf-mali/include" -I"$NM/runtime/include" \
+  kits/rothko/metal/test_compute_backend.cpp /tmp/lpae.o /tmp/kmd.o /tmp/disp.o \
+  -o /tmp/rothko-backend && /tmp/rothko-backend
+```
+
+RothkoComputeBackend implements INmMaliBackend for synchronous, independent
+compute. It stages a stream of up to 4096 bytes from the 64-byte aligned arena
+into one page-aligned command buffer. Keep the open connection and mapper alive
+until the backend has been destroyed. Synchronize descriptor and data BOs
+before submission. A failed submit or completion requires a new session.
+The host worker emulates retirement without executing the stream.
+
+The standalone Darwin entry point is compute_backend_smoke.cpp. Use the same
+include paths and definitions with an iOS toolchain and libc++. It opens
+RothkoMaliCsfService and checks a marker and a sync word. The probe uses a
+hand-encoded v12 shader and preserves FAU address bits above 4 GiB. The
+hash-pinned C client remains unchanged. Testing this entry point does not
+exercise AIR translation or the Objective-C Metal bundle. Render, chained
+batches, host imports and scanout are unavailable in this backend.

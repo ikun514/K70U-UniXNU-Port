@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// Offscreen NativeMaliMetal backend. The caller owns the open IOKit connection
+// and mapper and must keep both alive until this object has been destroyed.
+#pragma once
+
+#include "RothkoMaliCsfTransport.hpp"
+#include "nm_mali_runtime.hpp"
+
+#if !defined(NM_TARGET_IOS_24B156) || PAN_ARCH != 12
+#error "Build the Rothko backend with the 24B156 v12 patches"
+#endif
+
+namespace nm::mali::rt {
+
+class RothkoComputeBackend final : public INmMaliBackend {
+    using Bo = rothko::mali::RothkoTransportBo;
+    rothko::mali::RothkoMaliTransport tr_;
+    NmMaliCsfHwProps hw_{};
+    Bo ring_{};
+    std::mutex mutex_;
+    bool ready_ = false;
+    bool failed_ = false;
+
+    bool allocate(uint64_t bytes, uint64_t align, bool exec, bool gpu_only,
+                  NmGpuAllocation &out) {
+        std::lock_guard<std::mutex> guard(mutex_);
+        out = {};
+        if (!ready_ || failed_ || !bytes || bytes > tr_.device_info().max_bo_bytes ||
+            !align || (align & (align - 1)) || align > ROTHKO_MALI_PAGE_SIZE) return false;
+        Bo bo{};
+        if (!(gpu_only ? tr_.alloc_bo_gpu_only(bytes, bo) : tr_.alloc_bo(bytes, exec, bo)))
+            return false;
+        out = {bo.handle, bo.gpu_va, bo.cpu_ptr, bo.bytes, exec, false, false};
+        return true;
+    }
+
+    bool sync(const NmGpuAllocation &bo, uint64_t off, uint64_t bytes, uint32_t dir) {
+        std::lock_guard<std::mutex> guard(mutex_);
+        if (!ready_ || failed_ || !bo.handle || !bytes || off > bo.size_bytes ||
+            bytes > bo.size_bytes - off) return false;
+        if (tr_.bo_cpu_sync(bo.handle, off, bytes, dir)) return true;
+        failed_ = true;
+        return false;
+    }
+
+    // Upstream allocates streams at 64-byte alignment within a shared arena.
+    // The current live CSG accepts a page-aligned 4 KiB ring. Copy only the
+    // encoded stream. Descriptors and shader addresses remain in the arena.
+    bool run(uint32_t q, const NmMaliGpuArena &arena, uint64_t va, uint32_t bytes,
+             std::string &err) {
+        std::lock_guard<std::mutex> guard(mutex_);
+        if (!ready_ || failed_ || q >= 2 || !arena.cpu_base || !arena.gpu_va_base ||
+            arena.used > arena.capacity || va < arena.gpu_va_base || (va & 7) ||
+            !bytes || bytes > ring_.bytes || (bytes & 7) ||
+            va - arena.gpu_va_base > arena.used ||
+            bytes > arena.used - (va - arena.gpu_va_base)) {
+            err = "invalid Rothko queue, arena or stream extent";
+            return false;
+        }
+        std::memcpy(ring_.cpu_ptr, arena.cpu_base + (va - arena.gpu_va_base), bytes);
+        uint64_t fence = 0, done = 0;
+        if (!tr_.bo_cpu_sync(ring_.handle, 0, bytes, ROTHKO_MALI_SYNC_TO_DEVICE) ||
+            !tr_.submit_sync(q, ring_.gpu_va, bytes, 0, fence) ||
+            !tr_.wait(q, fence, 0, done)) {
+            // Never overwrite a ring whose completion was not confirmed.
+            failed_ = true;
+            err = "Rothko ring sync, submit or completion failed";
+            return false;
+        }
+        return true;
+    }
+
+public:
+    RothkoComputeBackend(rothko::mali::ITransport &io, rothko::mali::IMemoryMapper &mapper)
+        : tr_(io, &mapper) {}
+
+    // Initialize once before publishing the backend to the runtime.
+    bool open() {
+        std::lock_guard<std::mutex> guard(mutex_);
+        if (failed_ || ready_) return ready_ && !failed_;
+        if (!tr_.open()) return false;
+        const auto &info = tr_.device_info();
+        constexpr uint32_t needed = ROTHKO_MALI_DEV_FLAG_HW_LIVE |
+            ROTHKO_MALI_DEV_FLAG_MCU_READY | ROTHKO_MALI_DEV_FLAG_NON_COHERENT |
+            ROTHKO_MALI_DEV_FLAG_TILER_HEAP;
+        if ((info.flags & needed) != needed || info.max_subqueues < 2 ||
+            info.shader_present != ROTHKO_MALI_MAX_CORES_MASK ||
+            info.cs_reg_count != NM_MALI_CSF_REG_COUNT_V13 ||
+            info.gpu_variant != NM_MALI_CSF_VARIANT_ROTHKO_G720 ||
+            !tr_.create_group(2) || !tr_.create_tiler_heap(2097152U, 2U, 8U) ||
+            !tr_.alloc_bo(ROTHKO_MALI_PAGE_SIZE, false, ring_)) {
+            tr_.close();
+            return false;
+        }
+        const auto props = tr_.make_hw_props();
+        // Fixed limits mirror the patched v12 emitter defaults.
+        hw_ = {props.gpu_id, props.gpu_variant, props.core_count, 1024, 2048, 16, 8,
+               tr_.tiler_heap().chunk_size, props.cs_reg_count,
+               NM_MALI_CSF_KERN_REG_COUNT_V13, props.core_id_range};
+        ready_ = true;
+        return true;
+    }
+
+    const NmMaliCsfHwProps &hw_props() const override { return hw_; }
+    uint64_t tiler_heap_ctx_va() const override { return tr_.tiler_heap().ctx_gpu_va; }
+    uint64_t tiler_first_chunk_va() const override { return tr_.tiler_heap().first_chunk_gpu_va; }
+    uint32_t tiler_chunk_size() const override { return tr_.tiler_heap().chunk_size; }
+    std::string last_alloc_error() const override { return tr_.last_error(); }
+    bool alloc_bo(uint64_t n, uint64_t align, bool exec, NmGpuAllocation &out) override {
+        return allocate(n, align, exec, false, out);
+    }
+    bool alloc_bo_gpu_only(uint64_t n, uint64_t align, NmGpuAllocation &out) override {
+        return allocate(n, align, false, true, out);
+    }
+    void free_bo(const NmGpuAllocation &bo) override {
+        std::lock_guard<std::mutex> guard(mutex_);
+        if (ready_ && !failed_ && bo.handle && !bo.external && bo.handle != ring_.handle)
+            tr_.free_bo(bo.handle);
+    }
+    bool sync_cpu_to_gpu(const NmGpuAllocation &bo, uint64_t off, uint64_t n) override {
+        return sync(bo, off, n, ROTHKO_MALI_SYNC_TO_DEVICE);
+    }
+    bool sync_gpu_to_cpu(const NmGpuAllocation &bo, uint64_t off, uint64_t n) override {
+        return sync(bo, off, n, ROTHKO_MALI_SYNC_FROM_DEVICE);
+    }
+    bool submit_compute(const NmMaliGpuArena &a, const NmMaliCsfStreamOut &cs,
+                        std::string &err) override {
+        return run(0, a, cs.cs_gpu_va, cs.cs_bytes, err);
+    }
+    bool submit_batch_flags_on(uint32_t q, const NmMaliGpuArena &a, const NmMaliCsfBatchOut &b,
+                               uint32_t flags, std::string &err) override {
+        if (b.render_pass_count || b.total_draw_count || !b.compute_op_count ||
+            (flags & ~kBatchFlagGpuPrivate)) {
+            err = "Rothko requires an independent offscreen compute batch";
+            return false;
+        }
+        return run(q, a, b.cs_gpu_va, b.cs_bytes, err);
+    }
+    bool submit_batch_flags(const NmMaliGpuArena &a, const NmMaliCsfBatchOut &b,
+                            uint32_t flags, std::string &err) override {
+        return submit_batch_flags_on(0, a, b, flags, err);
+    }
+    bool submit_batch(const NmMaliGpuArena &a, const NmMaliCsfBatchOut &b,
+                      std::string &err) override {
+        return submit_batch_flags_on(0, a, b, 0, err);
+    }
+    bool submit_render(const NmMaliGpuArena &, const NmMaliCsfRenderPassOut &,
+                       std::string &err) override {
+        err = "Rothko render submission is not connected";
+        return false;
+    }
+    bool import_host_bo(void *, uint64_t, bool, NmGpuAllocation &out) override {
+        out = {};
+        return false;
+    }
+    bool sync_written_aliases(const uint64_t *, uint32_t count) override { return !count; }
+    bool sync_dirty_aliases(const uint64_t *, uint32_t count) override { return !count; }
+    bool scanout_write_begin(uint64_t, const uint64_t *, uint32_t) override { return false; }
+    bool scanout_write_end(uint64_t, bool) override { return false; }
+};
+
+} // namespace nm::mali::rt
