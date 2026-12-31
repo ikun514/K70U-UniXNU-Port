@@ -23,12 +23,12 @@ struct Model {
         if (off == 0xf000) return test == 3 ? 0 : pos;
         if (off == 0x10100) return test == 4 ? 0 : C::expected;
         if (off >= 0x10200) {
-            unsigned y = (off-0x10200)/80, pos = (off-0x10200)%80;
-            assert(y < 12 && !(pos%8));
-            if (pos == 0 || pos == 72)
-                return (test == 9 && y == 11 && pos == 72) || (test == 10 && !y && !pos) ? 0 : C::guard;
+            unsigned y = (off-0x10200)/C::stride, pos = (off-0x10200)%C::stride;
+            assert(y < C::height && !(pos%8));
+            if (pos == 0 || pos == C::stride-8)
+                return (test == 9 && y == C::height-1 && pos == C::stride-8) || (test == 10 && !y && !pos) ? 0 : C::guard;
             unsigned x = (pos-8)/4;
-            if (test == 11 && x == 14 && y == 11) return 0;
+            if (test == 11 && x == C::width-2 && y == C::height-1) return 0;
             return C::pixel(x,y) | (uint64_t(C::pixel(x+1,y)) << 32);
         }
         assert(off == 0x10108);
@@ -50,7 +50,7 @@ struct Model {
             put(S::go, load(S::gi));
             put(S::so, 1);
         } else if (bells == 3) {
-            assert(pos == (test >= 8 ? 2480u : 168u));
+            assert(pos == (test >= 8 ? C::imageBytes : 168u));
             if (test == 6) put(S::so, 1u << 30);
         } else {
             assert(bells == 4 && !(load(S::gi) & 7));
@@ -76,14 +76,15 @@ int main() {
         C job{};
         job.resultOff = 65536;
         job.offscreen = i >= 8;
-        job.insert = i >= 8 && i != 12 ? 2480 : 168;
+        job.insert = i >= 8 && i != 12 ? C::imageBytes : 168;
         S probe{};
         probe.run(bus, job);
         probe.verify(bus, job);
         assert((probe.phase == S::completed) == (i == 0 || i == 8));
-        if (i == 8) assert(probe.rows == 4095 && probe.guards == 4095);
-        if (i == 9 || i == 10) assert(probe.rows == 4095 && probe.guards != 4095);
-        if (i == 11) assert(probe.rows == 2047 && probe.guards == 4095);
+        constexpr unsigned full = (1u << C::height)-1;
+        if (i == 8) assert(probe.rows == full && probe.guards == full);
+        if (i == 9 || i == 10) assert(probe.rows == full && probe.guards != full);
+        if (i == 11) assert(probe.rows == (full >> 1) && probe.guards == full);
         if (i == 12) { assert(!bus.bells); continue; }
         if (i == 1) assert(!bus.bells);
         if (i == 2) assert(bus.bells == 1);

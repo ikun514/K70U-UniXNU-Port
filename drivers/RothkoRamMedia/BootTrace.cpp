@@ -358,7 +358,17 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         if (next(powerRecords) > 16) return 0;
     } else if (same(kind, "GQUEUE") || same(kind, "GRESULT") || same(kind, "GPIXEL")) {
         static unsigned gpuRecords;
+#if defined(ROTHKO_LAB_GPU_TILE)
+        if (next(gpuRecords) > 194) return 0;
+    } else if (same(kind, "GTILE") || same(kind, "GSCAN")) {
+        static unsigned tileRecords;
+        if (next(tileRecords) > 2) return 0;
+    } else if (same(kind, "GDVM") || same(kind, "GCLK") || same(kind, "FDVOTE")) {
+        static unsigned meterRecords;
+        if (next(meterRecords) > 12) return 0;
+#else
         if (next(gpuRecords) > 50) return 0;
+#endif
     } else if (same(kind, "DSIPATH") || same(kind, "DSIGATE") || same(kind, "DSIPULSE") || same(kind, "DSIDRAIN")) {
         static unsigned lightSamples;
         if (next(lightSamples) > 128) return 0;

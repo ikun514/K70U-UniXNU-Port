@@ -39,6 +39,15 @@ extern "C" int rothkoUsbSshAllowed(unsigned slot, const uint8_t *cdhash)
 #include "CsfInterface.h"
 #if defined(ROTHKO_LAB_COMPUTE)
 #include "CsfSubmit.h"
+#if defined(ROTHKO_LAB_GPU_TILE)
+#include "ScanoutTile.h"
+static_assert(RothkoCsf::Compute::width == RothkoTile::width &&
+              RothkoCsf::Compute::height == RothkoTile::height, "tile geometry");
+static unsigned tileReady;
+// The verified pixels live in the static Submit object, never in the
+// subsequently freed GPU arena. Publish once after a clean shutdown.
+const uint64_t *rothkoTakeTile();
+#endif
 extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
 #if defined(ROTHKO_LAB_OFFSCREEN)
 constexpr bool withGradient = true;
@@ -59,6 +68,9 @@ unsigned csfResult[4]{};
 RothkoCsf::Compute csfJob{};
 RothkoCsf::Submit csfSubmit{};
 constexpr bool withJob = true;
+#if defined(ROTHKO_LAB_GPU_TILE)
+static_assert(sizeof(csfSubmit.pixels) == RothkoTile::pairs * sizeof(uint64_t), "tile extent");
+#endif
 #else
 constexpr bool withJob = false;
 #endif
@@ -239,6 +251,21 @@ void mcuMark(unsigned step, unsigned value = 0);
 RothkoCsf::Interface mcuTrial{};
 volatile uint32_t *mcuDoorbell;
 unsigned mcuSteps, mcuIrq, mmuIrq, mcuEnd;
+#if defined(ROTHKO_LAB_GPU_TILE)
+// Fixed status registers only, under both references, before any IDLE.
+// CTL4 is outside the SMMU ID page. Never sample an unpowered MFG37.
+const volatile uint32_t *tileTcu;
+static void tilePower(unsigned stage)
+{
+    unsigned path[4];
+    if (!meters.gpuPath(path) || !meters.powered(path[0]) || (path[1] & 0xef006fu) ||
+        path[2] || path[3]) return;
+    const unsigned p37 = meters.rpc[0x62c/4];
+    const unsigned dvm = tileTcu && meters.powered(p37) ? tileTcu[0x210/4] & 3 : 4;
+    rothkoTrace35("GDVM", stage, p37, dvm);
+    rothkoTrace35("GCLK", stage, meters.rpc[0x34/4], meters.sram[0xd60/4]);
+}
+#endif
 struct McuBus {
     volatile uint32_t *gpu;
     uint8_t *base;
@@ -370,6 +397,13 @@ struct McuBus {
         rothkoTrace35("GRESET", gpu[0x20/4], gpu[0x34/4], meters.asPage[0]);
         rothkoTrace35("GASEND", meters.asPage[RothkoCsf::As0::cfg/4],
                       meters.asPage[RothkoCsf::As0::status/4], status());
+#if defined(ROTHKO_LAB_GPU_TILE)
+        if (csfSubmit.phase == RothkoCsf::Submit::completed && csfJob.offscreen &&
+            !asTrial.pinned && !status() && !gpu[0x34/4] && !meters.asPage[0] &&
+            meters.asPage[RothkoCsf::As0::cfg/4] == 1 &&
+            !meters.asPage[RothkoCsf::As0::status/4])
+            __atomic_store_n(&tileReady, 1u, __ATOMIC_RELEASE);
+#endif
     }
     bool run() {
         mcuMark(5, gpu[0x20/4]);
@@ -448,10 +482,17 @@ struct GpuStatusBus {
         auto *base = static_cast<uint8_t *>(csfMemory->getBytesNoCopy());
         McuBus mcu{const_cast<volatile uint32_t *>(meters.mali), base + csfResult[2]};
         mcuMark(0);
+#if defined(ROTHKO_LAB_GPU_TILE)
+        tilePower(1);
+#endif
         if (registers.idle() && mcu.powerOn())
             asTrial.run(registers, csfRoot, [&mcu] { return mcu.run(); });
         mcuMark(19, asTrial.phase);
         mcu.powerOff();
+#if defined(ROTHKO_LAB_GPU_TILE)
+        if (mcuSteps == 63 && ready() && shared[0x1c/4] == 1 && shared[0x2c/4] == 1)
+            tilePower(2);
+#endif
         mcuMark(20, mcuSteps);
         rothkoTrace35("GQUIET", mcuSteps, asTrial.phase, asTrial.pinned);
         // Give GPUEB a separate scheduling interval after the last GPU access.
@@ -968,6 +1009,9 @@ static void ecmWorker(void *, wait_result_t)
 #if defined(ROTHKO_LAB_METERS)
 #if defined(ROTHKO_LAB_MCU)
     mcuDoorbell = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x13080000, 4096));
+#if defined(ROTHKO_LAB_GPU_TILE)
+    tileTcu = reinterpret_cast<const volatile uint32_t *>(ml_io_map(0x13bff000, 4096));
+#endif
 #endif
     meters.map([](uintptr_t address) {
         return reinterpret_cast<const volatile uint32_t *>(ml_io_map(address, 4096));
@@ -978,6 +1022,12 @@ static void ecmWorker(void *, wait_result_t)
     CpuVotes bus{reinterpret_cast<const volatile uint32_t *>(ml_io_map(0x0c0de000, 4096)),
                  reinterpret_cast<volatile uint32_t *>(ml_io_map(0x0c068000, 4096)), 0};
     unsigned lastPhase = ~0u;
+#if defined(ROTHKO_LAB_GPU_TILE)
+    if (meters.cpu && bus.ready()) {
+        for (unsigned i=0; i<8; ++i)
+            rothkoTrace35("FDVOTE", i, bus.read(i), meters.cpu[(0x360+0x120*(i<4 ? 0 : i<7 ? 1 : 2)+0x88)/4]);
+    }
+#endif
 #endif
     auto *image = static_cast<uint8_t *>(IOMalloc(2 * Ecm::bytes));
     if (image) setPreview(reinterpret_cast<uint16_t *>(image + Ecm::bytes));
@@ -1362,3 +1412,10 @@ static void rothkoLastCall(uint32_t ticket, uint32_t code, uint32_t error)
 #endif
 
 #include "BootTrace.cpp"
+
+#if defined(ROTHKO_LAB_GPU_TILE)
+const uint64_t *rothkoTakeTile()
+{
+    return __atomic_exchange_n(&tileReady, 0u, __ATOMIC_ACQUIRE) ? csfSubmit.pixels : nullptr;
+}
+#endif

@@ -44,7 +44,7 @@ void native_aks_opened() { rothkoTrace35("AKSPID", proc_selfpid(), 2, 0); }
 void native_aks_call(uint32_t selector, int32_t rc) { rothkoTrace35("AKSSTATE", 3, selector, (uint32_t)rc); }
 }
 bool rothkoPanelReady();
-bool rothkoPresent(const void *, uint64_t, uint64_t);
+bool rothkoPresent(const void *, uint64_t, uint64_t, unsigned &);
 using namespace RothkoPanel;
 
 static void stage(unsigned step, unsigned status = 0, unsigned detail = 0)
@@ -376,13 +376,17 @@ public:
             surface->retain();
             auto *map = memory->map(kIOMapAnywhere | kIOMapReadOnly | kIOMapCopybackCache);
             if (!map) stage(13, 5);
+            unsigned tile = 0;
             bool sent = map && rothkoPresent(reinterpret_cast<const void *>(map->getVirtualAddress()),
-                                              map->getLength(), native_legacy_surface_stride(surface));
+                                              map->getLength(), native_legacy_surface_stride(surface), tile);
             if (map) map->release();
             surface->release();
             if (!sent || !activateOnlyPendingSwap(head)) { stage(13, sent ? 3 : 2); break; }
             track(head, nullptr);
             IOMobileFramebufferLegacy::completeCurrentSwap();
+#if defined(ROTHKO_LAB_GPU_TILE)
+            if (tile) rothkoTrace35("GSCAN", tile, mask, 1);
+#endif
             stage(14);
         }
         kicking = false;

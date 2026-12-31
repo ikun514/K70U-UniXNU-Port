@@ -13,7 +13,17 @@ struct Compute {
     unsigned groupOff = 0, ringOff = 0, resultOff = 0, shaderOff = 0;
     // One 64-bit store per two BGRA8 pixels. Each row has an 8-byte
     // guard on either side. Keep the old marker and sync on their own line.
-    static constexpr unsigned width = 16, height = 12, pairs = width/2;
+#if defined(ROTHKO_LAB_GPU_TILE)
+    static constexpr unsigned scale = 2;
+#else
+    static constexpr unsigned scale = 1;
+#endif
+    static constexpr unsigned width = 16*scale, height = 12*scale, pairs = width/2;
+    // The wide profile places uniforms past the submitted commands in
+    // the existing read-only, non-executable 64 KiB ring mapping.
+    static constexpr unsigned uniformBase = scale == 2 ? 0x4000 : 0x200;
+    static constexpr unsigned uniformVA = scale == 2 ? ring : shader;
+    static constexpr unsigned redStep = 0x100000 / scale;
     static constexpr unsigned stride = width*4+16, image = 0x208;
     static constexpr unsigned basicBytes = 168, imageBytes = basicBytes+8+height*pairs*24;
     static constexpr uint64_t guard = 0x5a96c33c6996a55aULL;
@@ -21,10 +31,12 @@ struct Compute {
         return image + y*stride + pair*8;
     }
     static constexpr uint32_t pixel(unsigned x, unsigned y) {
-        return 0xff000000u | (x*16 << 16) | (y*20 << 8) | (240-y*16);
+        return 0xff000000u | (x*redStep) | (y*(20/scale) << 8) | (240-y*(16/scale));
     }
-    static_assert(image+height*stride <= 4096 && 0x200+height*pairs*32 <= 4096 &&
-                  imageBytes < 65536, "fixed gradient fits the existing mappings");
+    static_assert(image-8+height*stride <= 4096 && height < 32 &&
+                  uniformBase+height*pairs*32 <= (scale == 2 ? 65536 : 4096) &&
+                  imageBytes < (scale == 2 ? uniformBase : 65536),
+                  "fixed gradient fits the existing mappings");
     bool offscreen = false;
     unsigned insert = 0;
     bool prepare(const Arena &a, uint8_t *cpu, bool gradient = false) {
@@ -64,24 +76,25 @@ struct Compute {
         emit(3, 0, 8 << 16); // wait for endpoint
         if (offscreen) {
             // Second program, same register footprint. Mesa Valhall encoding:
-            // combine column and row uniforms, advance red by 16 for pixel 2.
+            // combine column and row uniforms, advance red for pixel 2.
             for (unsigned r = 0; r < 4; ++r) code[8+r] = code[r];
             code[12] = 0x00a0c20000000302ULL; // IADD.u32 r2, r2, r3
-            code[13] = 0x0110c30010000002ULL; // IADD_IMM.i32 r3, r2, #0x100000
+            code[13] = 0x0110c30000000002ULL | (uint64_t(redStep) << 8); // IADD_IMM.i32
             for (unsigned r = 0; r < 3; ++r) code[14+r] = code[4+r];
             code[0x120/8] = code[0x100/8];
             code[0x128/8] = shader + 64;
             emit(1, 16, shader + 0x120);
+            auto *uniforms = scale == 2 ? q : code;
             for (unsigned y = 0; y < height; ++y) {
                 out[(offset(y,0)-8)/8] = guard;
                 out[offset(y,pairs)/8] = guard;
                 for (unsigned p = 0; p < pairs; ++p) {
                     unsigned dst = offset(y,p);
                     if (out[dst/8]) return false;
-                    unsigned u = 0x200 + (y*pairs+p)*32;
-                    code[u/8] = result + dst;
-                    code[u/8+1] = (uint64_t(pixel(0,y)) << 32) | (p << 21);
-                    emit(2, 8, shader + u);
+                    unsigned u = uniformBase + (y*pairs+p)*32;
+                    uniforms[u/8] = result + dst;
+                    uniforms[u/8+1] = (uint64_t(pixel(0,y)) << 32) | (2*p*redStep);
+                    emit(2, 8, uniformVA + u);
                     emit(4, 0, (4 << 16) | 1);
                     emit(3, 0, 8 << 16);
                 }

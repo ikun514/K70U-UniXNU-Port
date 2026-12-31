@@ -15,6 +15,10 @@ extern "C" void rothkoPreview(const void *, uint64_t, unsigned);
 #if defined(ROTHKO_DISPLAY_AB)
 extern "C" uint64_t rothkoLaunchdTime();
 #endif
+#if defined(ROTHKO_LAB_GPU_TILE)
+#include "ScanoutTile.h"
+const uint64_t *rothkoTakeTile();
+#endif
 extern "C" bool rothkoSampleCommit(unsigned);
 #define ROTHKO_SCANOUT 1
 #endif
@@ -301,8 +305,9 @@ extern "C" bool rothkoLight(unsigned op, unsigned *result)
 #endif
 
 // The source is held by the caller until both stores and the command submit finish.
-bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
+bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigned &tile)
 {
+    tile = 0;
     if (!rothkoPanelReady()) { rothkoTrace35("MOBILE", 19, 1, 0); return false; }
     if (__atomic_exchange_n(&copying, 1u, __ATOMIC_ACQUIRE)) {
         rothkoTrace35("MOBILE", 19, 2, 0);
@@ -365,6 +370,29 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride)
                 (uint64_t(x0) << 48) | (uint64_t(y0) << 32) | (x1 << 16) | y1, bottom);
         }
         checked = rothkoLaunchdTime();
+#endif
+#if defined(ROTHKO_LAB_GPU_TILE)
+        if (sample && ink) {
+            if (const auto *pixels = rothkoTakeTile()) {
+                unsigned a, b;
+                const bool matches = RothkoTile::composite(live, pixels,
+                    {primaryPixels, bytes, pitch}, {packedPixels, secondBytes, packed}, a, b);
+                rothkoTrace35("GTILE", sequence+1, a, b);
+                if (matches) tile = sequence+1;
+                else {
+                    // Restore both ordinary copies before allowing DSI to run.
+                    const bool restored = native_legacy_copy_pixels(primaryPixels, bytes, pitch,
+                        source, length, stride, width, height) &&
+                        native_legacy_copy_pixels(packedPixels, secondBytes, packed,
+                        source, length, stride, width, height);
+                    live.barrier();
+                    if (!restored) {
+                        __atomic_store_n(&copying, 0u, __ATOMIC_RELEASE);
+                        return false;
+                    }
+                }
+            }
+        }
 #endif
         bool stopped = false;
 #if defined(ROTHKO_LAB_BACKLIGHT)
