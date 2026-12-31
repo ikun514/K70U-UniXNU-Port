@@ -1924,3 +1924,13 @@ iOS 27.2.1 / 24B156，内核源 062348a，沿用 23052cf RELEASE FD。18 份 IIG
 在 ca 退回 Android 前准备下一次独立测试。MT6989 的 fdvfs 驱动按每个策略的全部 CPU 写入向上取整的 26 MHz 票数，XNU 基线分别为 39、27、49。可选 `--lab-cpu-all` 复用现有 16 通道温控与 155 秒退出点。三组固件表首项须为 2000、2850、3400 MHz，状态为 3，表内必须分别出现 1100、1000、1400 MHz。核对八个初始票数和三组请求后才可写入 43、39、54。预期请求 1118、1014、1404 MHz。固件仍负责 PLL、电压和 CCI。退出只还原仍由本次试验持有的票。
 
 主机 18 个原始用例和 46 个三组路径通过。新增 `check_smp.py PMSG --cpus 8 --core-sample --all-votes`，核对八核初始值、调档与还原后各延迟 250 ms 的读数、温控和定时退出。读数反映请求，实际工作频率仍须和 PMU 样本分开记录。尚未验证三组同时提高时的实机温度、启动和帧间隔。
+
+### F46ca 实机 NativeMetal → NIR → Valhall → CSF → 显示提交通过
+
+内核源 e699f67，24B156，23052cf RELEASE FD。双内核均核对编译程序前缀，18 份 IIG、双 FFS、AVB、父链、严格预链接 0 缺失和 0 存根、264 个绑定通过。仅刷 boot_b，K70U-F46ca/boot.lab.bin 的 SHA-256 为 ddddb54c43f06f6b4394872f12c6787ba0ca3a744fc76162df1db0d389418dad。构建后已确认云机 TERMINATED 留盘。
+
+- `check_offscreen.py PMSG --air --scanout --power held --compare-bgra tile.bgra` 通过。G720 一次派发完成图层，整条队列从 9392 减至 224 字节。独立标记、sync=1、24 行共 768 个 BGRA8 像素和 48 个保护值逐项通过，与 LLVM 主机执行结果一致。第 3 帧为首个非黑帧，两份扫描缓冲各回读 12288 个放大后的图层像素，MCOMMIT pulse=3，交换结束 GSCAN 序号 3、mask=1、complete=1。输入是手写 AIR，CPU 在提交 IOSurface 时合入已验证的 G720 图层。未实现 GPU 直接写 IOSurface、通用 Metal 框架或系统级 GPU 合成。
+- GDVM 和 GCLK 两阶段读数与 bz 相同，DVM request_ack=3，MCU 和 AS0 恢复通过。GREF 48 两引用均为 1，未尝试运行时退出。SSH 首次 exit=0，ECM 截屏两次无丢包。
+- 首次提交 130.370280 秒，首个非黑帧 136.847347 秒。47 个提交间隔中位数 68.218 ms，45 个非黑完整 BUSY 周期间隔中位数 65.864 ms。DCS 1500、512、1500 分别为 0.089、0.094、0.097 ms，重提交 6.015、6.014、6.018 ms。窗口末 Setup 仍存活，ACTIVE 12 次最大间隔 11.114310 秒。此轮显示阶段 CPU4–6 已恢复，不能用与 bz 的时间差衡量渲染开销。
+- 八核 29 组 120.034200 秒，CRC 和逐核 PAC 通过。CPU0–7 PMU 短样本为 1022.17、1032.00、958.29、1022.17、925.13、959.79、917.89、1327.93 MHz。`--timed-vote` 未通过。工作线程 5.006 秒投票、93.026 秒 phase=4 恢复，持续 88.020 秒。传感器 3 的 raw=15608 在带内但 VALID=0，超过每通道 1 秒有效读数期限。USB 235 个有效值，27.371–42.964 °C，暂缺 37 个。未放宽保护。
+- 7680 MiB 上限，5 GiB 同时驻留通过，130097 + 1180623 页，含归还 3.298335 秒，fault=0，空闲页 1879705 → 567473 → 1878449。早期 GPT LBA 1 一次 UFSERR 0x60102 已恢复。第 338 秒 ADB，353 秒 Android A Enforcing，boot_b 全量回读一致。13 个有效检查点，xid 7553 → 7687。四份偏好可解析，.GlobalPreferences.plist 对象和字节变化，com.apple.springboard.plist 仅对象变化。回到 A 后独立复读五项一致。
