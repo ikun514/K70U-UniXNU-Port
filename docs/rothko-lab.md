@@ -2156,3 +2156,25 @@ zig c++ -target aarch64-linux-musl -static -std=c++17 -O2 -Wall -Wextra -Werror 
 - pmsg 与 USB 到 POWER_OFF 的 363 条记录逐项一致。八核 29 份快照，120.036461 秒窗口 CRC 正确，5 GiB 内存校验通过。48 次非黑提交都观察到 BUSY 周期。唯一 UFSERR 出现在最初的 GPT LBA 1 读取，stage 5、0x60102，之后挂载成功。未记录 APPFAULT、APPTRAP、KSTATE、VMERR、VRERR 或 BIOERR。
 - APPSEED 3/0/0，APPFILES 0/0/0，未重复复制。APPMIG 2/0/0，已保存旧偏好并写入一次触发文件。Android A 回读时，Data 最新 xid 从 11862 增至 12052，有效检查点 13 个，四份设置字典可读。保存的偏好、重新生成的偏好和 migrate 均存在。IconState 和 DesiredIconState 仍在，找到一份 LastBuildInfo 和一个 LaunchServices 缓存，未找到 SystemAppState。五个包及主程序均验证通过，全部仍在暂存目录。下一步检查迁移进程与原版安装服务是否启动，区分请求未消费与安装失败，避免反复触发或清空桌面。
 - 只刷 boot_b，332 秒 ADB 回来，348 秒 Android A 就绪，Enforcing，整分区回读一致。见[复验命令](linux-build.md#256-gib-持久卷接口与-f46ck-复验)。
+
+### F46cl G720 读取与混合
+
+[720f4ef](https://github.com/ikun514/K70U-UniXNU-Port/commit/720f4ef6b500a4b4048ca13166bf7c4ae1417740)，UEFI 23052cf，24B156，八核，4 KiB，7744 MiB 窗口。包括 64 位容量查询、0051 服务跟踪和 --lab-gpu-blend，仍为旧的 2 GiB Data。严格预链接无缺失和存根，264 个分支与基线一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46cl.offline.bin | e7f0f7e24ab14875f4660a75eba692ab7c2610ca4903996bd140ec4bc4350b4c |
+| K70U-F46cl/boot.lab.bin | f570d4a1b7acedce03219e01d9ed6420ff78bb53d688a128b0312d677bd98d1a |
+
+- 镜像里包含完整的 512 字节 [AIR 混合程序](../kits/rothko/metal/README.md#in-place-opaque-blend)。G720 从同一页读入 CPU 预填的两色棋盘格，与渐变色逐通道求平均并写回。首次运行中同步在 EXTRACT 168 观察到计数 1，随后在偏移 256 发布第二段。最终 EXTRACT 480，GPU1 与 LLVM 的 768 像素及 48 个边界值逐项一致。第一帧两层各读回 12288 个匹配像素，DSI 状态 3，退场后 GPUEB 两项引用归零。输入仍为合成图，尚未采样真实 IOSurface 的像素参与计算。
+- 第 94 帧为锁屏，第 164 帧可见屏幕使用时间小组件，第 179 帧白底有短线。最后状态为第 198 帧，103 份触摸报告。USB 预览直接取自 IOSurface。两次启动的半分辨率预览按行检查，排除顶部 100 行和底部 50 行，取两端红色通道为 255、中间红色通道为 0 的连续段，忽略左右各 16 列。F46cj 第 178 帧、F46cl 第 179 帧分别有 457 和 417 段，起点和长度都是 8 个采样像素的倍数，折合 64 字节。将连续段拆为 8 像素单位后，本次 511 个位置有 510 个与上次重合。尚不清楚是否来自应用快照、绘制过程或缓存。下一轮用 usb_debug.py watch --settled 补采静止画面。
+- 首次非黑提交 124.111211 秒，前 47 个间隔中位数 38.849 ms，不能外推为持续桌面帧率。49 条 MCOMMIT 均非黑且 BUSY 周期完整，364 条 GPU 与显示记录直到关电全部与 USB 匹配。触摸抽样 12 次按下和 12 次抬起，上报错误为零，电源键一对。
+- APPMIG 3/0/0，已有保存的偏好，未重复发出请求。APPEXEC 记录 SpringBoard、datamigrator、installd、MobileInstallationHelperService、installcoordinationd 和 Preferences 的镜像激活均返回 0。没有 migrationpluginwrapper 或 datamigratorhelper 的匹配记录。插件本身可由进程加载，单靠这些事件无法确认其运行。设置能启动，未确认页面完整绘制。
+- Data 从 xid 12052 推进到 12196，有效检查点 13 个，四份设置字典可解析。原有和新生成的迁移偏好、触发文件、两份桌面布局、LastBuildInfo 和一份 LaunchServices 缓存仍在。五个应用仍在暂存区，标识及主程序摘要正确。应检查 SystemAppMigrator 是否加载及何时访问暂存目录。
+- 120.035157 秒窗口 CRC 正确，八核 29 份快照，5 GiB 内存校验通过。首次 GPT LBA 1 读取出现一次 0x60102，随后正常挂载，无 KSTATE、APPFAULT、APPTRAP、VMERR、VRERR 或 BIOERR。仅刷 boot_b。332 秒 ADB 恢复，347 秒 Android A 就绪，Enforcing，分区回读一致。
+
+~~~sh
+python scripts/entry/check_offscreen.py PMSG --pair --append --air --blend --scanout --power released --timing --match-usb GPU1 --compare-bgra blend.bgra
+python scripts/entry/check_staged_apps.py PMSG --migration --services
+python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12052 --staged-apps --migration-state --validate-plists
+~~~
