@@ -19,7 +19,7 @@ extern "C" uint64_t rothkoLaunchdTime();
 #include "ScanoutTile.h"
 #if defined(ROTHKO_LAB_GPU_SURFACE)
 void rothkoOfferSurface(const void *, uint64_t, uint64_t, unsigned);
-const uint64_t *rothkoTakeSurface(const void *, uint64_t, uint64_t, unsigned &, unsigned &);
+const uint64_t *rothkoTakeSurface(const void *, uint64_t, uint64_t, unsigned, unsigned &, unsigned &);
 #else
 const uint64_t *rothkoTakeTile();
 #endif
@@ -383,7 +383,7 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
         if (sample && ink) {
             unsigned x = RothkoTile::left, y = RothkoTile::top;
 #if defined(ROTHKO_LAB_GPU_SURFACE)
-            if (const auto *pixels = rothkoTakeSurface(source, length, stride, x, y)) {
+            if (const auto *pixels = rothkoTakeSurface(source, length, stride, sequence+1, x, y)) {
 #else
             if (const auto *pixels = rothkoTakeTile()) {
 #endif

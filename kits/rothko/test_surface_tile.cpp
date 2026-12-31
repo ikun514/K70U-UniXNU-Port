@@ -38,6 +38,21 @@ int main() {
     assert(!s.matches(base,bytes,stride) && !s.offer(base,bytes,stride,3));
     base[off]^=1;
     assert(s.matches(base,bytes,stride));
+    struct Clock {
+        unsigned us = 0, steps = 0, done = 0, stepUs = 1000, finish = 12;
+        uint64_t now() const { return us; }
+        void pause() { us += stepUs; if (++steps == finish) done = 1; }
+    } timer;
+    unsigned wait;
+    assert(!s.awaitResult(timer,&timer.done,3,wait) && !timer.steps && !wait);
+    assert(s.awaitResult(timer,&timer.done,2,wait) && wait == 12000);
+    assert(s.awaitResult(timer,&timer.done,2,wait) && !wait);
+    timer = Clock{};
+    timer.finish = 32;
+    assert(!s.awaitResult(timer,&timer.done,2,wait) && wait == T::budgetUs);
+    timer = Clock{};
+    timer.stepUs = 0; timer.finish = 33;
+    assert(!s.awaitResult(timer,&timer.done,2,wait) && timer.steps == 32);
     auto *out=reinterpret_cast<uint64_t *>(gpu+c.resultOff);
     assert(!c.bindSurface(gpu,sizeof(gpu)));
     for (unsigned y=0; y<T::h; ++y)

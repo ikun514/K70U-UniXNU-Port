@@ -54,6 +54,25 @@ struct SurfaceTile {
                 if (pixels[j*w+i] != color(p,stride,left+i,top+j)) return false;
         return true;
     }
+    // Only the submitting frame may wait. A timed out result is never
+    // replayed on an unrelated swap, even if its RGB values happen to match.
+    static constexpr unsigned budgetUs = 32000;
+    template<class Clock>
+    bool awaitResult(Clock &clock, const unsigned *done, unsigned seq, unsigned &elapsed) const {
+        elapsed = 0;
+        if (!published() || frame != seq) return false;
+        const auto start = clock.now();
+        for (unsigned attempt = 0; ; ++attempt) {
+            const bool finished = __atomic_load_n(done, __ATOMIC_ACQUIRE) != 0;
+            const uint64_t delta = clock.now() - start;
+            elapsed = delta > UINT32_MAX ? UINT32_MAX : unsigned(delta);
+            if (delta >= budgetUs) return false;
+            if (finished) return true;
+            if (attempt >= 32) return false;
+            clock.pause();
+        }
+    }
+
     // Independent bytewise oracle for the compiled packed-integer blend.
     uint32_t expected(unsigned x, unsigned y) const {
         const uint32_t bg = pixels[y*w+x];

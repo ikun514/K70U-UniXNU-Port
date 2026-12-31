@@ -52,7 +52,7 @@ static unsigned tileReady;
 #if defined(ROTHKO_LAB_GPU_SURFACE)
 static bool surfaceBound, surfaceVerified;
 void rothkoOfferSurface(const void *, uint64_t, uint64_t, unsigned);
-const uint64_t *rothkoTakeSurface(const void *, uint64_t, uint64_t, unsigned &, unsigned &);
+const uint64_t *rothkoTakeSurface(const void *, uint64_t, uint64_t, unsigned, unsigned &, unsigned &);
 #endif
 #if defined(ROTHKO_LAB_GPU_RELEASE)
 static unsigned tileRetired;
@@ -1541,10 +1541,21 @@ void rothkoOfferSurface(const void *p, uint64_t bytes, uint64_t stride, unsigned
 }
 
 const uint64_t *rothkoTakeSurface(const void *p, uint64_t bytes, uint64_t stride,
-                                  unsigned &x, unsigned &y)
+                                  unsigned seq, unsigned &x, unsigned &y)
 {
-    if (!__atomic_load_n(&tileReady, __ATOMIC_ACQUIRE) ||
-        !csfJob.surface.matches(p, bytes, stride)) return nullptr;
+    const auto &crop = csfJob.surface;
+    if (!crop.published() || crop.frame != seq) return nullptr;
+    // The lab worker is independent of the display work loop. Yield only
+    // on the single swap that published the source. Never spin on a GPU.
+    struct WaitClock {
+        uint64_t now() const { return rothkoTraceUsec(); }
+        void pause() const { IOSleep(1); }
+    } clock;
+    unsigned elapsed;
+    const bool ready = crop.awaitResult(clock, &tileReady, seq, elapsed);
+    const bool stillCurrent = ready && crop.matches(p, bytes, stride);
+    rothkoTrace35("GWAIT", seq, elapsed, unsigned(ready) | (unsigned(stillCurrent) << 1));
+    if (!stillCurrent) return nullptr;
     x = csfJob.surface.left;
     y = csfJob.surface.top;
     return rothkoTakeTile();

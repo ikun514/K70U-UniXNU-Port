@@ -18,7 +18,7 @@ def records(raw):
     events = [(line.split()[0], {k: int(v, 0) for k,v in (item.split("=") for item in line.split()[1:])})
               for line in selected]
     names = [name for name, _ in events]
-    required = "GSOURCE GFENCE GAPPEND GFIRST GQUEUE GRESULT GBLEND GQUIET GTILE GSCAN".split()
+    required = "GSOURCE GFENCE GAPPEND GFIRST GQUEUE GRESULT GBLEND GQUIET GWAIT GTILE GSCAN".split()
     if "GPIXEL" in names or [name for name in names if name in required] != required:
         raise ValueError("unexpected pixel data or missing, repeated or reordered surface events")
 
@@ -36,7 +36,12 @@ def records(raw):
         raise ValueError("live blend, dispatch or bounds failed")
     tile = row("GTILE")
     dst = tile["sequence"]
-    if not seq <= dst <= 48 or (tile["primary"], tile["packed"]) != (768, 768):
+    wait = row("GWAIT")
+    if (wait["sequence"] != seq or wait["flags"] != 3 or not 0 <= wait["elapsed_us"] < 32000 or
+            names.index("GWAIT") != names.index("GTILE") - 1 or
+            events[names.index("GWAIT")-1] != ("GREF", dict(step=40, power=1, active=1))):
+        raise ValueError("missing same-frame completion after reset or expired source")
+    if dst != seq or (tile["primary"], tile["packed"]) != (768, 768):
         raise ValueError("expected 1:1 scanout on both copies")
     path = [(name, data) for name,data in events if name in ("MSWAP","MQUEUE","GTILE","MCOMMIT","GSCAN")]
     i = next(i for i, (name, _) in enumerate(path) if name == "GTILE")
@@ -68,6 +73,7 @@ def main():
             raise ValueError("USB prefix differs or lacks power release")
         print(f"All {len(other)} GPU and display events through POWER_OFF match USB")
     print(f"IOSurface {src} to scanout {dst}, 768 device-checked pixels, 48 guards, both layers, GPUEB released")
+    print(next(line for line in rows if line.startswith("GWAIT ")))
     print(timing(raw))
 
 

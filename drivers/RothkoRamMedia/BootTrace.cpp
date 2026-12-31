@@ -375,9 +375,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned powerRecords;
         if (next(powerRecords) > 16) return 0;
 #if defined(ROTHKO_LAB_GPU_PAIR)
-    } else if (same(kind, "GSOURCE") || same(kind, "GBLEND")) {
+    } else if (same(kind, "GSOURCE") || same(kind, "GBLEND") || same(kind, "GWAIT")) {
         static unsigned surfaces;
-        if (next(surfaces) > 2) return 0;
+        if (next(surfaces) > 3) return 0;
     } else if (same(kind, "GAPPEND")) {
         static unsigned append;
         if (next(append) > 1) return 0;
