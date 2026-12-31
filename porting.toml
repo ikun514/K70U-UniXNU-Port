@@ -529,6 +529,7 @@ inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
 findings = [
+  "The 35-vote middle cluster trial completed 150.228 s once. Warm repeat showed restoration on USB only. Repeat with a sealed trace at comparable starting temperatures before selecting a default.",
   "F46cg adds --lab-cpu-mid-900 to test the middle cluster at 35 votes after F46cf encountered the LVTS guard. The 39-vote baseline and thermal thresholds are unchanged.",
   "F46cb host trials check all three FDVFS tables and all eight prior votes before requesting 43/39/54. F46cb verified the requests and restoration over 150.225 s. Peak valid USB reading 47.902 C.",
   "Optional --lab-core-sample requests one local PACIA/AUTIA round trip on a real IPI on each core. Report PMU state and a short rate sample only if PMCCNTR is enabled, undivided and counting at EL1. No PMU writes.",
@@ -558,6 +559,7 @@ next_action = [
   "Distinguish a pending deadline and an idle IPI target from a missed interrupt using per-core progress during a sustained workload.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_summary.py ACM WATCH", revision = "bd7fcf4ff1796cd44db472338bd148be17ef5773", result = "K70U-F46cg/boot.lab.bin. Warm repeat. WinUSB sampled raised requests 1118/910/1404 MHz at 167.735 s and restored requests by 179.777 s. 227 valid LVTS readings, 33.246 to 49.938 C. No timed all-votes verdict with ring=2."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid-900", revision = "bd7fcf4ff1796cd44db472338bd148be17ef5773", result = "K70U-F46cg/boot.lab.bin. Three requests 1118/910/1404 MHz, 150.228 s with all votes restored. 29 snapshots over 120.034690 s. Eight PAC checks passed. LVTS counts 15152..16429."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample", revision = "6f4a4064b26fd527616f0b32abe1dc3fe66eae1f", result = "K70U-F46cf/boot.lab.bin. Second run, 29 samples over 120.033910 s and PAC OK. LVTS guard ended the raised requests after 99.075 s. Timed all-votes failed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample", revision = "6f4a4064b26fd527616f0b32abe1dc3fe66eae1f", result = "K70U-F46cf/boot.lab.bin. 29 snapshots over 120.037896 s, PAC passed. 1118/1014/1404 MHz requests, thermal guard exit after 97.257 s on invalid LVTS channel 3 sample below the count floor. Timed all-votes failed."},
@@ -889,6 +891,7 @@ next_action = [
   "Characterize LBA 1 error 0x60102 and correlate future storage failures with page-ins.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 9321 --diting DITING --validate-plists", revision = "bd7fcf4ff1796cd44db472338bd148be17ef5773", result = "K70U-F46cg/boot.lab.bin. 13 valid checkpoints at xid 9531. Four plists parsed and five matching fingerprints on independent reread."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 9163 --diting DITING --validate-plists", revision = "bd7fcf4ff1796cd44db472338bd148be17ef5773", result = "K70U-F46cg/boot.lab.bin. 13 checkpoints at xid 9321, four settings parsed, five stable fingerprints on independent reread."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 8955 --diting DITING --validate-plists", revision = "6f4a4064b26fd527616f0b32abe1dc3fe66eae1f", result = "K70U-F46cf/boot.lab.bin. 13 valid checkpoints at xid 9163, four settings parsed, five fingerprints stable on reread."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 8696 --diting DITING --validate-plists", revision = "6f4a4064b26fd527616f0b32abe1dc3fe66eae1f", result = "K70U-F46cf/boot.lab.bin. 13 valid checkpoints at xid 8955. Four settings parsed. Five fingerprints stable on independent reread."},
@@ -1230,6 +1233,7 @@ next_action = [
   "Check visible brightness and compare frame intervals after draining the inherited transfer. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_offscreen.py FIRST.gpu --repeat SECOND.gpu --air --scanout --power released --timing --compare-bgra tile.bgra", revision = "bd7fcf4ff1796cd44db472338bd148be17ef5773", result = "K70U-F46cg/boot.lab.bin. First submissions at 126.975085 and 123.226070 s. First nonblack at 132.565839 and 130.268447 s. Medians 69.078 and 73.045 ms across the first 47 gaps, all 48 BUSY cycles complete on both starts."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "bd7fcf4ff1796cd44db472338bd148be17ef5773", result = "K70U-F46cg/boot.lab.bin. First submission 126.975 s. First nonblack at 132.566 s. Median over 47 gaps 69.078 ms. DCS 1500, 512, 1500 under 0.1 ms each."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "6f4a4064b26fd527616f0b32abe1dc3fe66eae1f", result = "K70U-F46cf/boot.lab.bin. First commit at 124.319 s, first nonblack at 131.382 s. Median 79.979 ms across 47 consecutive pairs."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "d172d55c9fe3dc032e5b7a5c3d15216a0700cd9e", result = "K70U-F46cb/boot.lab.bin. First commit 125.655 s, first nonblack 126.664 s, 47 intervals median 60.115 ms. DCS transactions under 0.1 ms."},
@@ -1451,6 +1455,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "F46cg repeated AIR tile retirement and GPUEB release on two boots. The independent GPU1 stream covers the entire tile and shutdown even without a sealed pmsg.",
   "F46cf verified the same signed image across two independent starts. Each boot matched 362 GPU and display events through POWER_OFF between USB and pmsg, with zero final power and active counts.",
   "F46ce paired MFG2_BEFORE_OFF with L2 power, then accepted IDLE and POWER_OFF. USB observed both references at zero after tile retirement.",
   "F46ca host compiler produced a repeatable 384-byte Valhall program from hand-authored AIR via NativeMetal and Mesa. The LLVM fixture matched the F46bz GPU tile. F46ca executed the compiled program and verified swap 3.",
@@ -1472,6 +1477,7 @@ next_action = [
   "Validate a second GPU job within one boot. Keep queue ownership, fence verification and display retirement explicit before reusing buffers.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_offscreen.py FIRST.gpu --repeat SECOND.gpu --air --scanout --power released --timing --compare-bgra tile.bgra", revision = "bd7fcf4ff1796cd44db472338bd148be17ef5773", result = "K70U-F46cg/boot.lab.bin. Two independent GPU1 captures, 362 events each. Both completed swap 4, two 12288-pixel checks, IDLE and POWER_OFF. Second boot lacked a sealed system trace."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_offscreen.py PMSG --air --scanout --power released --match-usb GPU1 --compare-bgra tile.bgra", revision = "bd7fcf4ff1796cd44db472338bd148be17ef5773", result = "K70U-F46cg/boot.lab.bin. Swap 4, sync=1. 768 pixels, 48 guards and both scanout copies verified. Both references released and all 362 events matched."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_offscreen.py FIRST --repeat SECOND --air --scanout --power released --compare-bgra tile.bgra", revision = "6f4a4064b26fd527616f0b32abe1dc3fe66eae1f", result = "K70U-F46cf/boot.lab.bin. Two starts of the same signed boot image. Sealed pmsg and USB pairs both passed. 362 matching events per start, swaps 4 and 5 retired before IDLE and POWER_OFF."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_offscreen.py PMSG --match-usb GPU1 --scanout --air --power released --compare-bgra tile.bgra", revision = "6f4a4064b26fd527616f0b32abe1dc3fe66eae1f", result = "K70U-F46cf/boot.lab.bin. All 362 events matched. 768 pixels, 48 guards, sync=1, both scanout copies at swap 4. IDLE and OFF confirmed. Both counts zero."},

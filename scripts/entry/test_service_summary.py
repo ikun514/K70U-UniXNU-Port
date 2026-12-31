@@ -3,6 +3,7 @@ import unittest
 
 from boot_trace import decode
 from check_smp import check_all_votes, check_core_samples, check_timed_vote, check_vote_trial
+from usb_summary import summary as usb_summary
 from window_summary import summary
 
 
@@ -14,6 +15,22 @@ def replay(*rows):
 
 
 class ServiceSummary(unittest.TestCase):
+    def test_usb_cpu_observations(self):
+        acm = ["K70U WINDOW 0000000000 0000000000 0000000010"]
+        watch = ["status uptime_ms=10", "cpu4 uptime_ms=11 request=910000",
+                 "cpu4 uptime_ms=20 request=910000", "cpu4 uptime_ms=30 request=702000",
+                 "lvts0 uptime_ms=50 mC=invalid,34000,-123,34670",
+                 "lvts1 uptime_ms=51 msr0=16000"]
+        lines = list(usb_summary(acm, watch))
+        self.assertIn("cpu4 request_khz=910000 samples=2 first_ms=11 last_ms=20", lines)
+        self.assertIn("cpu4 request_khz=702000 samples=1 first_ms=30 last_ms=30", lines)
+        self.assertIn("LVTS bank_samples=1,1,0,0 uncalibrated_rows=1 "
+                      "valid=3 invalid=1 min_mC=-123 max_mC=34670", lines)
+        empty = list(usb_summary(acm, [watch[0], "lvts3 uptime_ms=20 mC=invalid,invalid,invalid,invalid"]))
+        self.assertIn("LVTS bank_samples=0,0,0,1 uncalibrated_rows=0 valid=0 invalid=4", empty)
+        with self.assertRaises(ValueError):
+            list(usb_summary(acm, watch + ["lvts0 uptime_ms=60 mC=23000,invalid"]))
+
     def test_vote_fault(self):
         vote = ("CPUVOTE", 4, 3, 27)
         text = replay(vote, ("VOTELVT", 10123, 2, (16 << 17) | 16000))

@@ -2,6 +2,7 @@
 """Summarize a matching ACM and WinUSB watch capture when pmsg is unavailable."""
 import argparse
 from collections import defaultdict
+from itertools import groupby
 from pathlib import Path
 import re
 from statistics import median
@@ -101,6 +102,28 @@ def display_intervals(frames):
         yield f"Display mode={mode} samples={len(times)} median_ms={median(times)}"
 
 
+def cpu_observations(watch):
+    """Show sampled requests only. Actual rates and timed trials need kernel evidence."""
+    for tag in ("cpu0", "cpu4", "cpu7"):
+        for khz, group in groupby(watch.get(tag, ()), key=lambda r: r.get("request")):
+            if khz is None:
+                continue
+            times = [r["uptime_ms"] for r in group]
+            yield (f"{tag} request_khz={khz} samples={len(times)} "
+                   f"first_ms={times[0]} last_ms={times[-1]}")
+    # Calibration is optional and device specific. Never treat raw MSRs as temperatures.
+    banks = [watch.get(f"lvts{i}", ()) for i in range(4)]
+    if not any(banks):
+        return
+    values = [v for bank in banks for r in bank for v in r.get("mC", ())]
+    valid = [v for v in values if v is not None]
+    missing = sum("mC" not in r for bank in banks for r in bank)
+    counts = ",".join(str(len(bank)) for bank in banks)
+    bounds = f" min_mC={min(valid)} max_mC={max(valid)}" if valid else ""
+    yield (f"LVTS bank_samples={counts} uncalibrated_rows={missing} "
+           f"valid={len(valid)} invalid={len(values)-len(valid)}{bounds}")
+
+
 def summary(acm, ecm, display_ab=False):
     events = defaultdict(list)
     for line in acm:
@@ -121,10 +144,16 @@ def summary(acm, ecm, display_ab=False):
             continue
         if watch[tag] and row["uptime_ms"] < watch[tag][-1]["uptime_ms"]:
             raise ValueError(f"{tag} uptime went backwards")
+        if tag in ("lvts0", "lvts1", "lvts2", "lvts3") and " mC=" in fields:
+            readings = fields.split(" mC=", 1)[1].strip().split(",")
+            if len(readings) != 4:
+                raise ValueError("expected four LVTS channels per bank")
+            row["mC"] = [None if v == "invalid" else int(v) for v in readings]
         watch[tag].append(row)
     if not events or not watch.get("status"):
         raise ValueError("expected one ACM capture and one watch capture")
     yield "USB observations only, no pmsg CRC or per-frame pulse"
+    yield from cpu_observations(watch)
     for step, value, ms in events["MCUSTEP"]:
         yield f"MCUSTEP step={step} value={value:#x} ms={ms}"
     yield from csf_summary(events["MCUSTEP"])

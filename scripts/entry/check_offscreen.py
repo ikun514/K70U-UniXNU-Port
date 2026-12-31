@@ -2,6 +2,7 @@
 """Validate a single G720 gradient capture and export only its observed pixels."""
 import argparse
 from pathlib import Path
+from statistics import median
 import struct
 import zlib
 
@@ -192,6 +193,28 @@ def check_scanout(raw, air=False):
     return f"IOSurface swap {seq}, both scanout copies 12288/12288, DSI pulse=3, retired"
 
 
+def timing(raw):
+    """Use the dense prefix only. Exclude sampled tail commits and gaps."""
+    commits = []
+    for line in decode(raw):
+        if not line.startswith("MCOMMIT "):
+            continue
+        row = {k: int(v, 0) for k, v in (item.split("=") for item in line.split()[1:])}
+        if len(commits) < 48 or row["sequence"] <= 48:
+            commits.append(row)
+    if ([r["sequence"] for r in commits] != list(range(1, 49)) or
+            any(not r.get("us32") or r["pulse"] != 3 for r in commits)):
+        raise ValueError("expected 48 consecutive timed submissions with complete BUSY cycles")
+    # The timed 120-second AIR trial finishes well before the first u32 wrap.
+    gaps = [b["us32"] - a["us32"] for a, b in zip(commits, commits[1:])]
+    visible = [r for r in commits if r["nonblack"]]
+    if not visible or min(gaps) <= 0:
+        raise ValueError("no visible frame or non-increasing commit times")
+    return (f"First submission {commits[0]['us32']/1e6:.6f} s, "
+            f"first nonblack {visible[0]['us32']/1e6:.6f} s, "
+            f"47 adjacent intervals median {median(gaps)/1000:.3f} ms")
+
+
 def check_pair(pmsg, usb):
     """Match the complete GPU1 stream to the same boot up to POWER_OFF."""
     if not usb.startswith(b"GPU1") or pmsg.startswith(b"GPU1"):
@@ -247,6 +270,7 @@ if __name__ == "__main__":
     parser.add_argument("--scanout", action="store_true", help="also require the one-shot tile on a completed swap")
     parser.add_argument("--compare-bgra", type=Path, help="completed padded buffer with both guards")
     parser.add_argument("--repeat", type=Path, help="second independent released AIR scanout trace")
+    parser.add_argument("--timing", action="store_true", help="require and summarize the first 48 commits")
     parser.add_argument("--match-usb", type=Path, help="match a GPU1 file to this boot's sealed pmsg")
     parser.add_argument("--png", type=Path)
     parser.add_argument("--scale", type=int, choices=(1, 8, 16, 32), default=1)
@@ -262,13 +286,20 @@ if __name__ == "__main__":
         if args.repeat:
             if not args.scanout or not args.air or args.power != "released":
                 raise ValueError("--repeat requires --air --scanout --power released")
-            for i, report in enumerate(check_repeat(raw, args.repeat.read_bytes()), 1):
+            second = args.repeat.read_bytes()
+            for i, report in enumerate(check_repeat(raw, second), 1):
                 print(f"Run {i}: {report}, GPUEB references released")
+                if args.timing:
+                    print(timing(raw if i == 1 else second))
         elif args.scanout:
             print(check_scanout(raw, args.air))
         if args.power and not args.repeat:
             check_power(raw, args.power)
             print("GPU reset, AS0 and MCU verified, GPUEB references", args.power)
+        if args.timing and not args.repeat:
+            if not args.scanout:
+                raise ValueError("--timing requires --scanout")
+            print(timing(raw))
         if args.match_usb:
             if not (args.air and args.scanout and args.power == "released"):
                 raise ValueError("--match-usb requires --air --scanout --power released")

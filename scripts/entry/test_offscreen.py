@@ -3,7 +3,7 @@ import struct
 import unittest
 import zlib
 
-from check_offscreen import GPU_TAGS, readback, png, check_power, compare_buffer, check_scanout, check_repeat, check_pair
+from check_offscreen import GPU_TAGS, timing, readback, png, check_power, compare_buffer, check_scanout, check_repeat, check_pair
 
 
 def capture(rows):
@@ -44,6 +44,23 @@ class Gradient(unittest.TestCase):
                      complete[:6] + [("GASEND", 1, 0, 1)] + complete[7:]):
             with self.assertRaises(ValueError):
                 check_power(capture(rows), "released")
+
+    def test_timing(self):
+        def events(indices, same=False, pulse=3, first=3):
+            rows = b"".join(struct.pack("<IIQQQ", GPU_TAGS.index("MCOMMIT")+1,
+                                        20000 if same else 20000*i, i, int(i >= first), pulse)
+                            for i in indices)
+            body = b"GPU1" + struct.pack("<I", len(indices)) + rows
+            return body + struct.pack("<I", zlib.crc32(body))
+        dense = list(range(1, 49))
+        report = timing(events(dense + [128, 256]))
+        self.assertIn("0.020000 s, first nonblack 0.060000 s", report)
+        self.assertIn("47 adjacent intervals median 20.000 ms", report)
+        for bad in (events(dense[:-1]), events(dense + [48]), events(dense, True),
+                    events(dense[::-1]), events(dense[:10] + [128] + dense[10:]),
+                    events(dense, pulse=2), events(dense, first=49)):
+            with self.assertRaises(ValueError):
+                timing(bad)
 
     def test_scanout(self):
         rows = [("GQUEUE", 9392, 1, 6), ("GRESULT", 0x4b37305543534631, 1, 0xffffff)]
