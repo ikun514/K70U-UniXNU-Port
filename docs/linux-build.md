@@ -1030,7 +1030,7 @@ python3 scripts/entry/check_offscreen.py PMSG --scanout --power held --compare-b
 
 `--tile` 验收队列、独立同步与 GPU 结果。`--scanout` 还要求 GQUIET、MSWAP、MQUEUE、GTILE、MCOMMIT、GSCAN 有序出现。PNG 只包含 GPU 图层，显示提交的证据来自保留日志。电源引用另用 `--power held` 或 `--power released` 验证。
 
-### F46ca–cc 固定 AIR 程序、三组调频和退出试验
+### F46ca–ce 固定 AIR 程序、三组调频和退出试验
 
 在 bz 的参数上添加 `--lab-gpu-air`。按[编译说明](../kits/rothko/metal/README.md)生成主机参考 tile.bgra 并逐字节复核 CsfAir.h。固定程序只向原结果页写入。队列总长 224 字节，两种 32×24 路径的行掩码均应为 0xffffff。加上 `--lab-cpu-all` 时仍需 `--lab-cpu-step`，在原温控和观测窗口内同时核对三组策略。下列命令中的 PMSG、ACM、WATCH 均指同一轮的本地私有文件。
 
@@ -1047,4 +1047,14 @@ cc 试验将 `--lab-gpu-hold` 替换为 `--lab-gpu-release`，限定 120 秒快�
 ```sh
 python3 scripts/entry/usb_summary.py ACM WATCH
 python3 scripts/entry/check_offscreen.py PMSG --air --scanout --compare-bgra tile.bgra --power released
+```
+
+F46ce 的 MFG2 时序仅启用于上述 `--lab-gpu-release` 组合。旧版单独启用 `--lab-mcu` 的路径缺少预休眠通知，曾导致 USB 中断，勿用于关电验收。参考驱动的配置命令不返回引用计数。用步骤 69、74 核对 L2 仍就绪时的固件进度和活动计数，70、71 核对命令 17 与匹配应答，72、73、75 核对进度 0x87、PRE_SLEEP 置位和活动计数 2。L2 关停后才应看到 GREF 40 的 1/1，图层提交后再等 GREF 32 的 1/0 和 GREF 34 的 0/0。USB 可通过 gpupower、gpuactive、gpuclock 复读固件共享页。不要在 IDLE 之后采样 GPU 寄存器。
+
+复测使用同一已验签的 boot_b，分别保留两轮独立记录。检查器拒绝逐字节相同的输入。镜像身份由设备端全量回读另行确认。
+
+```sh
+c++ -std=c++17 -DROTHKO_LAB_GPU_RELEASE=1 -DROTHKO_LAB_MCU=1 kits/rothko/test_gpueb.cpp -o /tmp/test_gpueb && /tmp/test_gpueb
+c++ -std=c++17 -DROTHKO_LAB_GPU_RELEASE=1 kits/rothko/test_csf_shutdown.cpp -o /tmp/test_release && /tmp/test_release
+python3 scripts/entry/check_offscreen.py FIRST --repeat SECOND --air --scanout --power released --compare-bgra tile.bgra
 ```

@@ -1973,3 +1973,11 @@ d172d55，iOS 27.2.1 / 24B156，23052cf RELEASE FD。18 份 IIG、严格预链�
 - 八核 29 组 120.036096 秒，逐核 PAC 通过。八个原始、升档和恢复票数及三组请求读回均符合预期。16 路计数 15125–16448，USB 237 个有效温度 30.323–47.754 °C。调档起止 9.013–155.234 秒，146.221 秒未达到 150 秒试验下限，保留 --all-votes 失败。未提高温控界限。7680 MiB 中同时检查 5120 MiB，129461 + 1181259 页，3.028663 秒，fault=0。
 - 启动早期 LBA 1 一次 UFSERR 0x60102 已恢复。332 秒 ADB，348 秒 Android A Enforcing，boot_b 全量回读一致。Data 13 个检查点，xid 8132 → 8265，.GlobalPreferences.plist 内容及对象变化，com.apple.springboard.plist 仅对象变化。4 份偏好可解析，独立复读五项一致。
 - 复测时核对 boot_b 完整摘要，保存两次独立启动的保留记录。用 `python scripts/entry/check_offscreen.py FIRST --air --scanout --power released --repeat SECOND --compare-bgra tile.bgra` 同时检查两份记录，拒绝重复文件。仍需另查每轮的 CPU、内存及持久 Data。
+
+### F46ce 首次完成 GPUEB 运行时退出和关电
+
+9d34d5d，iOS 27.2.1 / 24B156，23052cf RELEASE FD。18 份 IIG、严格预链接 0 缺失和 0 存根，264 个绑定，AVB 和父链检查通过。仅刷 boot_b，签名镜像 SHA-256 为 1c6681fb38650d2be6019058bf8339ec518a8fea1482694ee33004da219f7742。构建后已确认 TERMINATED 留盘。
+
+- ACM 与 WinUSB 对照。CSF 3.6、队列 224 字节、独立存储、sync=1、两个 24 行掩码均通过。82.391 秒 L2 仍就绪时，记录为 0x2a030186、active_count=2。发送命令 17，收到匹配应答，进度转到 0x2a030187、dvfs=0x100，active_count 仍为 2。L2 关停后引用才回到 1/1，步骤 64 确认复位中断清除。
+- 182.370 秒发命令 7，约 3 ms 后邮箱 tx=0、rx=1，SPM 信号量第 3 位由 0 变 1，MFG0 应答仍为 3，固件到达 0x2a030156。步骤 47 读回命令 7，182.375 秒步骤 32 接受 IDLE。182.875 秒发命令 6，182.877 秒步骤 34 确认关电。WinUSB 第 183.96 和 195.99 秒复读 state=4、idle_result=off_result=0、active_count=power_count=0，dvfs=0x122。共享页频率字段为 26000 kHz，不能据此推断实际关电后的时钟。205.009 秒仍能查询 USB，206.689 秒收到 WINDOW 结束。SSH exit=0。
+- 与 cc 对照，关停主流程和晚退出窗口相同。补齐 L2 断电前的 MFG2_BEFORE_OFF 后，命令 7 越过 0x4b 的 POST_ACTIVE 检查。此前卡点在进入后续 SMMU 和 DVM 处理之前。未直接改写 DVM、时钟或电源寄存器。此结论限于该板的 GPUEB 固件和单次定时任务。

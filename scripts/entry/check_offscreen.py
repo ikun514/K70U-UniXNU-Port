@@ -112,7 +112,7 @@ def check_power(raw, expected):
     take("GQUEUE")
     if expected == "released":
         prior, after, dvfs = take("GPRE")
-        if prior & 255 != 0x86 or after & 255 != 0x87 or dvfs & 0x22:
+        if prior & 255 != 0x86 or after & 255 != 0x87 or (dvfs & 0x122) != 0x100:
             raise ValueError("missing MFG2 transition or premature sleep")
     if (take("GRESET") != (0x100, 0, 0) or take("GASEND") != (1, 0, 0) or
             take("GQUIET") != (63, 7, 0)):

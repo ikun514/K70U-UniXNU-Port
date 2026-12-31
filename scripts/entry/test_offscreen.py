@@ -33,8 +33,9 @@ class Gradient(unittest.TestCase):
         for pos in (8, 10, 13):
             with self.assertRaises(ValueError):
                 check_power(capture(released[:pos] + retired + released[pos:]), "released")
-        for bad in ([], prepared*2, [("GPRE", 0, 0x87, 0)], [("GPRE", 0x86, 0x86, 0)],
-                    [("GPRE", 0x86, 0x87, 2)], [("GPRE", 0x86, 0x87, 32)]):
+        for bad in ([], prepared*2, [("GPRE", 0, 0x87, 0x100)], [("GPRE", 0x86, 0x86, 0x100)],
+                    [("GPRE", 0x86, 0x87, 0)], [("GPRE", 0x86, 0x87, 0x102)],
+                    [("GPRE", 0x86, 0x87, 0x120)]):
             with self.assertRaises(ValueError):
                 check_power(capture(complete[:4] + bad + complete[5:]), "released")
         for rows in (held, complete[:-3], complete[:-1], complete + held,
