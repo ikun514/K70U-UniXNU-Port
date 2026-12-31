@@ -2206,3 +2206,24 @@ python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid-
 python scripts/entry/check_staged_apps.py PMSG --migration --services
 python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12196 --staged-apps --migration-state --validate-plists
 ~~~
+
+### F46cn 首帧 IOSurface 混合与送显
+
+构建于 `9ebdff82239e3a63dd4378aeb1d68f35cf884688`，UEFI `23052cf`，24B156 arm64e，4 KiB 页，7744 MiB 窗口，参数同 F46cm。仅刷 boot_b，335 秒 ADB 恢复。原采集进程在记录 ADB 恢复后结束，随后单独确认 Android A 完成开机、SELinux Enforcing、B 槽完整回读一致并取出本次 pmsg。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46cn.offline.bin | 50f541f2a7f17d349a54f6c11849fa9ece64de32fcbbd65892a184f54ca51170 |
+| K70U-F46cn/boot.lab.bin | 96b45fe4c054a712ce74122b374c533093a898f786d039614e4f7282bb8ef380 |
+
+- 第 1 帧的 32×24 图块含 83 个非黑像素。G720 先完成同步标记，再执行混合。24 行结果与 48 个保护值全部通过。显示端在普通复制之后等了 18426 微秒，GWAIT 标志为 3，表明结果已就绪且原图块内容未变。该时间包含调度和复位，不能作为着色器执行时间。
+- 第 1 帧两份显存各读回 768 个匹配像素。127.146007 秒完成 DSI BUSY 周期，队列确认 GSCAN。GPUEB 引用最终为 0/0，至 POWER_OFF 为止的 174 条 GPU 和显示事件与 USB 完全一致。USB 屏幕预览只采集源图，不能用来确认最终面板颜色。
+- 48 次非黑提交，47 个间隔中位数 52.396 ms。只加速了第一帧的小图块，其余仍为 CPU 合成。下一步在同一个活跃队列连续提交多帧，分别测量等待时间与送显情况。
+- 八核 29 次采样，调频持续 150.095 秒并恢复。120.034310 秒窗口 CRC 正确，5 GiB 内存扫描通过。首次 GPT LBA 1 一次 0x60102 后挂载成功，无 KSTATE、APPFAULT、APPTRAP、VMERR、VRERR 或 BIOERR。没有触摸报告。Data 最新有效事务 12555，五个应用仍在暂存区，迁移偏好与保存件字节相同。
+
+~~~sh
+python scripts/entry/check_surface.py PMSG --match-usb GPU1
+python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid-900
+python scripts/entry/check_memory_window.py PMSG --window-mib 7744 --sweep
+python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12348 --staged-apps --migration-state --validate-plists
+~~~
