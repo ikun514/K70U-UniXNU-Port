@@ -34,6 +34,21 @@ class ServiceSummary(unittest.TestCase):
                       f"VOTELVT worker_ms={t} retries={i} fault=0",
                       f"VOTERAW min_count={16000-i} max_count=16823 grace_samples={i}"]
         self.assertIn("149.998 s", check_timed_vote(lines))
+        warmup = lines.copy()
+        warmup[1] = "VOTELVT worker_ms=3000 retries=1 fault=147592"
+        warmup[2] = "VOTERAW min_count=18000 max_count=15000 grace_samples=0"
+        warmup[4] = warmup[4].replace("5006", "5507")
+        self.assertIn("149.497 s", check_timed_vote(warmup))
+        for idx, before, after in ((1, "147592", str((1 << 17) | 14999)),
+                                   (1, "147592", str((1 << 17) | 65536 | 16520)),
+                                   (1, "147592", str((2 << 17) | 16520)),
+                                   (1, "retries=1", "retries=0"), (2, "18000", "16000"),
+                                   (2, "samples=0", "samples=1"), (4, "5507", "5006"),
+                                   (4, "fault=0", "fault=147592"), (7, "fault=0", "fault=147592")):
+            bad = warmup.copy()
+            bad[idx] = bad[idx].replace(before, after)
+            with self.subTest(idx=idx, after=after), self.assertRaises(ValueError):
+                check_timed_vote(bad)
         for idx, before, after in ((6, "phase=9", "phase=4"), (6, "vote4=27", "vote4=39"),
                                    (3, "mode=3", "mode=1"), (3, "vote4=39", "vote4=47"),
                                    (7, "155004", "154999"), (4, "5006", "6100"),

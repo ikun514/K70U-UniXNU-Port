@@ -52,8 +52,15 @@ def check_timed_vote(lines):
     start, begin, end = [r["worker_ms"] for r in sensors]
     require(3000 <= start < begin < 155000 <= end and
             149000 <= end - begin <= 151000, "vote outside the 150 s trial")
-    require(all(v["fault"] == 0 for v in sensors), "unresolved sensor fault")
-    for row in ranges:
+    # CpuStep can report a first conversion before sensor 0 has VALID set.
+    # In this case no channel has contributed to the range yet.
+    require(all(v["fault"] == 0 for v in sensors[1:]), "unresolved sensor fault")
+    first = sensors[0]["fault"]
+    if first:
+        require(15000 <= first - (1 << 17) <= 18000 and sensors[0]["retries"] == 1
+                and ranges[0] == dict(min_count=18000, max_count=15000, grace_samples=0)
+                and begin - start >= 2250, "unexpected initial LVTS fault")
+    for row in ranges[int(bool(first)):]:
         require(15000 <= row["min_count"] <= row["max_count"] <= 18000,
                 "LVTS samples outside the admitted band")
     for rows, key in ((sensors, "retries"), (ranges, "grace_samples"), (ranges, "max_count")):
