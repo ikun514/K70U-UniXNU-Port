@@ -63,6 +63,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0046-usb-ssh-constraint.patch",
     "patches/xnu/ios27/0047-var-root-owner.patch",
     "patches/xnu/ios27/0048-lab-ram-sweep.patch",
+    "patches/xnu/ios27/0049-rothko-staged-apps.patch",
 )
 
 

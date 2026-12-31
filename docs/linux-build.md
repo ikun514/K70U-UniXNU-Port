@@ -1142,3 +1142,16 @@ python scripts/entry/check_offscreen.py PMSG --pair --fence --air --scanout --po
 ~~~
 
 F46ci 的旧记录没有 GFENCE，应省略 --fence。主机模型另测延迟、计数高位、超时、位置回退与停机后计数变化。
+
+### 五个系统应用的暂存实验
+
+在 F46ci 配置的 fileset_volume.py 命令加 --lab-staged-apps。打包器只接受八核 7744 MiB 的 USB 实验配置，默认不启用。内核补丁 0049 使用上游遍历器，读取 Data 挂载点下方的只读 OS 目录。范围为 Calculator.app、Contacts.app、Files.app、MobileCal.app 和 MobileTimer.app。
+
+24B156 全部暂存内容有 1243458174 逻辑字节，超过本机旧 Data 剩余空间。五个包共 595 个目录、126 个普通文件、17818063 字节。要求 Data 块大小为 4096、至少 128 MiB 可用。临时目录独占创建，每个文件同步后关闭，全部计数匹配才以 RENAME_EXCL 发布到 /private/var/staged_system_apps，再创建独立完成标记。遇到已有目标、未完成临时目录、低空间或复制失败均停止暂存并保留诊断，系统启动继续。不要自动删除已有内容。
+
+~~~sh
+python scripts/entry/test_staged_apps.py
+python scripts/entry/check_staged_apps.py PMSG
+~~~
+
+APPSEED 阶段 1 检查源与空间，4 准备临时目录，10 到 14 对应上面五个包，5 检查总量并发布，6 写标记。2 表示首次成功，3 表示已有标记。已有 Data 可能已经走完首次迁移，需另查系统安装容器、桌面注册和应用启动。暂存成功不能证明应用可用。

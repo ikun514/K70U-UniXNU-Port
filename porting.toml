@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "0049 opts the DEVELOPMENT 24B156 USB owner build into the shared staged-app walker only with rothko-apps=1. The upstream owner Data path is unchanged.",
   "The optional --lab-gpu-pair requires the guarded 120 s AIR release profile. All previous profiles retain their one-submit layout.",
   "In the 24B156 owner profile --lab-low-log keeps the Data mount, public state ABI, cache watchdog, timed snapshots, CPU handoff and spawn layout. RT overrides are limited to the two N12 scanout buffers. 0045 separates timed operation from per-process diagnostics.",
   "0044 matches the kernel copy of the Dropbear image name during exec as well as spawn. It leaves executable selection and permissions unchanged.",
@@ -199,6 +200,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "--lab-staged-apps inserts rothko-apps=1 only on the eight-core 7744 MiB USB owner handoff with the three staging markers present.",
   "The paired CSF trial reads the existing result counter before advancing INSERT. It changes no firmware bytes, descriptors or GPU memory mappings.",
   "K70U Android A exposes a 4 KiB LU2 with an all-zero disk GUID, misc starting at LBA 8 and an empty backup GPT area. The stock first-install split assumptions fail here.",
   "CSF 3.6 paired probe reuses the original firmware and AS0 mappings. A fixed marker precedes a tile at ring byte 256. Both streams are staged before AS0 publication.",
@@ -730,6 +732,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "0049 prepares five selected OS bundles in a new directory, checks exact file, directory and byte totals, and publishes with RENAME_EXCL. The trial cannot overwrite an existing staging tree. Incomplete attempts need inspection before retry.",
   "BootTrace reserves a separate paired GFENCE event without consuming the pixel budget or changing the UFS layout.",
   "The 256 GiB projection reserves a distinct Data extent before unixnu and leaves the old 2 GiB fallback in place. Read-only on Android A. No resize or new provider.",
   "The paired lab reserves one GFIRST record independently of the 194 retained queue, result and pixel records. No changes to UFS transfers or the Data layout.",
@@ -1647,6 +1650,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The opt-in staged app trial uses only the installed 24B156 OS volume. No app packages or Data snapshots are bundled with the boot image.",
   "The --lab-gpu-pair build now includes the live CS0 fence. Use --fence for new traces and retain --pair for F46ci.",
   "dual_boot_budget.py reads the existing single-primary K70U layout. Never apply the generic first-install partition script to this lab device.",
   "--lab-gpu-pair sets ROTHKO_LAB_GPU_PAIR only for the existing release lab. No extra firmware, boot arguments or partition inputs.",
@@ -1978,6 +1982,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "APPSEED and APPFILES report staging and marker reuse separately from installation. The decoder checks a sealed reopened 2 GiB Data trial and rejects short or mixed copies.",
   "GFENCE reports first EXTRACT, live sync and poll count. check_offscreen.py --pair --fence requires one valid observation before GFIRST and GQUEUE.",
   "The read-only dual boot budget compares primary CRCs, the empty tail, sysfs, F2FS copies and the Android mapping before estimating capacity.",
   "check_offscreen.py --air --pair checks ordered GFIRST and GQUEUE extracts of 168 and 480, distinct markers and independent sync values, including USB matching and repeat validation.",

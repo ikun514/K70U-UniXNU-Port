@@ -253,6 +253,8 @@ def pack(images, shim, fd, disk, *, tag="F01", span=False, window_mib=SPAN_MIB):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--lab-ssh", type=Path, help="same owner addon used for the USB SSH kernel")
+    cli.add_argument("--lab-staged-apps", action="store_true",
+                     help="stage the five selected 24B156 system apps on persistent lab Data")
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
     cli.add_argument("--ram-var", type=Path, metavar="LAYOUT", help="local var_input.py --layout for RAM Data")
@@ -457,6 +459,12 @@ def main():
         require(tomllib.loads(config.decode())["entry"][0]["args"].endswith(" window-auto=0"),
                 "expected fixed span")
     smp = f" cpus={cores} sheng-smp=1 armcpu-self-ipi=1 rothko-regboot=1" if cores else ""
+    if args.lab_staged_apps:
+        require(tag == "F44" and cores == 8 and args.ram_var and args.lab_ssh and
+                args.lab_dram_12g and args.window_mib == 7744, "staging requires the 7744 MiB owner lab profile")
+        require(all(s in kernel for s in (b"rothko-apps\0", b"APPSEED\0", b"APPFILES\0")),
+                "missing the 24B156 staged-app copier or probes")
+        smp += " rothko-apps=1"
     if smp:
         require(b"rothko-regboot\0" in kernel and b"RAMDIR2\0" in kernel, "missing SMP handoff")
         slots = b"SMPCORE\0" in kernel and b"SMPHAND\0" in kernel

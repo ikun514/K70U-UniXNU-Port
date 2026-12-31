@@ -1,0 +1,182 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -8773,6 +8773,14 @@
+ 	native_ls_store_drop(p, scratch);
+ }
+ 
++#endif /* XNU_OWNER_DATA_MOUNT */
++#if DEVELOPMENT && defined(ROTHKO_24B156) && defined(ROTHKO_SSH_ADDON) && \
++    (!defined(XNU_OWNER_DATA_MOUNT) || !XNU_OWNER_DATA_MOUNT)
++#define ROTHKO_APP_SEED 1
++#include <sys/stdio.h>
++#endif
++
++#if (defined(XNU_OWNER_DATA_MOUNT) && XNU_OWNER_DATA_MOUNT) || defined(ROTHKO_APP_SEED)
+ /* The deletable system apps (Weather, Notes, Calendar, ...) ship in the OS volume's /private/var/staged_system_apps. A restore copies
+  * them into the Data volume, where SystemAppMigrator installs them during the first-boot data migration; until then only the
+  * placeholders in /System/Library/AppPlaceholders exist and the widgets of those apps stay blank. The owner Data mount hides the OS
+@@ -8791,7 +8799,9 @@
+ volatile int native_staged_apps_error = 0;
+ static uint64_t native_staged_apps_bytes;
+ char native_staged_apps_path[96];   /* the file being copied, for the boot log */
++#if !defined(ROTHKO_APP_SEED)
+ static const char native_staged_apps_marker[] = "/private/var/db/.sheng-staged-apps";
++#endif
+ #define NATIVE_STAGED_APPS_OWNER 501
+ static void
+ native_staged_apps_fail(int error)
+@@ -8809,7 +8819,11 @@
+ 	if (!error) {
+ 		error = mkdir(p, &request, &result);
+ 	}
++#if defined(ROTHKO_APP_SEED)
++	if (error) {
++#else
+ 	if (error && error != EEXIST) {
++#endif
+ 		return error;
+ 	}
+ 	vnode_t vp = NULLVP;
+@@ -8836,12 +8850,21 @@
+ 	size_t length = strlen(path);
+ 	strlcpy(native_staged_apps_path, path + (length > sizeof(native_staged_apps_path) - 1 ? length - (sizeof(native_staged_apps_path) - 1) : 0),
+ 	    sizeof(native_staged_apps_path));
++#if defined(ROTHKO_APP_SEED)
++	error = vnode_open(path, O_CREAT | O_EXCL | FWRITE | O_NOFOLLOW, mode, 0, &vp, ctx);
++#else
+ 	error = vnode_open(path, O_CREAT | O_TRUNC | FWRITE | O_NOFOLLOW, mode, 0, &vp, ctx);
++#endif
+ 	for (off_t at = 0; !error;) {
+ 		int resid = 0;
+ 		error = vn_rdwr(UIO_READ, source, (caddr_t)buffer, (int)chunk, at, UIO_SYSSPACE, IO_NOAUTH, vfs_context_ucred(ctx), &resid,
+ 		    vfs_context_proc(ctx));
+ 		int length = (int)chunk - resid;
++#if defined(ROTHKO_APP_SEED)
++		if (!error && (length < 0 || native_staged_apps_bytes + (uint64_t)length > 17818063ULL)) {
++			error = EFBIG;
++		}
++#endif
+ 		if (error || !length) {
+ 			break;
+ 		}
+@@ -9016,6 +9039,103 @@
+ 		kfree_data(pending.pool, NATIVE_STAGED_APPS_POOL);
+ 	}
+ }
++#if defined(ROTHKO_APP_SEED)
++/*
++ * 24B156, 2 GiB persistent Data. Use the upstream iterative copier only for
++ * these five sealed bundles. Publish a fresh directory atomically. A leftover
++ * partial tree or an existing install is never opened for modification.
++ */
++static int
++rothko_stage_apps(proc_t p, user_addr_t scratch, mount_t mp, unsigned *stage)
++{
++	static const char *const apps[] = {
++		"Calculator.app", "Contacts.app", "Files.app", "MobileCal.app", "MobileTimer.app"
++	};
++	static const char pending[] = "/private/var/.rothko-24B156-apps.tmp";
++	static const char target[] = "/private/var/staged_system_apps";
++	static const char marker[] = "/private/var/db/.rothko-24B156-apps-v1";
++	vfs_context_t ctx = vfs_context_current();
++	vnode_t vp = NULLVP;
++	*stage = 1;
++	int error = vnode_lookup(marker, VNODE_LOOKUP_NOFOLLOW, &vp, ctx);
++	if (!error) {
++		bool done = vnode_mount(vp) == mp && vnode_vtype(vp) == VREG;
++		vnode_put(vp);
++		if (done) *stage = 3;
++		return done ? 0 : EXDEV;
++	}
++	if (error != ENOENT) return error;
++	error = vnode_lookup(target, VNODE_LOOKUP_NOFOLLOW, &vp, ctx);
++	if (!error) {
++		vnode_put(vp);
++		return EEXIST;
++	}
++	if (error != ENOENT) return error;
++	struct vfs_attr room = {};
++	VFSATTR_INIT(&room);
++	VFSATTR_WANTED(&room, f_bavail);
++	VFSATTR_WANTED(&room, f_bsize);
++	error = vfs_getattr(mp, &room, ctx);
++	if (error) return error;
++	if (!VFSATTR_ALL_SUPPORTED(&room) || room.f_bsize != 4096 || room.f_bavail < 32768) return ENOSPC;
++	vnode_t covered = mp->mnt_vnodecovered, source = NULLVP;
++	if (!covered) return ENOENT;
++	error = vnode_getwithref(covered);
++	if (error) return error;
++	const int flags = VNODE_LOOKUP_NOFOLLOW | VNODE_LOOKUP_NOCROSSMOUNT;
++	error = vnode_lookupat("staged_system_apps", flags, &source, ctx, covered);
++	vnode_put(covered);
++	if (error) return error;
++	if (vnode_vtype(source) != VDIR || !(vfs_flags(vnode_mount(source)) & MNT_RDONLY)) {
++		vnode_put(source);
++		return EXDEV;
++	}
++	*stage = 4;
++	const uint32_t chunk = 1024 * 1024;
++	uint8_t *buffer = kalloc_data(chunk, Z_WAITOK);
++	char *path = kalloc_data(MAXPATHLEN, Z_WAITOK);
++	error = buffer && path ? native_staged_apps_mkdir(p, scratch, pending) : ENOMEM;
++	for (unsigned i = 0; !error && i < sizeof(apps) / sizeof(apps[0]); ++i) {
++		*stage = 10 + i;
++		error = vnode_lookupat(apps[i], flags, &vp, ctx, source);
++		if (error) break;
++		if (vnode_vtype(vp) != VDIR || vnode_mount(vp) != vnode_mount(source)) {
++			error = EXDEV;
++		} else {
++			snprintf(path, MAXPATHLEN, "%s/%s", pending, apps[i]);
++			error = native_staged_apps_mkdir(p, scratch, path);
++			if (!error) {
++				native_staged_apps_dirs++;
++				native_staged_apps_walk(p, scratch, vp, path, MAXPATHLEN, buffer, chunk, ctx);
++				if (native_staged_apps_failed) error = native_staged_apps_error ?: EIO;
++			}
++		}
++		vnode_put(vp);
++	}
++	if (buffer) kfree_data(buffer, chunk);
++	if (path) kfree_data(path, MAXPATHLEN);
++	vnode_put(source);
++	if (error) return error;
++	*stage = 5;
++	if (native_staged_apps_dirs != 595 || native_staged_apps_files != 126 ||
++	    native_staged_apps_bytes != 17818063ULL) return EIO;
++	struct renameatx_np_args request = {.fromfd = AT_FDCWD, .tofd = AT_FDCWD,
++	    .from = scratch + 0xa00, .to = scratch + 0xb00, .flags = RENAME_EXCL};
++	int32_t result = 0;
++	error = copyout(pending, request.from, sizeof(pending));
++	if (!error) error = copyout(target, request.to, sizeof(target));
++	if (!error) error = renameatx_np(p, &request, &result);
++	if (error) return error;
++	*stage = 6;
++	error = vnode_open(marker, O_CREAT | O_EXCL | FWRITE | O_NOFOLLOW, 0644, 0, &vp, ctx);
++	if (!error) error = vnode_close(vp, FWRITE, ctx);
++	if (!error) *stage = 2;
++	return error;
++}
++#endif /* ROTHKO_APP_SEED */
++#endif /* shared staged app copier */
++
++#if defined(XNU_OWNER_DATA_MOUNT) && XNU_OWNER_DATA_MOUNT
+ static void
+ native_staged_apps_prepare(proc_t p, user_addr_t scratch, mount_t data_mount)
+ {
+@@ -9558,6 +9678,15 @@
+ 	if (!err) *stage = 8;
+ #if defined(ROTHKO_SSH_ADDON)
+ 	if (!err) rothko_usb_service(p, scratch, mp);
++#if defined(ROTHKO_APP_SEED)
++	int selected = 0;
++	if (!err && PE_parse_boot_argn("rothko-apps", &selected, sizeof(selected)) && selected == 1) {
++		unsigned step = 0;
++		int status = rothko_stage_apps(p, scratch, mp, &step);
++		rothkoTrace35("APPSEED", step, (unsigned)status, native_staged_apps_bytes);
++		rothkoTrace35("APPFILES", native_staged_apps_dirs, native_staged_apps_files, native_staged_apps_failed);
++	}
++#endif
+ #endif
+ done:
+ 	if (src) vnode_put(src);
