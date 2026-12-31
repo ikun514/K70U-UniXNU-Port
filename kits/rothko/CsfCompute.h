@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 #pragma once
 #include "CsfArena.h"
+#if defined(ROTHKO_LAB_GPU_AIR)
+#include "CsfAir.h"
+#endif
 
 namespace RothkoCsf {
-// A fixed single-invocation Valhall store. No host-provided instructions,
+// Fixed Valhall programs. No host-provided instructions,
 // virtual addresses or data. All addresses are local to the lab allocation.
 struct Compute {
     static constexpr uint32_t group = 0x04010000, user = group+0xe000;
@@ -25,7 +28,15 @@ struct Compute {
     static constexpr unsigned uniformVA = scale == 2 ? ring : shader;
     static constexpr unsigned redStep = 0x100000 / scale;
     static constexpr unsigned stride = width*4+16, image = 0x208;
-    static constexpr unsigned basicBytes = 168, imageBytes = basicBytes+8+height*pairs*24;
+    static constexpr unsigned basicBytes = 168;
+#if defined(ROTHKO_LAB_GPU_AIR)
+    static constexpr unsigned imageBytes = basicBytes + 7*8;
+    static_assert(scale == 2 && result == 0x08020000 && image == 0x208 &&
+                  stride == 144 && height == 24 && sizeof(airTile) == 384,
+                  "fixed AIR store bounds and geometry");
+#else
+    static constexpr unsigned imageBytes = basicBytes+8+height*pairs*24;
+#endif
     static constexpr uint64_t guard = 0x5a96c33c6996a55aULL;
     static constexpr unsigned offset(unsigned y, unsigned pair) {
         return image + y*stride + pair*8;
@@ -75,6 +86,29 @@ struct Compute {
         emit(4, 0, (4 << 16) | 1);
         emit(3, 0, 8 << 16); // wait for endpoint
         if (offscreen) {
+            for (unsigned y = 0; y < height; ++y) {
+                out[(offset(y,0)-8)/8] = guard;
+                out[offset(y,pairs)/8] = guard;
+                for (unsigned p = 0; p < pairs; ++p)
+                    if (out[offset(y,p)/8]) return false;
+            }
+#if defined(ROTHKO_LAB_GPU_AIR)
+            // v12 Shader Program, 32 registers, preload r55/r57/r58.
+            // Keep the marker program, descriptors and local storage intact.
+            constexpr unsigned binary = 0x200;
+            static_assert(binary + sizeof(airTile) <= 4096);
+            for (unsigned i = 0; i < sizeof(airTile)/8; ++i)
+                code[binary/8+i] = airTile[i];
+            code[0x120/8] = code[0x100/8] | (0x680ULL << 32);
+            code[0x128/8] = shader + binary;
+            emit(1, 16, shader + 0x120);
+            emit(1, 8, 0); // no FAU constants
+            emit(2, 33, (3 << 10) | 7); // local 8 x 4 x 1
+            emit(2, 37, 2);
+            emit(2, 38, 6); // 2 x 6 x 1 groups, two pixels per invocation
+            emit(4, 0, (4 << 16) | 1);
+            emit(3, 0, 8 << 16);
+#else
             // Second program, same register footprint. Mesa Valhall encoding:
             // combine column and row uniforms, advance red for pixel 2.
             for (unsigned r = 0; r < 4; ++r) code[8+r] = code[r];
@@ -86,11 +120,8 @@ struct Compute {
             emit(1, 16, shader + 0x120);
             auto *uniforms = scale == 2 ? q : code;
             for (unsigned y = 0; y < height; ++y) {
-                out[(offset(y,0)-8)/8] = guard;
-                out[offset(y,pairs)/8] = guard;
                 for (unsigned p = 0; p < pairs; ++p) {
                     unsigned dst = offset(y,p);
-                    if (out[dst/8]) return false;
                     unsigned u = uniformBase + (y*pairs+p)*32;
                     uniforms[u/8] = result + dst;
                     uniforms[u/8+1] = (uint64_t(pixel(0,y)) << 32) | (2*p*redStep);
@@ -99,6 +130,7 @@ struct Compute {
                     emit(3, 0, 8 << 16);
                 }
             }
+#endif
         }
         emit(28, 0, (2ULL << 32) | 3);
         emit(1, 0, result + 0x108);

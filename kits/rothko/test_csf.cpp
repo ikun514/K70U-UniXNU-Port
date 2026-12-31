@@ -106,15 +106,31 @@ static void walk(const Layout &layout, const uint8_t *blob, unsigned size) {
     printf("compute tables=%u bytes=%u insert=%u\n", job.tables(), job.bytes(), compute.insert);
     assert(compute.insert == 168 && !compute.offscreen);
     constexpr bool wide = Compute::scale == 2;
+#if defined(ROTHKO_LAB_GPU_AIR)
+    assert(wide && compute.prepare(job, arena, true) && compute.insert == 224);
+    assert(code[0x120/8] == 0x0001068080000018ULL);
+    assert(code[0x128/8] == Compute::shader+0x200);
+    assert(memcmp(code+0x200/8, airTile, sizeof(airTile)) == 0);
+    assert(ring[18] == 0x0108000000000000ULL);
+    assert(ring[19] == 0x0221000000000c07ULL);
+    assert(ring[20] == 0x0225000000000002ULL && ring[21] == 0x0226000000000006ULL);
+    assert(ring[22] == ring[15] && ring[23] == ring[16]);
+#else
     assert(compute.prepare(job, arena, true) && compute.insert == (wide ? 9392 : 2480));
     assert(code[12] == 0x00a0c20000000302ULL && code[13] == (wide ? 0x0110c30008000002ULL : 0x0110c30010000002ULL));
+#endif
     assert(ring[17] == (0x0110000000000000ULL | (Compute::shader+0x120)));
     auto *output = reinterpret_cast<uint64_t *>(arena + compute.resultOff);
+#if !defined(ROTHKO_LAB_GPU_AIR)
     auto *uniforms = wide ? ring : code;
+#endif
     for (unsigned y = 0; y < Compute::height; ++y) {
         assert(output[(0x200+y*Compute::stride)/8] == Compute::guard);
         assert(output[(0x200+(y+1)*Compute::stride-8)/8] == Compute::guard);
         for (unsigned p = 0; p < Compute::pairs; ++p) {
+#if defined(ROTHKO_LAB_GPU_AIR)
+            assert(output[(0x208+144*y+8*p)/8] == 0);
+#else
             unsigned i = y*Compute::pairs+p, u = (wide ? 0x4000 : 0x200)+i*32;
             assert(ring[18+i*3] == (0x0208000000000000ULL | ((wide ? Compute::ring : Compute::shader)+u)));
             assert(ring[19+i*3] == ring[15] && ring[20+i*3] == ring[16]);
@@ -123,6 +139,7 @@ static void walk(const Layout &layout, const uint8_t *blob, unsigned size) {
             uint64_t in = uniforms[u/8+1];
             uint32_t first = uint32_t(in)+uint32_t(in>>32);
             assert(first == Compute::pixel(2*p,y) && first+Compute::redStep == Compute::pixel(2*p+1,y));
+#endif
         }
     }
     assert(ring[compute.insert/8-1] == 0x2500000200000000ULL);

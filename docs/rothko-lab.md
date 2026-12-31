@@ -1912,3 +1912,9 @@ iOS 27.2.1 / 24B156，内核源 062348a，沿用 23052cf RELEASE FD。18 份 IIG
 - 第 3000 ms 投票前首个传感器 VALID=0、raw=16520、重试 1 次，尚无计入极值的读数。第 5507 ms 通过准入，第 155003 ms 恢复 27，39 票持续 149.496 秒。两次 fault=0，16 路计数 15354–16663。USB 有效 230 个、暂缺 42 个，27.344–44.465 °C。修正主机检查器，仅接受有完整空范围标记且重新积累准入时间的首通道转换暂缺。设备温控逻辑未改。复放 bx、by、bz 通过，bw 提前退出仍失败。
 - 首次 MCOMMIT 130.068145 秒，首个非黑帧 134.246186 秒。47 个相邻间隔中位数 63.869 ms，44 个非黑完整 BUSY 周期间隔中位数 62.053 ms。单轮相较 by 的差值无法归因于 GPU。DCS 0x51 的 1500、512、1500 分别耗时 0.088、0.093、0.103 ms，随后提交 6.014、6.015、6.021 ms。Setup 存活，ACTIVE 12 次最大间隔 10.482344 秒。ECM 两次无丢包，SSH 首次 exit=0，沿用原启动策略。
 - 早期 GPT LBA 1 一次 UFSERR 0x60102 已恢复。第 338 秒 ADB，351 秒 Android A Enforcing，boot_b 全量回读一致。Data 有效检查点 13 个，xid 7264 → 7553。四份偏好均可解析，仅 .GlobalPreferences.plist 对象及内容有变，回到 A 后独立复读五项一致。
+
+### F46ca 主机编译与队列试验条件
+
+手写 `tile.ll` → LLVM 14 typed pointer bitcode → NativeMetal 100be55d 的 bitcode、metadata、AIR 降低 → NIR → Mesa 85fda3b3 Panfrost v12 Valhall。复现见 [固定程序编译说明](../kits/rothko/metal/README.md)。未引入 metal2vulkan，未经过 Apple MSL 编译器。主机 LLVM 执行覆盖越界线程，与 bz 实机 3456 字节回读一致。两次生成相同的 384 字节程序，SHA-256 为 38068cfc85b01e9857f866f5ed188edc304ec64bdc09afba4cf5dbf444fc1252。编译后云机已停机留盘。
+
+新增 `--lab-gpu-air`，须同时选择 `--lab-gpu-tile`。仅允许固化的着色器，SSBO 0 绑定到原结果页内的 3456 字节。r55、r57、r58 预载，32 个工作寄存器。图层从 384 次派发改为一次，工作组 8×4，网格 2×6 组。保留独立标记和完成计数。主机三种队列回放、错误长度拒绝和 28 项入口工具测试通过。实机判据为 `check_offscreen.py PMSG --air --scanout --power held --compare-bgra tile.bgra`，要求 224 字节队列。沿用 bz 的 CPU、内存、SSH 和电源设置，等待实测。

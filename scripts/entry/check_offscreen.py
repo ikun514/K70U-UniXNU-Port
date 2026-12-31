@@ -16,7 +16,13 @@ def geometry(rgb):
     raise ValueError("unknown gradient size")
 
 
-def readback(raw, tile=False):
+def queue_bytes(width, height, air):
+    return 224 if air else 176 + width*height*12
+
+
+def readback(raw, tile=False, air=False):
+    if air and not tile:
+        raise ValueError("AIR requires the wide tile")
     factor = 2 if tile else 1
     width, height = 16*factor, 12*factor
     if len(START.findall(raw)) != 1:
@@ -35,7 +41,7 @@ def readback(raw, tile=False):
                 raise ValueError("incomplete boot trace")
             continue
         if tag == "GQUEUE":
-            if row != dict(extract=str(176 + width*height*12), terminated="1", phase="6"):
+            if row != dict(extract=str(queue_bytes(width, height, air)), terminated="1", phase="6"):
                 raise ValueError("queue or termination failed")
         elif tag == "GRESULT":
             if row != dict(marker=str(0x4b37305543534631), sync="1", guards=str((1 << height)-1)):
@@ -115,9 +121,9 @@ def check_power(raw, expected):
         raise ValueError("extra GPU transitions")
 
 
-def check_scanout(raw):
+def check_scanout(raw, air=False):
     """Require a verified tile, both destination reads and a completed IOSurface swap."""
-    readback(raw, tile=True)
+    readback(raw, tile=True, air=air)
     events = []
     for line in decode(raw):
         name, _, fields = line.partition(" ")
@@ -168,6 +174,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pmsg", type=Path)
     parser.add_argument("--power", choices=("held", "released"), help="also check F46bw reset and GPUEB counts")
+    parser.add_argument("--air", action="store_true", help="require the 224-byte NativeMetal tile queue")
     parser.add_argument("--tile", action="store_true", help="require the 32x24 F46bz target")
     parser.add_argument("--scanout", action="store_true", help="also require the one-shot tile on a completed swap")
     parser.add_argument("--compare-bgra", type=Path, help="completed padded buffer with both guards")
@@ -176,10 +183,10 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         raw = args.pmsg.read_bytes()
-        rgb = readback(raw, args.tile or args.scanout)
+        rgb = readback(raw, args.tile or args.scanout or args.air, args.air)
         width, height = geometry(rgb)
         if args.scanout:
-            print(check_scanout(raw))
+            print(check_scanout(raw, args.air))
         if args.power:
             check_power(raw, args.power)
             print("GPU reset, AS0 and MCU verified, GPUEB references", args.power)
@@ -192,6 +199,6 @@ if __name__ == "__main__":
             with args.png.open("xb") as out:
                 out.write(png(rgb, args.scale))
         print(f"G720 {width}x{height} BGRA8 verified, {width*height} pixels, "
-              f"{2*height} guards, extract={176+width*height*12}, sync=1")
+              f"{2*height} guards, extract={queue_bytes(width, height, args.air)}, sync=1")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

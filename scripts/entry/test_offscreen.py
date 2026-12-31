@@ -47,6 +47,12 @@ class Gradient(unittest.TestCase):
             raw = capture(events).split(b"F44:R5:")[0].replace(b"MCOMMIT: 0x0", b"MCOMMIT: 0x1")
             return raw + f"F44:R5:{zlib.crc32(raw):08x}\n".encode()
         raw = example(rows)
+        compiled = example([("GQUEUE", 224, 1, 6)] + rows[1:])
+        self.assertIn("both scanout copies", check_scanout(compiled, air=True))
+        with self.assertRaises(ValueError):
+            check_scanout(compiled)
+        with self.assertRaises(ValueError):
+            check_scanout(raw, air=True)
         rgb = readback(raw, True)
         self.assertEqual(len(rgb), 2304)
         compare_buffer(rgb, buf)

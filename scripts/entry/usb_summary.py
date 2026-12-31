@@ -23,13 +23,14 @@ def csf_summary(steps):
     if 50 in values:
         if all(step in values for step in (55, 57, 58, 59, 60, 61)):
             result = (values[59] << 32) | values[58]
-            image = values[55] == 2480
+            image = values[55] in (2480, 9392, 224)
             passed = ((values[55] == 168 or image) and values[57] == 1 and result == 0x4b37305543534631
                       and values[60] == 1 and values[61] == 6)
             yield (f"CSF extract={values[55]} result={result:#018x} sync={values[60]} "
                    f"store_confirmed={passed}")
             if image:
-                ok = passed and values.get(62) == values.get(63) == 0xfff
+                mask = 0xfff if values[55] == 2480 else 0xffffff
+                ok = passed and values.get(62) == values.get(63) == mask
                 yield f"CSF gradient_confirmed={ok}"
         else:
             yield "CSF incomplete compute observations"
