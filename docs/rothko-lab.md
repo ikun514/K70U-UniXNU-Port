@@ -2227,3 +2227,30 @@ python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid-
 python scripts/entry/check_memory_window.py PMSG --window-mib 7744 --sweep
 python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12348 --staged-apps --migration-state --validate-plists
 ~~~
+
+### F46co 三帧共用一个命令组
+
+构建于 `fdd18b5332ed9384ec6cd05b19100b74a9115b7e`，UEFI `23052cf`，24B156 arm64e，4 KiB 页，7744 MiB 窗口，F46cn 参数加 `--lab-gpu-stream`。只刷 boot_b，332 秒恢复 ADB，347 秒 Android A 就绪，B 槽读回一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46co.offline.bin | 6b59f3b6e2e897f476dcea9aa386fd8ee030de513af193f8a79525c4d6319c1c |
+| K70U-F46co/boot.lab.bin | 77d3f6f178b076e7a747557c912661b10563c84e284194b0fea4845539a248c9 |
+
+| 帧 | 输入非黑像素 | EXTRACT | 累积同步计数 | 主层与紧凑层匹配数 | MCOMMIT 秒 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 104 | 480 | 1 | 768 / 768 | 123.427703 |
+| 2 | 292 | 736 | 2 | 768 / 768 | 123.716531 |
+| 3 | 292 | 992 | 3 | 768 / 768 | 123.890947 |
+
+- 三份 GBLEND 均为双 0xffffff，三个 GWAIT 均为 0 微秒、标志 3。显示线程完成整帧复制时结果已可用，零等待不代表 GPU 零耗时。三帧均有 GSCAN。仅处理 32×24 的区域。
+- **首次失败在收尾**。第三份结果已校验，等待第三次送显确认时 GSTREAM 报 completed=2、reason=6、450859 微秒。GQUEUE 已到 992 且终止，状态为 7。GREF 40 后才出现第三次 GSCAN，GREF 48 持有 1/1，没有 USB 封存。下版先结束命令组，最终供电释放仍须等三次 GSCAN，保留 450 ms 的工作预算。
+- 120.036474 秒窗口 CRC 正确，八核 29 份快照，5 GiB 内存扫描通过。48 个非黑 BUSY 周期，间隔中位数 38.227 ms，本轮没有触摸输入。最初 GPT LBA 1 一次 0x60102 后挂载成功，无 KSTATE、APPFAULT、APPTRAP、VMERR、VRERR 或 BIOERR。Data 最新有效事务 12715，五个应用仍在暂存区。回到 Android A 后另用静态 AArch64 版 test_panel.cpp 在普通内存验证增量复制，未访问面板。
+
+~~~sh
+python scripts/entry/boot_trace.py PMSG
+python scripts/entry/window_summary.py PMSG
+# 本轮未关电，预期失败
+python scripts/entry/check_surface.py PMSG --stream
+python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12555 --staged-apps --migration-state --validate-plists
+~~~
