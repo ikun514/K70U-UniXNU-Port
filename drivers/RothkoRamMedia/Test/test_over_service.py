@@ -72,7 +72,84 @@ struct IOUserClient : IOService {
 #define ROTHKO_LAB_GPU_TILE 1
 #include "RothkoOverService.h"
 
-int main() {
+#include "metal/OverSession.h"
+
+static IOUserClient *connection;
+static unsigned calls=0, fault=0;
+static int call(uint32_t port,uint32_t selector,const void *in,size_t len,void *out,size_t *bytes) {
+    ++calls;
+    assert(port==41 && len<=4096 && *bytes<=4096);
+    if (fault) {
+        if (fault==1) return kIOReturnBusy;
+        if (fault==2) { *bytes=1; return 0; }
+        if (fault==3) { *static_cast<uint32_t *>(out)=99; return 0; }
+        auto *result=static_cast<RothkoOverOutput *>(out);
+        result->version=1; result->tag=fault==4 ? 19 : 73;
+        result->width=fault==5 ? 31 : 32; result->height=12;
+        return 0;
+    }
+    IOExternalMethodArguments args{};
+    args.selector=selector;
+    args.structureInput=in; args.structureInputSize=unsigned(len);
+    args.structureOutput=out; args.structureOutputSize=unsigned(*bytes);
+    const auto rc=connection->externalMethod(selector,&args,nullptr,nullptr,nullptr);
+    *bytes=args.structureOutputSize;
+    return rc;
+}
+
+static void sessionTest() {
+    RothkoOverService service;
+    assert(!service.newUserClient(current,nullptr,0,&connection));
+    RothkoOverInput in{1,73,32,12,{},{}};
+    for (unsigned i=0; i<RothkoOverPixels; ++i) {
+        in.background[i]=0xff001020;
+        in.foreground[i]=0x80400000;
+    }
+    RothkoOverSession client{call,41,0,RothkoSessionFresh,0};
+    RothkoOverOutput out{};
+    assert(!rothkoOverTake(&client,&out) && !calls);
+    assert(rothkoOverSubmit(&client,&in));
+    assert(!rothkoOverSubmit(&client,&in) && calls==1);
+    assert(rothkoOverPoll(&client)==RothkoOverPending);
+    assert(!rothkoOverTake(&client,&out) && calls==2);
+    auto *work=rothkoClaimOver();
+    assert(work && connection->refs==2);
+    // Exercise the complete client and service transport with a simulated
+    // checked completion. test_dispatch.cpp tests shader readback separately.
+    auto &s=work->submit;
+    work->job.offscreen=true;
+    work->job.insert=480;
+    s.phase=RothkoCsf::Submit::completed;
+    s.terminated=1; s.extract=work->job.end(); s.count=1;
+    s.guards=s.rows=0xffffff; s.value=RothkoCsf::Compute::expected;
+    for (unsigned i=0;i<RothkoOverPixels/2;++i) s.pixels[i]=0xff400810ff400810ULL;
+    assert(rothkoRetireOver(true,true) && connection->refs==1);
+    assert(rothkoOverPoll(&client)==RothkoOverReady);
+    assert(rothkoOverTake(&client,&out) && out.tag==73);
+    for (auto p:out.pixels) assert(p==0xff400810);
+    assert(!rothkoOverTake(&client,&out) && calls==4);
+    connection->clientClose(); connection->release(); connection=nullptr;
+    assert(first==0);
+
+    for (fault=1;fault<=5;++fault) {
+        client={call,41,73,RothkoSessionFresh,0};
+        if (fault<=2) assert(!rothkoOverSubmit(&client,&in) && client.phase==RothkoSessionError);
+        if (fault<=3) {
+            client.phase=RothkoSessionWaiting;
+            assert(rothkoOverPoll(&client)==RothkoOverFailed && client.phase==RothkoSessionError);
+        }
+        if (fault!=3) {
+            client.phase=RothkoSessionReady;
+            out.tag=17;
+            assert(!rothkoOverTake(&client,&out) && out.tag==17 && out.pixels[0]==0xff400810);
+        }
+        assert(client.phase==RothkoSessionError);
+    }
+    puts("one submission, pending, ready, checked take, duplicate and invalid replies passed");
+}
+
+int main(int argc, char **) {
+    if (argc==2) { sessionTest(); return 0; }
     IOService parent;
     assert(startOverService(&parent));
     RothkoOverService provider;
@@ -130,6 +207,7 @@ def run(compiler):
                         "-I", path, "-I", ROOT/"drivers/RothkoRamMedia", "-I", ROOT/"kits/rothko",
                         source, "-o", output], check=True)
         subprocess.run([output], check=True)
+        subprocess.run([output, "session"], check=True)
 
 
 if __name__ == "__main__":

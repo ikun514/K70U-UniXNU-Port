@@ -159,6 +159,16 @@ closes the connection. The polling limit is 1200 iterations with a 10 ms
 sleep while pending. Exit 3 indicates no matching service. This build does
 not install a service, grant privileges or include a client in a boot image.
 
+An application can use `OverSession.h` with a connection it opened
+itself. Initialize a fresh zeroed session with the connection and
+IOConnectCallStructMethod, then call `rothkoOverSubmit` once. Schedule
+one `rothkoOverPoll` at a time on the same worker. After Ready, call
+`rothkoOverTake` once. The original output stays untouched on short
+reads, a mismatched tag or incorrect geometry. Each call makes at most
+one synchronous method request. Keep it off the UI thread. The owner
+closes the connection on completion, failure or timeout. The sleep
+loop in the standalone diagnostic is specific to that CLI.
+
 OverQueue retains the connection across submission and retirement. It
 accepts a single command for a non-wrapping power cycle. The worker stops
 admission on exit. A timeout immediately fails the result but retains the

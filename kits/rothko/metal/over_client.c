@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Standalone client for the dedicated offscreen service. Synthetic data only.
-#include "OverWire.h"
+#include "OverSession.h"
 #include <dlfcn.h>
 #include <mach/mach.h>
 #include <stdio.h>
@@ -44,23 +44,16 @@ int main(void) {
         in.foreground[i]=(a<<24)|((i*31%(a+1))<<8)|a;
     }
     int status=5;
-    size_t bytes=0;
-    rc=IOConnectCallStructMethod(connection,RothkoOverSubmit,&in,sizeof(in),NULL,&bytes);
-    if (rc || bytes) goto done;
+    RothkoOverSession session={.call=IOConnectCallStructMethod,.connection=connection};
+    if (!rothkoOverSubmit(&session,&in)) goto done;
     status=6;
     for (unsigned i=0; i<1200; ++i) {
-        uint32_t state=RothkoOverFailed;
-        bytes=sizeof(state);
-        rc=IOConnectCallStructMethod(connection,RothkoOverStatus,NULL,0,&state,&bytes);
-        if (rc || bytes!=sizeof(state)) break;
+        uint32_t state=rothkoOverPoll(&session);
         if (state==RothkoOverPending) { usleep(10000); continue; }
         if (state!=RothkoOverReady) break;
-        RothkoOverOutput out={0};
+        RothkoOverOutput out;
         status=7;
-        bytes=sizeof(out);
-        rc=IOConnectCallStructMethod(connection,RothkoOverTake,NULL,0,&out,&bytes);
-        if (rc || bytes!=sizeof(out) || out.version!=in.version || out.tag!=in.tag ||
-            out.width!=in.width || out.height!=in.height) break;
+        if (!rothkoOverTake(&session,&out)) break;
         unsigned matches=0;
         for (unsigned k=0; k<RothkoOverPixels; ++k)
             matches += out.pixels[k]==over(in.background[k],in.foreground[k]);
@@ -70,6 +63,6 @@ int main(void) {
     }
 done:
     if (IOServiceClose(connection) && !status) status=9;
-    printf("status=%d method=%x\n",status,rc);
+    printf("status=%d method=%x\n",status,session.error);
     return status;
 }
