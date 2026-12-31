@@ -1051,9 +1051,6 @@ static void ecmWorker(void *, wait_result_t)
     };
     snapshotVotes("FDVOTE");
 #endif
-#if defined(ROTHKO_LAB_CPU_ALL)
-    uint64_t sampleAt = 0;
-#endif
 #endif
     auto *image = static_cast<uint8_t *>(IOMalloc(2 * Ecm::bytes));
     if (image) setPreview(reinterpret_cast<uint16_t *>(image + Ecm::bytes));
@@ -1081,6 +1078,9 @@ static void ecmWorker(void *, wait_result_t)
 #if defined(ROTHKO_LAB_CPU_STEP)
         if (!trial.done && start-begin >= 3000000 && start-begin >= trial.next) {
             bus.origin = begin;
+#if defined(ROTHKO_LAB_CPU_ALL)
+            const bool wasActive = trial.active;
+#endif
             trial.tick(bus, meters.cpu, meters.mcu, start-begin, timedPilot());
             if (trial.phase != lastPhase) {
                 const bool scaling = meters.cpu && meters.cpu[0x81c/4];
@@ -1091,16 +1091,12 @@ static void ecmWorker(void *, wait_result_t)
                 rothkoTrace35("VOTERAW", trial.low, trial.high, trial.grace);
                 lastPhase = trial.phase;
 #if defined(ROTHKO_LAB_CPU_ALL)
-                // Give firmware one control period to reflect the request.
-                sampleAt = (trial.phase == 1 || trial.phase == 9) ? start + 250000 : 0;
+                trial.observeChange(wasActive, start);
 #endif
             }
         }
 #if defined(ROTHKO_LAB_CPU_ALL)
-        if (sampleAt && start >= sampleAt) {
-            snapshotVotes(trial.active ? "FDAPPLY" : "FDRESET");
-            sampleAt = 0;
-        }
+        if (const auto *tag = trial.sampleDue(start)) snapshotVotes(tag);
 #endif
 #endif
 #if defined(ROTHKO_LAB_GPUEB)

@@ -3,6 +3,7 @@
 #include "CpuStep.h"
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 #include <initializer_list>
 
 static constexpr unsigned prior[8] = {39,39,39,39,27,27,27,49};
@@ -38,7 +39,9 @@ struct Probe {
     void pause() { time += 10; }
     void tick() {
         for (auto &v : mcu) ++v;
+        const bool before = step.active;
         step.tick(*this, cpu, mcu, time, true);
+        step.observeChange(before, time);
         time += 250000;
     }
     void warm() { for (unsigned j = 0; j < 9; ++j) tick(); }
@@ -55,7 +58,7 @@ int main() {
             Probe p;
             ++p.cpu[(0x360 + d*0x120 + off)/4];
             p.warm();
-            assert(p.step.done && !p.writes);
+            assert(p.step.done && !p.writes && !p.step.sampleDue(p.time));
             p.check(false);
         }
     }
@@ -78,12 +81,18 @@ int main() {
         Probe p;
         p.warm();
         p.check(true);
+        assert(!p.step.sampleDue(p.time-1));
+        assert(!strcmp(p.step.sampleDue(p.time), "FDAPPLY"));
+        assert(!p.step.sampleDue(p.time));
         if (i < 16) p.mcu[(i/4)*64+36+i%4] = 65536+14998;
         if (i == 16) p.time = 155000000;
         if (i == 17) p.enabled = false;
         p.tick();
         assert(p.step.phase == (i < 16 ? 4u : i == 16 ? 9u : 2u));
         assert(p.writes == 16 && p.fences == 2);
+        assert(!p.step.sampleDue(p.time-1));
+        assert(!strcmp(p.step.sampleDue(p.time), "FDRESET"));
+        assert(!p.step.sampleDue(p.time));
         p.check(false);
     }
     puts("Three FDVFS domains, 46 admission, ownership, thermal and restore cases passed");

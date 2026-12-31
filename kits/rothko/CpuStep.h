@@ -30,6 +30,19 @@ struct CpuStep {
         }
         return false;
     }
+#if defined(ROTHKO_LAB_CPU_ALL)
+    // Observe each actual change after one controller period, including
+    // a thermal stop. Rejected admission has no votes to restore.
+    uint64_t sampleAt = 0;
+    void observeChange(bool wasActive, uint64_t now) {
+        if (wasActive != active) sampleAt = now + 250000;
+    }
+    const char *sampleDue(uint64_t now) {
+        if (!sampleAt || now < sampleAt) return nullptr;
+        sampleAt = 0;
+        return active ? "FDAPPLY" : "FDRESET";
+    }
+#endif
     uint64_t next = 0, changed[16]{}, valid[16]{};
     unsigned prior[8]{}, samples[16]{}, warm = 0, phase = 0;
     unsigned retries = 0, fault = 0, grace = 0, low = 18000, high = 15000;
