@@ -1295,6 +1295,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Linux cctools ld64-956.6 linked a 33344-byte versioned arm64e MH_BUNDLE with all nine expected install names against temporary data-only libraries built from 24B156 exports. The initial probe flattened weak names. The reusable probe preserves weak definitions and passed host assembly of all ten inputs. End-to-end rerun of the reusable probe and full NativeMaliMetalV2 linking remain open.",
   "24B156 cache_linkedit recovered the 698630144-byte .81 ZBM fork. cache_stubs checked 81 UUIDs and 4770 image entries. Nine imports linked from private TAPI files. probe_cache_stubs rejected subtype 0 from LLD 23.1.8 despite an arm64e input object. No Metal runtime result.",
   "F46do registers the resident CSF bridge alongside the CPU display. Both 1220x2712 synthetic mmap passes matched all pixels and padding. IOSurfaceCreate returned NULL. No system scanout or desktop FPS result.",
   "After F46cz each recycled input uses a distinct alpha through 245. Host simulation passed 24 swaps and 15 failure cases including an older alpha on one preserved black pixel with correct final RGB and counter. This detects stale foreground bytes, not a missing shader write on equal colors. Awaiting device evidence.",
@@ -1711,6 +1712,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "Linux cctools ld64-956.6 linked a 33344-byte versioned arm64e MH_BUNDLE with all nine expected install names against temporary data-only libraries built from 24B156 exports. The initial probe flattened weak names. The reusable probe preserves weak definitions and passed host assembly of all ten inputs. End-to-end rerun of the reusable probe and full NativeMaliMetalV2 linking remain open.",
   "Resident CSF close now waits for worker acknowledgement or final drain, pins the IOUserClient independently of pending jobs and blocks IDLE after an unacknowledged L2 reset. test_live_slot.cpp passed 256 publish/drain races plus cancellation, close ownership and quarantine checks on host. Device shutdown remains to be checked.",
   "Post-F46dp MPOST, MRUN and MRETURN trace the first eight resident submissions from publication to first matching successful wait. --latency checks fence order, monotonic clock and agreement with MLIVE execution. Synthetic traces passed, F46dp correctly lacks this timeline. Pending device.",
   "24B156 cache_linkedit recovered the 698630144-byte .81 ZBM fork. cache_stubs checked 81 UUIDs and 4770 image entries. Nine imports linked from private TAPI files. probe_cache_stubs rejected subtype 0 from LLD 23.1.8 despite an arm64e input object. No Metal runtime result.",
@@ -1785,7 +1787,7 @@ limits = [
   "RothkoMaliCsfService is currently a sibling IOKit service (--lab-mali-csf --lab-mali-live) and does not yet replace IOAcceleratorES or link NativeMaliMetalV2.bundle. IOSurfaceCreate returns NULL (max_w=0) in the mobile SSH session so full-screen 1220x2712 smoke uses mmap BO_IMPORT planes; MT6989 doorbell stride for CSG slots 1..7 and system CoreAnimation Metal composition remain open.",
 ]
 next_action = [
-  "Verify the generated 24B156 stubs with a linker preserving arm64e, link NativeMaliMetalV2.bundle for Valhall v12 against RothkoMaliCsfTransport.hpp, and verify live MTLDevice compute/render before wiring IOSurface and IOAcceleratorES.",
+  "Run probe_classic.py with the build toolchain, compile and link NativeMaliMetalV2.bundle for Valhall v12 against RothkoMaliCsfTransport.hpp, and verify live MTLDevice compute/render before wiring IOSurface and IOAcceleratorES.",
 ]
 evidence = [
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse", revision = "fb0e30675ec6a6a6a5a930ba086277f37959571a", result = "K70U-F46dp/boot.lab.bin. Two mappings, three reuses, two releases. Eight fences passed. Two 1220x2712 compute intervals 34429 and 34462 us. Second WAIT_SYNC took 229473 us."},

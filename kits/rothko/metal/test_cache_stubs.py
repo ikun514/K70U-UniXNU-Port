@@ -4,6 +4,7 @@ import unittest
 from cache_linkedit import chunks
 from cache_stubs import symbols, render, libraries
 from probe_cache_stubs import inspect
+from probe_classic import source
 
 
 class StubTests(unittest.TestCase):
@@ -24,6 +25,18 @@ class StubTests(unittest.TestCase):
         for key in ("weak-symbols:", "thread-local-symbols:", "'_a''b'"):
             self.assertIn(key,text)
         self.assertNotIn("_abs",text)
+
+    def test_classic_assembly(self):
+        stub = render("/test", {"_a'b":0, "_weak":4})
+        asm = source(stub, "/test")
+        self.assertIn('"_a\'b":',asm)
+        self.assertEqual(asm.count(".weak_definition"),1)
+        self.assertIn('.weak_definition "_weak"',asm)
+        with self.assertRaises(ValueError):
+            source(stub, "/wrong")
+        for exports in ({"_tls":1}, {"_x":0, "_tls":1}, {'_a"b':0}, {"a\\b":0}, {}):
+            with self.assertRaises(ValueError):
+                source(render("/test",exports),"/test")
 
     def test_install_names(self):
         deps = [path for path,_ in libraries()]

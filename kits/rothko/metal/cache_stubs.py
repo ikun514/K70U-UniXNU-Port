@@ -179,10 +179,13 @@ def render(path, exports):
     return "\n".join(lines+["...",""])
 
 
-def generate(cache, out):
+def generate(cache, out, classic=False):
     require(not out.exists() and not out.resolve().is_relative_to(Path(__file__).resolve().parents[3]),
             "choose a new directory outside the checkout")
     files = {rel:render(name,combined(cache,name)) for name,rel in libraries()}
+    if classic:
+        kernel = "/usr/lib/system/libsystem_kernel.dylib"
+        files[Path("usr/lib/system/libsystem_kernel.tbd")] = render(kernel,combined(cache,kernel))
     for rel,content in files.items():
         file = out/rel
         file.parent.mkdir(parents=True,exist_ok=True)
@@ -195,5 +198,6 @@ if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cache", type=Path)
     parser.add_argument("out", type=Path)
+    parser.add_argument("--classic",action="store_true",help="also prepare libSystem's kernel dependency")
     args = parser.parse_args()
-    generate(Cache(args.cache),args.out)
+    generate(Cache(args.cache),args.out,args.classic)

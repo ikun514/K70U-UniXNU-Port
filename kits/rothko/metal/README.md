@@ -355,7 +355,24 @@ supply OS headers, availability metadata or binaries. The test uses one
 symbol per library with undefined symbols treated as errors. It also verifies
 the exact install names, including IOKit's Versions/A path.
 
-Use `--classic` with a standalone ld64. Local Zig 0.14.1 emitted a subtype 2
+For an ld64 with TAPI support, pass `--classic` to the link probe. Local Zig 0.14.1 emitted a subtype 2
 object. Rust LLD 23.1.8 passed `--imports-only` but emitted subtype 0 in the
 bundle. The default check caught this mismatch. A successful arm64e link
 still requires runtime validation on 24B156.
+
+For a classic linker without TAPI support, generate one additional private
+stub for the libSystem dependency. Pass the actual Apple-targeting clang and
+ld64 paths. This path requires a versioned arm64e object and bundle.
+
+```sh
+python kits/rothko/metal/cache_stubs.py CACHE NEW_CLASSIC_ROOT --classic
+python kits/rothko/metal/probe_classic.py NEW_CLASSIC_ROOT CLANG LD64
+```
+
+The temporary libraries contain a single data byte with exported names.
+Never install them. The probe checks imports and architecture only. On Linux
+ld64-956.6 a first pass with flattened weak definitions produced a 33344-byte
+bundle with subtype 0x80000002 and all nine expected install names.
+The script preserves weak names and rejects TLS. All ten assembly inputs
+passed locally. The revised script still needs the full Linux link check.
+No Objective-C++ driver code was loaded.
