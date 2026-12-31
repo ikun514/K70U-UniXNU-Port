@@ -125,3 +125,22 @@ zig c++ -std=c++20 -Wall -Wextra -Werror -UNDEBUG -DROTHKO_LAB_GPU_OVER=1 \
   -o /tmp/rothko-over
 /tmp/rothko-over over.bgra
 ~~~
+
+## Isolate bitmap creation for Preferences
+
+F46cq reached the resize branch in _IconServices_SwiftUI, then trapped
+when the resized CGImage was missing. The standalone development tool
+compares CoreGraphics and IFGraphicsContext with synthetic input. It
+requires the private 24B156 framework on the target. Build using the
+same tools and SDK as the mobile shell, specifying a new output path.
+
+~~~sh
+python kits/rothko/metal/build_icon.py --zig "$zig" --lld "$lld" --sdk "$sdk" --output /tmp/rothko-icon
+~~~
+
+The tool only builds the executable. When run as a separate mobile process,
+space 0 is DeviceRGB, 1 is sRGB and 2 is Display P3. Each halfpoints value
+is twice the requested point size. Compare direct, wrapper, canvas and the
+resulting image dimensions. Exit 4 includes any missing or empty result.
+A passing matrix leaves the actual Preferences descriptor and process
+environment untested.
