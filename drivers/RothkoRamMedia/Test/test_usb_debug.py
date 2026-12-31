@@ -10,7 +10,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/entry"))
 import usb_debug as debug
-from usb_summary import csf_summary, display_intervals, summary
+from usb_summary import csf_summary, display_intervals, off_samples, summary
 
 SOURCE = r"""
 #define ROTHKO_LAB_BACKLIGHT 1
@@ -99,6 +99,26 @@ def main():
     gradient = job[:1] + [(55, 2480, 1)] + job[2:7] + [(62, 4095, 3), (63, 4095, 3)]
     assert "gradient_confirmed=True" in list(csf_summary(gradient))[1]
     assert "gradient_confirmed=False" in list(csf_summary(gradient[:-1]))[1]
+    after = {
+        "gpupower": dict(state=4, on_result=1, off_result=0, power_count=0),
+        "gpuactive": dict(enabled=1, active_result=1, idle_result=0, active_count=0),
+        "gpuclock": dict(power_count=0, dvfs=0x122),
+    }
+    readings = {key: [dict(fields, uptime_ms=t+i) for t in (10, 100, 200)]
+                for i, (key, fields) in enumerate(after.items())}
+    assert off_samples(readings, 30) == 2 and off_samples(readings, 300) == 0
+    for key, fields in after.items():
+        missing = dict(readings)
+        del missing[key]
+        assert off_samples(missing, 30) is None
+        row = readings[key][-1]
+        for field in fields:
+            row[field] ^= 2
+            assert off_samples(readings, 30) is None
+            row[field] ^= 2
+        row["uptime_ms"] -= 100
+        assert off_samples(readings, 30) is None
+        row["uptime_ms"] += 100
     prepare = [(69, 0x2a030186, 1), (74, 2, 1), (70, 17, 2), (71, 2, 3), (72, 0x2a030187, 4),
                (73, 0x100, 5), (75, 2, 5), (17, 0, 6)]
     assert list(csf_summary(prepare)) == ["GPUEB pre_sleep_confirmed=True"]

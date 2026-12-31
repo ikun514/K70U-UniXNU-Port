@@ -64,6 +64,31 @@ def csf_summary(steps):
                f"idle_reply={values.get(47, 'missing')} idle_confirmed={idle}")
 
 
+def off_samples(watch, done_ms):
+    """Count consistent shared-page reads after the worker accepted POWER_OFF."""
+    expected = {
+        "gpupower": dict(state=4, on_result=1, off_result=0, power_count=0),
+        "gpuactive": dict(enabled=1, active_result=1, idle_result=0, active_count=0),
+        "gpuclock": dict(power_count=0),
+    }
+    series = [[r for r in watch.get(tag, ()) if r["uptime_ms"] > done_ms] for tag in expected]
+    counts = {len(rows) for rows in series}
+    if len(counts) != 1:
+        return None
+    last = done_ms
+    for batch in zip(*series):
+        times = [r["uptime_ms"] for r in batch]
+        if min(times) <= last:
+            return None
+        for fields, row in zip(expected.values(), batch):
+            if any(row.get(k) != v for k, v in fields.items()):
+                return None
+        if (batch[2].get("dvfs", 0) & 0x122) != 0x122:
+            return None
+        last = max(times)
+    return len(series[0])
+
+
 def display_intervals(frames):
     """Only for --lab-display-ab. Attribute intervals to the ending frame."""
     gaps = defaultdict(list)
@@ -103,6 +128,10 @@ def summary(acm, ecm, display_ab=False):
     for step, value, ms in events["MCUSTEP"]:
         yield f"MCUSTEP step={step} value={value:#x} ms={ms}"
     yield from csf_summary(events["MCUSTEP"])
+    for step, _, ms in events["MCUSTEP"]:
+        if step == 34:
+            count = off_samples(watch, ms)
+            yield f"GPUEB post_off_reads={count if count is not None else 'inconsistent'}"
     for tag, first, second in (("SSHLOAD", "step", "error"), ("SSHSTART", "step", "error"),
                                ("SSHIMAGE", "step", "error"), ("SSHEXIT", "pid", "status"), ("KEYHID", "step", "result"),
                                ("KEYSEND", "mask", "error"), ("DSILIGHT", "level", "result")):

@@ -882,6 +882,7 @@ next_action = [
   "Characterize LBA 1 error 0x60102 and correlate future storage failures with page-ins.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 8265 --diting DITING --validate-plists", revision = "9d34d5d2725b1ebf8154788e0e2f5fd61435973d", result = "K70U-F46ce/boot.lab.bin. 13 checkpoints at xid 8507. Four settings dictionaries parsed, five fingerprints stable on reread."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 7687 --diting DITING --validate-plists", revision = "d172d55c9fe3dc032e5b7a5c3d15216a0700cd9e", result = "K70U-F46cb/boot.lab.bin. 13 checkpoints at xid 7888. Four settings dictionaries parsed. Five stable fingerprints on reread."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 7553 --diting DITING --validate-plists", revision = "e699f6755536fa07e19c7e4cdc118f3c42042602", result = "K70U-F46ca/boot.lab.bin. 13 checkpoints at xid 7687. Four settings dictionaries parsed. Five stable fingerprints on reread."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 7264 --diting DITING --validate-plists", revision = "062348a3538deb197d404e6de17c5231b780daeb", result = "K70U-F46bz/boot.lab.bin. 13 checkpoints at xid 7553, four settings dictionaries parsed. Global preferences changed. Five fingerprints stable on independent reread."},
@@ -1454,7 +1455,7 @@ limits = [
   "Unpaired L2 power on the old MCU path can still stall GPUEB. Use the timed AIR release profile for this board. F46ca verified an AIR-generated tile with CPU staging. Direct GPU writes to IOSurface and general Metal composition remain open.",
 ]
 next_action = [
-  "Repeat offscreen verification and validate resource ownership across completion fences. Isolate GPUEB idle and recovery before runtime power cycling.",
+  "Verify the released AIR tile on independent CRC-sealed boots. Keep the fixed shader, completion fence and display retirement as prerequisites before attempting a second GPU power cycle in one boot.",
 ]
 evidence = [
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_summary.py ACM WATCH", revision = "9d34d5d2725b1ebf8154788e0e2f5fd61435973d", result = "K70U-F46ce/boot.lab.bin. MFG2 pre-sleep confirmed with L2 still ready. IDLE reply 7 at footprint 0x56. POWER_OFF done 182877 ms. WinUSB read back zero power and active counts twice before window end."},

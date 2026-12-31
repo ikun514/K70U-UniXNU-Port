@@ -1981,3 +1981,9 @@ d172d55，iOS 27.2.1 / 24B156，23052cf RELEASE FD。18 份 IIG、严格预链�
 - ACM 与 WinUSB 对照。CSF 3.6、队列 224 字节、独立存储、sync=1、两个 24 行掩码均通过。82.391 秒 L2 仍就绪时，记录为 0x2a030186、active_count=2。发送命令 17，收到匹配应答，进度转到 0x2a030187、dvfs=0x100，active_count 仍为 2。L2 关停后引用才回到 1/1，步骤 64 确认复位中断清除。
 - 182.370 秒发命令 7，约 3 ms 后邮箱 tx=0、rx=1，SPM 信号量第 3 位由 0 变 1，MFG0 应答仍为 3，固件到达 0x2a030156。步骤 47 读回命令 7，182.375 秒步骤 32 接受 IDLE。182.875 秒发命令 6，182.877 秒步骤 34 确认关电。WinUSB 第 183.96 和 195.99 秒复读 state=4、idle_result=off_result=0、active_count=power_count=0，dvfs=0x122。共享页频率字段为 26000 kHz，不能据此推断实际关电后的时钟。205.009 秒仍能查询 USB，206.689 秒收到 WINDOW 结束。SSH exit=0。
 - 与 cc 对照，关停主流程和晚退出窗口相同。补齐 L2 断电前的 MFG2_BEFORE_OFF 后，命令 7 越过 0x4b 的 POST_ACTIVE 检查。此前卡点在进入后续 SMMU 和 DVM 处理之前。未直接改写 DVM、时钟或电源寄存器。此结论限于该板的 GPUEB 固件和单次定时任务。
+
+#### F46ce 首次回收与第二轮 USB 复测
+
+首次 ADB 在第 761 秒恢复，第 776 秒 Android A Enforcing，boot_b 全量回读一致。pstore 只剩 Android console，未找到 F44 或 GQUEUE，原因未定。首轮两路 USB 证据不计入保留日志的 --power released 通过次数。Data 13 个有效检查点，xid 8265 → 8507，仅 .GlobalPreferences.plist 对象及内容变化，四份偏好可解析，独立复读五项一致。
+
+第二轮未重刷，复核同一 boot_b 全量摘要后启动。ACM 再次确认预休眠、清复位中断、进度 0x56 和命令 7 回复，182.181 秒确认 IDLE，182.683 秒确认 OFF。WinUSB 在 192.92 秒再次读到两个引用为 0、dvfs=0x122。窗口 120.033 秒，12 次 ACTIVE，最大间隔 10.605 秒，SSH exit=0。usb_summary.py 仅统计步骤 34 之后成组的 gpupower、gpuactive 和 gpuclock，首轮两组、第二轮一组。缺项、时序重叠或返回值矛盾单独报告。
