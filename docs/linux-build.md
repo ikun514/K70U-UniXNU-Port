@@ -1213,3 +1213,11 @@ python scripts/entry/check_offscreen.py PMSG --pair --append --air --scanout --p
 python scripts/entry/check_staged_apps.py PMSG --migration
 python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 11862 --staged-apps --migration-state --validate-plists
 ~~~
+
+### Android A 的 F2FS 文件缩容实验
+
+F46ck 回到 Android A 后，只读检查该机的启动镜像。按 [AOSP vendor boot v4 布局](https://source.android.com/docs/core/architecture/partitions/vendor-boot-partitions)解析 vendor_boot_a。页大小为 4096，平台和恢复片段分别为 41094598 与 14593882 字节。平台片段内有两处 resize.f2fs 链接，均指向同目录 302624 字节的 fsck.f2fs，含 safe resize 帮助文本。启动到恢复环境后的工具可用性、解密和卸载仍待验证。
+
+Android A 运行时的 /system/bin/resize.f2fs 指向 349992 字节的 fsck.f2fs，版本为 1.16.0。实验在 /data/local/tmp 的新临时目录中进行，目标仅为常规稀疏文件。make_f2fs 创建 2 GiB 文件系统，sload_f2fs 写入一个测试文件，fsck.f2fs 检查后用安全缩容模式将目标设为 2097152 个 512 字节扇区。两个超级块的 4 KiB 块数均为 262144，原始值 524288。随后截短临时文件到 1 GiB，再次检查通过。临时文件已清理，未挂载镜像，未单独校验种子文件内容。实验没有改变 GPT、userdata 边界或 iOS Data，无法由此推断现有加密卷可直接缩容。
+
+[K90 双系统](https://github.com/iola1999/hackios-redmi-k90-annibale)把开机选择、只读系统和独立可写数据卷分开。K70U 的 256 GiB 目标沿用这个划分。后续需要在本机恢复环境验证真实几何下的离线缩容与恢复，在镜像中验证 GPT 特例和 Data 回退，再在独立 UEFI 仓库测试开机选择。

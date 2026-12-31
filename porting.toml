@@ -744,6 +744,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "After F46ck, Android A resize.f2fs 1.16.0 shrank a private seeded 2 GiB scratch file to 1 GiB in safe mode. Both superblocks read 262144 blocks, fsck succeeded after shortening the file. Vendor ramdisk tools are distinct and untested. No live partitions resized. See docs/linux-build.md.",
   "The optional GPU blend uses only the existing 4 KiB result page and a fixed build-time header. No new UFS payload or Data write path.",
   "APPEXEC has a separate quota of eight events per fixed image to avoid losing installation diagnostics to general task traffic. The existing migration preference and trigger remain untouched by 0051.",
   "check_varstore.py --migration-state inspects the saved and active preferences, trigger, icon files, MobileInstallation leaves and LaunchServices cache counts through the bounded read-only Data view. Pair it with --staged-apps to locate the actual bundles.",
