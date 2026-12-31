@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Opt-in --lab-gpu-all-cores sets the CSF 3.6 compute endpoint limit to the 12 present cores for the band stream only. Tests checked the sparse mask, default limit 1, wide limit 12 and simultaneous versus cumulative readiness. Ready cores do not prove utilization.",
   "Opt-in --lab-gpu-band extends the --lab-gpu-over surface stream to 1220x12 per swap. Host simulation checked 29 writable XN result pages, a separate read-only code page, dispatch geometry, three retirements and eleven failure scenarios. Independent client geometry is unchanged.",
   "Patch 0059 uses the compiled owner file count, retaining six entries by default. An optional seventh requires --lab-gpu-client and the fixed standalone build.",
   "Append 0058 to both patch lists. Development-only 24B156 tracing observes the final renameat_internal return after retries.",
@@ -219,6 +220,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "GCORES appends GPU1 tag 24 for the band request and observed ready masks. Host checks reject duplicate or invalid samples and keep earlier captures readable. No storage or network configuration change.",
   "MBAND is limited to three updates. The 48-sample damage summary requires matching 14640-pixel copies, retirement and bounded RGB counts before accepting incremental writes after an overlay. Legacy traces still require full repair.",
   "check_surface --stream --over --band requires 14640 verified pixels on each scanout copy for all three swaps. Synthetic captures reject short copies, oversized counts and mismatched modes.",
   "Keep executable readback on the Android side. No APFS write operation, boot firmware or partition change is required by this verifier.",
@@ -807,6 +809,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "GCORES appends GPU1 tag 24 for the band request and observed ready masks. Host checks reject duplicate or invalid samples and keep earlier captures readable. No storage or network configuration change.",
   "In damage plus band mode the CPU history retains verified full-width output after both scanout copies match and a complete BUSY cycle. Host tests exercised the top and bottom 12 rows, RGB accounting, last 16 bytes, and full repair after a partial pulse. Physical effect pending.",
   "LabLog scales CSF staging and cache clean lengths with the selected result mapping. No UFS or network protocol changes.",
   "Host panel test compiled at -O2 with assertions retained. Both layer pitches, padding, history invalidation and dirty copy accounting passed after inlining.",
@@ -1257,6 +1260,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Opt-in --lab-gpu-all-cores sets the CSF 3.6 compute endpoint limit to the 12 present cores for the band stream only. Tests checked the sparse mask, default limit 1, wide limit 12 and simultaneous versus cumulative readiness. Ready cores do not prove utilization.",
   "In damage plus band mode the CPU history retains verified full-width output after both scanout copies match and a complete BUSY cycle. Host tests exercised the top and bottom 12 rows, RGB accounting, last 16 bytes, and full repair after a partial pulse. Physical effect pending.",
   "Host NativeMaliMetal a353fdb dispatch checks match all seven G720 words for 77x3 groups, a 117504-byte binding and 616 threads per row. The staged band inputs and C++ oracle agree with the LLVM fixture across both planes. Both small dispatch tests passed. User client remains 32x12.",
   "Opt-in --lab-gpu-band extends the --lab-gpu-over surface stream to 1220x12 per swap. Host simulation checked 29 writable XN result pages, a separate read-only code page, dispatch geometry, three retirements and eleven failure scenarios. Independent client geometry is unchanged.",
@@ -1659,6 +1663,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "Opt-in --lab-gpu-all-cores sets the CSF 3.6 compute endpoint limit to the 12 present cores for the band stream only. Tests checked the sparse mask, default limit 1, wide limit 12 and simultaneous versus cumulative readiness. Ready cores do not prove utilization.",
   "Host NativeMaliMetal a353fdb dispatch checks match all seven G720 words for 77x3 groups, a 117504-byte binding and 616 threads per row. The staged band inputs and C++ oracle agree with the LLVM fixture across both planes. Both small dispatch tests passed. User client remains 32x12.",
   "Opt-in --lab-gpu-band extends the --lab-gpu-over surface stream to 1220x12 per swap. Host simulation checked 29 writable XN result pages, a separate read-only code page, dispatch geometry, three retirements and eleven failure scenarios. Independent client geometry is unchanged.",
   "The 1220x12 over.ll specialization passed the LLVM guarded two-plane reference and exhaustive rounded-product test. Pinned G720 compiler emitted 896 bytes, 32 registers, preload 0x680000000000000 and zero constants. This is host evidence.",
@@ -1792,6 +1797,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "GCORES appends GPU1 tag 24 for the band request and observed ready masks. Host checks reject duplicate or invalid samples and keep earlier captures readable. No storage or network configuration change.",
   "LabLog scales CSF staging and cache clean lengths with the selected result mapping. No UFS or network protocol changes.",
   "The original owner archive entries and SSH service identities stay unchanged with the optional diagnostic. No change to the login service or launch restrictions.",
   "The ECM worker admits an offscreen request only after the GPUEB handshake in the 60 to 140 second window. It accepts no network submission.",
@@ -1905,6 +1911,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "GCORES appends GPU1 tag 24 for the band request and observed ready masks. Host checks reject duplicate or invalid samples and keep earlier captures readable. No storage or network configuration change.",
   "MBAND is limited to three updates. The 48-sample damage summary requires matching 14640-pixel copies, retirement and bounded RGB counts before accepting incremental writes after an overlay. Legacy traces still require full repair.",
   "check_surface --stream --over --band requires 14640 verified pixels on each scanout copy for all three swaps. Synthetic captures reject short copies, oversized counts and mismatched modes.",
   "Read the same fixed client digest from the owner packager when checking installed bytes. Reject short reads or a different artifact.",
@@ -2283,6 +2290,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "GCORES appends GPU1 tag 24 for the band request and observed ready masks. Host checks reject duplicate or invalid samples and keep earlier captures readable. No storage or network configuration change.",
   "MBAND is limited to three updates. The 48-sample damage summary requires matching 14640-pixel copies, retirement and bounded RGB counts before accepting incremental writes after an overlay. Legacy traces still require full repair.",
   "check_surface --stream --over --band requires 14640 verified pixels on each scanout copy for all three swaps. Synthetic captures reject short copies, oversized counts and mismatched modes.",
   "--over-program separates a missing or corrupt client file from an execution failure. A matching file does not prove launch.",

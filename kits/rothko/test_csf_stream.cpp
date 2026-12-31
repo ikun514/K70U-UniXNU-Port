@@ -55,7 +55,13 @@ struct Bus {
     void put(unsigned off,unsigned x) { assert(off<sizeof(pages)); pages[off/4]=x; }
     unsigned load(unsigned off) { assert(off<sizeof(pages)); return pages[off/4]; }
     unsigned cores() { return 0x7700bb; }
-    unsigned shaderReady() { return 1; }
+    unsigned shaderReady() {
+#if defined(ROTHKO_LAB_GPU_ALL_CORES)
+        return pos==480 ? 0x30000 : 1;
+#else
+        return 1;
+#endif
+    }
     unsigned status() { return 1; }
     bool fault() { return test==8 && flushed==1; }
     unsigned now() { return us; }
@@ -81,6 +87,14 @@ struct Bus {
     }
     void ring() {
         ++bells;
+        if (bells==2) {
+            assert(load(S::gi+0x20)==0x7700bb && !load(S::gi+0x24));
+#if defined(ROTHKO_LAB_GPU_ALL_CORES)
+            assert(load(S::gi+0x34)==12);
+#else
+            assert(load(S::gi+0x34)==1);
+#endif
+        }
         put(S::out,load(S::in));
         put(S::out+8,load(S::in+8));
         put(S::go,load(S::gi));
@@ -193,6 +207,9 @@ int main() {
         assert(submit.terminated == (test!=8));
         if (!test) {
             assert(submit.phase==S::completed && submit.extract==992 && submit.count==3);
+#if defined(ROTHKO_LAB_GPU_ALL_CORES)
+            assert(submit.peakReady==0x30000 && submit.seen==0x30001);
+#endif
             assert(b.views==4 && b.queue.completed==3 && b.ready==3 && b.bells==7);
             assert(!b.queue.allRetired());
             assert(!b.queue.retire(b.job,4) && !b.queue.allRetired());

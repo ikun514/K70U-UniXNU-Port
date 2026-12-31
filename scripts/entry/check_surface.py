@@ -9,6 +9,14 @@ from check_offscreen import START, GPU_TAGS, check_fence, check_power, decode, t
 def stream_range(events, over=False, band=False):
     size = 14640 if band else 384 if over else 768
     names = [name for name, _ in events]
+    if "GCORES" in names:
+        if (not band or [n for n in names if n in ("GSTREAM","GCORES","GFENCE")] !=
+                ["GSTREAM","GCORES","GFENCE"]):
+            raise ValueError("unexpected shader core sample")
+        cores = events[names.index("GCORES")][1]
+        seen, peak = cores["ready_union"], cores["ready_peak"]
+        if (cores["limit"] not in (1,12) or not peak or peak & ~seen or seen & ~0x7700bb):
+            raise ValueError("invalid shader-ready masks")
     if "GWORK" in names:
         work = [(name, data) for name, data in events if name in ("GSOURCE", "GWORK", "GSTEP")]
         if [name for name,_ in work] != ["GSOURCE", "GWORK", "GSTEP"]*3:
@@ -135,10 +143,14 @@ def main():
     parser.add_argument("--stream", action="store_true", help="require all three swaps on one CSG")
     parser.add_argument("--band", action="store_true", help="require 1220x12 output on each swap")
     parser.add_argument("--over", action="store_true", help="verify a three-swap premultiplied crossfade")
+    parser.add_argument("--core-limit", type=int, choices=(1,12), help="require the recorded compute request")
     parser.add_argument("--work", action="store_true", help="require three timed dispatches")
     args = parser.parse_args()
     raw = args.capture.read_bytes()
     rows, src, dst = records(raw, args.stream, args.over, args.band)
+    if args.core_limit and (not args.band or not any(
+            line.startswith(f"GCORES limit={args.core_limit} ") for line in rows)):
+        raise ValueError("missing or different compute core request")
     if args.work and not any(line.startswith("GWORK ") for line in rows):
         raise ValueError("missing per-swap dispatch timing")
     if args.match_usb:
@@ -153,7 +165,7 @@ def main():
     checked = f"{pixels} output pixels, {pixels} preserved source pixels" if args.over else "768 checked pixels"
     print(f"IOSurface swaps {src}..{dst}, {checked} and 48 guards each, both copies, GPUEB released")
     for line in rows:
-        if line.startswith(("GWAIT ", "GSTREAM ", "GOVER ", "GWORK ")):
+        if line.startswith(("GWAIT ", "GSTREAM ", "GOVER ", "GWORK ", "GCORES ")):
             print(line)
     print(timing(raw))
 

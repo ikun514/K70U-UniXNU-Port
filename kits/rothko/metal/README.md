@@ -260,6 +260,24 @@ The binding starts at 0x08020200 and spans 117504 bytes. LLVM tests one
 extra group on each axis, unchanged foreground and all 65536 combinations
 of alpha and destination byte. Compare generated headers before use.
 
+### Compute core limit
+
+Use --lab-gpu-band with --lab-gpu-over, --lab-gpu-stream and their existing
+prerequisites. Add --lab-gpu-all-cores only for the 12-core request. CSF
+3.6 uses the [32-bit endpoint request](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/panthor/panthor_fw.c#L311-L332).
+The [low byte](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/panthor/panthor_fw.h#L146-L164)
+sets the compute limit independently of the [permitted mask](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/panthor/panthor_sched.c#L1281-L1288).
+Keep the original 0x7700bb check and the same power sequence.
+
+~~~sh
+python scripts/entry/check_surface.py PMSG --stream --over --band --work --core-limit 12 --match-usb GPU1
+~~~
+
+GCORES records the requested limit, the union of SHADER_READY reads and
+the single sample with the most ready bits during queue polling. This
+includes the marker dispatch. Neither mask measures active instructions.
+Without --core-limit the checker also accepts earlier band captures.
+
 ## Isolate bitmap creation for Preferences
 
 F46cq reached the resize branch in _IconServices_SwiftUI, then trapped

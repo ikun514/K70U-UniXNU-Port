@@ -565,6 +565,9 @@ struct McuBus {
         mcuMark(62, csfSubmit.rows);
         mcuMark(63, csfSubmit.guards);
 #if defined(ROTHKO_LAB_GPU_PAIR)
+#if defined(ROTHKO_LAB_GPU_BAND)
+        rothkoTrace35("GCORES",csfSubmit.computeLimit,csfSubmit.seen,csfSubmit.peakReady);
+#endif
         rothkoTrace35("GFENCE", csfSubmit.firstExtract, csfSubmit.fenceSync, csfSubmit.fencePolls);
         rothkoTrace35("GAPPEND", RothkoCsf::Compute::tileStart, csfSubmit.published, csfJob.insert);
         rothkoTrace35("GFIRST", csfSubmit.firstExtract, csfSubmit.firstValue, csfSubmit.firstCount);

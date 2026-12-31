@@ -4,12 +4,25 @@
 #include "CsfInterface.h"
 
 namespace RothkoCsf {
-// One compute endpoint on the first group/stream. The firmware describes
+// Compute only on the first group/stream. The firmware describes
 // slots, but cannot supply a CPU address or select another buffer.
 struct Submit {
     static constexpr unsigned in = Interface::input, out = Interface::output;
     static constexpr unsigned gi = 0x3000, go = 0x7000, si = 0x3400, so = 0x7200;
     enum : unsigned { none, layout, config, start, running, extracted, completed, failed };
+    // CSF 3.6 has a 32-bit endpoint_req. Its low byte caps compute
+    // cores independently of the sparse allow_compute bitmap.
+    static constexpr unsigned present = 0x7700bb;
+#if defined(ROTHKO_LAB_GPU_ALL_CORES)
+#if !defined(ROTHKO_LAB_GPU_BAND)
+#error "Multicore experiment requires the bounded band stream"
+#endif
+    static constexpr unsigned computeLimit = __builtin_popcount(present);
+    static_assert(computeLimit==12);
+#else
+    static constexpr unsigned computeLimit = 1;
+#endif
+    unsigned peakReady = 0;
     unsigned phase = none, extract = 0, seen = 0, count = 0;
     uint64_t value = 0;
     unsigned firstExtract = 0;
@@ -53,7 +66,14 @@ struct Submit {
                 phase = failed;
                 return false;
             }
-            seen |= b.shaderReady();
+            const unsigned ready = b.shaderReady();
+            seen |= ready;
+#if defined(ROTHKO_LAB_GPU_BAND)
+            // A single simultaneous observation, never the union of samples.
+            // Ready cores can still be idle.
+            if (ready != peakReady && __builtin_popcount(ready) > __builtin_popcount(peakReady))
+                peakReady = ready;
+#endif
             const uint64_t pos = b.read64(job.groupOff+0xf000);
             if (pos < extract || pos > end) { phase = failed; return false; }
             extract = unsigned(pos);
@@ -84,7 +104,7 @@ struct Submit {
         phase = layout;
         constexpr unsigned va = 0x04000000;
         const auto cores = b.cores();
-        if (b.load(0) != 0x03060000 || job.insert != job.end() || cores != 0x7700bb ||
+        if (b.load(0) != 0x03060000 || job.insert != job.end() || cores != present ||
             b.load(0x1004) != va+gi || b.load(0x1008) != va+go ||
             b.load(0x100c) != 0x6c00 || b.load(0x1010) != 0x6c00 ||
             b.load(0x1040) != 0x7107f ||
@@ -114,7 +134,7 @@ struct Submit {
         addr(gi+0x20, cores);
         addr(gi+0x28, 0);
         b.put(gi+0x30, 0);
-        b.put(gi+0x34, 1);
+        b.put(gi+0x34, computeLimit);
         addr(gi+0x40, Compute::group);
         addr(gi+0x48, Compute::group+0x7000);
         b.put(gi+0x50, 0);

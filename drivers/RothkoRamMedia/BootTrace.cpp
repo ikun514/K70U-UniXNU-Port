@@ -397,6 +397,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned surfaces;
 #if defined(ROTHKO_LAB_GPU_STREAM)
         if (next(surfaces) > 9) return 0;
+    } else if (same(kind, "GCORES")) {
+        static unsigned coreMasks;
+        if (next(coreMasks)>1) return 0;
     } else if (same(kind, "GWORK")) {
         static unsigned timings;
         if (next(timings)>3) return 0;

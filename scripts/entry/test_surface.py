@@ -39,6 +39,14 @@ class SurfaceTest(unittest.TestCase):
         self.assertEqual(records(usb(over), True, True)[1:], (1,3))
         band = [(r[0],r[1],14640,14640) if r[0]=="GTILE" else r for r in over]
         self.assertEqual(records(usb(band), True, True, True)[1:], (1,3))
+        pos = next(i for i,r in enumerate(band) if r[0]=="GFENCE")
+        for limit in (1,12):
+            core = ("GCORES",limit,0x30001,0x30000)
+            self.assertEqual(records(usb(band[:pos]+[core]+band[pos:]),True,True,True)[1:],(1,3))
+        for bad in ([core,core], [("GCORES",13,1,1)], [("GCORES",12,1,3)],
+                    [("GCORES",12,4,4)], [("GCORES",12,3,0)]):
+            with self.assertRaises(ValueError):
+                records(usb(band[:pos]+bad+band[pos:]),True,True,True)
         for candidate, mode in ((band,False), (over,True)):
             with self.assertRaises(ValueError):
                 records(usb(candidate), True, True, mode)
