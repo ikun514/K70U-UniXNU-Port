@@ -209,6 +209,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The host joins existing F44 records in capture order with no change to the trace format. Stacks follow CHILD and are dropped from the association on the next successful tracked exec for that PID.",
   "Role 23 names Preferences in APPESR on the host. The existing fixed trace layout and UEFI interface are unchanged.",
   "Update the ACM compute summary to report only the final tile result for the paired profiles.",
   "Validated per-frame ordering independently from group termination. The first two swaps still retire during the running phase.",
@@ -1758,6 +1759,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The offline app staging report includes terminal signals alongside activation results without requiring a new image or interpreting missing exit records as proof of a working app.",
   "The device patch list and resolver both end at 0053-preferences-trap. No change to AppOS, ramdisk data, payload geometry or signing.",
   "The existing usb_summary.py entry point accepts the paired and three-frame lab profiles.",
   "The --stream validator checks separate command and display timelines while retaining strict power ordering.",
@@ -2112,6 +2114,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Service reports join successful activations to subsequent traps, child exits and post-exit stack records. Six staging tests cover interleaved exits, failed activation and PID reuse. All three F46cp Preferences exits are visible on replay.",
   "F46cp Preferences PIDs 381, 394 and 423 each have a later CHILD status 5, namespace 2, reason 5. 0053 observes Preferences traps and signal exit stacks in the graphics window using the existing bounded display events.",
   "Sixteen service tests pass. ACM replay identifies the final F46cp tile and release, rejects phase 7 and wrong counts, and keeps per-frame scanout verification separate.",
   "Synthetic traces with delayed last GSCAN before and after reset pass. Retirement after IDLE and missing records fail. All six surface and offscreen tests pass.",

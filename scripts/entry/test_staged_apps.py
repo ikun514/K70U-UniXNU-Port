@@ -40,6 +40,28 @@ class Staging(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check(capture(base + records), True, True)
 
+    def test_signal_after_exec(self):
+        signal = ("CHILD", 381, 5, (2 << 32) | 5)
+        events = REUSED + [("APPEXEC", 1, 0, 30), signal, ("APPEXEC", 8, 0, 381),
+                           ("APPTRAP", 381, 0x1234, 0x2000), ("APPESR", 381, 23, 0xf2000001),
+                           ("CHILD", 38, 5, (2 << 32) | 5), signal, ("APPSTACK", 381, 1, 0),
+                           ("APPFRAME", 381, 0, 0x1234), ("APPEXEC", 6, 0, 381),
+                           ("APPFRAME", 381, 1, 0x3000), ("CHILD", 381, 0, 0)]
+        report = check(capture(events), services=True)
+        self.assertEqual(report.count("CHILD pid="), 2)
+        self.assertIn("status=5 namespace=2 reason32=5 service=Preferences", report)
+        self.assertIn("APPESR pid=381 role=Preferences", report)
+        self.assertIn("APPFRAME pid=381 index=0 pc=0x1234 service=Preferences", report)
+        self.assertNotIn("index=1", report)
+        self.assertIn("status=0 namespace=0 reason32=0 service=installd", report)
+
+    def test_failed_exec_not_linked(self):
+        events = REUSED + [("APPEXEC", 1, 0, 30), ("APPEXEC", 8, 2, 99),
+                           ("CHILD", 99, 5, (2 << 32) | 5), ("APPSTACK", 99, 0, 1)]
+        report = check(capture(events), services=True)
+        self.assertNotIn("CHILD", report)
+        self.assertNotIn("APPSTACK", report)
+
     def test_complete(self):
         self.assertIn("published", check(capture(FIRST)))
         self.assertIn("marker", check(capture(REUSED)))

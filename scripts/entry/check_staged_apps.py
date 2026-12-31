@@ -6,6 +6,37 @@ from pathlib import Path
 import boot_trace
 
 
+def service_events(rows):
+    """Correlate successful execs with later events in the same sealed trace."""
+    active = {}
+    exited = {}
+    for row in rows:
+        kind = row.partition(" ")[0]
+        if kind not in ("APPEXEC", "APPLOOK", "CHILD", "APPTRAP", "APPESR",
+                        "APPFAULT", "APPSTACK", "APPFRAME"):
+            continue
+        fields = dict(field.split("=", 1) for field in row.split()[1:])
+        pid = int(fields["pid"])
+        if kind == "APPLOOK":
+            yield row
+        elif kind == "APPEXEC":
+            yield row
+            if fields["error"] == "0" and pid > 1:
+                exited.pop(pid, None)
+                active[pid] = fields["service"]
+        elif kind == "CHILD":
+            exited.pop(pid, None)
+            if pid in active:
+                name = exited[pid] = active.pop(pid)
+                yield f"{row} service={name}"
+        elif kind in ("APPSTACK", "APPFRAME"):
+            # kern_exit emits these after CHILD for the exiting process.
+            if pid in exited:
+                yield f"{row} service={exited[pid]}"
+        elif pid in active:
+            yield f"{row} service={active[pid]}"
+
+
 def check(raw, migration=False, services=False):
     if len(boot_trace.START.findall(raw)) != 1:
         raise ValueError("expected one boot")
@@ -27,7 +58,7 @@ def check(raw, migration=False, services=False):
         raise ValueError("missing, repeated or reordered staging records")
     action = ""
     if services:
-        images = [row for row in rows if row.startswith(("APPEXEC ", "APPLOOK "))]
+        images = list(service_events(rows))
         if not any(row.startswith("APPEXEC service=SpringBoard error=0 ") for row in images):
             raise ValueError("missing successful SpringBoard image control")
         action = "\n" + "\n".join(images)
@@ -54,7 +85,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pmsg", type=Path)
     parser.add_argument("--migration", action="store_true", help="also require a one-shot migration decision")
-    parser.add_argument("--services", action="store_true", help="show image activation results with a SpringBoard control")
+    parser.add_argument("--services", action="store_true", help="show image activation, traps and observed exits with a SpringBoard control")
     args = parser.parse_args()
     try:
         print(check(args.pmsg.read_bytes(), args.migration, args.services))
