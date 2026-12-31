@@ -202,6 +202,7 @@ FIELDS = {
     "KSTATE": "pc lr esr", "VMSTART": "user_bits kernel_bits tg0",
     "VARVOL": "attempt observed matches", "VARMNT": "error flags reserved",
     "APPSEED": "stage error bytes", "APPFILES": "dirs files failed",
+    "APPMIG": "phase error rollback",
     "VARPATH": "mountpoint device store", "VMABI": "user_bits kernel_bits tg0",
     "SSHPOL": "pid mac_error csflags",
     "SSHLCOK": "pid slot reserved",

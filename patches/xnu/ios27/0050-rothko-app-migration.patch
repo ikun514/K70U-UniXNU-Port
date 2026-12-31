@@ -1,0 +1,114 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9442,6 +9442,96 @@
+ 	return err;
+ }
+ 
++#if defined(ROTHKO_APP_SEED)
++static int
++rothko_app_move(proc_t p, user_addr_t scratch, const char *from, const char *to)
++{
++	struct renameatx_np_args req = {.fromfd = AT_FDCWD, .tofd = AT_FDCWD,
++	    .from = scratch + 0xa00, .to = scratch + 0xb00, .flags = RENAME_EXCL};
++	int32_t result = 0;
++	size_t a = strlen(from) + 1, b = strlen(to) + 1;
++	if (a > 256 || b > 256) return ENAMETOOLONG;
++	int error = copyout(from, req.from, a);
++	if (!error) error = copyout(to, req.to, b);
++	return error ?: renameatx_np(p, &req, &result);
++}
++
++/* Reopened F46cj Data only. Keep the migration preference under db, where
++ * its presence also suppresses future requests. Never reset the icon layout,
++ * registration caches or app consent. User space owns installation. */
++static int
++rothko_request_app_migration(proc_t p, user_addr_t scratch, mount_t mp, unsigned *phase, unsigned *rollback)
++{
++	static const char original[] = "/private/var/mobile/Library/Preferences/com.apple.migration.plist";
++	static const char saved[] = "/private/var/db/.rothko-24B156-migration-v1.plist";
++	static const char trigger[] = "/private/var/datamigrator/migrate";
++	static const struct rothko_var_dir application = {0, 0, 0755, "containers/Bundle/Application"};
++	static const char *const required[] = {
++		"/private/var/containers", "/private/var/containers/Bundle", "/private/var/datamigrator",
++		"/private/var/mobile", "/private/var/mobile/Library", "/private/var/mobile/Library/Preferences",
++		"/private/var/staged_system_apps", "/private/var/staged_system_apps/Calculator.app",
++		"/private/var/staged_system_apps/Contacts.app", "/private/var/staged_system_apps/Files.app",
++		"/private/var/staged_system_apps/MobileCal.app", "/private/var/staged_system_apps/MobileTimer.app"
++	};
++	vfs_context_t ctx = vfs_context_current();
++	vnode_t vp = NULLVP;
++	*phase = 1;
++	int error = vnode_lookup(saved, VNODE_LOOKUP_NOFOLLOW, &vp, ctx);
++	if (!error) {
++		bool done = vnode_mount(vp) == mp && vnode_vtype(vp) == VREG;
++		vnode_put(vp);
++		if (done) *phase = 3;
++		return done ? 0 : EXDEV;
++	}
++	if (error != ENOENT) return error;
++	for (unsigned i = 0; i < sizeof(required) / sizeof(required[0]); ++i) {
++		*phase = 10 + i;
++		error = vnode_lookup(required[i], VNODE_LOOKUP_NOFOLLOW, &vp, ctx);
++		if (error) return error;
++		bool valid = vnode_mount(vp) == mp && vnode_vtype(vp) == VDIR;
++		vnode_put(vp);
++		if (!valid) return EXDEV;
++	}
++	*phase = 4;
++	error = vnode_lookup(trigger, VNODE_LOOKUP_NOFOLLOW, &vp, ctx);
++	if (!error) {
++		vnode_put(vp);
++		return EEXIST;
++	}
++	if (error != ENOENT) return error;
++	*phase = 5;
++	error = vnode_lookup(original, VNODE_LOOKUP_NOFOLLOW, &vp, ctx);
++	if (error) return error;
++	struct vnode_attr va;
++	VATTR_INIT(&va);
++	VATTR_WANTED(&va, va_uid);
++	VATTR_WANTED(&va, va_data_size);
++	if (vnode_mount(vp) != mp || vnode_vtype(vp) != VREG) error = EXDEV;
++	else error = vnode_getattr(vp, &va, ctx);
++	vnode_put(vp);
++	if (error) return error;
++	if (!VATTR_IS_SUPPORTED(&va, va_uid) || !VATTR_IS_SUPPORTED(&va, va_data_size) ||
++	    va.va_uid != 501 || va.va_data_size != 157) return EINVAL;
++	*phase = 6;
++	error = rothko_var_directory(p, scratch + 0x100, mp, &application);
++	if (error) return error;
++	*phase = 7;
++	error = rothko_app_move(p, scratch, original, saved);
++	if (error) return error;
++	*phase = 8;
++	vp = NULLVP;
++	error = vnode_open(trigger, O_CREAT | O_EXCL | FWRITE | O_NOFOLLOW, 0644, 0, &vp, ctx);
++	if (error) {
++		*rollback = (unsigned)rothko_app_move(p, scratch, saved, original);
++		return error;
++	}
++	*phase = 9;
++	error = vnode_close(vp, FWRITE, ctx);
++	if (!error) *phase = 2;
++	return error;
++}
++#endif
++
+ #if defined(ROTHKO_SSH_ADDON)
+ // Reuse the pinned UniXNU addon reader and its read-only union mounts.
+ // Only the owner build requests this after verifying the Data volume.
+@@ -9685,6 +9775,13 @@
+ 		int status = rothko_stage_apps(p, scratch, mp, &step);
+ 		rothkoTrace35("APPSEED", step, (unsigned)status, native_staged_apps_bytes);
+ 		rothkoTrace35("APPFILES", native_staged_apps_dirs, native_staged_apps_files, native_staged_apps_failed);
++		int migrate = 0;
++		if (PE_parse_boot_argn("rothko-migrate", &migrate, sizeof(migrate)) && migrate == 1) {
++			unsigned phase = 0, rollback = 0;
++			int rc = !status && step == 3 ?
++			    rothko_request_app_migration(p, scratch, mp, &phase, &rollback) : EINVAL;
++			rothkoTrace35("APPMIG", phase, (unsigned)rc, rollback);
++		}
+ 	}
+ #endif
+ #endif

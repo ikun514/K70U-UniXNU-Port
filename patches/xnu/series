@@ -47,3 +47,4 @@ ios27/0046-usb-ssh-constraint.patch
 ios27/0047-var-root-owner.patch
 ios27/0048-lab-ram-sweep.patch
 ios27/0049-rothko-staged-apps.patch
+ios27/0050-rothko-app-migration.patch

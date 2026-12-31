@@ -255,6 +255,8 @@ def main():
     cli.add_argument("--lab-ssh", type=Path, help="same owner addon used for the USB SSH kernel")
     cli.add_argument("--lab-staged-apps", action="store_true",
                      help="stage the five selected 24B156 system apps on persistent lab Data")
+    cli.add_argument("--lab-app-migration", action="store_true",
+                     help="request one native migration on previously staged F46cj Data")
     for arg in ("deps", "dtb", "manifest", "kernel", "images", "shim", "fd", "output"):
         cli.add_argument(arg, type=Path)
     cli.add_argument("--ram-var", type=Path, metavar="LAYOUT", help="local var_input.py --layout for RAM Data")
@@ -465,6 +467,10 @@ def main():
         require(all(s in kernel for s in (b"rothko-apps\0", b"APPSEED\0", b"APPFILES\0")),
                 "missing the 24B156 staged-app copier or probes")
         smp += " rothko-apps=1"
+    if args.lab_app_migration:
+        require(args.lab_staged_apps and b"rothko-migrate\0" in kernel and b"APPMIG\0" in kernel,
+                "migration needs --lab-staged-apps and the matching kernel")
+        smp += " rothko-migrate=1"
     if smp:
         require(b"rothko-regboot\0" in kernel and b"RAMDIR2\0" in kernel, "missing SMP handoff")
         slots = b"SMPCORE\0" in kernel and b"SMPHAND\0" in kernel

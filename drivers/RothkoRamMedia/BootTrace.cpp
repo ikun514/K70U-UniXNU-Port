@@ -274,6 +274,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "FDVOTE") || same(kind, "FDAPPLY") || same(kind, "FDRESET")) {
         static unsigned frequencyRecords;
         if (next(frequencyRecords) > 24) return 0;
+    } else if (same(kind, "APPMIG")) {
+        static unsigned appMigration;
+        if (next(appMigration) > 1) return 0;
     } else if (same(kind, "APPSEED") || same(kind, "APPFILES")) {
         static unsigned appCopy;
         if (next(appCopy) > 2) return 0;

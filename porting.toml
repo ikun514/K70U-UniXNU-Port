@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "0050 adds a separate rothko-migrate=1 switch for owner builds with 0049. The request requires a prior staging marker and the existing five bundle directories.",
   "0049 opts the DEVELOPMENT 24B156 USB owner build into the shared staged-app walker only with rothko-apps=1. The upstream owner Data path is unchanged.",
   "The optional --lab-gpu-pair requires the guarded 120 s AIR release profile. All previous profiles retain their one-submit layout.",
   "In the 24B156 owner profile --lab-low-log keeps the Data mount, public state ABI, cache watchdog, timed snapshots, CPU handoff and spawn layout. RT overrides are limited to the two N12 scanout buffers. 0045 separates timed operation from per-process diagnostics.",
@@ -200,6 +201,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "--lab-app-migration requires --lab-staged-apps and the matched 7744 MiB eight-core lab kernel. No change to default arguments.",
   "The live append uses the existing 64 KiB ring mapping. No command is taken from USB or a user-selected address. test_csf passed on the recovered 180-page firmware layout.",
   "Android A check_varstore uses the pinned APFS reader to distinguish the five test bundles in staging from copies found under the system or application container roots.",
   "Staging the APFS seed now walks allocated extents and validates the NXSB capacity, container UUID and volume UUID on an APSB page. No change to the bootable capacity profiles.",
@@ -735,6 +737,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "On reopened F46cj Data, 0050 creates the Application root, saves the mobile migration preference with RENAME_EXCL and creates the native migrate trigger. It attempts rollback if exclusive trigger creation fails. No launch or icon state is removed.",
   "The lab worker reports the number of verified late command bytes separately from the live first sync. GAPPEND consumes one dedicated trace slot.",
   "Read-only --staged-apps requires the versioned completion marker, no pending tree and exactly one matching bundle per selected app. The existing fixed sdc93 read bounds are unchanged.",
   "BootFrame and RothkoPanel validate input extent, alignment and nonoverlap before writing either N12 layer. Host tests cover the final 16-byte burst, padding, unaligned source, guarded destinations and overflow.",
@@ -1665,6 +1668,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Application migration is opt-in and separate from the first staged bundle copy. The source is the existing OS and the destination is the 2 GiB Data provider.",
   "Check new paired submissions with --append, which implies the live fence check. The original F46cj stream correctly fails this stricter check.",
   "The host checker includes only 24B156 identifiers, lengths and SHA-256 values of the five original main executables. It does not package Apple binaries.",
   "seed_pages uses bounded reads and skips holes on Linux. Only nonzero seed pages are retained, with the same index order as the full 2 GiB scanner.",
@@ -2000,6 +2004,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "APPMIG distinguishes native migration request, skipped repeat, preparation errors and preference rollback. check_staged_apps.py --migration also requires marker reuse and no repeated copy. Installation is separately checked on Android A.",
   "The GAPPEND check requires exactly 256/224/480 between GFENCE and GFIRST, and rejects absent, partial, duplicate or reordered append records.",
   "The selected-app verifier rejects duplicate, missing or changed executables and malformed Info.plist records. It does not infer LaunchServices registration or a working UI from file placement.",
   "ROTHKO_SPARSE_APFS_TEST=1 adds real mkapfs and apfsck coverage for the 2 GiB lab size and the projected 256 GiB Data size without accessing the phone.",

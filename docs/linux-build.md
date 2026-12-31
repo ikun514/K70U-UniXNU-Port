@@ -1181,3 +1181,16 @@ python scripts/entry/check_offscreen.py PMSG --pair --append --air --scanout --p
 ~~~
 
 主机模型通过 27 个提交用例和实际固件布局检查。F46cj 旧 USB 记录可通过 --fence，按预期被 --append 拒绝。实验仍只允许内置程序与固定输出。
+
+### 已暂存应用的一次性迁移请求
+
+参照 [diting 24B156](https://github.com/dddqmmx/UniXNU-diting/blob/54b7cd546edd1124323e92cfff363812d05beaa9/patches/xnu-ios27/ios27-data-init-from-os.patch) 的安装目录和 DataMigration 触发文件。仅在上一轮已完成五个包的复制和程序校验后，给 fileset_volume.py 同时传 --lab-staged-apps --lab-app-migration。缺少旧标记时不请求迁移。
+
+0050 核对 Data 挂载点、目录、现有偏好的类型、属主与长度。创建 containers/Bundle/Application，将 mobile 的 com.apple.migration.plist 独占改名至 db/.rothko-24B156-migration-v1.plist，然后独占创建空的 datamigrator/migrate。触发文件创建失败时尝试恢复原偏好。保留 LaunchServices、安装缓存、同意记录和桌面布局。若已存在保留文件则不再触发。中途断电可能留下保留文件，须检查后再决定下一步。
+
+~~~sh
+python scripts/entry/check_staged_apps.py PMSG --migration
+python scripts/entry/check_varstore.py --diting DITING --staged-apps --validate-plists
+~~~
+
+APPMIG 2/0/0 表示已请求，3/0/0 表示已有保留文件。阶段 4 至 9 依次为检查触发文件、检查偏好、准备安装目录、保留偏好、创建触发文件和关闭，10 至 21 核对目录。失败时另报错误码和恢复错误码。即使请求成功也应复查容器、桌面、启动和交互。

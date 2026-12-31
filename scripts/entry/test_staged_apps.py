@@ -17,6 +17,15 @@ def capture(events, mode=2, flags=24):
 
 
 class Staging(unittest.TestCase):
+    def test_migration(self):
+        request = ("APPMIG", 2, 0, 0)
+        self.assertIn("requested migration", check(capture(REUSED+[request]), True))
+        self.assertIn("skipped request", check(capture(REUSED+[("APPMIG", 3, 0, 0)]), True))
+        for events in (REUSED, FIRST+[request], [request]+REUSED, REUSED+[request, request],
+                       REUSED+[("APPMIG", 8, 17, 0)], REUSED+[("APPMIG", 2, 0, 17)]):
+            with self.assertRaises(ValueError):
+                check(capture(events), True)
+
     def test_complete(self):
         self.assertIn("published", check(capture(FIRST)))
         self.assertIn("marker", check(capture(REUSED)))
