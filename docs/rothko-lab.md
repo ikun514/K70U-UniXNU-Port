@@ -2405,3 +2405,46 @@ python scripts/entry/check_staged_apps.py PMSG --view --rebuild --services
 python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 13341 --migration-state --app-paths --validate-plists --staged-apps
 python scripts/entry/check_surface.py PMSG --stream --over --work --match-usb GPU1
 ~~~
+
+### F46cu 批量读取与应用缓存访问
+
+构建版本 `0d3a60a464f4eb2f85f151cf5520a28cdde12e9f`，UEFI `23052cf`。沿用 F46ct 的 120 秒窗口、八核和双层合成，保留 `--lab-app-view`，不启用重建或迁移。只更新 boot_b。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46cu.offline.bin | 1b89af65408064345f39d9a245e6c920f96d7b3d9cee1080a9fe76d5d331beae |
+| K70U-F46cu/boot.lab.bin | 63fffdb88e1db8447f87ace9e31ca6b5568eb6f79c0c30400d88f8d679cdaa9a |
+
+| 帧 | 提交至同步（微秒） | 刷新及校验（微秒） | 送显等待（微秒） | 与背景相异的像素 |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 123 | 57 | 0 | 53 |
+| 2 | 119 | 35 | 0 | 89 |
+| 3 | 132 | 50 | 1 | 89 |
+
+工作线程在 GPU 刷新并核对完成标志后，对 3,456 字节结果区按缓存行做失效操作，最后统一等待一次屏障。旧路径读取 432 个 64 位值时每次都执行屏障。两轮都核对 384 个输出像素、384 个保留像素、48 个保护值和两份送显副本。
+
+F46ct 第二轮与 F46cu 的刷新及校验中位数分别为 187 和 50 微秒，提交至同步为 122 和 123 微秒。两轮输入不同，各三帧。127.032626 秒首帧，47 个相邻提交间隔中位数 40.410 毫秒。局部校验省下的 137 微秒无法解释整帧间隔的差异。
+
+USB GPU1 与重启后 PMSG 在关电前共有 194 条一致的显示和 GPU 事件。MDIRTY 48 帧中位数 16.372 毫秒，末次 USB 状态为第 101 帧，未见触控报告或目标主程序启动。本次运行的仍是内核线程，主机开发的独立用户态请求路径未进入此镜像。
+
+| 启动秒数 | 进程与操作 |
+| ---: | --- |
+| 91.018302 | lsd 成功执行，PID 123 |
+| 91.083804 | lsd 找到 SystemDataOnly 缓存 |
+| 91.101021 | lsd 找到用户缓存 |
+| 97.674328 | lsd 查找改名目标，用户缓存 |
+| 121.431727 | installd 成功执行，PID 294 |
+| 125.993855 | lsd 再次查找改名目标，用户缓存 |
+| 130.189914 | installd 找到计算器 Info.plist |
+
+APPVIEW 5/0、APPLIVE 127/0，未请求 APPLS。记录来自 namei，RENAME 指目标查找意图，不能确认最终提交或者内容改变。每类最多六条，用户缓存普通查找达到这个上限。仅凭可执行路径不能区分 lsd 的两种会话。
+
+Data 事务 14086 → 14227。配对缓存长度和七项路径计数与 F46ct 第二次一致。五个目标应用仍只在系统缓存中有路径，在两份桌面布局中各出现一次。下一步需要对照系统与用户会话的实际注册结果，验证图标展示和应用激活。
+
+八核 29 次快照与 5,120 MiB 内存扫描通过。调频从 8.013 秒至 155.188 秒，持续 147.175 秒，低于 149 秒下限。三个频率域均已恢复原请求。启动早期一次 LBA 1 错误 0x60102，未见 KSTATE、APPFAULT、APPTRAP、VMERR、VRERR 或 BIOERR。332 秒 ADB 返回，347 秒 Android A 就绪，boot_b 完整回读一致，SELinux Enforcing。
+
+~~~sh
+python scripts/entry/check_surface.py PMSG --stream --over --work --match-usb GPU1
+python scripts/entry/check_staged_apps.py PMSG --view --services
+python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 14086 --app-paths --validate-plists --staged-apps
+~~~
