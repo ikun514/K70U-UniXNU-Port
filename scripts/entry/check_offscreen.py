@@ -167,6 +167,18 @@ def check_scanout(raw, air=False):
     return f"IOSurface swap {seq}, both scanout copies 12288/12288, DSI pulse=3, retired"
 
 
+def check_repeat(first, second):
+    """Require two distinct sealed AIR captures with the same verified output."""
+    if first == second:
+        raise ValueError("repeat is a duplicate capture")
+    swaps = []
+    for raw in (first, second):
+        swaps.append(check_scanout(raw, air=True))
+        check_power(raw, "released")
+    # readback() checks each pixel against the same fixed gradient on both runs.
+    return swaps
+
+
 def png(rgb, scale):
     width, height = geometry(rgb)
     pitch = width * 3
@@ -190,6 +202,7 @@ if __name__ == "__main__":
     parser.add_argument("--tile", action="store_true", help="require the 32x24 F46bz target")
     parser.add_argument("--scanout", action="store_true", help="also require the one-shot tile on a completed swap")
     parser.add_argument("--compare-bgra", type=Path, help="completed padded buffer with both guards")
+    parser.add_argument("--repeat", type=Path, help="second independent released AIR scanout trace")
     parser.add_argument("--png", type=Path)
     parser.add_argument("--scale", type=int, choices=(1, 8, 16, 32), default=1)
     args = parser.parse_args()
@@ -197,9 +210,14 @@ if __name__ == "__main__":
         raw = args.pmsg.read_bytes()
         rgb = readback(raw, args.tile or args.scanout or args.air, args.air)
         width, height = geometry(rgb)
-        if args.scanout:
+        if args.repeat:
+            if not args.scanout or not args.air or args.power != "released":
+                raise ValueError("--repeat requires --air --scanout --power released")
+            for i, report in enumerate(check_repeat(raw, args.repeat.read_bytes()), 1):
+                print(f"Run {i}: {report}, GPUEB references released")
+        elif args.scanout:
             print(check_scanout(raw, args.air))
-        if args.power:
+        if args.power and not args.repeat:
             check_power(raw, args.power)
             print("GPU reset, AS0 and MCU verified, GPUEB references", args.power)
         if args.compare_bgra:

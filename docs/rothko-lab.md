@@ -1966,3 +1966,10 @@ d172d55，iOS 27.2.1 / 24B156，23052cf RELEASE FD。18 份 IIG、严格预链�
 
 - G720 计算及行校验完成、AS0 已恢复，步骤 69 为 0x2a030186。未到步骤 70，步骤 20 只完成 31。WinUSB 多次观测 power_count=1、active_count=2、dvfs=0，GPU 和 STACK 为 260000 kHz。应用侧 ACTIVE 请求的返回值仍为 1。cd 将此前 L2 关闭后的计数条件提前到了关闭前，因此拒绝发命令 17，未发布图层。SSH exit=0。
 - ce 把 L2 开启、通知完成和关闭后分开检查。开启时有额外的活动引用，不用命令 7 代为释放。步骤 74 和 75 分别采集通知前后的 active_count。后续 IDLE 仍要求 L2 关闭、1/1 及 0x87。主机检查补充了过早退引用和 GSCAN 丢失路径。
+
+#### F46cd 回收结果与复测方法
+
+- 保留记录 CRC 通过，GREF 40 和 48 均为 1/2，GQUIET 为 31/7/0。未发 IDLE，无图层回读或 GPU 复位证据。普通 IOSurface 路径首帧 128.033805 秒，首个非黑帧 135.892901 秒，47 个相邻间隔中位数 73.708 ms，44 个非黑 BUSY 间隔中位数 73.134 ms。ECM 两次截屏无丢包，Setup 窗口末存活。
+- 八核 29 组 120.036096 秒，逐核 PAC 通过。八个原始、升档和恢复票数及三组请求读回均符合预期。16 路计数 15125–16448，USB 237 个有效温度 30.323–47.754 °C。调档起止 9.013–155.234 秒，146.221 秒未达到 150 秒试验下限，保留 --all-votes 失败。未提高温控界限。7680 MiB 中同时检查 5120 MiB，129461 + 1181259 页，3.028663 秒，fault=0。
+- 启动早期 LBA 1 一次 UFSERR 0x60102 已恢复。332 秒 ADB，348 秒 Android A Enforcing，boot_b 全量回读一致。Data 13 个检查点，xid 8132 → 8265，.GlobalPreferences.plist 内容及对象变化，com.apple.springboard.plist 仅对象变化。4 份偏好可解析，独立复读五项一致。
+- 复测时核对 boot_b 完整摘要，保存两次独立启动的保留记录。用 `python scripts/entry/check_offscreen.py FIRST --air --scanout --power released --repeat SECOND --compare-bgra tile.bgra` 同时检查两份记录，拒绝重复文件。仍需另查每轮的 CPU、内存及持久 Data。

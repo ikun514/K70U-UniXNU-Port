@@ -2,7 +2,7 @@
 import unittest
 import zlib
 
-from check_offscreen import readback, png, check_power, compare_buffer, check_scanout
+from check_offscreen import readback, png, check_power, compare_buffer, check_scanout, check_repeat
 
 
 def capture(rows):
@@ -64,6 +64,20 @@ class Gradient(unittest.TestCase):
         raw = example(rows)
         compiled = example([("GQUEUE", 224, 1, 6)] + rows[1:])
         self.assertIn("both scanout copies", check_scanout(compiled, air=True))
+        def released(seq):
+            events = [("GREF", 31, 0, 0), ("GREF", 38, 1, 0), ("GREF", 39, 1, 1),
+                      ("GQUEUE", 224, 1, 6)] + rows[1:-6]
+            events += [("GPRE", 0x86, 0x87, 0x100), ("GRESET", 256, 0, 0),
+                       ("GASEND", 1, 0, 0), rows[-6], ("GREF", 40, 1, 1)]
+            events += rows[-5:-3] + [("GTILE", seq, 12288, 12288), ("MCOMMIT", seq, 42, 3),
+                                     ("GSCAN", seq, 1, 1), ("GREF", 41, 1, 0),
+                                     ("GREF", 32, 1, 0), ("GREF", 33, 0, 0), ("GREF", 34, 0, 0)]
+            return example(events)
+        first, second = released(3), released(4)
+        self.assertEqual(len(check_repeat(first, second)), 2)
+        for bad in (first, compiled, raw, second[:-1], first + second):
+            with self.assertRaises(ValueError):
+                check_repeat(first, bad)
         with self.assertRaises(ValueError):
             check_scanout(compiled)
         with self.assertRaises(ValueError):
