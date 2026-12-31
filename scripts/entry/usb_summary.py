@@ -34,6 +34,16 @@ def csf_summary(steps):
                 yield f"CSF gradient_confirmed={ok}"
         else:
             yield "CSF incomplete compute observations"
+    if 64 in values:
+        yield f"GPU reset interrupt cleared={values[64] == 1}"
+    for step, label in ((65, "before"), (66, "after")):
+        if step in values:
+            yield (f"IDLE {label} SPM_SEMA_M3_bit3={values[step] & 1} "
+                   f"MFG0_ack={(values[step] >> 1) & 3}")
+    if 67 in values:
+        yield f"IDLE tx={int(bool(values[67] & 2))} rx={int(bool(values[67] & 4))}"
+    if 68 in values:
+        yield f"IDLE GPUEB footprint={values[68]:#x}"
     if 48 in values:
         yield "GPUEB held_until_reset=True"
     if 41 in values:

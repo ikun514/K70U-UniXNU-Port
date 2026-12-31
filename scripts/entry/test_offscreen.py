@@ -22,6 +22,11 @@ class Gradient(unittest.TestCase):
                              ("GREF", 32, 1, 0), ("GREF", 33, 1, 0), ("GREF", 34, 0, 0)]
         check_power(capture(held), "held")
         check_power(capture(released), "released")
+        retired = [("GSCAN", 3, 1, 1)]
+        check_power(capture(released[:8] + retired + released[8:]), "released")
+        for pos in (7, 9, 12):
+            with self.assertRaises(ValueError):
+                check_power(capture(released[:pos] + retired + released[pos:]), "released")
         for rows in (held, released[:-3], released[:-1], released + held,
                      released[:-1] + [("GREF", 34, 1, 0)],
                      released[:5] + [("GASEND", 1, 0, 1)] + released[6:]):

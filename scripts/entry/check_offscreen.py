@@ -80,8 +80,11 @@ def compare_buffer(rgb, data):
 def check_power(raw, expected):
     """Check a sealed F46bw or later capture after readback(raw)."""
     events = []
+    retired = []
     for line in decode(raw):
         name, _, rest = line.partition(" ")
+        if name == "GSCAN":
+            retired.append(events[-1] if events else None)
         if name not in ("GREF", "GRESET", "GASEND", "GQUIET", "GQUEUE"):
             continue
         row = tuple(int(item.split("=")[1], 0) for item in rest.split())
@@ -111,6 +114,8 @@ def check_power(raw, expected):
         refs(48, 1, 1)
     elif expected == "released":
         refs(40, 1, 1)
+        if retired and retired != [("GREF", (40, 1, 1))]:
+            raise ValueError("release did not follow tile retirement")
         refs(41, 1, None)
         refs(32, 1, 0)
         refs(33, None, 0)

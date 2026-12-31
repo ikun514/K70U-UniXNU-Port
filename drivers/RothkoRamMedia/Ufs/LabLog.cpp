@@ -37,6 +37,7 @@ extern "C" int rothkoUsbSshAllowed(unsigned slot, const uint8_t *cdhash)
 #include "CsfAs0.h"
 #if defined(ROTHKO_LAB_MCU)
 #include "CsfInterface.h"
+#include "CsfShutdown.h"
 #if defined(ROTHKO_LAB_COMPUTE)
 #include "CsfSubmit.h"
 #if defined(ROTHKO_LAB_GPU_TILE)
@@ -44,6 +45,11 @@ extern "C" int rothkoUsbSshAllowed(unsigned slot, const uint8_t *cdhash)
 static_assert(RothkoCsf::Compute::width == RothkoTile::width &&
               RothkoCsf::Compute::height == RothkoTile::height, "tile geometry");
 static unsigned tileReady;
+#if defined(ROTHKO_LAB_GPU_RELEASE)
+static unsigned tileRetired;
+static bool resetAcknowledged;
+void rothkoTileRetired();
+#endif
 // The verified pixels live in the static Submit object, never in the
 // subsequently freed GPU arena. Publish once after a clean shutdown.
 const uint64_t *rothkoTakeTile();
@@ -364,44 +370,21 @@ struct McuBus {
         mcuMark(4);
         return true;
     }
+    unsigned reg(unsigned off) const { return gpu[off/4]; }
+    unsigned asReg(unsigned off) const { return meters.asPage[off/4]; }
+    static void mark(unsigned step, unsigned value) { mcuMark(step, value); }
     void powerOff() {
-        if (!(mcuSteps & 1) || status()) return;
-        // Firmware can leave the shader or tiler up after a last job.
-        // Drain both before removing the L2 they use.
-        mcuMark(27, gpu[0x34/4]);
-        if (!wait(0x200, 0x7700bb, 0) || !wait(0x210, 1, 0)) return;
-        const unsigned shader = gpu[0x140/4] & 0x7700bb;
-        const unsigned tiler = gpu[0x150/4] & 1;
-        mcuMark(28, shader | (tiler << 31));
-        if (shader) write(0x1c0, shader);
-        if (tiler) write(0x1d0, tiler);
-        if (!wait(0x140, 0x7700bb, 0) || !wait(0x150, 1, 0) ||
-            !wait(0x200, 0x7700bb, 0) || !wait(0x210, 1, 0)) return;
-        mcuMark(17);
-        write(0x1e0, 1);
-        if (wait(0x160, 1, 0) && wait(0x220, 1, 0)) mcuSteps |= 32;
-        mcuMark(18, mcuSteps);
-        if (mcuSteps != 63 || asTrial.phase != RothkoCsf::As0::completed || fault()) return;
-        // Exclusive first boot only. Restore reset state before switching
-        // GPUEB back to idle. Require a fresh RESET_COMPLETED indication.
-        mcuMark(42, gpu[0x34/4]);
-        constexpr unsigned reset = 1u << 8;
-        write(0x24, reset);
-        if (gpu[0x20/4] & reset) return;
-        write(0x30, 0x101);
-        if (!wait(0x20, reset, reset)) return;
-        mcuMark(43, gpu[0x20/4]);
-        mcuMark(44, gpu[0x34/4]);
-        mcuMark(45, meters.asPage[RothkoCsf::As0::cfg/4]);
-        // Snapshot under both references. No GPU MMIO after an idle request.
-        rothkoTrace35("GRESET", gpu[0x20/4], gpu[0x34/4], meters.asPage[0]);
-        rothkoTrace35("GASEND", meters.asPage[RothkoCsf::As0::cfg/4],
-                      meters.asPage[RothkoCsf::As0::status/4], status());
+        RothkoCsf::Shutdown drain{};
+        drain.run(*this, mcuSteps, asTrial);
+        if (!drain.observed) return;
+        rothkoTrace35("GRESET", drain.raw, drain.status, drain.mmu);
+        rothkoTrace35("GASEND", drain.config, drain.asStatus, drain.mcu);
 #if defined(ROTHKO_LAB_GPU_TILE)
-        if (csfSubmit.phase == RothkoCsf::Submit::completed && csfJob.offscreen &&
-            !asTrial.pinned && !status() && !gpu[0x34/4] && !meters.asPage[0] &&
-            meters.asPage[RothkoCsf::As0::cfg/4] == 1 &&
-            !meters.asPage[RothkoCsf::As0::status/4])
+#if defined(ROTHKO_LAB_GPU_RELEASE)
+        resetAcknowledged = drain.acknowledge(*this);
+        mcuMark(64, resetAcknowledged);
+#endif
+        if (csfSubmit.phase == RothkoCsf::Submit::completed && csfJob.offscreen && drain.clean())
             __atomic_store_n(&tileReady, 1u, __ATOMIC_RELEASE);
 #endif
     }
@@ -1091,13 +1074,50 @@ static void ecmWorker(void *, wait_result_t)
 #if defined(ROTHKO_LAB_MCU)
             const auto prev = gpuTrial.state;
 #endif
-            gpuTrial.step(gpuBus, meters, start);
+#if defined(ROTHKO_LAB_GPU_RELEASE)
+            // Keep servicing USB and wait for the display and CPU trial to settle.
+            // Only this worker can request firmware power transitions.
+            if (prev == Rothko::GpuIdTrial::deactivate) {
+                using Drain = RothkoCsf::Shutdown;
+                const auto decision = Drain::admission(start-begin, timedPilot(), resetAcknowledged,
+                    __atomic_load_n(&tileRetired, __ATOMIC_ACQUIRE) != 0);
+                if (decision != Drain::defer) {
+                    if (decision != Drain::release || !gpuBus.ready() ||
+                        gpuBus.shared[7] != 1 || gpuBus.shared[11] != 1) {
+                        gpuTrial.state = Rothko::GpuIdTrial::held;
+                    } else {
+                        // Capture only the SPM semaphore bit and MFG0 power ACKs.
+                        mcuMark(65, ((meters.spm[0x6a8/4] >> 3) & 1) |
+                                    ((meters.spm[0xf04/4] >> 30) << 1));
+                        gpuTrial.step(gpuBus, meters, start);
+                    }
+                }
+            } else
+#endif
+            {
+                gpuTrial.step(gpuBus, meters, start);
+            }
 #if defined(ROTHKO_LAB_MCU)
             if (prev != gpuTrial.state) {
                 // 42 is already the pre-reset snapshot.
                 const unsigned step = gpuTrial.state == Rothko::GpuIdTrial::held ?
                                       48 : 30 + unsigned(gpuTrial.state);
                 mcuMark(step, gpuTrial.power.result);
+#if defined(ROTHKO_LAB_GPU_RELEASE)
+                if (gpuTrial.state == Rothko::GpuIdTrial::waitIdle) {
+                    // No GPU, TCU or RPC reads after IDLE. SPM is always on.
+                    IODelay(2000);
+                    const unsigned spm = ((meters.spm[0x6a8/4] >> 3) & 1) |
+                                         ((meters.spm[0xf04/4] >> 30) << 1);
+                    mcuMark(66, spm);
+                    if (gpuBus.ready()) {
+                        const unsigned mb = (gpuBus.status(G::send) & G::mask) |
+                                            ((gpuBus.status(G::recv) & G::mask) << 1);
+                        mcuMark(67, mb);
+                        mcuMark(68, gpuBus.load(0xd60));
+                    }
+                }
+#endif
                 if (gpuBus.shared)
                     rothkoTrace35("GREF", step, gpuBus.shared[0x1c/4], gpuBus.shared[0x2c/4]);
                 if (gpuTrial.state == Rothko::GpuIdTrial::waitIdle) {
@@ -1432,5 +1452,12 @@ static void rothkoLastCall(uint32_t ticket, uint32_t code, uint32_t error)
 const uint64_t *rothkoTakeTile()
 {
     return __atomic_exchange_n(&tileReady, 0u, __ATOMIC_ACQUIRE) ? csfSubmit.pixels : nullptr;
+}
+#endif
+
+#if defined(ROTHKO_LAB_GPU_RELEASE)
+void rothkoTileRetired()
+{
+    __atomic_store_n(&tileRetired, 1u, __ATOMIC_RELEASE);
 }
 #endif
