@@ -38,6 +38,10 @@ extern "C" int rothkoUsbSshAllowed(unsigned slot, const uint8_t *cdhash)
 #if defined(ROTHKO_LAB_MCU)
 #include "CsfInterface.h"
 #include "CsfShutdown.h"
+#if defined(ROTHKO_LAB_GPU_RELEASE)
+#include "GpuCapture.h"
+static Rothko::GpuCapture gpuCapture{};
+#endif
 #if defined(ROTHKO_LAB_COMPUTE)
 #include "CsfSubmit.h"
 #if defined(ROTHKO_LAB_GPU_TILE)
@@ -902,6 +906,14 @@ static void answer(Ecm &e, uint8_t *image)
 {
     unsigned seq = __atomic_load_n(&previewSeq, __ATOMIC_ACQUIRE);
     const unsigned ms = unsigned(rothkoTraceUsec()/1000);
+#if defined(ROTHKO_LAB_GPU_RELEASE)
+    if (e.command == 150) {
+        static_assert(sizeof(gpuCapture.data) <= Ecm::bytes, "GPU snapshot capacity");
+        const unsigned n = gpuCapture.copy(image);
+        e.response(n ? 0 : 3, ms, seq, n);
+        return;
+    }
+#endif
     if (e.command == 3) {
         if (!image || !seq || __atomic_exchange_n(&previewBusy, 1u, __ATOMIC_ACQUIRE)) {
             e.response(image ? 1 : 2, ms, seq, 0);

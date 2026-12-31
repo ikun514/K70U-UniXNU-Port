@@ -121,6 +121,9 @@ struct LabSamples {
 // supplies a cookie, never a pointer, size, filename or register address.
 struct Ecm {
     static bool supported(unsigned op) {
+#if defined(ROTHKO_LAB_GPU_RELEASE)
+        if (op == 150) return true;
+#endif
 #if defined(ROTHKO_LAB_BACKLIGHT)
         if (op >= 146 && op <= 149) return true;
 #endif
@@ -211,6 +214,7 @@ struct Ecm {
         const unsigned n = total - cursor < chunk ? total - cursor : chunk;
         store(reply+28, cursor);
         store(reply+32, n);
+        if (n < chunk) __builtin_memset(reply+header+n, 0, chunk-n);
         __builtin_memcpy(reply+header, image+cursor, n);
         cursor += n;
         len = header + chunk;

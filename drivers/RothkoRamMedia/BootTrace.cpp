@@ -464,6 +464,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         p = hex(p, value);
     }
     *p = 0;
+#if defined(ROTHKO_LAB_GPU_RELEASE)
+    gpuCapture.record(kind, ticket, a, b, c, logCrc);
+#endif
     rothkoPmsgStage(kind, line);
 #if defined(ROTHKO_LIVE_ACM)
     // No raw pmsg, pointer fields, names or data supplied by applications.

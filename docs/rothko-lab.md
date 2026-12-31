@@ -1987,3 +1987,9 @@ d172d55，iOS 27.2.1 / 24B156，23052cf RELEASE FD。18 份 IIG、严格预链�
 首次 ADB 在第 761 秒恢复，第 776 秒 Android A Enforcing，boot_b 全量回读一致。pstore 只剩 Android console，未找到 F44 或 GQUEUE，原因未定。首轮两路 USB 证据不计入保留日志的 --power released 通过次数。Data 13 个有效检查点，xid 8265 → 8507，仅 .GlobalPreferences.plist 对象及内容变化，四份偏好可解析，独立复读五项一致。
 
 第二轮未重刷，复核同一 boot_b 全量摘要后启动。ACM 再次确认预休眠、清复位中断、进度 0x56 和命令 7 回复，182.181 秒确认 IDLE，182.683 秒确认 OFF。WinUSB 在 192.92 秒再次读到两个引用为 0、dvfs=0x122。窗口 120.033 秒，12 次 ACTIVE，最大间隔 10.605 秒，SSH exit=0。usb_summary.py 仅统计步骤 34 之后成组的 gpupower、gpuactive 和 gpuclock，首轮两组、第二轮一组。缺项、时序重叠或返回值矛盾单独报告。
+
+#### F46ce 无签名日志环与独立 GPU 记录
+
+回查两轮 USB 的 boot 样本，分别从第 22.858 和 22.730 秒起即为 tries=5、ring=2、armed=0、wdt_ready=1。此时尚未启动 GPU。日志环起始签名无效时，inspectPrevious 放弃写入，finishSample 不封口也不触发快速复位。这解释了缺少 pmsg 及回退耗时，签名为何缺失仍待查。保留该保护行为。
+
+F46cf 在 --lab-gpu-release 下新增独立的 GPU1 记录。仅保存 13 种固定的数值事件，最多 384 条。槽位冲突或溢出时禁止导出。仅 GREF 34 且两个引用都归零时计算 CRC 并冻结。WinUSB 命令 150 复用预览传输缓冲，不读取 pmsg，不接受地址和长度。USB 证据只用于 GPU 窗口，不作为复位、CPU 或内存验证。

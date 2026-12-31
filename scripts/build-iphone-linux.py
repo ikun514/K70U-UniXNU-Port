@@ -392,6 +392,7 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                                             shutil.copyfile(ROOT / "kits/rothko/CsfAir.h", builder.parent / "CsfAir.h")
                                     if lab_gpu_release:
                                         flags.write("#define ROTHKO_LAB_GPU_RELEASE 1\n")
+                                        shutil.copyfile(ROOT / "kits/rothko/GpuCapture.h", builder.parent / "GpuCapture.h")
                                     if lab_gpu_hold:
                                         flags.write("#define ROTHKO_LAB_GPU_HOLD 1\n")
                                     for name in ("CsfCompute.h", "CsfSubmit.h"):
