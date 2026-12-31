@@ -95,3 +95,17 @@ independent completion increment follows the dispatch. The host test checks
 the words against constants and a fresh synthetic arena. These words cannot
 run as a standalone stream. There is no IOKit upload or application Metal
 backend in this adapter.
+
+## Premultiplied source over
+
+Run `python "$kit/fixture.py" --over over.bc over.bgra` with the same typed
+pointer toolchain. The first twelve 144-byte rows hold the destination,
+the next twelve the source. Both inputs must be premultiplied BGRA8. Each
+row has an eight-byte guard at each end. Each thread writes one pixel pair
+in the destination, using source + round(destination * (255 - source alpha) / 255)
+for all four channels. Dispatch two by three groups of 8 by 4 threads.
+
+The host executes extra threads and checks the full buffer including the
+unchanged foreground. It also checks each possible byte and alpha pair
+against scalar division. The bitcode is input for the host compiler only.
+The device still uses the reviewed gradient blend and its own grid.

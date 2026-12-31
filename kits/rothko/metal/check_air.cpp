@@ -29,7 +29,7 @@ int main(int argc, char **argv) {
     if (module.target_triple != "air64-apple-ios27.2.0" || module.entries.size() != 1) return 3;
     const auto &ep = module.entries[0];
     const auto *fn = module.lookup_function(ep.func_val_id);
-    const bool blend = ep.func_name == "rothko_blend";
+    const bool blend = ep.func_name == "rothko_blend" || ep.func_name == "rothko_over";
     if (!fn || fn->is_declaration || (!blend && ep.func_name != "rothko_tile") ||
         ep.stage != AirStage::Compute || ep.inputs.size() != 2 || !ep.outputs.empty() ||
         ep.reqd_workgroup_size[0] != 8 || ep.reqd_workgroup_size[1] != 4 ||
