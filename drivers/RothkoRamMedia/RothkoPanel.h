@@ -212,6 +212,26 @@ inline unsigned nonblack(uint64_t pair)
     return ((pair & 0xffffff) != 0) + (((pair >> 32) & 0xffffff) != 0);
 }
 
+// Called only after the two scanout copies match the verified GPU output.
+// copyLayers left a complete snapshot of the CPU source with valid=false.
+// Patch just the replaced rows. Only finish() can publish the new history.
+inline bool rememberBand(LayerHistory &history, unsigned top, const uint64_t *pixels)
+{
+    constexpr unsigned rows = 12, words = rows*(packed/8);
+    if (history.valid || !history.words || !pixels || top > height-rows ||
+        !history.counted || history.rgb > width*height) return false;
+    auto *old = history.words + top*(packed/8);
+    unsigned before = 0, after = 0;
+    for (unsigned i=0; i<words; ++i) {
+        before += nonblack(old[i]);
+        after += nonblack(pixels[i]);
+    }
+    if (history.rgb < before || history.rgb-before > width*(height-rows)) return false;
+    history.rgb = history.rgb-before+after;
+    __builtin_memcpy(old, pixels, words*sizeof(*old));
+    return true;
+}
+
 // Use a fixed width for both the main loop and short tail. For adjacent
 // sampled frames the cached count covers the old pixels in unchanged blocks.
 template<unsigned n, bool sample, bool differential>

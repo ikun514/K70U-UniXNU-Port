@@ -322,6 +322,9 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
         return false;
     }
     unsigned state = 0, ink = 0;
+#if defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_GPU_BAND)
+    bool remembered = false;
+#endif
     const bool sample = rothkoSampleCommit(sequence + 1);
 #if defined(ROTHKO_DISPLAY_AB)
     static uint64_t previous;
@@ -351,7 +354,7 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
     if (copied) {
 #if defined(ROTHKO_LAB_DAMAGE)
         const auto started = rothkoLaunchdTime();
-#if defined(ROTHKO_LAB_GPU_STREAM)
+#if defined(ROTHKO_LAB_GPU_STREAM) && !defined(ROTHKO_LAB_GPU_BAND)
         // Keep the initial stream directly comparable. A successful
         // overlay would invalidate the new history on each of these swaps.
         const bool track = delta && sequence >= 3;
@@ -417,8 +420,14 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
                 const bool matches = RothkoTile::composite(live, pixels,
                     {primaryPixels, bytes, pitch, x, y}, {packedPixels, secondBytes, packed, x, y}, a, b);
                 rothkoTrace35("GTILE", sequence+1, a, b);
-                if (matches) tile = sequence+1;
-                else {
+                if (matches) {
+                    tile = sequence+1;
+#if defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_GPU_BAND)
+                    static_assert(RothkoTile::width == width && RothkoTile::height == 12 &&
+                                  RothkoTile::zoom == 1);
+                    remembered = delta && !x && rememberBand(*delta,y,pixels);
+#endif
+                } else {
                     // Restore both ordinary copies before allowing DSI to run.
                     const bool restored = native_legacy_copy_pixels(primaryPixels, bytes, pitch,
                         source, length, stride, width, height) &&
@@ -473,11 +482,17 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
     }
     ++sequence;
 #if defined(ROTHKO_LAB_DAMAGE)
-    // A partial pulse or GPU write invalidates the ordinary CPU history.
+    // Invalidate on a partial pulse or any untracked GPU write.
     if (delta) {
+#if defined(ROTHKO_LAB_GPU_BAND)
+        delta->finish(state,remembered ? 0 : tile);
+        if (remembered && delta->valid)
+            rothkoTrace35("MBAND",sequence,RothkoTile::area,delta->rgb);
+#else
         delta->finish(state,tile);
 #if defined(ROTHKO_LAB_GPU_STREAM)
         if (sequence <= 3) delta->valid = false;
+#endif
 #endif
     }
 #endif

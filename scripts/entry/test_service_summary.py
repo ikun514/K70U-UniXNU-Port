@@ -38,6 +38,19 @@ class ServiceSummary(unittest.TestCase):
         events[4] = ("MDIRTY",2,0xffffffff,1000)
         self.assertIn("MDIRTY fallback", replay(*events))
 
+    def test_band_history(self):
+        events = [("WINDOW",120,4096,0), ("MDIRTY",1,13234560,12000),
+                  ("GTILE",1,14640,14640), ("MBAND",1,14640,301),
+                  ("MCOMMIT",1,300,3), ("GSCAN",1,1,1)]
+        for i in range(2,49):
+            events.extend([("MDIRTY",i,58560,1000), ("MCOMMIT",i,300,3)])
+        self.assertIn("full=1 unchanged=0",replay(*events))
+        for index, bad in ((2,("GTILE",1,384,384)), (3,("MBAND",1,14640,14941)),
+                           (3,("MBAND",2,14640,301)), (5,("GSCAN",1,1,0))):
+            self.assertIn("invalid band history",replay(*events[:index],bad,*events[index+1:]))
+        self.assertIn("invalid band history",replay(*events,events[3]))
+        self.assertIn("missing full refresh",replay(*events[:3],*events[4:]))
+
     def test_usb_cpu_observations(self):
         acm = ["K70U WINDOW 0000000000 0000000000 0000000010"]
         watch = ["status uptime_ms=10", "cpu4 uptime_ms=11 request=910000",

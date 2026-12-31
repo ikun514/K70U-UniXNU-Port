@@ -313,6 +313,36 @@ int main()
         return delta.written;
     };
     assert(draw()==secondBytes && draw()==0);
+    static uint64_t band[12*packed/8];
+    assert(!rememberBand(delta,0,band)); // published history is immutable
+    for (unsigned test=0; test<2; ++test) {
+        const unsigned top = test ? height-12 : 0;
+        assert((copyLayers<true,true>(p,q,rows+1,bytes,pitch,ink,&delta)));
+        assert(!delta.written && !delta.valid);
+        assert(!rememberBand(delta,height-11,band) && !rememberBand(delta,0,nullptr));
+        const auto offset = top*packed/8;
+        unsigned expectedInk = ink;
+        for (unsigned j=0; j<12*packed/8; ++j) {
+            const auto old = history[offset+j];
+            // Toggle every pixel between opaque white and black, including
+            // the last 16 bytes of the last row. All bursts must be repaired.
+            band[j] = (old & 0xffffff ? 0xff000000ULL : 0xffffffffULL) |
+                      (old & 0xffffff00000000ULL ? 0xff00000000000000ULL : 0xffffffff00000000ULL);
+            expectedInk = expectedInk-nonblack(old)+nonblack(band[j]);
+        }
+        for (unsigned y=0; y<12; ++y) {
+            memcpy(p+(top+y)*(pitch/4),band+y*(packed/8),packed);
+            memcpy(q+(top+y)*width,band+y*(packed/8),packed);
+        }
+        assert(rememberBand(delta,top,band) && delta.rgb==expectedInk && !delta.valid);
+        assert(!memcmp(history+offset,band,sizeof(band)));
+        delta.finish(3,0);
+        assert(draw()==sizeof(band) && draw()==0);
+    }
+    assert((copyLayers<true,true>(p,q,rows+1,bytes,pitch,ink,&delta)));
+    assert(rememberBand(delta,0,band));
+    delta.finish(2,0);
+    assert(!delta.valid && draw()==secondBytes);
     rows[1+packed]^=1; // padding
     assert(draw()==0);
     rows[1+3]^=128; // alpha only

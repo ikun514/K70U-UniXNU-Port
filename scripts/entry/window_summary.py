@@ -25,7 +25,22 @@ def damage_summary(rows):
     if 0xffffffff in written:
         yield "MDIRTY fallback to full writes, no comparison"
         return
-    refresh = {0, *(int(r["sequence"]) for r in rows["GTILE"])}
+    remembered = set()
+    for band in rows["MBAND"]:
+        seq = int(band["sequence"])
+        tile = [r for r in rows["GTILE"] if int(r["sequence"])==seq]
+        scan = [r for r in rows["GSCAN"] if int(r["sequence"])==seq]
+        if (seq in remembered or len(remembered)>=3 or seq not in expected or
+                len(tile)!=1 or len(scan)!=1 or int(scan[0]["mask"])!=1 or int(scan[0]["complete"])!=1 or
+                int(tile[0]["primary"])!=14640 or int(tile[0]["packed"])!=14640 or
+                int(band["pixels"])!=14640 or not 0<=int(band["nonblack"])<=size//4 or
+                abs(int(commits[seq-1]["nonblack"])-int(band["nonblack"]))>14640):
+            yield "MDIRTY invalid band history"
+            return
+        remembered.add(seq)
+    refresh = {0, *(int(r["sequence"]) for r in rows["GTILE"])} - remembered
+    if remembered:
+        yield f"MBAND verified history updates={len(remembered)}"
     if (any(x<0 or x>size or x%16 for x in written) or min(times)<=0 or
             any(written[i]!=size for i in refresh if 0<=i<len(written))):
         yield "MDIRTY invalid sample or missing full refresh"
@@ -118,7 +133,7 @@ def summary(data):
     if len(START.findall(data)) != 1:
         raise ValueError("expected one boot")
     tags = "K70PAN K70DAT KSTATE APPFAULT APPTRAP VMERR VRERR BIOERR UFSERR UTPEND".split()
-    wanted = set(tags + "RESET WINDOW ACTIVE VARPAGES VARSTORE VARMNT RAMVAR MTU3 NOSPACE MCOMMIT MDIRTY GTILE MREAD MCPY MTAIL FBATTR APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
+    wanted = set(tags + "RESET WINDOW ACTIVE VARPAGES VARSTORE VARMNT RAMVAR MTU3 NOSPACE MCOMMIT MDIRTY MBAND GTILE GSCAN MREAD MCPY MTAIL FBATTR APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
     wanted.update("CPUVOTE VOTELVT VOTERAW DSIDRAIN".split())
     wanted.update("SSHLOAD SSHSTART SSHIMAGE SSHPOL SSHEXIT KEYHID KEYSEND DSILIGHT DSIWAIT DSIPATH DSIGATE DSIPULSE".split())
     rows = defaultdict(list)

@@ -219,6 +219,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "MBAND is limited to three updates. The 48-sample damage summary requires matching 14640-pixel copies, retirement and bounded RGB counts before accepting incremental writes after an overlay. Legacy traces still require full repair.",
   "check_surface --stream --over --band requires 14640 verified pixels on each scanout copy for all three swaps. Synthetic captures reject short copies, oversized counts and mismatched modes.",
   "Keep executable readback on the Android side. No APFS write operation, boot firmware or partition change is required by this verifier.",
   "Read the existing GPU1 CRC and PMSG event tuples without changing either on-device format.",
@@ -806,6 +807,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "In damage plus band mode the CPU history retains verified full-width output after both scanout copies match and a complete BUSY cycle. Host tests exercised the top and bottom 12 rows, RGB accounting, last 16 bytes, and full repair after a partial pulse. Physical effect pending.",
   "LabLog scales CSF staging and cache clean lengths with the selected result mapping. No UFS or network protocol changes.",
   "Host panel test compiled at -O2 with assertions retained. Both layer pitches, padding, history invalidation and dirty copy accounting passed after inlining.",
   "Added a read-only APFS check for the standalone diagnostic. Require the expected parent, one regular file, root ownership, mode 0755 and the pinned digest. Twelve varstore tests passed.",
@@ -1255,6 +1257,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "In damage plus band mode the CPU history retains verified full-width output after both scanout copies match and a complete BUSY cycle. Host tests exercised the top and bottom 12 rows, RGB accounting, last 16 bytes, and full repair after a partial pulse. Physical effect pending.",
   "Host NativeMaliMetal a353fdb dispatch checks match all seven G720 words for 77x3 groups, a 117504-byte binding and 616 threads per row. The staged band inputs and C++ oracle agree with the LLVM fixture across both planes. Both small dispatch tests passed. User client remains 32x12.",
   "Opt-in --lab-gpu-band extends the --lab-gpu-over surface stream to 1220x12 per swap. Host simulation checked 29 writable XN result pages, a separate read-only code page, dispatch geometry, three retirements and eleven failure scenarios. Independent client geometry is unchanged.",
   "The 1220x12 over.ll specialization passed the LLVM guarded two-plane reference and exhaustive rounded-product test. Pinned G720 compiler emitted 896 bytes, 32 registers, preload 0x680000000000000 and zero constants. This is host evidence.",
@@ -1902,6 +1905,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "MBAND is limited to three updates. The 48-sample damage summary requires matching 14640-pixel copies, retirement and bounded RGB counts before accepting incremental writes after an overlay. Legacy traces still require full repair.",
   "check_surface --stream --over --band requires 14640 verified pixels on each scanout copy for all three swaps. Synthetic captures reject short copies, oversized counts and mismatched modes.",
   "Read the same fixed client digest from the owner packager when checking installed bytes. Reject short reads or a different artifact.",
   "Document pairing client stdout, the executable activation and optional sealed USB capture for a single boot.",
@@ -2279,6 +2283,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "MBAND is limited to three updates. The 48-sample damage summary requires matching 14640-pixel copies, retirement and bounded RGB counts before accepting incremental writes after an overlay. Legacy traces still require full repair.",
   "check_surface --stream --over --band requires 14640 verified pixels on each scanout copy for all three swaps. Synthetic captures reject short copies, oversized counts and mismatched modes.",
   "--over-program separates a missing or corrupt client file from an execution failure. A matching file does not prove launch.",
   "Verified all 194 captured F46cu USB events at the raw field level. Rechecked the separate F46cv idle baseline. The combined positive client case is synthetic pending a matching device run.",
