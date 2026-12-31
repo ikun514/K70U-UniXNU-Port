@@ -221,6 +221,7 @@ FIELDS = {
     "APPSEED": "stage error bytes", "APPFILES": "dirs files failed",
     "APPVIEW": "stage error reserved", "APPLIVE": "mask error reserved",
     "APPLS": "phase error reserved",
+    "LSRENAME": "leaf pid packed",
     "APPLOOK": "path pid result",
     "APPMIG": "phase error rollback", "APPEXEC": "service error pid",
     "VARPATH": "mountpoint device store", "VMABI": "user_bits kernel_bits tg0",
@@ -337,6 +338,14 @@ def decode(log):
                 label += " [unmatched]"
         fields = []
         names = "syscall faults us" if kind == "CALL" and tag == b"F44" else FIELDS[kind]
+        if kind == "LSRENAME":
+            leaf, pid, packed = words
+            if leaf not in (1, 2) or not 1 < pid <= 0x7fffffff:
+                raise ValueError("invalid LaunchServices rename record")
+            target = "user" if leaf == 1 else "system"
+            yield (f"LSRENAME leaf={target} pid={pid} attempts={packed >> 32} "
+                   f"error={packed & 0xffffffff} us32={ticket}")
+            continue
         if kind == "PIDSLOW":
             meta, start, elapsed = words
             yield (f"PIDSLOW call={meta >> 32} syscall={meta & 0xffffffff} "

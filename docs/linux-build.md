@@ -1254,3 +1254,9 @@ python drivers/RothkoRamMedia/Test/test_dual_boot_budget.py
 **扇区差异仍待解决。** 普通文件按 512 字节逻辑扇区处理。真机 LU2、userdata 映射和 F2FS 报告 4096 字节，不能沿用普通文件的扇区数。只读探测已校验三处以及原始段布局。将临时文件记录标为 4096 字节会被拒绝。
 
 另用自动释放的 4096 字节扇区回环设备，分别以新建临时文件和匿名内存文件作后端。两次均在创建文件系统时遇到 I/O 错误。内核有对应 SELinux 拒绝记录。回环已解绑，临时文件已清理，保持 Enforcing。后续需在支持此测试的环境中核实 4096 字节扇区、靠近末尾的已用段、加密卷恢复与断电恢复。扩回空闲空间不能还原被覆盖的数据。没有更改 GPT 或真实 userdata 的大小，iOS Data 依旧是原来的 2 GiB。
+
+### 观察 LaunchServices 缓存改名结果
+
+0058 在 24B156 的 DEVELOPMENT 跟踪构建中增加 LSRENAME。用 `python scripts/entry/check_staged_apps.py PMSG --view --services` 对照 APPLOOK 和 APPEXEC。每类最多 16 条，时间单位为微秒。只读取已成功解析的目标末级名称，匹配普通或带 SystemDataOnly 前缀的缓存格式。不会额外查询路径，日志不含原名、目录名和缓存内容。相同文件名可能来自其他目录，需要对照进程及绝对路径查找。
+
+attempts 表示最后一轮重试中调用 vn_rename 的次数。零次且返回零可能是无操作成功。error 是 renameat_internal 的最终返回值。未到达目标解析、事件缺失或超出配额时不能推断操作结果。改名成功也无法证明缓存包含相应应用或桌面注册完成。

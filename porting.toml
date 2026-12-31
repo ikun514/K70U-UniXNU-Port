@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Append 0058 to both patch lists. Development-only 24B156 tracing observes the final renameat_internal return after retries.",
   "The lab GPU client switch requires paired blend and rejects surface, stream and explicit over modes. Four invalid switch combinations rejected on host.",
   "0057 distinguishes known LaunchServices namei intents on 24B156 for the user and SystemDataOnly stores. Keep the seven-file app view admission unchanged.",
   "Patch 0056 gates a one-shot LaunchServices cache move on a verified full application view and explicit rothko-ls=1.",
@@ -216,6 +217,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "LSRENAME records the final VFS result in PMSG with two separate 16-record budgets. No additional lookup or path logging.",
   "Sealed PMSG client checks preserve the existing USB GPU1 layout. F46cu still matched all 194 GPU1 records using the shared power parser.",
   "GCLIENT remains outside the 23-tag GPU1 stream. No change to the private CSF firmware or mailbox ABI.",
   "The pinned 24B156 launch plists for com.apple.lsd and com.apple.lsd.system both use /usr/libexec/lsd. A successful exec cannot by itself distinguish sessions.",
@@ -796,6 +798,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Classify the resolved destination leaf with bounded byte comparisons before nameidone. The C harness passed non-terminated names, malformed lengths, null and all 59 single-character corruptions.",
   "The IOKit lifetime model now drives the C client through the real externalMethod with a synthetic checked result. Malformed replies leave caller pixels intact.",
   "Synthetic sealed PMSG tests cover missing, duplicate, extra, corrupt and inconsistent idle and submitted service evidence.",
   "The lab media worker retains the owner through clean shutdown and keeps unconfirmed work referenced. No change to UFS writes or layout.",
@@ -1869,6 +1872,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The iPhone profile includes a passive LS cache rename result hook. No cache mutation, application replacement or bundle change is requested.",
   "The host checker consumes the standalone client output alongside PMSG from one boot. Keep raw captures outside the repository.",
   "Stage the offscreen queue headers and IOKit service only for lab GPU client builds. No client executable is packaged by this switch.",
   "The lookup patch follows 0056 without changing the app view or requiring a new cache move. Synthetic replay and C path classification pass.",
@@ -2241,6 +2245,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Decode the last attempt group, PID and errno for LaunchServices-shaped rename targets. Ten synthetic app tests passed including service exit, rename success, no VFS call and error. Await physical evidence.",
   "Decode GCLIENT monotonic microsecond tickets. Reject missing, duplicate or out-of-order phases and any private tile or pixel event. A prior F46cu stream correctly failed the idle check.",
   "Decode five bounded GCLIENT steps in PMSG. Service publication, staging, row masks, delivery and cutoff are distinct from client validation.",
   "APPLOOK 17..24 records namei intent for matching absolute cache paths only. Correlate with successful exec by PID until exit. Missing or successful lookups are not evidence of a completed mutation.",

@@ -74,6 +74,19 @@ class Staging(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check(capture(base + records), True, True)
 
+    def test_rename_result(self):
+        events = REUSED + [("APPEXEC", 1, 0, 30), ("APPEXEC", 14, 0, 118),
+                           ("APPLOOK", 20, 118, 0), ("LSRENAME", 1, 118, 1 << 32),
+                           ("LSRENAME", 2, 118, (2 << 32) | 13), ("CHILD", 118, 0, 0),
+                           ("LSRENAME", 1, 118, 22)]
+        report = check(capture(events), services=True)
+        self.assertIn("leaf=user pid=118 attempts=1 error=0 us32=0 service=lsd", report)
+        self.assertIn("leaf=system pid=118 attempts=2 error=13 us32=0 service=lsd", report)
+        self.assertIn("leaf=user pid=118 attempts=0 error=22 us32=0", report)
+        self.assertNotIn("error=22 us32=0 service=", report)
+        with self.assertRaises(ValueError):
+            check(capture(events+[("LSRENAME", 3, 118, 1 << 32)]), services=True)
+
     def test_ls_intent(self):
         events = REUSED + [("APPEXEC", 1, 0, 30), ("APPEXEC", 14, 0, 120),
                            ("APPLOOK", 17, 120, 0), ("APPLOOK", 24, 120, 2),

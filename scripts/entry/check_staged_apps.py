@@ -12,12 +12,12 @@ def service_events(rows):
     exited = {}
     for row in rows:
         kind = row.partition(" ")[0]
-        if kind not in ("APPEXEC", "APPLOOK", "CHILD", "APPTRAP", "APPESR",
+        if kind not in ("APPEXEC", "APPLOOK", "LSRENAME", "CHILD", "APPTRAP", "APPESR",
                         "APPFAULT", "APPSTACK", "APPFRAME"):
             continue
         fields = dict(field.split("=", 1) for field in row.split()[1:])
         pid = int(fields["pid"])
-        if kind == "APPLOOK":
+        if kind in ("APPLOOK", "LSRENAME"):
             yield row + (f" service={active[pid]}" if pid in active else "")
         elif kind == "APPEXEC":
             yield row

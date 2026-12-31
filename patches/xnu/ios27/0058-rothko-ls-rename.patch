@@ -1,0 +1,98 @@
+diff --git a/bsd/vfs/vfs_syscalls.c b/bsd/vfs/vfs_syscalls.c
+--- a/bsd/vfs/vfs_syscalls.c
++++ b/bsd/vfs/vfs_syscalls.c
+@@ -9513,6 +9513,38 @@
+ 	return error;
+ }
+ 
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE) && defined(ROTHKO_24B156)
++/* Numeric telemetry only. Classify a resolved destination component while
++ * namei owns it. Relative and absolute renames can have the same leaf. */
++static unsigned
++rothko_ls_destination(const struct componentname *cn)
++{
++	const char *leaf = cn->cn_nameptr;
++	unsigned len = cn->cn_namelen;
++	if (leaf == NULL || (len != 44 && len != 59)) {
++		return 0;
++	}
++	if (len == 59) {
++		if (bcmp(leaf, "SystemDataOnly-", 15)) {
++			return 0;
++		}
++		leaf += 15;
++	}
++	if (bcmp(leaf, "com.apple.LaunchServices-", 25) ||
++	    bcmp(leaf + 33, "-v", 2) || leaf[35] < '0' || leaf[35] > '9' ||
++	    bcmp(leaf + 36, ".csstore", 8)) {
++		return 0;
++	}
++	for (unsigned i = 25; i < 33; i++) {
++		char c = leaf[i];
++		if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
++		    (c >= 'A' && c <= 'F'))) {
++			return 0;
++		}
++	}
++	return len == 44 ? 1 : 2;
++}
++#endif
+ /*
+  * Rename files.  Source and destination must either both be directories,
+  * or both not be directories.  If target is a directory, it must be empty.
+@@ -9528,6 +9560,10 @@
+ 	struct nameidata *fromnd, *tond;
+ 	int error = 0;
+ 	int do_retry;
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE) && defined(ROTHKO_24B156)
++	unsigned ls_leaf = 0;
++	unsigned ls_calls = 0;
++#endif
+ 	int retry_count;
+ 	int mntrename;
+ 	int dirrename;
+@@ -9571,6 +9607,9 @@
+ retry:
+ 	fvp = tvp = NULL;
+ 	fdvp = tdvp = NULL;
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE) && defined(ROTHKO_24B156)
++	ls_leaf = ls_calls = 0;
++#endif
+ 	fvap = tvap = NULL;
+ 	mnt_fvp = NULLVP;
+ 	mntrename = dirrename = FALSE;
+@@ -9618,6 +9657,9 @@
+ 		}
+ 		tdvp = tond->ni_dvp;
+ 		tvp  = tond->ni_vp;
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE) && defined(ROTHKO_24B156)
++		ls_leaf = rothko_ls_destination(&tond->ni_cnd);
++#endif
+ 	}
+ 
+ #if DEVELOPMENT || DEBUG
+@@ -10022,6 +10064,9 @@
+ 	}
+ #endif
+ 
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE) && defined(ROTHKO_24B156)
++	ls_calls++;
++#endif
+ 	error = vn_rename(fdvp, &fvp, &fromnd->ni_cnd, fvap,
+ 	    tdvp, &tvp, &tond->ni_cnd, tvap,
+ 	    flags, ctx);
+@@ -10339,6 +10384,14 @@
+ 		goto retry;
+ 	}
+ 
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE) && defined(ROTHKO_24B156)
++	/* Only the final attempt, after all nameidone and retry paths. */
++	if (ls_leaf && vfs_context_proc(ctx) && proc_getpid(vfs_context_proc(ctx)) > 1) {
++		extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++		rothkoTrace35("LSRENAME", ls_leaf, proc_getpid(vfs_context_proc(ctx)),
++		    ((unsigned long long)ls_calls << 32) | (unsigned)error);
++	}
++#endif
+ 	kfree_type(typeof(*__rename_data), __rename_data);
+ 	return error;
+ }
