@@ -335,5 +335,26 @@ int main()
     delta.finish(3,0);
     assert((copyLayers<false,true>(p,q,rows+1,bytes,pitch,ink,&delta)));
     assert(!delta.written && !ink);
+    delta.finish(3,0);
+    // A sample following an unsampled swap needs a full count but no stores.
+    assert(draw()==0 && delta.counted && delta.rgb==ink && ink);
+    memset(rows+1,0,bytes);
+    assert(draw()>0 && !ink);
+    rows[1]=1;
+    rows[1+packed-4]=2;
+    assert(draw()==80 && ink==2);
+    rows[1]=0;
+    rows[1+packed-1]=255; // alpha alone does not count
+    assert(draw()==80 && ink==1);
+    rows[1+packed-4]=0;
+    assert((copyLayers<false,true>(p,q,rows+1,bytes,pitch,ink,&delta)));
+    assert(delta.written==16 && !delta.counted && !ink);
+    delta.finish(3,0);
+    rows[1+64]=1;
+    assert(draw()==64 && ink==1);
+    rows[1+64]=0;
+    rows[1+128]=1;
+    assert(draw()==128 && ink==1);
+    assert(draw()==0 && ink==1);
     puts("Panel geometry, DSI pulses, full and incremental N12 layer copies passed");
 }

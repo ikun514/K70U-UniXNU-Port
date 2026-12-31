@@ -766,6 +766,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The display helper under RothkoRamMedia adds only an in-memory count and validity flag, reusing the existing packed history. The new test compares both output planes and history to the original rows without accessing UFS.",
   "Leave the first three stream submissions on the baseline path without touching the new packed history.",
   "The GPUEB release gate requires reset, complete verification and all three display retirements, even when final scanout overlaps command termination.",
   "The display owns a 13234560-byte volatile comparison buffer when enabled. Allocation failure falls back to full writes. No framebuffer data enters the trace.",
@@ -1179,6 +1180,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Fixed-width bursts reuse the previous RGB count only for adjacent valid samples. The host and Android A ordinary-memory panel test covers unsampled changes, alpha, zero crossings, short tails and invalidation. A CPU4 microbenchmark on one changed 64-byte block per frame (78 timings each, -O2 general registers only) measured sampled medians 1.802 to 1.101 ms and unsampled 1.280 to 0.788 ms against 283e385. This excludes mapping, device stores and DSI.",
   "The host NativeMaliMetal dispatch check compares against the same v12 AIR emitter used for IOSurface blends. The user-space backend is not connected to the device.",
   "For the combined stream and damage trial, start seeding history on swap four. Keep forced copies and invalidate history even if an early GPU crop is skipped. Android A ran the static AArch64 panel test successfully in ordinary memory.",
   "The last immutable CPU result no longer requires the active CSG to wait for DSI. Reuse between earlier frames still requires prior retirement.",

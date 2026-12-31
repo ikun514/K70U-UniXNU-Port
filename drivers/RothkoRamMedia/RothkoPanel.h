@@ -202,8 +202,46 @@ struct LayerHistory {
     uint64_t *words;
     unsigned written;
     bool valid;
+    unsigned rgb = 0;
+    bool counted = false;
     void finish(unsigned pulse, unsigned overlay) { valid = words && pulse == 3 && !overlay; }
 };
+
+inline unsigned nonblack(uint64_t pair)
+{
+    return ((pair & 0xffffff) != 0) + (((pair >> 32) & 0xffffff) != 0);
+}
+
+// Use a fixed width for both the main loop and short tail. For adjacent
+// sampled frames the cached count covers the old pixels in unchanged blocks.
+template<unsigned n, bool sample, bool differential>
+inline void copyBurst(volatile uint64_t *p, volatile uint64_t *q, const uint8_t *line,
+                      LayerHistory *history, unsigned offset, bool compare, bool reuse,
+                      unsigned &total)
+{
+    uint64_t words[n];
+    __builtin_memcpy(words, line, sizeof(words));
+    if (differential) {
+        auto *previous = history->words + offset;
+        if (compare) {
+            uint64_t changed = 0;
+            for (unsigned i = 0; i < n; ++i) changed |= previous[i] ^ words[i];
+            if (!changed) {
+                if (sample && !reuse)
+                    for (unsigned i = 0; i < n; ++i) total += nonblack(words[i]);
+                return;
+            }
+            if (sample && reuse)
+                for (unsigned i = 0; i < n; ++i) total -= nonblack(previous[i]);
+        }
+        __builtin_memcpy(previous, words, sizeof(words));
+        history->written += sizeof(words);
+    }
+    if (sample)
+        for (unsigned i = 0; i < n; ++i) total += nonblack(words[i]);
+    for (unsigned i = 0; i < n; ++i) p[i] = words[i];
+    for (unsigned i = 0; i < n; ++i) q[i] = words[i];
+}
 
 template<bool sample, bool differential = false>
 inline bool copyLayers(volatile uint32_t *primary, volatile uint32_t *secondary,
@@ -232,35 +270,24 @@ inline bool copyLayers(volatile uint32_t *primary, volatile uint32_t *secondary,
         length > UINTPTR_MAX - src || (a < b + secondBytes && b < a + bytes) ||
         (src < a + bytes && a < src + length) || (src < b + secondBytes && b < src + length))
         return false;
-    unsigned total = 0;
+    const bool reuse = sample && differential && compare && history->counted;
+    unsigned total = reuse ? history->rgb : 0;
     for (unsigned y = 0; y < height; ++y) {
         const auto *line = static_cast<const uint8_t *>(source) + y * stride;
         auto *p = reinterpret_cast<volatile uint64_t *>(primary + y * (pitch / 4));
         auto *q = reinterpret_cast<volatile uint64_t *>(secondary + y * width);
-        // Write consecutive bursts to each layer, including the 16-byte tail.
-        for (unsigned x = 0; x < packed / 8; x += 8) {
-            const unsigned n = packed / 8 - x < 8 ? packed / 8 - x : 8;
-            uint64_t words[8];
-            for (unsigned i = 0; i < n; ++i) {
-                __builtin_memcpy(&words[i], line + 8 * (x+i), 8);
-                if (sample) {
-                    total += (words[i] & 0xffffff) != 0;
-                    total += ((words[i] >> 32) & 0xffffff) != 0;
-                }
-            }
-            if (differential) {
-                auto *previous = history->words + y*(packed/8) + x;
-                if (compare) {
-                    uint64_t changed = 0;
-                    for (unsigned i = 0; i < n; ++i) changed |= previous[i] ^ words[i];
-                    if (!changed) continue;
-                }
-                for (unsigned i = 0; i < n; ++i) previous[i] = words[i];
-                history->written += n*8;
-            }
-            for (unsigned i = 0; i < n; ++i) p[x+i] = words[i];
-            for (unsigned i = 0; i < n; ++i) q[x+i] = words[i];
-        }
+        constexpr unsigned tail = packed / 8 % 8;
+        static_assert(tail == 2, "N12 visible row has a 16-byte tail");
+        constexpr unsigned end = packed / 8 - tail;
+        for (unsigned x = 0; x < end; x += 8)
+            copyBurst<8,sample,differential>(p+x,q+x,line+8*x,history,
+                                             y*(packed/8)+x,compare,reuse,total);
+        copyBurst<tail,sample,differential>(p+end,q+end,line+8*end,history,
+                                            y*(packed/8)+end,compare,reuse,total);
+    }
+    if (differential) {
+        history->counted = sample;
+        history->rgb = total;
     }
     ink = total;
     return true;
