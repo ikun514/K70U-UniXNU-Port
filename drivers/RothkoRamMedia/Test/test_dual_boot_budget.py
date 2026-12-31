@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+import struct
+import sys
+import unittest
+import zlib
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts/entry"))
+import dual_boot_budget as budget
+
+
+def primary():
+    b = bytearray(4096*5)
+    for i in range(1, 94):
+        name, start, end = budget.FIXED.get(i, (f"test{i}", i+200, i+201))
+        struct.pack_into("<16s16sQQQ72s", b, 4096+128*(i-1), b"type", bytes([i]),
+                         start, end-1, 0, name.encode("utf-16-le"))
+    struct.pack_into("<8sIIIIQQQQ16sQII", b, 0, b"EFI PART", 65536, 92, 0, 0, 1,
+                     budget.TOTAL-1, 34, budget.TOTAL-9, bytes(16), 2, 128, 128)
+    checksum(b)
+    return b
+
+
+def checksum(b):
+    struct.pack_into("<I", b, 88, zlib.crc32(b[4096:]))
+    b[16:20] = bytes(4)
+    struct.pack_into("<I", b, 16, zlib.crc32(b[:92]))
+
+
+def f2fs():
+    page = bytearray(4096)
+    struct.pack_into("<IHH5I", page, 1024, 0xf2f52010, 1, 16, 12, 0, 12, 9, 1)
+    struct.pack_into("<Q", page, 1024+36, 120944128)
+    return page*2
+
+
+class Budget(unittest.TestCase):
+    def test_lab(self):
+        budget.lab_layout(primary(), bytes(32768))
+        self.assertEqual(budget.estimate(f2fs(), 100000000, 256),
+                         (53834752, 56798464, 56798976, 123907840))
+
+    def test_layout_changes(self):
+        with self.assertRaises(ValueError):
+            budget.lab_layout(primary(), b"x"+bytes(32767))
+        for pos in [16, 4100]:
+            bad = primary()
+            bad[pos] ^= 1
+            with self.assertRaises(ValueError):
+                budget.lab_layout(bad, bytes(32768))
+        for index, value in [(2, 8), (3, 202), (91, 2963713), (93, 123907841)]:
+            bad = primary()
+            struct.pack_into("<Q", bad, 4096+128*(index-1)+32, value)
+            checksum(bad)
+            with self.assertRaises(ValueError):
+                budget.lab_layout(bad, bytes(32768))
+
+    def test_space_and_superblocks(self):
+        for free, gib in [(67109376, 256), (100000000, 257), (100000000, 0)]:
+            with self.assertRaises(ValueError):
+                budget.estimate(f2fs(), free, gib)
+        for offset in (0, 24, 36, 2201):
+            s = f2fs()
+            s[1024+offset] ^= 1
+            with self.assertRaises(ValueError):
+                budget.estimate(s, 100000000, 256)
+            s[5120+offset] ^= 1
+            with self.assertRaises(ValueError):
+                budget.estimate(s, 100000000, 256)
+
+
+if __name__ == "__main__":
+    unittest.main()

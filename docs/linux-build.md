@@ -1109,3 +1109,26 @@ python3 scripts/entry/check_offscreen.py PMSG --pair --air --scanout --power rel
 ```
 
 缺少 USB 文件时去掉 `--match-usb FIRST.gpu`，单独注明证据来源。`--pair` 检查一次启动内的两次提交，`--repeat` 需要第二次独立启动。
+
+### K70U 双系统与 256 GiB Data 容量核对
+
+参考 [K90 annibale](https://github.com/iola1999/hackios-redmi-k90-annibale) 的启动选择与独立数据卷设计。本机 Android A 用作回退，B 运行定时实验，尚无日常开机选择菜单。仅从 Android A 运行以下只读检查。
+
+~~~sh
+python scripts/entry/dual_boot_budget.py --data-gib 256
+python drivers/RothkoRamMedia/Test/test_dual_boot_budget.py
+~~~
+
+F46ci 回到 A 后实测，4096 字节逻辑块，两个 F2FS 超级块一致，单个映射覆盖整块 userdata，可用 457.302 GiB。按下表估算，Android 分区从 461.365234 GiB 变为 205.363281 GiB。256 GiB 指 APFS 容器容量，实际可用量需扣除文件系统开销。区间均含起点、不含终点。
+
+| 预计用途 | LU2 起点 | 终点 |
+| --- | ---: | ---: |
+| 保留 Android userdata | 2963712 | 56798464 |
+| 新 Data 预留 2 MiB | 56798464 | 56798976 |
+| 新 Data 256 GiB | 56798976 | 123907840 |
+| 原 unixnu，含 OS、SystemOS、策略和旧 Data | 123907840 | 129150968 |
+| 原 flashinfo | 129150968 | 129155064 |
+
+[上游双系统分区工具](https://unixnu.com/zh/porting/dual-system-partition)要求 userdata 位于末尾、无现存 unixnu，且主备表一致。本机已有 unixnu 与 flashinfo，磁盘 GUID 全零，盘尾 8 块全零，misc 早于声明的首可用块，符合[原有布局](handover-f27-f34.md)。检查器核对主表和表项 CRC 并拒绝意外布局。它只输出估算，无写盘功能。
+
+落地前仍需核实 Recovery 的 F2FS 缩容与恢复能力，验证独立卷的 64 位容量、写入边界及 APFS 迁移。在旧 Data 可独立回退的前提下，先验证新卷重开、设置与应用持久化，再接入启动选择。当前内核只允许旧的 2 GiB 写入范围。

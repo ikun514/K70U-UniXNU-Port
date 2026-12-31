@@ -8,6 +8,8 @@
 
 **图形路径**　[F46ci 真机双提交](docs/rothko-lab.md#f46ci-同队列双提交实测)在 XNU 下用 G720 同一条 CS0 队列先写标记，再执行 AIR 测试程序。两次完成计数均为 1，768 个像素和两份显示缓冲读回匹配，GPU 已关电。桌面仍由 CPU 合成。
 
+[双系统容量核对](docs/linux-build.md#k70u-双系统与-256-gib-data-容量核对)　Android A 与定时实验 B 共存。现用 Data 2 GiB，256 GiB 已完成只读估算，未改分区。
+
 [构建与验收](docs/linux-build.md#f46ci-同一-cs0-的两次提交) · [实验记录](docs/rothko-lab.md) · [设备配置](board.toml) · [适配记录](porting.toml)
 
 ## 早期实验
