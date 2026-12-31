@@ -206,6 +206,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Android post-boot inspection retains the pinned filesystem parser. Only compare migration records after both pass type, length and plist validation.",
   "Decode APPLOOK next to APPEXEC from boot traces. Unknown path IDs fail validation.",
   "Boot log decoding distinguishes raw synthetic samples from count-only GSOURCE and GBLEND records. This mode reuses the reviewed F46cl shader.",
   "The optional final-frame capture runs on the host. It does not change the boot firmware, device preview format or default sample limit.",
@@ -749,6 +750,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Read-only APFS migration inspection compares regenerated and saved validated preferences byte for byte without reporting their contents.",
   "Host only: VarExtent encodes READ(10) and FUA WRITE(10) at every start block of the 2 GiB and projected 256 GiB volumes. The projected final LBA is 123907839, the marker is 56798464. Only the legacy extent is instantiated by the driver. Device migration remains untested.",
   "Limit APPLOOK to six records per classified path. Record PID, vnode outcome or errno and a wrapping microsecond timestamp without saving arbitrary names.",
   "LabLog holds the real crop outside user mappings and transfers 3072 bytes only into the existing guarded GPU result page. Disk layout and storage providers are unchanged.",
@@ -1702,6 +1704,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The migration-state option adds a nullable preferences_identical result. The image and its defaults are unchanged.",
   "0052 adds fixed path IDs for migration and staged app lookups. The resolver tracks the same patch as the XNU series.",
   "Stage SurfaceTile.h only in the opt-in surface experiment. No additional firmware, shader or APFS extent is required.",
   "Only host watch scheduling changes with --settled. Captures remain private and outside boot artifacts.",
@@ -2045,6 +2048,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Nine varstore host tests pass, including absent, identical and changed migration preference cases. File equality alone does not establish plugin execution.",
   "Four staged app tests pass including lookup failure decoding and invalid IDs. A successful lookup alone cannot establish plugin execution or registration.",
   "scripts/entry/check_surface.py verifies source, CS0, device-side match masks, 1:1 scanout, power and optional USB agreement. test_surface.py rejects wrong sequence IDs, missing pixels, old raw captures and invalid fences.",
   "F46cl reached frame 198 after the last scheduled preview at 179. usb_debug.py watch --settled saves a changed frame once after two equal status samples, including beyond the last target. test_preview_schedule.py checks busy retries, newer screen replies and opt-in behavior.",

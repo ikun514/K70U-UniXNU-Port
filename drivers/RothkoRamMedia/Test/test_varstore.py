@@ -128,6 +128,15 @@ class CheckpointTests(unittest.TestCase):
         self.assertTrue(state["saved"] and state["trigger"])
         self.assertFalse(state["current"])
         self.assertNotIn("private", repr(state))
+        self.assertIsNone(state["preferences_identical"])
+        current = "/mobile/Library/Preferences/com.apple.migration.plist"
+        paths[current] = (6, 8)
+        regenerated = data
+        files[6] = SimpleNamespace(mode=0o100600, size=len(regenerated), contents=lambda: regenerated)
+        self.assertIs(vs.migration_state(vol)["preferences_identical"], True)
+        regenerated = plistlib.dumps({"private-key": 2})
+        self.assertIs(vs.migration_state(vol)["preferences_identical"], False)
+        del paths[current]
         self.assertEqual((state["ls_caches"], state["SystemAppState.plist"]), (1, 1))
         files[2].size = 1
         with self.assertRaises(ValueError):
