@@ -202,25 +202,28 @@ static inline bool acquireSpin(bool force)
     return false;
 }
 
-static void writeBytes(const char *s, uint32_t len, uint32_t cap, bool force)
+template<class Committed>
+static bool writeRecord(const char *s, uint32_t len, uint32_t cap, bool force, Committed committed)
 {
 #if defined(ROTHKO_FAST_RESET)
-    if (frozen()) return;
+    if (frozen()) return false;
 #endif
-    if (!gHeader || !s || !len) return;
+    if (!gHeader || !s || !len) return false;
+    bool written = false;
     const bool locked = acquireSpin(force);
-    if (!locked && !force) return;
+    if (!locked && !force) return false;
 #if defined(ROTHKO_FAST_RESET)
     // A panic cannot force its way through a checksum in progress.
     if (frozen()) {
         if (locked) __atomic_store_n(&gBusy, 0u, __ATOMIC_RELEASE);
-        return;
+        return false;
     }
 #endif
     if (gHeader[0] == 0x43474244U) {
         uint32_t tail = gHeader[1];
         if (tail == gHeader[2] && tail < cap) {
             uint32_t avail = cap - tail;
+            written = len <= avail;
             if (len > avail) len = avail;
             volatile uint8_t *out = reinterpret_cast<volatile uint8_t *>(gHeader + 3) + tail;
             for (uint32_t i = 0; i < len; ++i) out[i] = static_cast<uint8_t>(s[i]);
@@ -230,7 +233,14 @@ static void writeBytes(const char *s, uint32_t len, uint32_t cap, bool force)
             __asm__ volatile("dsb sy" ::: "memory");
         }
     }
+    if (written && locked) committed();
     if (locked) __atomic_store_n(&gBusy, 0u, __ATOMIC_RELEASE);
+    return written && locked;
+}
+
+static void writeBytes(const char *s, uint32_t len, uint32_t cap, bool force)
+{
+    writeRecord(s, len, cap, force, [] {});
 }
 
 extern "C" void rothkoMapLabLog(void)
@@ -665,10 +675,8 @@ extern "C" void rothkoPmsgStr(const char *s)
     writeBytes(s, n, kPmsgCap, true);
 }
 
-extern "C" void rothkoPmsgStage(const char *tag, const char *detail)
+static unsigned formatStage(char (&buf)[192], const char *tag, const char *detail)
 {
-    if (!gHeader) return;
-    char buf[192];
     uint32_t n = 0;
     auto push = [&](const char *p) {
         if (!p) return;
@@ -677,6 +685,14 @@ extern "C" void rothkoPmsgStage(const char *tag, const char *detail)
     push("[S]"); push(tag);
     if (detail) { push(": "); push(detail); }
     buf[n++] = '\n';
+    return n;
+}
+
+extern "C" void rothkoPmsgStage(const char *tag, const char *detail)
+{
+    if (!gHeader) return;
+    char buf[192];
+    const unsigned n = formatStage(buf, tag, detail);
     writeBytes(buf, n, kPmsgCap, true);
 #if defined(ROTHKO_FAST_RESET)
     if (!__builtin_strcmp(tag, "K70PAN") || !__builtin_strcmp(tag, "K70DAT")) finishSample();
@@ -999,7 +1015,7 @@ static void answer(Ecm &e, uint8_t *image)
     if (e.command == 150) {
         static_assert(sizeof(gpuCapture.data) <= Ecm::bytes, "GPU snapshot capacity");
         const unsigned n = gpuCapture.copy(image);
-        e.response(n ? 0 : 3, ms, seq, n);
+        e.response(n ? 0 : (gpuCapture.incomplete() ? 5 : 3), ms, seq, n);
         return;
     }
 #endif

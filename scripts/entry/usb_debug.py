@@ -222,6 +222,8 @@ def command(link, op):
             raise BlockingIOError("no committed preview available yet")
         if error == 4:
             raise MeterUnavailable("board meter unavailable")
+        if error == 5 and op == OPS["gpucheck"]:
+            raise OSError("GPU capture incomplete, use the sealed pmsg trace")
         if error == 3:
             raise BlockingIOError("snapshot busy")
         if error:

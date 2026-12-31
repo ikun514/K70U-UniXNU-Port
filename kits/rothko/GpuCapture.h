@@ -8,7 +8,8 @@ namespace Rothko {
 struct GpuCapture {
     static constexpr unsigned capacity = 384;
     uint32_t data[2 + capacity*8 + 1]{};
-    unsigned size = 0, busy = 0, failed = 0;
+    // 0 open, 1 sealing, 2 incomplete, otherwise immutable byte count.
+    unsigned state = 0;
 
     static unsigned code(const char *kind) {
         if (*kind != 'G' && *kind != 'M') return 0;
@@ -19,38 +20,39 @@ struct GpuCapture {
             if (!__builtin_strcmp(kind, names[i])) return i+1;
         return 0;
     }
+    void reject() {
+        unsigned open = 0;
+        __atomic_compare_exchange_n(&state, &open, 2u, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+    }
+    bool incomplete() const { return __atomic_load_n(&state, __ATOMIC_ACQUIRE) == 2; }
+
+    // Single writer under the pmsg append lock. A complete terminal record
+    // closes the array before releasing that lock. CRC runs outside it.
+    bool append(unsigned tag, unsigned ticket, uint64_t a, uint64_t b, uint64_t c) {
+        if (!tag || __atomic_load_n(&state, __ATOMIC_ACQUIRE)) return false;
+        if (data[1] >= capacity) {
+            reject();
+            return false;
+        }
+        const uint32_t row[] = {tag, ticket, uint32_t(a), uint32_t(a>>32),
+            uint32_t(b), uint32_t(b>>32), uint32_t(c), uint32_t(c>>32)};
+        __builtin_memcpy(data + 2 + 8*data[1], row, sizeof(row));
+        ++data[1];
+        if (tag != 1 || a != 34 || b || c) return false;
+        unsigned open = 0;
+        return __atomic_compare_exchange_n(&state, &open, 1u, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+    }
     template<class Crc>
-    void record(const char *kind, unsigned ticket, uint64_t a, uint64_t b, uint64_t c, Crc crc) {
-        if (__atomic_load_n(&size, __ATOMIC_ACQUIRE)) return;
-        const unsigned tag = code(kind);
-        if (!tag) return;
-        // Never wait in the display callback. Reject a concurrent or
-        // over-capacity sample instead of returning an incomplete prefix.
-        if (__atomic_exchange_n(&busy, 1u, __ATOMIC_ACQUIRE)) {
-            __atomic_store_n(&failed, 1u, __ATOMIC_RELEASE);
-            return;
-        }
-        if (!__atomic_load_n(&size, __ATOMIC_RELAXED)) {
-            const unsigned start = 2 + 8*data[1];
-            if (data[1] >= capacity) {
-                __atomic_store_n(&failed, 1u, __ATOMIC_RELEASE);
-            } else {
-                const uint32_t row[] = {tag, ticket, uint32_t(a), uint32_t(a>>32),
-                    uint32_t(b), uint32_t(b>>32), uint32_t(c), uint32_t(c>>32)};
-                __builtin_memcpy(data + start, row, sizeof(row));
-                ++data[1];
-                if (tag == 1 && a == 34 && !b && !c) {
-                    data[0] = 0x31555047; // GPU1
-                    data[start+8] = crc(data, (start+8)*4);
-                    __atomic_store_n(&size, (start+9)*4, __ATOMIC_RELEASE);
-                }
-            }
-        }
-        __atomic_store_n(&busy, 0u, __ATOMIC_RELEASE);
+    void seal(Crc crc) {
+        // Only the caller whose append returned true may finalize.
+        const unsigned end = 2 + 8*data[1];
+        data[0] = 0x31555047;
+        data[end] = crc(data, end*4);
+        __atomic_store_n(&state, (end+1)*4, __ATOMIC_RELEASE);
     }
     unsigned copy(uint8_t *out) const {
-        const unsigned n = __atomic_load_n(&size, __ATOMIC_ACQUIRE);
-        if (!out || !n || __atomic_load_n(&failed, __ATOMIC_ACQUIRE)) return 0;
+        const unsigned n = __atomic_load_n(&state, __ATOMIC_ACQUIRE);
+        if (!out || n <= 2) return 0;
         __builtin_memcpy(out, data, n);
         return n;
     }

@@ -846,6 +846,46 @@ def run(compiler):
         assert "IONOTIFY role=WindowServer target=other notification=2 registered=1" in lines
         assert "IOOPEN role=backboardd target=IOSurfaceRoot type=3 result=0x00000000" in lines
         assert "IOMETHOD role=backboardd target=IOSurfaceRootUserClient selector=7 result=0x00000000" in lines
+        # Run the actual GPU append site without pulling in the board MMIO driver.
+        capture = (ROOT / "kits/rothko/GpuCapture.h").read_text().replace("#pragma once", "")
+        gpu_log = log.replace('#include "BootTrace.cpp"', capture + """
+static Rothko::GpuCapture gpuCapture{};
+#define ROTHKO_LAB_GPU_RELEASE 1
+#include "BootTrace.cpp"
+#undef ROTHKO_LAB_GPU_RELEASE
+""")
+        source.write_text("#define ROTHKO_FAST_RESET 1\n#define ROTHKO_MOBILE_DISPLAY 1\n" + HOST + gpu_log + r"""
+#include <cstring>
+int main() {
+    gHeader = page;
+    uint8_t out[sizeof(gpuCapture.data)]{};
+    rothkoTrace35("GREF", 31, 0, 0);
+    rothkoTrace35("GREF", 38, 1, 0);
+    assert(!gpuCapture.copy(out) && !gpuCapture.incomplete());
+    rothkoTrace35("GREF", 34, 0, 0);
+    assert(gpuCapture.copy(out)==108 && gpuCapture.data[1]==3);
+    assert(gpuCapture.data[26]==logCrc(gpuCapture.data, 104));
+    const char *text = reinterpret_cast<const char *>(page+3);
+    for (unsigned i=0; i<3; ++i) {
+        const char *entry = strstr(text, "[S]GREF: ");
+        assert(entry);
+        unsigned ticket, step, power, active;
+        assert(sscanf(entry,"[S]GREF: %x %x %x %x",&ticket,&step,&power,&active)==4);
+        const auto *r = gpuCapture.data+2+8*i;
+        assert(r[0]==1 && r[1]==ticket && r[2]==step && r[4]==power && r[6]==active);
+        text=entry+1;
+    }
+    gpuCapture={};
+    const unsigned before=page[1];
+    gBusy=1;
+    rothkoTrace35("GREF", 31, 0, 0);
+    gBusy=0;
+    assert(page[1]==before && gpuCapture.incomplete() && !gpuCapture.copy(out));
+    return 0;
+}
+""")
+        subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
+        subprocess.run([exe], check=True)
         source.write_text("#define ROTHKO_FAST_RESET 1\n" + HOST + log + RESET)
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         pilot = subprocess.check_output([exe]).replace(b"\r\n", b"\n")

@@ -213,6 +213,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The host decoder recognizes ECM status 5 only for an incomplete GPU capture. No changes to the hardware control protocol or firmware image.",
   "The two application boot modes have separate admission checks for matching Preferences reports. Both require the same sealed F44 trace and SpringBoard control.",
   "The APFS seed validator reuses the existing host-side Data checksum implementation. Runtime media limits and firmware interfaces are unchanged.",
   "No CSF program changes. GWORK times the observed completion and validation on the host CPU using the existing MCU bus clock.",
@@ -781,6 +782,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Synthetic F44 writer replay matched POWER_OFF, ordering, numeric payload and CRC, then forced lock timeout and checked that the failed GPU event did not use the panic fallback.",
   "The shared bounded application trap quota is now 128. Four repeated 16-frame trap stacks and an earlier short stack survived the host replay. Synthetic full trace 342564 bytes, low log 41260 bytes.",
   "Require valid APFS Fletcher checksums and the exact APSB volume UUID field at offset 240. Confirmed both on the lab Data superblock at xid 13341. Temporary seed tests reject a valid checksum with UUID in another field.",
   "Host panel tests reject wrapped primary, secondary, source and length ranges before comparing the differential history. A refused swap still invalidates history. Both plane counts for lossless BGRA are rejected by test_mobile.py.",
@@ -1207,6 +1209,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Removed the second GPU capture try-lock from the display path. The bounded existing pmsg writer serializes both outputs. Preemption and timing need hardware validation.",
   "Host regression uses 49 near-black pixels and a second candidate whose blue value 2 becomes 1 at opacity 96. The second crop is selected without changing subsequent same-coordinate swaps. Both stream variants and paired submit failure tests passed.",
   "K70U accepts only single-buffer linear BGRA (zero planes). The CPU copier has no lossless &BGA decoder or producer guarantee. F46ci through F46cr sampled 480 plain BGRA validations. This is not evidence of a compressed-frame artifact.",
   "Both simulated gradient and source-over streams distinguish the three individual job timings from prefix and display retirement waits. The CPU display callback takes no new lock.",
@@ -1586,6 +1589,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "GPU1 rows now append under the same serialization as matching pmsg stage writes. The POWER_OFF writer closes admission then computes CRC after dropping the log lock. A failed append marks an open capture incomplete.",
   "F46cs USB showed 49 nonblack inputs but zero changed pixels on the first alpha-96 blend. Reject fully rounded-away first candidates, keep later crops pinned, and explicitly mark stalled EXTRACT as failed. The original hardware checker still rejects changed=0 for frame one.",
   "GWORK timestamps each INSERT to first observed SYNC_ADD, then the flush and verified readback. This is worker elapsed time including polling and preemption. The first dispatch starts before GSTREAM. Neither interval includes waiting for the next app swap.",
   "F46cr completed temporal source-over on G720. CPU stages, premultiplies and presents. GSTREAM 272347 us includes waiting for swaps. Median of 47 early display intervals 40.159 ms, no speedup established.",
@@ -1697,6 +1701,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "GPU command 150 returns 3 while pending and 5 on permanent capture failure. Loopback tests distinguish these cases. Successful sealed GPU1 layout is unchanged.",
   "GPU1 appends GWORK as numeric tag 23. The fixed capacity, completed power-off gate and prior tag numbering are unchanged.",
   "The optional GOVER event is emitted through the existing bounded USB trace after both planes verify. No raw pixel or address fields were added.",
   "No change to the USB seal, the final GSCAN can occur during MCU shutdown or after reset, always before IDLE.",
@@ -1803,6 +1808,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The owner USB reader handles the new terminal capture error. Earlier PMSG and GPU1 files remain readable.",
   "The Preferences fault analysis accepts app-view images with complete mount evidence and no migration request, as well as the previous Data migration images.",
   "Reject out-of-profile volatile capacities before invoking file creation or mkapfs. Large sparse seed_pages verification remains independent.",
   "The surface checker continues to read pre-GWORK streams. --work requires the three timing observations on new images.",
@@ -2167,6 +2173,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "The USB host no longer retries incomplete GPU captures as busy. Fall back to diagnosing the sealed persistent log independently.",
   "Four Preferences report tests pass, including the validated read-only app view and a rejected mixed-mode trace. The trap quota remains shared and bounded.",
   "Four test_stage cases pass on Windows, including corruption in either APFS header. The opt-in Linux mkapfs case was skipped for this change.",
   "Reject missing, duplicate or out-of-order per-swap timing records within a timed stream. Timing and blend results share the USB and pmsg comparison.",

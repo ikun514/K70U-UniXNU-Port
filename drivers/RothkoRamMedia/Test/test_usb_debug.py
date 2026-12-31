@@ -84,6 +84,17 @@ class Loopback:
         return self.output[self.pos-self.width:self.pos]
 
 
+class CaptureStatus(Loopback):
+    def __init__(self, exe, status):
+        super().__init__(exe)
+        self.status = status
+
+    def receive(self):
+        frame = bytearray(super().receive()[:60])
+        frame[19] = self.status
+        return frame
+
+
 def main():
     acm = ["0.25 K70U WINDOW 0000000000 0000000000 0000000010",
            "120.25 K70U WINDOW 0000000001 0000000000 0000120010"]
@@ -177,6 +188,14 @@ def main():
         subprocess.run([*compiler, "-std=c++17", "-I", ROOT / "drivers/RothkoRamMedia/Ufs",
                         src, "-o", exe], check=True)
         link = Loopback(exe)
+        for status, error in ((3, BlockingIOError), (5, OSError)):
+            try:
+                debug.command(CaptureStatus(exe, status), debug.OPS["gpucheck"])
+            except OSError as exc:
+                assert type(exc) is error
+                assert ("incomplete" in str(exc)) == (status == 5)
+            else:
+                raise AssertionError("unsealed capture accepted")
         assert debug.command(link, debug.OPS["gpucheck"]) == (56, 1234, (bytes(range(256))*3)[:684])
         assert link.output[-244:] == bytes(244)
         for op in (1, 2, 3):

@@ -524,9 +524,20 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     }
     *p = 0;
 #if defined(ROTHKO_LAB_GPU_RELEASE)
-    gpuCapture.record(kind, ticket, a, b, c, logCrc);
+    if (const unsigned tag = Rothko::GpuCapture::code(kind)) {
+        char buf[192];
+        const unsigned n = formatStage(buf, kind, line);
+        bool finish = false;
+        // Never enter the unlocked panic fallback for a GPU record.
+        if (!writeRecord(buf, n, kPmsgCap, false, [&] {
+            finish = gpuCapture.append(tag, ticket, a, b, c);
+        })) gpuCapture.reject();
+        if (finish) gpuCapture.seal(logCrc);
+    } else
 #endif
-    rothkoPmsgStage(kind, line);
+    {
+        rothkoPmsgStage(kind, line);
+    }
 #if defined(ROTHKO_LIVE_ACM)
     // No raw pmsg, pointer fields, names or data supplied by applications.
 #if defined(ROTHKO_USB_SERVER)
