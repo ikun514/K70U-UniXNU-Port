@@ -60,6 +60,7 @@ struct Submit {
             if (extract == end) return true;
             b.delay();
         }
+        phase = failed;
         return false;
     }
     template<class Bus>

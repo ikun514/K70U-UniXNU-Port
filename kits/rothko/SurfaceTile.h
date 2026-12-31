@@ -84,6 +84,16 @@ struct SurfaceTile {
                 if (!pinned && !different) continue;
 #if defined(ROTHKO_LAB_GPU_OVER)
                 if (!stage(previous,step)) return false;
+                if (!pinned) {
+                    // A value of 1 is nonblack but rounds to 0 at alpha 96.
+                    // Only publish a first crop with a visible contribution.
+                    unsigned rgb = 0;
+                    for (unsigned k=0; k<count; ++k) rgb |= layers.pixels[count+k];
+                    if (!(rgb & 0xffffff)) {
+                        layers.ready = false;
+                        continue;
+                    }
+                }
 #endif
                 left=x; top=y; frame=seq; visible=ink;
                 __atomic_store_n(&ready, 1u, __ATOMIC_RELEASE);

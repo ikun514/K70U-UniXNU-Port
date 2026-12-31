@@ -114,6 +114,7 @@ int main() {
         job.insert = i == 12 ? 168 : job.end();
         S probe{};
         probe.run(bus, job);
+        if (i==3 || i==13 || i==16) assert(probe.phase==S::failed);
         probe.verify(bus, job);
         assert((probe.phase == S::completed) == (i == 0 || i == 8 || i == 22));
         constexpr unsigned full = (1u << C::height)-1;

@@ -115,6 +115,21 @@ struct Bus {
 };
 
 int main() {
+#if defined(ROTHKO_LAB_GPU_OVER)
+    {
+        Tile crop{};
+        auto write = [](unsigned x, unsigned y, uint32_t color) {
+            memcpy(frame+y*stride+x*4,&color,4);
+        };
+        for (unsigned i=0; i<49; ++i) write(13+i%7,3+i/7,0x010101);
+        assert(!crop.offer(frame,sizeof(frame),stride,1));
+        assert(!crop.published() && !crop.layers.ready);
+        write(48,6,2);
+        assert(crop.offer(frame,sizeof(frame),stride,1));
+        assert(crop.left==32 && crop.top==0 && crop.expected(16,6)==0xff000001);
+        memset(frame,0,sizeof(frame));
+    }
+#endif
     for (unsigned test=0;test<=10;++test) {
         Bus b{};
         b.setup(test);
