@@ -67,7 +67,7 @@ python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse
 
 ## Remaining Next Steps
 
-1. Generate `iPhoneOS27.2` `.tbd` stubs from the `24B156` dyld shared cache (`Foundation`, `CoreFoundation`, `Metal`, `IOSurface`, `IOKit`, `libobjc`, `libSystem`) and link `NativeMaliMetalV2.bundle` for `v12` using `patches/native-mali-v12/0001..0003`, `~/mesa-61a4146/build-v12` static archives, and `RothkoMaliCsfTransport.hpp`.
+1. Run the [24B156 stub probe](../../kits/rothko/metal/README.md#24b156-linker-inputs) with an arm64e-capable linker and link `NativeMaliMetalV2.bundle` for `v12` using `patches/native-mali-v12/0001..0003`, `~/mesa-61a4146/build-v12` static archives, and `RothkoMaliCsfTransport.hpp`.
 2. Test `FLUSH_CACHE2` (op 36) / `SYNC_SET64` (op 52) on G720 `v12` hardware before executing `csf_v13_dispatch.c` render/IDVS streams; keep `0x3304` / `SYNC_ADD32` fallback.
 3. Verify MT6989 doorbell stride for CSG slots `1..7` (`DB0 = 0x13080000` is verified in `drivers/RothkoRamMedia/Ufs/LabLog.cpp`) before multi-CSG concurrency.
 4. Resolve `IOSurfaceRoot` access / zero-copy `IOMemoryDescriptor` import and transition `RothkoMaliCsfService` toward `IOAcceleratorES` system registration once standalone `MTLDevice` compute + tiler render passes pass.

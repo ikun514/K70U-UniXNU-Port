@@ -322,3 +322,40 @@ source formats, failed direct calls and unexpected wrapper dimensions.
 A missing source alone cannot establish a wrapper failure.
 A passing matrix leaves the actual Preferences descriptor and process
 environment untested.
+
+## 24B156 linker inputs
+
+Keep the cache, local stubs and test outputs outside the device repository.
+Use the arm64e main cache and all 81 numbered parts from the original
+SystemOS volume. The cache UUID must match 78b55cff20f43a3981afb6530b7e9789.
+The generator checks the referenced subcache UUIDs and mapping extents.
+It reads the [Apple dyld cache header](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/dyld_cache_format.h)
+and Mach-O export tries. The .symbols companion is unnecessary.
+
+7-Zip can read the regular parts from the APFS volume at
+`System/Library/Caches/com.apple.dyld`. If .81.dyldlinkedit uses ZBM-rsrc,
+extract the other parts into CACHE and leave .81 absent. Use a trusted local
+shared build of [libzbitmap](https://github.com/eafer/libzbitmap/tree/2fcb0809f5879697c6f97df8058e9f7b1df96e0d)
+exporting zbm_decompress or the same C signature under unpack. The recovery
+tool reads the decmpfs header and resource fork directly and requires 698630144
+bytes and a matching subcache UUID. The output directory must support hard links.
+
+```sh
+python kits/rothko/metal/cache_linkedit.py SYSTEMOS CACHE ZBM_LIBRARY --seven 7z
+python kits/rothko/metal/cache_stubs.py CACHE NEW_STUB_ROOT
+python kits/rothko/metal/probe_cache_stubs.py NEW_STUB_ROOT ZIG LLD
+python -m unittest discover -s kits/rothko/metal -p test_cache_stubs.py
+```
+
+Skip the first command for a complete cache. The generator emits nine private
+TAPI v4 files for Foundation, CoreFoundation, Metal, IOSurface, IOKit, System,
+objc, c++ and z. It folds re-exported names into each umbrella, skips absolute
+constants and preserves weak definitions. These are link probes. They do not
+supply OS headers, availability metadata or binaries. The test uses one
+symbol per library with undefined symbols treated as errors. It also verifies
+the exact install names, including IOKit's Versions/A path.
+
+Use `--classic` with a standalone ld64. Local Zig 0.14.1 emitted a subtype 2
+object. Rust LLD 23.1.8 passed `--imports-only` but emitted subtype 0 in the
+bundle. The default check caught this mismatch. A successful arm64e link
+still requires runtime validation on 24B156.
