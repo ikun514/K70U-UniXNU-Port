@@ -882,6 +882,7 @@ next_action = [
   "Characterize LBA 1 error 0x60102 and correlate future storage failures with page-ins.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 8507 --diting DITING --validate-plists", revision = "9d34d5d2725b1ebf8154788e0e2f5fd61435973d", result = "K70U-F46ce/boot.lab.bin. Second start of same image, 13 checkpoints at xid 8696. Four settings dictionaries parsed, five fingerprints stable on reread."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 8265 --diting DITING --validate-plists", revision = "9d34d5d2725b1ebf8154788e0e2f5fd61435973d", result = "K70U-F46ce/boot.lab.bin. 13 checkpoints at xid 8507. Four settings dictionaries parsed, five fingerprints stable on reread."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 7687 --diting DITING --validate-plists", revision = "d172d55c9fe3dc032e5b7a5c3d15216a0700cd9e", result = "K70U-F46cb/boot.lab.bin. 13 checkpoints at xid 7888. Four settings dictionaries parsed. Five stable fingerprints on reread."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --after 7553 --diting DITING --validate-plists", revision = "e699f6755536fa07e19c7e4cdc118f3c42042602", result = "K70U-F46ca/boot.lab.bin. 13 checkpoints at xid 7687. Four settings dictionaries parsed. Five stable fingerprints on reread."},

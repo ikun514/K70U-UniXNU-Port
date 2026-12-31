@@ -24,7 +24,7 @@ OPS = {**LIGHT_PRESETS, "backlight": 146, "ping": 1, "status": 2, "screen": 3, "
        "gpupath": 19, "gpu": 20, "volup": 21,
        "faults": 22, "ioerrors": 23, "progress": 24, "gpueb": 25, "firstio": 26, "gpustatus": 35, "gpuclock": 36,
        "gpupower": 37, "gpuid": 38, "gpuisolation": 39, "gpuactive": 40, "gpupeak": 41,
-       "gpupresent": 42, "gpummu": 43, "gpuas0": 44, "gpusmmu": 45, "csfstage": 46, "as0trial": 47, "csfmcu": 48, "csfpower": 49,
+       "gpupresent": 42, "gpummu": 43, "gpuas0": 44, "gpusmmu": 45, "csfstage": 46, "as0trial": 47, "csfmcu": 48, "csfpower": 49, "gpucheck": 150,
        **{f"core{i}": 27+i for i in range(8)}}
 P, U, B = ct.c_void_p, ct.c_uint32, ct.c_ubyte
 
@@ -226,17 +226,18 @@ def command(link, op):
             raise BlockingIOError("snapshot busy")
         if error:
             raise OSError("capture allocation unavailable")
-        if op != OPS["screen"]:
+        if op not in (OPS["screen"], OPS["gpucheck"]):
             if len(p) != 60 or total or pos or n:
                 raise ValueError("invalid status")
             return seq, ms, struct.unpack_from("<4I", p, 44)
         if first is None:
-            first = seq, ms
-        if (len(p) != 508 or (seq, ms) != first or not seq or pos != len(data)
-                or total != SIZE or n != min(464, SIZE - pos)):
-            raise ValueError("inconsistent screenshot")
+            first = seq, ms, total
+        valid = total == SIZE if op == OPS["screen"] else 12 < total <= 12 + 384*32
+        if (len(p) != 508 or (seq, ms, total) != first or not seq or pos != len(data)
+                or not valid or n != min(464, total - pos)):
+            raise ValueError("inconsistent USB transfer")
         data.extend(p[44:44+n])
-        if len(data) == SIZE:
+        if len(data) == total:
             return seq, ms, data
     raise TimeoutError("ECM command expired")
 
@@ -392,6 +393,12 @@ def execute(link, name, output=None, cal=None):
         if cal is not None:
             readings = temperatures(cal, int(name[-1]), payload)
             detail += " mC=" + ",".join("invalid" if t is None else str(t) for t in readings)
+    if name == "gpucheck":
+        if not payload.startswith(b"GPU1"):
+            raise ValueError("expected GPU1 capture")
+        with output.open("xb") as f:
+            f.write(payload)
+        detail = f" bytes={len(payload)}"
     if name == "screen":
         if output.is_dir():
             output = output / f"preview-{time.time_ns()}-frame-{seq}.png"
@@ -405,14 +412,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=[*OPS, "present", "watch", "ipcheck", "console"])
     parser.add_argument("--wait", type=float, default=0, help="seconds to wait for enumeration")
-    parser.add_argument("--output", type=Path, help="PNG file, or existing directory for watch")
+    parser.add_argument("--output", type=Path, help="GPU1 or PNG file, or existing directory for watch")
     parser.add_argument("--seconds", type=float, default=300, help="watch duration after open")
     parser.add_argument("--lvts-cal", type=Path, help="local Android LVTS messages for this phone")
     parser.add_argument("--processes", action="store_true", help="include F46an boot, Data and process samples in watch")
     parser.add_argument("--health", action="store_true",
                         help="include F46ap UFS gear, window, display and failure counters in watch")
     parser.add_argument("--smp", action="store_true", help="include F46aq per-core timers and SGIs in watch")
-    parser.add_argument("--sample", action="append", choices=sorted(OPS.keys() - LIGHT_PRESETS.keys() - {"screen", "status", "ping"}),
+    parser.add_argument("--sample", action="append", choices=sorted(OPS.keys() - LIGHT_PRESETS.keys() - {"screen", "gpucheck", "status", "ping"}),
                         help="add a read-only command to each watch cycle, repeatable")
     args = parser.parse_args()
     cal = calibration(args.lvts_cal.read_text(encoding="utf-8-sig", errors="replace")) if args.lvts_cal else None
@@ -420,6 +427,8 @@ def main():
         parser.error("--processes, --health, --smp and --sample require watch")
     if sys.platform != "win32":
         parser.error("WinUSB requires Windows")
+    if args.command == "gpucheck" and not args.output:
+        parser.error("gpucheck needs --output FILE.gpu")
     if args.command == "screen" and (not args.output or args.output.suffix.lower() != ".png"):
         parser.error("screen needs --output FILE.png")
     if args.command == "watch" and args.output and not args.output.is_dir():
@@ -433,7 +442,7 @@ def main():
             ipcheck(link)
             return
         if args.command == "console":
-            print("Commands:", *OPS, "ipcheck quit (screen requires FILE.png)")
+            print("Commands:", *OPS, "ipcheck quit (screen FILE.png, gpucheck FILE.gpu)")
             while True:
                 try:
                     words = input("k70u> ").strip().split(maxsplit=1)
@@ -445,18 +454,19 @@ def main():
                     return
                 if words == ["ipcheck"]:
                     ipcheck(link)
-                elif words[0] in OPS and words[0] != "screen" and len(words) == 1:
+                elif words[0] in OPS and words[0] not in ("screen", "gpucheck") and len(words) == 1:
                     try:
                         execute(link, words[0], cal=cal)
                     except (BlockingIOError, MeterUnavailable) as exc:
                         print(exc)
-                elif words[0] == "screen" and len(words) == 2 and words[1].lower().endswith(".png"):
+                elif (len(words) == 2 and words[0] in ("screen", "gpucheck") and
+                      words[1].lower().endswith(".png" if words[0] == "screen" else ".gpu")):
                     try:
-                        execute(link, "screen", Path(words[1]))
-                    except BlockingIOError as exc:
+                        execute(link, words[0], Path(words[1]))
+                    except (BlockingIOError, FileExistsError) as exc:
                         print(exc)
                 else:
-                    print("Commands:", *OPS, "ipcheck quit (screen requires FILE.png)")
+                    print("Commands:", *OPS, "ipcheck quit (screen FILE.png, gpucheck FILE.gpu)")
         if args.command != "watch":
             execute(link, args.command, args.output, cal=cal)
             return

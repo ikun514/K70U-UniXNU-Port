@@ -1993,3 +1993,5 @@ d172d55，iOS 27.2.1 / 24B156，23052cf RELEASE FD。18 份 IIG、严格预链�
 回查两轮 USB 的 boot 样本，分别从第 22.858 和 22.730 秒起即为 tries=5、ring=2、armed=0、wdt_ready=1。此时尚未启动 GPU。日志环起始签名无效时，inspectPrevious 放弃写入，finishSample 不封口也不触发快速复位。这解释了缺少 pmsg 及回退耗时，签名为何缺失仍待查。保留该保护行为。
 
 F46cf 在 --lab-gpu-release 下新增独立的 GPU1 记录。仅保存 13 种固定的数值事件，最多 384 条。槽位冲突或溢出时禁止导出。仅 GREF 34 且两个引用都归零时计算 CRC 并冻结。WinUSB 命令 150 复用预览传输缓冲，不读取 pmsg，不接受地址和长度。USB 证据只用于 GPU 窗口，不作为复位、CPU 或内存验证。
+
+F46ce 第二轮回到 Android A Enforcing，boot_b 全量回读一致，没有 pmsg。Data 13 个有效检查点，xid 8507 → 8696，4 份偏好可解析，独立复读 5 项一致。F46cf 主机端新增 `gpucheck` 取回和 `--match-usb` 双路核对，见 [GPU1 采集与验收](linux-build.md#f46cf-独立的-gpu-提交与关电记录)。设备侧、USB 回环和主机解码分别覆盖容量、竞争、分包尾部清零、CRC 损坏、重复输入及不同轮次误配。

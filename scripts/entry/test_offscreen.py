@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
+import struct
 import unittest
 import zlib
 
-from check_offscreen import readback, png, check_power, compare_buffer, check_scanout, check_repeat
+from check_offscreen import GPU_TAGS, readback, png, check_power, compare_buffer, check_scanout, check_repeat, check_pair
 
 
 def capture(rows):
@@ -65,7 +66,7 @@ class Gradient(unittest.TestCase):
         raw = example(rows)
         compiled = example([("GQUEUE", 224, 1, 6)] + rows[1:])
         self.assertIn("both scanout copies", check_scanout(compiled, air=True))
-        def released(seq):
+        def released(seq, usb=False):
             events = [("GREF", 31, 0, 0), ("GREF", 38, 1, 0), ("GREF", 39, 1, 1),
                       ("GQUEUE", 224, 1, 6)] + rows[1:-6]
             events += [("GPRE", 0x86, 0x87, 0x100), ("GRESET", 256, 0, 0),
@@ -73,9 +74,23 @@ class Gradient(unittest.TestCase):
             events += rows[-5:-3] + [("GTILE", seq, 12288, 12288), ("MCOMMIT", seq, 42, 3),
                                      ("GSCAN", seq, 1, 1), ("GREF", 41, 1, 0),
                                      ("GREF", 32, 1, 0), ("GREF", 33, 0, 0), ("GREF", 34, 0, 0)]
+            if usb:
+                body = b"GPU1" + struct.pack("<I", len(events))
+                for name, a, b, c in events:
+                    body += struct.pack("<IIQQQ", GPU_TAGS.index(name)+1, int(name == "MCOMMIT"), a, b, c)
+                return body + struct.pack("<I", zlib.crc32(body))
             return example(events)
+        snapshot = released(3, True)
+        self.assertEqual(len(check_repeat(snapshot, released(4, True))), 2)
+        for bad in (snapshot[:-1], snapshot+b"x", snapshot[:4], snapshot[:-4]+bytes(4), snapshot*2):
+            with self.assertRaises(ValueError):
+                check_repeat(snapshot, bad)
         first, second = released(3), released(4)
         self.assertEqual(len(check_repeat(first, second)), 2)
+        self.assertEqual(check_pair(first, snapshot), (len(snapshot)-12)//32)
+        for a, b in ((first, second), (snapshot, first), (second, snapshot), (first, snapshot[:-1])):
+            with self.assertRaises(ValueError):
+                check_pair(a, b)
         for bad in (first, compiled, raw, second[:-1], first + second):
             with self.assertRaises(ValueError):
                 check_repeat(first, bad)

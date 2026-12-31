@@ -5,7 +5,31 @@ from pathlib import Path
 import struct
 import zlib
 
-from boot_trace import START, decode
+from boot_trace import START, FIELDS, decode as decode_pmsg
+
+GPU_TAGS = "GREF GQUEUE GRESULT GPIXEL GPRE GRESET GASEND GQUIET MSWAP MQUEUE GTILE MCOMMIT GSCAN".split()
+
+
+def decode(raw):
+    if not raw.startswith(b"GPU1"):
+        yield from decode_pmsg(raw)
+        return
+    if len(raw) < 12:
+        raise ValueError("short USB GPU capture")
+    count, = struct.unpack_from("<I", raw, 4)
+    if not 1 <= count <= 384 or len(raw) != 12 + count*32:
+        raise ValueError("invalid USB GPU record count")
+    if zlib.crc32(raw[:-4]) != struct.unpack_from("<I", raw, len(raw)-4)[0]:
+        raise ValueError("USB GPU CRC mismatch")
+    yield "GPU1 crc=ok trailing=0"
+    for tag, ticket, a, b, c in struct.iter_unpack("<IIQQQ", raw[8:-4]):
+        if not 1 <= tag <= len(GPU_TAGS):
+            raise ValueError("unknown USB GPU event")
+        name = GPU_TAGS[tag-1]
+        values = dict(zip(FIELDS[name].split(), (a, b, c), strict=True))
+        if name == "MCOMMIT":
+            values["us32"] = ticket
+        yield name + " " + " ".join(f"{k}={v}" for k, v in values.items())
 
 
 def geometry(rgb):
@@ -25,18 +49,19 @@ def readback(raw, tile=False, air=False):
         raise ValueError("AIR requires the wide tile")
     factor = 2 if tile else 1
     width, height = 16*factor, 12*factor
-    if len(START.findall(raw)) != 1:
+    usb = raw.startswith(b"GPU1")
+    if not usb and len(START.findall(raw)) != 1:
         raise ValueError("expected one boot")
     image = bytearray()
-    order = ["RESET", "GQUEUE", "GRESULT"] + ["GPIXEL"] * (width*height//4)
+    order = ["GPU1" if usb else "RESET", "GQUEUE", "GRESULT"] + ["GPIXEL"] * (width*height//4)
     for line in decode(raw):
         tag, _, rest = line.partition(" ")
-        if tag not in ("RESET", "GQUEUE", "GRESULT", "GPIXEL"):
+        if tag not in ("GPU1", "RESET", "GQUEUE", "GRESULT", "GPIXEL"):
             continue
         if not order or order.pop(0) != tag:
             raise ValueError("duplicate or out-of-order GPU records")
         row = dict(s.split("=") for s in rest.split())
-        if tag == "RESET":
+        if tag in ("GPU1", "RESET"):
             if row["crc"] != "ok" or row["trailing"] != "0":
                 raise ValueError("incomplete boot trace")
             continue
@@ -167,8 +192,27 @@ def check_scanout(raw, air=False):
     return f"IOSurface swap {seq}, both scanout copies 12288/12288, DSI pulse=3, retired"
 
 
+def check_pair(pmsg, usb):
+    """Match the complete GPU1 stream to the same boot up to POWER_OFF."""
+    if not usb.startswith(b"GPU1") or pmsg.startswith(b"GPU1"):
+        raise ValueError("expected a pmsg and its WinUSB GPU1 capture")
+    for raw in (pmsg, usb):
+        check_scanout(raw, air=True)
+        check_power(raw, "released")
+    def records(raw):
+        return [row for row in decode(raw) if row.partition(" ")[0] in GPU_TAGS]
+    events = records(usb)
+    if not events or events[-1] != "GREF step=34 power=0 active=0":
+        raise ValueError("USB capture did not end on POWER_OFF")
+    if events != records(pmsg)[:len(events)]:
+        raise ValueError("GPU events disagree between pmsg and USB")
+    return len(events)
+
+
 def check_repeat(first, second):
     """Require two distinct sealed AIR captures with the same verified output."""
+    if first.startswith(b"GPU1") != second.startswith(b"GPU1"):
+        raise ValueError("repeat requires the same capture format")
     if first == second:
         raise ValueError("repeat is a duplicate capture")
     swaps = []
@@ -196,18 +240,23 @@ def png(rgb, scale):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("pmsg", type=Path)
+    parser.add_argument("pmsg", type=Path, help="sealed pmsg or GPU1 WinUSB capture")
     parser.add_argument("--power", choices=("held", "released"), help="also check F46bw reset and GPUEB counts")
     parser.add_argument("--air", action="store_true", help="require the 224-byte NativeMetal tile queue")
     parser.add_argument("--tile", action="store_true", help="require the 32x24 F46bz target")
     parser.add_argument("--scanout", action="store_true", help="also require the one-shot tile on a completed swap")
     parser.add_argument("--compare-bgra", type=Path, help="completed padded buffer with both guards")
     parser.add_argument("--repeat", type=Path, help="second independent released AIR scanout trace")
+    parser.add_argument("--match-usb", type=Path, help="match a GPU1 file to this boot's sealed pmsg")
     parser.add_argument("--png", type=Path)
     parser.add_argument("--scale", type=int, choices=(1, 8, 16, 32), default=1)
     args = parser.parse_args()
     try:
         raw = args.pmsg.read_bytes()
+        if raw.startswith(b"GPU1"):
+            print("WinUSB GPU-only capture, no system reset or pmsg evidence")
+            if not (args.scanout and args.air and args.power == "released"):
+                raise ValueError("GPU1 requires --air --scanout --power released")
         rgb = readback(raw, args.tile or args.scanout or args.air, args.air)
         width, height = geometry(rgb)
         if args.repeat:
@@ -220,6 +269,11 @@ if __name__ == "__main__":
         if args.power and not args.repeat:
             check_power(raw, args.power)
             print("GPU reset, AS0 and MCU verified, GPUEB references", args.power)
+        if args.match_usb:
+            if not (args.air and args.scanout and args.power == "released"):
+                raise ValueError("--match-usb requires --air --scanout --power released")
+            count = check_pair(raw, args.match_usb.read_bytes())
+            print(f"All {count} GPU and display events through POWER_OFF match WinUSB")
         if args.compare_bgra:
             if args.compare_bgra.stat().st_size != (width*4+16)*height:
                 raise ValueError("incorrect padded gradient size")

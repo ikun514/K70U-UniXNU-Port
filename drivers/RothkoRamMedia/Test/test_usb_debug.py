@@ -14,6 +14,7 @@ from usb_summary import csf_summary, display_intervals, off_samples, summary
 
 SOURCE = r"""
 #define ROTHKO_LAB_BACKLIGHT 1
+#define ROTHKO_LAB_GPU_RELEASE 1
 #include "Mtu3Ecm.h"
 #include <initializer_list>
 #include <stdio.h>
@@ -35,14 +36,14 @@ int main() {
     if (fread(p, 1, 60, stdin) != 60) return 1;
     e.request(p, 60);
     if (!e.command) return 2;
-    e.response(0, 1234, 56, e.command == 3 ? Ecm::bytes : 0);
+    e.response(0, 1234, 56, e.command == 3 ? Ecm::bytes : e.command == 150 ? 684 : 0);
     if (e.command == 2) Ecm::store(e.reply + 44, 123);
     if (e.command >= 146 && e.command <= 149) {
         Ecm::store(e.reply + 44, e.command);
     } else if (e.command == 24) {
         const unsigned values[4] = {4, 1, 5, 0};
         __builtin_memcpy(e.reply + 44, values, sizeof(values));
-    } else if (e.command >= 4) {
+    } else if (e.command >= 4 && e.command != 150) {
         LabSamples stats{};
         for (unsigned role : {1u, 2u, 19u, 20u})
             stats.census((27u << 8) | role, 50 + role, (8ULL << 48) | (7ULL << 32));
@@ -75,7 +76,7 @@ class Loopback:
 
     def send(self, frame):
         self.output = subprocess.check_output([self.exe], input=frame)
-        self.width = 508 if frame[18] == 3 else 60
+        self.width = 508 if frame[18] in (3, 150) else 60
         self.pos = 0
 
     def receive(self):
@@ -176,6 +177,8 @@ def main():
         subprocess.run([*compiler, "-std=c++17", "-I", ROOT / "drivers/RothkoRamMedia/Ufs",
                         src, "-o", exe], check=True)
         link = Loopback(exe)
+        assert debug.command(link, debug.OPS["gpucheck"]) == (56, 1234, (bytes(range(256))*3)[:684])
+        assert link.output[-244:] == bytes(244)
         for op in (1, 2, 3):
             seq, ms, data = debug.command(link, op)
             assert (seq, ms) == (56, 1234)

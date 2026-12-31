@@ -1058,3 +1058,16 @@ c++ -std=c++17 -DROTHKO_LAB_GPU_RELEASE=1 -DROTHKO_LAB_MCU=1 kits/rothko/test_gp
 c++ -std=c++17 -DROTHKO_LAB_GPU_RELEASE=1 kits/rothko/test_csf_shutdown.cpp -o /tmp/test_release && /tmp/test_release
 python3 scripts/entry/check_offscreen.py FIRST --repeat SECOND --air --scanout --power released --compare-bgra tile.bgra
 ```
+
+### F46cf 独立的 GPU 提交与关电记录
+
+仅在 `--lab-gpu-release` 试验使用。保持同一个 WinUSB 会话，在 ACM 步骤 34 之后、WINDOW 结束之前用控制台命令 `gpucheck FIRST.gpu` 取回设备冻结的记录。没有其他会话时也可用下列命令。输出文件必须尚不存在。若尚未完成关电则报告忙，不修改引用。每轮保留独立的主机文件和 boot_b 回读摘要。
+
+```sh
+python scripts/entry/usb_debug.py gpucheck --output FIRST.gpu
+python scripts/entry/check_offscreen.py FIRST.gpu --air --scanout --power released --compare-bgra tile.bgra
+python scripts/entry/check_offscreen.py FIRST.gpu --repeat SECOND.gpu --air --scanout --power released
+python scripts/entry/check_offscreen.py PMSG --match-usb FIRST.gpu --air --scanout --power released
+```
+
+GPU1 采用小端序。四字节标识和 32 位条数后，每条包含两个 32 位字段（事件编号和 ticket）及三个 64 位数值。最后四字节为设备计算的 CRC32。捕获从本次启动开始，到首次 GREF 34 的 0/0 为止。文件只含固定事件，不能提供 SMP、内存、整机窗口或复位证明。若有同一轮带 CRC 的 pmsg，`--match-usb` 要求两路所有 GPU 和显示事件逐项一致，包括提交时间。双轮检查仅接受同一种格式。真实的两次启动需同时核对独立的启动和回读记录。
