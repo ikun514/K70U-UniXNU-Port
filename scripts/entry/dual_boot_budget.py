@@ -4,6 +4,7 @@ import argparse
 import re
 import struct
 import zlib
+from pathlib import Path
 
 from check_varstore import adb, root
 
@@ -87,16 +88,54 @@ def check_projection(original, proposed, gib):
     return split, split+SEGMENT, end
 
 
-def estimate(superblocks, available, gib):
-    """Mirror upstream F2FS units. The APFS marker is outside the Data extent."""
+def filesystem_header(superblocks, sector_bytes):
+    """Check both copies against the independently supplied logical sector size."""
     require(len(superblocks) == 2*BLOCK, "short F2FS read")
     s = superblocks[1024:BLOCK]
     require(s == superblocks[BLOCK+1024:] and struct.unpack_from("<I", s)[0] == 0xf2f52010,
             "inconsistent F2FS copies")
-    sector, per, block, segment, section = struct.unpack_from("<5I", s, 8)
-    require(9 <= sector <= 12 and sector+per == block == 12 and segment == 9 and section == 1
+    sector, per, block, segment, section, zone = struct.unpack_from("<6I", s, 8)
+    require(sector_bytes in (512, BLOCK) and sector == sector_bytes.bit_length()-1 and
+            sector+per == block == 12 and segment == 9 and section == zone == 1
             and not s[2201] and not (struct.unpack_from("<I", s, 2180)[0] & 2),
-            "unsupported F2FS geometry")
+            "unsupported F2FS geometry or sector size mismatch")
+    return s
+
+
+def check_initial(initial, before):
+    require(any(initial[108:124]) and struct.unpack_from("<I", initial, 2180)[0] == 0x1499,
+            "unexpected F2FS identity or features")
+    # Lab layout. One leading segment, then 584 metadata segments. Safe
+    # resize leaves the positions and sizes of all metadata areas intact.
+    segments = before//SEGMENT-1
+    main = segments-584
+    require(struct.unpack_from("<Q13I", initial, 36) ==
+            (before, main, segments, 2, 18, 102, 462, main, 512, 512, 1536, 10752, 62976, 299520),
+            "unexpected initial F2FS segment layout")
+    return segments, main
+
+
+def check_roundtrip(original, reduced, restored, gib, sector_bytes):
+    """Verify a matched trio of offline F2FS header pairs, never filesystem contents."""
+    require(type(gib) is int and 1 <= gib <= 256, "expected 1..256 GiB")
+    _, start, end = FIXED[91]
+    before = end-start
+    after = before-gib*GIB-SEGMENT
+    initial, small, final = (filesystem_header(raw, sector_bytes)
+                             for raw in (original, reduced, restored))
+    require(initial == final, "restored superblocks differ")
+    segments, main = check_initial(initial, before)
+    expected = bytearray(initial)
+    removed = (before-after)//SEGMENT
+    struct.pack_into("<QII", expected, 36, after, main-removed, segments-removed)
+    struct.pack_into("<I", expected, 68, main-removed)
+    require(small == expected, "unexpected resized F2FS metadata")
+    return before, after
+
+
+def estimate(superblocks, available, gib):
+    """Android LU2 and its mapped userdata both use 4 KiB logical sectors."""
+    s = filesystem_header(superblocks, BLOCK)
     before, = struct.unpack_from("<Q", s, 36)
     _, start, end = FIXED[91]
     require(before == end-start and 0 < available <= before, "unexpected mapped size or free space")
@@ -132,6 +171,7 @@ def probe(gib):
     require(size == BLOCK, "unexpected statfs block size")
     sb = root(f"dd if={device} bs=4096 count=2 2>/dev/null")
     left, marker, first, end = estimate(sb, free, gib)
+    check_initial(sb[1024:BLOCK], FIXED[91][2]-FIXED[91][1])
     print("READ ONLY. Primary GPT and array CRC OK, disk GUID zero, backup area zero, misc at LBA 8.")
     print(f"Android A F2FS available={free/GIB:.3f} GiB projected partition={left/GIB:.6f} GiB")
     print(f"Projected 4 KiB LBA ranges: reserve [{marker},{first}) Data [{first},{end}) {gib} GiB")
@@ -139,20 +179,38 @@ def probe(gib):
     print("Upstream split inapplicable. Recovery resize support and data migration unverified.")
 
 
+def extracts(names, size):
+    data = []
+    for name in names:
+        path = Path(name)
+        require(path.is_file() and path.stat().st_size == size, f"expected {size}-byte file")
+        data.append(path.read_bytes())
+    return data
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-gib", type=int, default=256)
-    parser.add_argument("--compare-tables", nargs=2, metavar=("ORIGINAL", "PROPOSED"),
-                        help="offline only, two 13-block LU2 extracts, no ADB")
+    offline = parser.add_mutually_exclusive_group()
+    offline.add_argument("--check-roundtrip", nargs=3, metavar=("ORIGINAL", "REDUCED", "RESTORED"),
+                         help="offline only, first 8192 bytes of each F2FS image")
+    parser.add_argument("--sector-bytes", type=int, choices=(512, BLOCK),
+                        help="known logical sector size, required for --check-roundtrip")
+    offline.add_argument("--compare-tables", nargs=2, metavar=("ORIGINAL", "PROPOSED"),
+                         help="offline only, two 13-block LU2 extracts, no ADB")
     try:
         args = parser.parse_args()
-        if args.compare_tables:
-            from pathlib import Path
-            data = []
-            for name in args.compare_tables:
-                path = Path(name)
-                require(path.is_file() and path.stat().st_size == BLOCK*13, "expected 13-block file")
-                data.append(path.read_bytes())
+        if args.check_roundtrip:
+            require(args.sector_bytes is not None, "specify --sector-bytes independently")
+            images = extracts(args.check_roundtrip, 2*BLOCK)
+            old, new = check_roundtrip(*images, args.data_gib, args.sector_bytes)
+            print(f"Offline F2FS headers OK, {args.sector_bytes}-byte sectors, "
+                  f"{old} -> {new} -> {old} blocks of 4096 bytes.")
+            print("File contents, encryption and device recovery are outside this check.")
+        elif args.sector_bytes is not None:
+            parser.error("--sector-bytes only applies to --check-roundtrip")
+        elif args.compare_tables:
+            data = extracts(args.compare_tables, 13*BLOCK)
             marker, first, end = check_projection(*data, args.data_gib)
             print(f"Offline GPT delta OK, marker {marker}, Data [{first},{end}).")
             print("Filesystem shrink, APFS migration and rollback remain unverified.")

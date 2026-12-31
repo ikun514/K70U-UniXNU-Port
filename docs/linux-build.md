@@ -1231,3 +1231,26 @@ Android A 运行时的 /system/bin/resize.f2fs 指向 349992 字节的 fsck.f2fs
 候选方案暂定第 94 项名为 `unixnu_data`，类型与现有 `unixnu` 相同，属性为零，使用独立 GUID。原表只允许变化两项 CRC、userdata 末块和原先空白的第 94 项。其他分区和表头填充必须逐字节保持原样，盘尾保留区仍需全零。
 
 `python drivers/RothkoRamMedia/Test/test_dual_boot_budget.py` 使用内存中的模拟表检查 1、64、128、256 GiB 方案，并验证即使重算 CRC，也会拒绝边界偏移、无关 GUID 或属性改变。通过检查不代表 F2FS 已缩容、数据已迁移或断电后能恢复。真机驱动仍只访问原有 2 GiB Data。
+
+### F46cr 后的等容量 F2FS 往返测试
+
+在 Android A 上从本机 vendor_boot_a 的平台 ramdisk 取出 302624 字节的 fsck.f2fs。两份工具相同。它通过 resize.f2fs 和 dump.f2fs 链接分别调整文件系统、导出文件。这次使用 Android 运行时和系统的 make_f2fs、sload_f2fs，没有启动 Recovery。
+
+实验使用单独的常规稀疏文件。块大小 4096 字节，每段 512 块，每节一段，每区一节，初始 236218 段，主区 235634 段。按 [Linux F2FS 功能位](https://github.com/torvalds/linux/blob/master/fs/f2fs/f2fs.h) 核对 0x1499。启用加密功能并不意味着测试数据已加密。新建文件系统后写入 77824 字节随机文件。缩容采用工具的 safe resize 模式，核对两份超级块后才截短临时文件。恢复时先扩展临时文件，再扩大文件系统。每个阶段均检查文件系统，并重新导出种子文件与原件逐字节比较。
+
+| 临时文件阶段 | 4 KiB 块数 | 主区段数 | 导出文件 |
+| --- | ---: | ---: | --- |
+| 原始 | 120944128 | 235634 | 一致 |
+| 预留 256 GiB 和 2 MiB 后 | 53834752 | 104561 | 一致 |
+| 扩回 | 120944128 | 235634 | 一致 |
+
+取三个阶段各自开头的 8192 字节作为离线输入，保存在仓库外。工具比对每个阶段的两个超级块，要求缩小后仅块数、节数、总段数和主区段数发生相应变化，恢复后超级块与原件完全一致。命令中的扇区大小必须来自独立测量。此检查只验证元数据，不能代替文件导出和内容比对。
+
+~~~sh
+python scripts/entry/dual_boot_budget.py --check-roundtrip ORIGINAL REDUCED RESTORED --data-gib 256 --sector-bytes 512
+python drivers/RothkoRamMedia/Test/test_dual_boot_budget.py
+~~~
+
+**扇区差异仍待解决。** 普通文件按 512 字节逻辑扇区处理。真机 LU2、userdata 映射和 F2FS 报告 4096 字节，不能沿用普通文件的扇区数。只读探测已校验三处以及原始段布局。将临时文件记录标为 4096 字节会被拒绝。
+
+另用自动释放的 4096 字节扇区回环设备，分别以新建临时文件和匿名内存文件作后端。两次均在创建文件系统时遇到 I/O 错误。内核有对应 SELinux 拒绝记录。回环已解绑，临时文件已清理，保持 Enforcing。后续需在支持此测试的环境中核实 4096 字节扇区、靠近末尾的已用段、加密卷恢复与断电恢复。扩回空闲空间不能还原被覆盖的数据。没有更改 GPT 或真实 userdata 的大小，iOS Data 依旧是原来的 2 GiB。

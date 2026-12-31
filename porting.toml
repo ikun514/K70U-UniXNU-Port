@@ -773,6 +773,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46cr return to Android A. A temporary F2FS file matched userdata block count, 0x1499 features and segment layout. The 302624-byte vendor ramdisk tool shrank 120944128 to 53834752 blocks then grew back. Both headers and a 77824-byte exported seed passed in all phases. File sectors were 512 bytes. The 4096-byte loop trials stopped at mkfs with SELinux denials, both detached. Device partition boundaries unchanged.",
   "The crossfade experiment uses the existing GPU result page. Its three numeric GOVER records have an independent pmsg quota. No changes to Data or storage paths.",
   "The pmsg writer budgets one SLIDE event independently of generic events. Full and low-log replays retain only the first of two simulated records.",
   "The display helper under RothkoRamMedia adds only an in-memory count and validity flag, reusing the existing packed history. The new test compares both output planes and history to the original rows without accessing UFS.",
@@ -962,9 +963,10 @@ limits = [
   "Persistent 2 GiB Data is verified on the reserved lab extent. A recurring LBA 1 transport error remains. The 256 GiB layout is offline only. No device repartitioning has been tested.",
 ]
 next_action = [
-  "Characterize LBA 1 error 0x60102. Verify recovery filesystem tools, data preservation and rollback before changing the dual-boot layout.",
+  "Characterize LBA 1 error 0x60102. Verify 4096-byte logical sectors and tail data preservation in an offline scratch environment, then encrypted recovery and rollback before changing the dual-boot layout.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "python drivers/RothkoRamMedia/Test/test_dual_boot_budget.py", result = "Five tests passed. Offline F2FS header checks accept matched geometry and reject mixed sector sizes, wrong resize, unexpected metadata and incomplete rollback. Real temporary snapshots pass at 512 bytes, fail at 4096."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12871 --staged-apps --migration-state --validate-plists", revision = "991e97ca147fba6f7890dc82ad375ac5f6fbc5ab", result = "K70U-F46cq/boot.lab.bin. Data xid 13074. Five staged apps, unchanged migration state, four valid settings dictionaries."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12715 --staged-apps --migration-state --validate-plists", revision = "290bb97ca5ebc53b70d79d8f778c9cdde05c94af", result = "K70U-F46cp/boot.lab.bin. xid 12871, five staged apps, unchanged migration preferences and trigger still present."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12555 --staged-apps --migration-state --validate-plists", revision = "fdd18b5332ed9384ec6cd05b19100b74a9115b7e", result = "K70U-F46co/boot.lab.bin. xid 12715 and five intact staged apps, migration trigger remained."},

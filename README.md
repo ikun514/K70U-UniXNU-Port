@@ -12,7 +12,7 @@
 
 **[F46cj 同步与应用暂存](docs/rothko-lab.md#f46cj-运行中同步与五个原版应用)**　G720 首次运行中同步通过，随后执行 AIR 图块。363 条 GPU 和显示事件与 USB 一致。真机上滑进入桌面，记录到 117 份触摸报告。计算器、通讯录、文件、日历、时钟已写入 Data 并校验主程序，仍在等待系统安装。桌面由 CPU 合成，另有一帧白底短线待查。
 
-[双系统容量核对](docs/linux-build.md#k70u-双系统与-256-gib-data-容量核对)　Android A 与定时实验 B 共存。现用 Data 2 GiB，256 GiB 已通过容量估算和模拟块设备边界测试，未改分区。
+[双系统与 256 GiB 进展](docs/linux-build.md#f46cr-后的等容量-f2fs-往返测试)　Android A 与定时实验 B 共存。等容量临时文件已完成缩容、扩回和内容比对。真机 4 KiB 扇区与加密卷恢复仍待验证，未改分区，当前 iOS Data 为 2 GiB。
 
 [构建与验收](docs/linux-build.md#f46ci-同一-cs0-的两次提交) · [实验记录](docs/rothko-lab.md) · [设备配置](board.toml) · [适配记录](porting.toml)
 
