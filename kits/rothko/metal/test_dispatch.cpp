@@ -41,7 +41,18 @@ static void commandTests(const Arena &arena, uint8_t *cpu, const uint8_t *bg,
         input.version=2; assert(!q.enqueue(&input,sizeof(input))); input.version=1;
         input.width=33; assert(!q.enqueue(&input,sizeof(input))); input.width=32;
         input.foreground[0]=255; assert(!q.enqueue(&input,sizeof(input))); input.foreground[0]=0;
-        assert(q.enqueue(&input,sizeof(input)) && !q.enqueue(&input,sizeof(input)));
+        unsigned bytes=4;
+        assert(!q.method(RothkoOverSubmit,&input,sizeof(input),&output,bytes) && !bytes);
+        assert(!q.method(999,&input,sizeof(input),nullptr,bytes));
+        assert(q.method(RothkoOverSubmit,&input,sizeof(input),nullptr,bytes) && !bytes);
+        assert(!q.method(RothkoOverSubmit,&input,sizeof(input),nullptr,bytes));
+        auto status=[&]() {
+            uint32_t code=~0u;
+            unsigned n=sizeof(code);
+            assert(q.method(RothkoOverStatus,nullptr,0,&code,n) && n==sizeof(code));
+            return code;
+        };
+        assert(status()==RothkoOverPending);
         memset(&input,0,sizeof(input));
         assert(!q.take(&output,sizeof(output)));
         if (scenario==1) {
@@ -78,12 +89,19 @@ static void commandTests(const Arena &arena, uint8_t *cpu, const uint8_t *bg,
         assert(q.complete(scenario!=10)==(scenario==0));
         assert(!q.complete(true));
         if (scenario) {
-            assert(!q.take(&output,sizeof(output)) && !output.tag);
+            assert(status()==RothkoOverFailed);
+            bytes=sizeof(output);
+            assert(!q.method(RothkoOverTake,nullptr,0,&output,bytes) && !bytes && !output.tag);
             assert(q.state()==((scenario==2 || scenario==11) ? Q::closed : Q::failed));
             continue;
         }
         assert(!q.take(nullptr,sizeof(output)) && !q.take(&output,sizeof(output)-1));
-        assert(q.take(&output,sizeof(output)) && !q.take(&output,sizeof(output)));
+        assert(status()==RothkoOverReady);
+        bytes=sizeof(output);
+        assert(!q.method(RothkoOverTake,&input,sizeof(input),&output,bytes) && !bytes);
+        bytes=sizeof(output);
+        assert(q.method(RothkoOverTake,nullptr,0,&output,bytes) && bytes==sizeof(output));
+        assert(!q.method(RothkoOverTake,nullptr,0,&output,bytes) && !bytes);
         assert(output.tag==73 && output.version==1 && output.width==32 && output.height==12);
         for (unsigned y=0; y<12; ++y)
             assert(!memcmp(output.pixels+y*32,reference[y]+1,128));

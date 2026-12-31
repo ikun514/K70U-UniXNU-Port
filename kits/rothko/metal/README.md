@@ -143,6 +143,22 @@ completion counters, termination, guard, source and destination faults,
 and missing quiescence. This is host-side coverage. F46cu predates this
 interface. No user-provided shader, address, mapping or queue is accepted.
 
+Build the arm64 iOS client with the same minimal development SDK and tools
+as the icon diagnostic.
+
+~~~sh
+python kits/rothko/metal/build_icon.py --program over --zig "$zig" --lld "$lld" --sdk "$sdk" --output /tmp/rothko-over
+~~~
+
+The client uses the [IOKitLib structured method interface](https://github.com/apple-oss-distributions/IOKitUser/blob/main/IOKitLib.h)
+and only matches RothkoOverService. Submit has one 3088-byte input, status
+returns one 32-bit word, and take returns the 1552-byte result. There are
+no scalar arguments. The service must reject descriptors and asynchronous
+calls before handing an inline buffer to OverCommand. A client timeout
+closes the connection. The polling limit is 1200 iterations with a 10 ms
+sleep while pending. Exit 3 indicates no matching service. This build does
+not install a service, grant privileges or include a client in a boot image.
+
 ## Isolate bitmap creation for Preferences
 
 F46cq reached the resize branch in _IconServices_SwiftUI, then trapped

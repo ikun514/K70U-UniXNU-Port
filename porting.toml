@@ -1227,6 +1227,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "The diagnostic sends synthetic premultiplied pixels to RothkoOverService only. It never matches the CPU display service and has no display buffer access.",
   "The standalone 32x12 BGRA8 command is independent of the display stream. The output excludes guards and the foreground. It has no scanout side effects.",
   "F46ct second boot measured 44.768 ms median over the first 47 submit intervals and 25.712 ms median CPU copy. Not a sustained interactive workload.",
   "F46ct first boot had a 32420 us wait on a late frame with no eligible worker. Now reject first crops outside the worker binding window before copying or waiting.",
@@ -1613,6 +1614,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "A separate arm64 iOS IOKit client builds and passes Mach-O and signature structure checks (50272 bytes). Submit/status/take use matching bounded inline messages in the host model. No device client completion yet.",
   "OverCommand accepts an owned inline pair of premultiplied planes and returns only a verified destination. Host replay exercised actual CSF command preparation and verification with 384 independent LLVM reference pixels and eleven negative scenarios. F46cu predates it.",
   "The first F46ct boot reached a late lock screen without GPU binding. The second validated three nonempty blends. Compare the batched readback against these GWORK values before scaling up.",
   "The stream worker and first-swap producer share the same 60 to 140 second admission clock. An accepted job can finish its remaining swaps even after admission closes. Blend and over models pass at both boundaries.",

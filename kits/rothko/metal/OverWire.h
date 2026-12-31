@@ -4,6 +4,9 @@
 
 // Shared by an arm64 client and the worker. Fixed little-endian BGRA8,
 // tightly packed premultiplied rows. No pointers, padding or GPU addresses.
+#define ROTHKO_OVER_SERVICE "RothkoOverService"
+enum { RothkoOverSubmit = 0, RothkoOverStatus = 1, RothkoOverTake = 2 };
+enum { RothkoOverPending = 0, RothkoOverReady = 1, RothkoOverFailed = 2 };
 enum { RothkoOverVersion = 1, RothkoOverWidth = 32, RothkoOverHeight = 12,
        RothkoOverPixels = RothkoOverWidth * RothkoOverHeight };
 

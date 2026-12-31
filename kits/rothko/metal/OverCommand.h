@@ -24,6 +24,28 @@ public:
     State state() const {
         return State(__atomic_load_n(&phase, __ATOMIC_ACQUIRE));
     }
+    // Call only after rejecting scalars, descriptors, async references and
+    // oversized transport lengths. All storage is inline and kernel-owned.
+    bool method(unsigned selector, const void *input, unsigned inputBytes,
+                void *output, unsigned &outputBytes) {
+        const unsigned capacity=outputBytes;
+        outputBytes=0;
+        if (selector==RothkoOverSubmit)
+            return !capacity && enqueue(input,inputBytes);
+        if (inputBytes || !output) return false;
+        if (selector==RothkoOverStatus && capacity==sizeof(uint32_t)) {
+            const State stage=state();
+            const uint32_t result=stage==ready ? RothkoOverReady :
+                (stage==queued || stage==running) ? RothkoOverPending : RothkoOverFailed;
+            __builtin_memcpy(output,&result,sizeof(result));
+            outputBytes=sizeof(result);
+            return true;
+        }
+        if (selector!=RothkoOverTake || !take(output,capacity)) return false;
+        outputBytes=sizeof(RothkoOverOutput);
+        return true;
+    }
+
     // Input is an immutable transport-owned snapshot, never a user address.
     bool enqueue(const void *input, unsigned bytes) {
         if (!input || bytes != sizeof(RothkoOverInput) || !move(empty,copying)) return false;
