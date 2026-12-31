@@ -8,6 +8,91 @@
 #include <cstdio>
 using namespace RothkoCsf;
 
+#if defined(ROTHKO_LAB_GPU_OVER)
+#include "OverCommand.h"
+static void commandTests(const Arena &arena, uint8_t *cpu, const uint8_t *bg,
+                         const uint8_t *fg, const uint64_t (&reference)[24][18]) {
+    using Q = OverCommand;
+    using C = Compute;
+    struct Memory {
+        uint8_t *bytes;
+        uint64_t read64(unsigned off) {
+            uint64_t value;
+            __builtin_memcpy(&value,bytes+off,sizeof(value));
+            return value;
+        }
+        void put(unsigned off, uint64_t value) {
+            __builtin_memcpy(bytes+off,&value,sizeof(value));
+        }
+    } bus{cpu};
+    for (unsigned scenario=0;scenario<12;++scenario) {
+        Q q{};
+        RothkoOverInput input{};
+        RothkoOverOutput output{};
+        input.version=1; input.width=32; input.height=12;
+        for (unsigned y=0; y<12; ++y) {
+            memcpy(input.background+y*32,bg+y*148,128);
+            memcpy(input.foreground+y*32,fg+y*132,128);
+        }
+        assert(!q.claim() && !q.enqueue(&input,sizeof(input))); // missing tag
+        input.tag=73;
+        assert(!q.enqueue(nullptr,sizeof(input)));
+        assert(!q.enqueue(&input,sizeof(input)-1) && !q.enqueue(&input,sizeof(input)+1));
+        input.version=2; assert(!q.enqueue(&input,sizeof(input))); input.version=1;
+        input.width=33; assert(!q.enqueue(&input,sizeof(input))); input.width=32;
+        input.foreground[0]=255; assert(!q.enqueue(&input,sizeof(input))); input.foreground[0]=0;
+        assert(q.enqueue(&input,sizeof(input)) && !q.enqueue(&input,sizeof(input)));
+        memset(&input,0,sizeof(input));
+        assert(!q.take(&output,sizeof(output)));
+        if (scenario==1) {
+            q.close(); q.close();
+            assert(!q.claim() && q.state()==Q::closed);
+            continue;
+        }
+        auto *w=q.claim();
+        assert(w && !q.claim() && q.state()==Q::running);
+        auto &job=w->job;
+        memset(cpu,0,arena.bytes());
+        assert(job.prepare(arena,cpu,true));
+        if (scenario==2) q.close();
+        for (unsigned y=0; y<24; ++y) {
+            auto *row=cpu+job.resultOff+C::offset(y,0);
+            assert(!memcmp(row,y<12 ? bg+y*148 : fg+(y-12)*132,128));
+            if (y<12) memcpy(row,reference[y]+1,128);
+        }
+        auto &s=w->submit;
+        s.phase=Submit::extracted;
+        s.extract=job.end()-(scenario==3 ? 8 : 0);
+        s.terminated=scenario!=4;
+        s.firstExtract=C::basicBytes;
+        s.fencePolls=1; s.fenceSync=1; s.published=C::imageBytes;
+        bus.put(job.resultOff+0x140,C::firstExpected);
+        bus.put(job.resultOff+0x148,scenario==5 ? 0 : 1);
+        bus.put(job.resultOff+0x100,C::expected);
+        bus.put(job.resultOff+0x108,scenario==6 ? 2 : 1);
+        if (scenario==7) cpu[job.resultOff+C::offset(23,16)]^=1;
+        if (scenario==8) cpu[job.resultOff+C::offset(11,15)]^=1;
+        if (scenario==9) cpu[job.resultOff+C::offset(12,0)]^=1;
+        s.verify(bus,job);
+        if (scenario==11) q.close();
+        assert(q.complete(scenario!=10)==(scenario==0));
+        assert(!q.complete(true));
+        if (scenario) {
+            assert(!q.take(&output,sizeof(output)) && !output.tag);
+            assert(q.state()==((scenario==2 || scenario==11) ? Q::closed : Q::failed));
+            continue;
+        }
+        assert(!q.take(nullptr,sizeof(output)) && !q.take(&output,sizeof(output)-1));
+        assert(q.take(&output,sizeof(output)) && !q.take(&output,sizeof(output)));
+        assert(output.tag==73 && output.version==1 && output.width==32 && output.height==12);
+        for (unsigned y=0; y<12; ++y)
+            assert(!memcmp(output.pixels+y*32,reference[y]+1,128));
+        assert(q.state()==Q::consumed);
+    }
+    puts("Command lifetime, eleven negative scenarios and 384 LLVM output pixels passed");
+}
+#endif
+
 int main(int argc, char **argv) {
 #if defined(ROTHKO_LAB_GPU_OVER)
     constexpr unsigned rows = 12, binaryBytes = 896;
@@ -119,5 +204,8 @@ int main(int argc, char **argv) {
     altered[binaryBytes/8-1]^=1;
     assert(out.lower(hw,d,altered,sizeof(altered))==E::program);
     for (auto w: out.words) assert(!w);
+#if defined(ROTHKO_LAB_GPU_OVER)
+    commandTests(arena,cpu,bg+1,fg+1,expected);
+#endif
     puts("NativeMaliMetal grid and binding match all seven reviewed G720 CS words");
 }

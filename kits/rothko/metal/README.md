@@ -108,7 +108,7 @@ for all four channels. Dispatch two by three groups of 8 by 4 threads.
 The host executes extra threads and checks the full buffer including the
 unchanged foreground. It also checks each possible byte and alpha pair
 against scalar division. The bitcode is input for the host compiler only.
-The device still uses the reviewed gradient blend and its own grid.
+F46ct uses the two-plane program for three kernel-selected lock screen crops.
 
 For the host dispatch test, rebuild the staged frontend with the updated
 check_air.cpp. The 896-byte program uses 32 registers, the same three
@@ -125,6 +125,23 @@ zig c++ -std=c++20 -Wall -Wextra -Werror -UNDEBUG -DROTHKO_LAB_GPU_OVER=1 \
   -o /tmp/rothko-over
 /tmp/rothko-over over.bgra
 ~~~
+
+## Standalone offscreen command
+
+The over variant of test_dispatch also runs OverCommand.h against the same
+LLVM reference. Each command owns a Compute and Submit pair. Enqueue takes
+an inline copy of two premultiplied 32 by 12 BGRA8 planes. Only a worker can
+claim a job. It must hold a reference until execution stops and the GPU
+allocation can be retired safely. Close revokes undelivered results without
+allowing arena reuse. A successful read consumes the result once. The
+1552-byte response contains a header and the destination plane only.
+
+The test runs the real arena and command builder, models the device writes
+with the LLVM reference, then runs Submit::verify and checks the output.
+It covers malformed inputs, duplicate consumers, cancellation, inconsistent
+completion counters, termination, guard, source and destination faults,
+and missing quiescence. This is host-side coverage. F46cu predates this
+interface. No user-provided shader, address, mapping or queue is accepted.
 
 ## Isolate bitmap creation for Preferences
 
