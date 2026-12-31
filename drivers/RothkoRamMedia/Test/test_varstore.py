@@ -129,6 +129,28 @@ class CheckpointTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "icon state"):
                 vs.icon_entries(SimpleNamespace(size=len(data), contents=lambda: data))
 
+    def test_paired_launchservices(self):
+        user = "com.apple.LaunchServices-private"
+        system = "SystemDataOnly-" + user
+        paths = {"/mobile/Library/Caches": (1, 4)}
+        entries = [(user, 2, 8), (system, 3, 8)]
+        def file(blob):
+            return SimpleNamespace(mode=0o100660, size=len(blob), contents=lambda: blob)
+        files = {2: file(b"/Applications/Preferences.app"), 3: file(b"/Applications/Calculator.app")}
+        vol = SimpleNamespace(lookup=paths.get, inode=files.get, dir_entries=lambda _: entries)
+        report = vs.migration_state(vol, True)
+        self.assertEqual(report["app_path_hits"]["Calculator"], 0)
+        self.assertEqual(report["system_path_hits"]["Calculator"], 1)
+        self.assertNotIn("private", repr(report))
+        for extra in ([(system, 2, 8)], [(system+"other", 3, 8)], [(system, 3, 8)]*2):
+            entries[1:] = extra
+            with self.assertRaisesRegex(ValueError, "SystemDataOnly"):
+                vs.migration_state(vol, True)
+        entries[1:] = [(system, 3, 8)]
+        files[3].size += 1
+        with self.assertRaisesRegex(ValueError, "short LaunchServices"):
+            vs.migration_state(vol, True)
+
     def test_migration_records(self):
         paths = {
             "/db/.rothko-24B156-migration-v1.plist": (1, 8),

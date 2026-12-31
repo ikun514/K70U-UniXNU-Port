@@ -214,6 +214,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The separate SystemDataOnly measurement is host-side only. The one-shot experiment retains the original user cache.",
   "The read-only icon checker inspects selected identifiers in pages, folders and the dock. Unsupported layouts are explicitly unverified.",
   "The retained-cache comparison uses the host APFS reader without changing the boot payload.",
   "APPLS reports cache move or skip before RAMVAR after the APPLIVE view check.",
@@ -786,6 +787,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Compare SystemDataOnly and user LaunchServices caches only for a unique same-directory pair with matching suffixes and distinct inodes. Never merge retained, user and system hits.",
   "LabLog publishes the worker time origin for the GPU display stream without changing GPUEB release timing.",
   "Read the two SpringBoard icon property lists separately from each LaunchServices cache on the same reopened Data transaction.",
   "A single APFS transaction can compare retained and active LaunchServices caches. Reject inode aliases and short reads before reporting byte equality and separate path counts.",
@@ -1825,6 +1827,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Use --app-paths after a second boot to check persistence against the paired system cache and SpringBoard layout.",
   "check_varstore --app-paths now reports saved and desired icon records separately, without including the lists in any image.",
   "After an app view rebuild, use check_varstore --app-paths to check that the live cache is a distinct file.",
   "Only the app view accepts --lab-ls-rebuild. Keep migration and staged copies mutually exclusive with this mode.",
@@ -2193,6 +2196,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Eleven varstore tests pass, including duplicate, mismatched, aliased and short SystemDataOnly caches.",
   "Ten synthetic varstore tests pass, including XML and binary SpringBoard entries. An icon state record cannot prove visibility or execution.",
   "Never merge saved and active app path hits. The synthetic read-only verifier covers a path present only in the retained cache.",
   "Check APPLS and the retained copy separately from active LaunchServices paths. A move alone provides no registration evidence.",

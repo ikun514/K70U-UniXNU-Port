@@ -286,19 +286,35 @@ def migration_state(volume, app_paths=False):
         for name, _, kind in entries(lib + "/MobileInstallation"):
             if kind == 8 and name in leaves:
                 result[name] += 1
-    stores = [oid for lib in ["/mobile/Library", *libraries("/mobile/Containers/Data/InternalDaemon")]
-              for name, oid, kind in entries(lib + "/Caches")
-              if kind == 8 and name.startswith("com.apple.LaunchServices-")]
+    stores, system_stores = [], []
+    prefix = "com.apple.LaunchServices-"
+    for lib in ["/mobile/Library", *libraries("/mobile/Containers/Data/InternalDaemon")]:
+        for name, oid, kind in entries(lib + "/Caches"):
+            if kind != 8:
+                continue
+            if name.startswith(prefix):
+                stores.append((lib, name, oid))
+            elif name.startswith("SystemDataOnly-" + prefix):
+                system_stores.append((lib, name.removeprefix("SystemDataOnly-"), oid))
     result["ls_caches"] = len(stores)
+    result["ls_system_caches"] = len(system_stores)
     if app_paths:
         if len(stores) != 1:
-            raise ValueError("expected exactly one LaunchServices cache")
-        node = volume.inode(stores[0])
-        if not stat.S_ISREG(node.mode) or not 0 < node.size <= 32 << 20:
-            raise ValueError("unexpected LaunchServices cache")
-        data = node.contents()
-        if len(data) != node.size:
-            raise ValueError("short LaunchServices cache read")
+            raise ValueError("expected exactly one user LaunchServices cache")
+        lib, leaf, active = stores[0]
+        if saved_store == active:
+            raise ValueError("active and retained caches share an inode")
+
+        def read_cache(oid):
+            node = volume.inode(oid)
+            if not stat.S_ISREG(node.mode) or not 0 < node.size <= 32 << 20:
+                raise ValueError("unexpected LaunchServices cache")
+            data = node.contents()
+            if len(data) != node.size:
+                raise ValueError("short LaunchServices cache read")
+            return data
+
+        data = read_cache(active)
         # Names and bundle identifiers can exist before registration. Report
         # only known path tokens, never unrelated strings from the database.
         def hits(blob):
@@ -307,9 +323,16 @@ def migration_state(volume, app_paths=False):
 
         result["app_path_hits"] = hits(data)
         result["ls_bytes"] = len(data)
+        if system_stores:
+            if len(system_stores) != 1 or system_stores[0][:2] != (lib, leaf):
+                raise ValueError("unpaired SystemDataOnly cache")
+            system = system_stores[0][2]
+            if system in (active, saved_store):
+                raise ValueError("SystemDataOnly cache shares an inode")
+            blob = read_cache(system)
+            result["ls_system_bytes"] = len(blob)
+            result["system_path_hits"] = hits(blob)
         if saved_store is not None:
-            if saved_store == stores[0]:
-                raise ValueError("active and retained caches share an inode")
             old = volume.inode(saved_store).contents()
             if len(old) != 10108928:
                 raise ValueError("short retained cache read")
