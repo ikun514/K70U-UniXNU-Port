@@ -281,6 +281,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "APPVIEW") || same(kind, "APPLIVE")) {
         static unsigned appView;
         if (next(appView) > 2) return 0;
+    } else if (same(kind, "APPLS")) {
+        static unsigned appLs;
+        if (next(appLs)>1) return 0;
     } else if (same(kind, "APPLOOK")) {
         static unsigned lookups[16];
         if (!a || a > 16 || next(lookups[a-1]) > 6) return 0;

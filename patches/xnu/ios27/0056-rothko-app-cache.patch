@@ -1,0 +1,182 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9698,7 +9698,152 @@
+ 	rothkoTrace35("APPVIEW", (unsigned)stage, (unsigned)rc, 0);
+ }
+ 
+-static void
++/* One owner-only launch database rebuild on the reopened 24B156 Data
++ * volume. No user supplied path, no deletion and no replacement. */
++static bool
++rothko_ls_name(const char *name, bool container)
++{
++	size_t len = strlen(name);
++	if (container && len != 36) return false;
++	if (!container && (len != 44 || strncmp(name, "com.apple.LaunchServices-", 25) ||
++	    strncmp(name + 33, "-v", 2) || name[35] < '0' || name[35] > '9' ||
++	    strcmp(name + 36, ".csstore"))) return false;
++	for (unsigned i = container ? 0 : 25; i < (container ? 36u : 33u); ++i) {
++		char c = name[i];
++		if (container && (i == 8 || i == 13 || i == 18 || i == 23)) {
++			if (c != '-') return false;
++		} else if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
++		    (c >= 'A' && c <= 'F'))) return false;
++	}
++	return true;
++}
++
++static int
++rothko_ls_node(const char *path, mount_t mp, enum vtype type, vnode_t *out)
++{
++	vnode_t vp = NULLVP;
++	int rc = vnode_lookup(path, VNODE_LOOKUP_NOFOLLOW, &vp, vfs_context_current());
++	if (rc) return rc;
++	if (vnode_mount(vp) != mp || vnode_vtype(vp) != type) rc = EXDEV;
++	if (rc || !out) vnode_put(vp);
++	else *out = vp;
++	return rc;
++}
++
++static int
++rothko_ls_list(const char *path, mount_t mp, bool containers, char (*names)[48],
++    unsigned limit, unsigned *count)
++{
++	vnode_t vp = NULLVP;
++	vfs_context_t ctx = vfs_context_current();
++	int rc = rothko_ls_node(path, mp, VDIR, &vp);
++	*count = 0;
++	if (rc) return rc;
++	rc = VNOP_OPEN(vp, FREAD, ctx);
++	if (rc) {
++		vnode_put(vp);
++		return rc;
++	}
++	uint8_t *buf = kalloc_data(8192, Z_WAITOK);
++	if (!buf) rc = ENOMEM;
++	off_t offset = 0;
++	int eof = 0;
++	for (unsigned batch = 0; !rc && !eof; ++batch) {
++		if (batch == 64) { rc = E2BIG; break; }
++		uio_t uio = uio_create(1, offset, UIO_SYSSPACE, UIO_READ);
++		if (!uio) { rc = ENOMEM; break; }
++		int entries = 0;
++		rc = uio_addiov(uio, CAST_USER_ADDR_T(buf), 8192);
++		if (!rc) rc = vnode_readdir64(vp, uio, VNODE_READDIR_EXTENDED, &eof, &entries, ctx);
++		unsigned n = 8192u - (unsigned)uio_resid(uio);
++		offset = uio_offset(uio);
++		uio_free(uio);
++		if (rc) break;
++		if (n > 8192 || (!n && !eof)) { rc = EIO; break; }
++		for (unsigned at = 0; at < n;) {
++			const unsigned head = offsetof(struct direntry, d_name);
++			if (n - at <= head || (at & 3)) { rc = EINVAL; break; }
++			const struct direntry *entry = (const struct direntry *)(buf + at);
++			unsigned len = entry->d_reclen;
++			if (len > n - at || len <= head ||
++			    strnlen(entry->d_name, len - head) >= len - head) { rc = EINVAL; break; }
++			at += len;
++			if (!entry->d_ino || !rothko_ls_name(entry->d_name, containers)) continue;
++			if (*count >= limit) { rc = EEXIST; break; }
++			strlcpy(names[(*count)++], entry->d_name, 48);
++		}
++	}
++	if (buf) kfree_data(buf, 8192);
++	VNOP_CLOSE(vp, FREAD, ctx);
++	vnode_put(vp);
++	return rc;
++}
++
++static int
++rothko_ls_rebuild(proc_t p, user_addr_t scratch, mount_t mp, unsigned *phase)
++{
++	static const char saved[] = "/private/var/db/.rothko-24B156-ls-v1";
++	static const char base[] = "/private/var/mobile/Containers/Data/InternalDaemon";
++	static const char *const parents[] = {"/private/var/db", "/private/var/mobile",
++	    "/private/var/mobile/Containers", "/private/var/mobile/Containers/Data"};
++	*phase = 1;
++	for (unsigned i = 0; i < sizeof(parents) / sizeof(parents[0]); ++i) {
++		int e = rothko_ls_node(parents[i], mp, VDIR, NULL);
++		if (e) return e;
++	}
++	int rc = rothko_ls_node(saved, mp, VREG, NULL);
++	if (!rc) { *phase = 3; return 0; }
++	if (rc != ENOENT) return rc;
++	*phase = 4;
++	char (*ids)[48] = kalloc_data(64 * 48, Z_WAITOK);
++	if (!ids) return ENOMEM;
++	unsigned n = 0;
++	rc = rothko_ls_list(base, mp, true, ids, 64, &n);
++	char source[192] = {};
++	for (unsigned i = 0; !rc && i < n; ++i) {
++		char dir[160], leaf[1][48];
++		snprintf(dir, sizeof(dir), "%s/%s", base, ids[i]);
++		rc = rothko_ls_node(dir, mp, VDIR, NULL);
++		if (rc) break;
++		strlcat(dir, "/Library", sizeof(dir));
++		rc = rothko_ls_node(dir, mp, VDIR, NULL);
++		if (rc == ENOENT) { rc = 0; continue; }
++		if (rc) break;
++		strlcat(dir, "/Caches", sizeof(dir));
++		unsigned found = 0;
++		rc = rothko_ls_list(dir, mp, false, leaf, 1, &found);
++		if (rc == ENOENT) { rc = 0; continue; }
++		if (rc || !found) continue;
++		if (source[0]) { rc = EEXIST; break; }
++		snprintf(source, sizeof(source), "%s/%s", dir, leaf[0]);
++	}
++	kfree_data(ids, 64 * 48);
++	if (rc || !source[0]) return rc ?: ENOENT;
++	*phase = 5;
++	vnode_t vp = NULLVP;
++	rc = rothko_ls_node(source, mp, VREG, &vp);
++	if (rc) return rc;
++	struct vnode_attr va;
++	VATTR_INIT(&va);
++	VATTR_WANTED(&va, va_uid);
++	VATTR_WANTED(&va, va_gid);
++	VATTR_WANTED(&va, va_mode);
++	VATTR_WANTED(&va, va_nlink);
++	VATTR_WANTED(&va, va_data_size);
++	rc = vnode_getattr(vp, &va, vfs_context_current());
++	vnode_put(vp);
++	if (rc) return rc;
++	if (!VATTR_IS_SUPPORTED(&va, va_uid) || !VATTR_IS_SUPPORTED(&va, va_gid) ||
++	    !VATTR_IS_SUPPORTED(&va, va_mode) || !VATTR_IS_SUPPORTED(&va, va_nlink) ||
++	    !VATTR_IS_SUPPORTED(&va, va_data_size) || va.va_uid != 501 || va.va_gid != 501 ||
++	    (va.va_mode & 07777) != 0660 || va.va_nlink != 1 || va.va_data_size != 10108928) return EINVAL;
++	*phase = 6;
++	rc = rothko_app_move(p, scratch, source, saved);
++	if (!rc) *phase = 2;
++	return rc;
++}
++
++static bool
+ rothko_app_view_check(void)
+ {
+ 	extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
+@@ -9719,6 +9864,7 @@
+ 		else if (!error) error = (unsigned)rc;
+ 	}
+ 	rothkoTrace35("APPLIVE", mask, error, 0);
++	return mask == 127 && !error;
+ }
+ #endif
+ 
+@@ -9842,7 +9988,15 @@
+ #if defined(ROTHKO_SSH_ADDON)
+ 	if (!err) rothko_usb_service(p, scratch, mp);
+ #if defined(ROTHKO_APP_SEED)
+-	if (!err && app_view) rothko_app_view_check();
++	if (!err && app_view) {
++		bool valid = rothko_app_view_check();
++		int rebuild = 0;
++		if (PE_parse_boot_argn("rothko-ls", &rebuild, sizeof(rebuild)) && rebuild == 1) {
++			unsigned phase = 0;
++			int result_ls = valid ? rothko_ls_rebuild(p, scratch, mp, &phase) : EINVAL;
++			rothkoTrace35("APPLS", phase, (unsigned)result_ls, 0);
++		}
++	}
+ 	int selected = 0;
+ 	if (!err && !app_view && PE_parse_boot_argn("rothko-apps", &selected, sizeof(selected)) && selected == 1) {
+ 		unsigned step = 0;

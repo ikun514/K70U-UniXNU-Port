@@ -255,6 +255,8 @@ def main():
     cli.add_argument("--lab-ssh", type=Path, help="same owner addon used for the USB SSH kernel")
     cli.add_argument("--lab-staged-apps", action="store_true",
                      help="stage the five selected 24B156 system apps on persistent lab Data")
+    cli.add_argument("--lab-ls-rebuild", action="store_true",
+                     help="retain the existing lab LaunchServices cache and request one rebuild")
     cli.add_argument("--lab-app-view", action="store_true",
                      help="mount the original read-only staged OS apps over /Applications")
     cli.add_argument("--lab-app-migration", action="store_true",
@@ -470,6 +472,10 @@ def main():
         require(all(s in kernel for s in (b"rothko-view\0", b"APPVIEW\0", b"APPLIVE\0")),
                 "missing the 24B156 read-only app view or probes")
         smp += " rothko-view=1"
+    if args.lab_ls_rebuild:
+        require(args.lab_app_view and b"rothko-ls\0" in kernel and b"APPLS\0" in kernel,
+                "cache rebuild requires the read-only OS app view and matching kernel")
+        smp += " rothko-ls=1"
     if args.lab_staged_apps:
         require(tag == "F44" and cores == 8 and args.ram_var and args.lab_ssh and
                 args.lab_dram_12g and args.window_mib == 7744, "staging requires the 7744 MiB owner lab profile")

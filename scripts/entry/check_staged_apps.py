@@ -37,7 +37,7 @@ def service_events(rows):
             yield f"{row} service={active[pid]}"
 
 
-def check(raw, migration=False, services=False, view=False):
+def check(raw, migration=False, services=False, view=False, rebuild=False):
     if len(boot_trace.START.findall(raw)) != 1:
         raise ValueError("expected one boot")
     rows = list(boot_trace.decode(raw))
@@ -50,11 +50,16 @@ def check(raw, migration=False, services=False, view=False):
         if row.startswith(("NOSPACE ", "VRERR ", "BIOERR ", "VMERR ", "VARSTORE VFL=")) or (
                 row.startswith("UFSERR ") and " volume=unknown block=0x1 stage=5 error=0x60102" not in row):
             raise ValueError("storage error during app trial: " + row)
+    has_ls = any(r.startswith("APPLS ") for r in rows)
+    if (rebuild and not has_ls) or (has_ls and not view):
+        raise ValueError("expected an app-view cache rebuild decision")
     if view and migration:
         raise ValueError("the OS app view and Data migration are exclusive")
     tags = ("RAMDIR2", "VARMNT", "APPSEED", "APPFILES", "RAMVAR")
     if view:
         tags = ("RAMDIR2", "APPVIEW", "VARMNT", "APPLIVE", "RAMVAR")
+    if has_ls:
+        tags = tags[:-1] + ("APPLS", "RAMVAR")
     if migration:
         tags = tags[:-1] + ("APPMIG", "RAMVAR")
     forbidden = ("APPSEED", "APPFILES", "APPMIG") if view else ("APPVIEW", "APPLIVE")
@@ -78,6 +83,14 @@ def check(raw, migration=False, services=False, view=False):
         else:
             raise ValueError("migration request failed: " + result)
     if view:
+        if has_ls:
+            result = events.pop(-2)
+            if result == "APPLS phase=2 error=0 reserved=0":
+                action = ", original LaunchServices cache retained" + action
+            elif result == "APPLS phase=3 error=0 reserved=0":
+                action = ", previous cache backup present, skipped" + action
+            else:
+                raise ValueError("cache rebuild precondition or rename failed: " + result)
         layout, bind, mount, live, ready = events
     else:
         layout, mount, seed, files, ready = events
@@ -101,9 +114,10 @@ if __name__ == "__main__":
     parser.add_argument("--migration", action="store_true", help="also require a one-shot migration decision")
     parser.add_argument("--services", action="store_true", help="show image activation, traps and observed exits with a SpringBoard control")
     parser.add_argument("--view", action="store_true", help="require the OS app view across Data mount")
+    parser.add_argument("--rebuild", action="store_true", help="also require the cache rebuild decision")
     args = parser.parse_args()
     try:
-        print(check(args.pmsg.read_bytes(), args.migration, args.services, args.view))
+        print(check(args.pmsg.read_bytes(), args.migration, args.services, args.view, args.rebuild))
         print("Installation, registration, launch and interaction require separate evidence.")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

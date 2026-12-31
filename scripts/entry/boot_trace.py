@@ -217,6 +217,7 @@ FIELDS = {
     "VARVOL": "attempt observed matches", "VARMNT": "error flags reserved",
     "APPSEED": "stage error bytes", "APPFILES": "dirs files failed",
     "APPVIEW": "stage error reserved", "APPLIVE": "mask error reserved",
+    "APPLS": "phase error reserved",
     "APPLOOK": "path pid result",
     "APPMIG": "phase error rollback", "APPEXEC": "service error pid",
     "VARPATH": "mountpoint device store", "VMABI": "user_bits kernel_bits tg0",

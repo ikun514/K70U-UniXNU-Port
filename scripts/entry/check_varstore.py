@@ -197,6 +197,7 @@ def migration_state(volume, app_paths=False):
     result = {}
     preferences = {}
     for key, path in (
+        ("ls_saved", "/db/.rothko-24B156-ls-v1"),
         ("saved", "/db/.rothko-24B156-migration-v1.plist"),
         ("current", "/mobile/Library/Preferences/com.apple.migration.plist"),
         ("trigger", "/datamigrator/migrate"),
@@ -210,6 +211,8 @@ def migration_state(volume, app_paths=False):
         node = volume.inode(item[0])
         if item[1] != 8 or not stat.S_ISREG(node.mode):
             raise ValueError(f"invalid migration file type for {key}")
+        if key == "ls_saved" and node.size != 10108928:
+            raise ValueError("unexpected size of retained LaunchServices cache")
         if key == "trigger" and node.size:
             raise ValueError("expected an empty migration trigger")
         if key in ("saved", "current"):

@@ -17,6 +17,19 @@ def capture(events, mode=2, flags=24, before=()):
 
 
 class Staging(unittest.TestCase):
+    def test_ls_rebuild(self):
+        bind = [("APPVIEW", 5, 0, 0)]
+        live = ("APPLIVE", 127, 0, 0)
+        move = ("APPLS", 2, 0, 0)
+        old = ("APPLS", 3, 0, 0)
+        self.assertIn("retained", check(capture([live, move], before=bind), view=True, rebuild=True))
+        self.assertIn("skipped", check(capture([live, old], before=bind), view=True))
+        for events in ([live], [move, live], [live, move, old], [live, ("APPLS", 5, 22, 0)]):
+            with self.assertRaises(ValueError):
+                check(capture(events, before=bind), view=True, rebuild=True)
+        with self.assertRaises(ValueError):
+            check(capture(REUSED+[move]))
+
     def test_view(self):
         bind = ("APPVIEW", 5, 0, 0)
         live = ("APPLIVE", 127, 0, 0)

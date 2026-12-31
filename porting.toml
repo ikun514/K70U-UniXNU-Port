@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Patch 0056 gates a one-shot LaunchServices cache move on a verified full application view and explicit rothko-ls=1.",
   "The Linux CLI and ram_var helper share the six supported RAM capacities through 2048 MiB. A 256 GiB sparse APFS file test does not authorize a 256 GiB runtime volume.",
   "0055 adds an opt-in original OS app view before Data covers /private/var. The resolver and series select the same patch. This path excludes both the Data copy and the migration trigger.",
   "--lab-gpu-over is an explicit three-swap surface stream option. Existing profiles retain their original geometry.",
@@ -213,6 +214,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "APPLS reports cache move or skip before RAMVAR after the APPLIVE view check.",
   "The host decoder recognizes ECM status 5 only for an incomplete GPU capture. No changes to the hardware control protocol or firmware image.",
   "The two application boot modes have separate admission checks for matching Preferences reports. Both require the same sealed F44 trace and SpringBoard control.",
   "The APFS seed validator reuses the existing host-side Data checksum implementation. Runtime media limits and firmware interfaces are unchanged.",
@@ -782,6 +784,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "At Data xid 13341 one eligible single-link 501:501 0660 csstore (10108928 bytes) exists across 21 daemon directories. Require an exclusive same-mount move and preserve the saved copy.",
   "Synthetic F44 writer replay matched POWER_OFF, ordering, numeric payload and CRC, then forced lock timeout and checked that the failed GPU event did not use the panic fallback.",
   "The shared bounded application trap quota is now 128. Four repeated 16-frame trap stacks and an earlier short stack survived the host replay. Synthetic full trace 342564 bytes, low log 41260 bytes.",
   "Require valid APFS Fletcher checksums and the exact APSB volume UUID field at offset 240. Confirmed both on the lab Data superblock at xid 13341. Temporary seed tests reject a valid checksum with UUID in another field.",
@@ -1808,6 +1811,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Only the app view accepts --lab-ls-rebuild. Keep migration and staged copies mutually exclusive with this mode.",
   "The owner USB reader handles the new terminal capture error. Earlier PMSG and GPU1 files remain readable.",
   "The Preferences fault analysis accepts app-view images with complete mount evidence and no migration request, as well as the previous Data migration images.",
   "Reject out-of-profile volatile capacities before invoking file creation or mkapfs. Large sparse seed_pages verification remains independent.",
@@ -2173,6 +2177,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Check APPLS and the retained copy separately from active LaunchServices paths. A move alone provides no registration evidence.",
   "The USB host no longer retries incomplete GPU captures as busy. Fall back to diagnosing the sealed persistent log independently.",
   "Four Preferences report tests pass, including the validated read-only app view and a rejected mixed-mode trace. The trap quota remains shared and bounded.",
   "Four test_stage cases pass on Windows, including corruption in either APFS header. The opt-in Linux mkapfs case was skipped for this change.",
