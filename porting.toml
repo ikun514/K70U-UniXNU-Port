@@ -207,6 +207,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Check matching GPU1 and pmsg with the same stream profile, including all three GSCAN events while references are held.",
   "Append GSTEP and GSTREAM IDs without changing existing GPU1 fields or returning source pixels.",
   "Candidate layout reserves two MiB before Data. The existing unixnu and flashinfo records, GPT header padding and zero tail are immutable in the offline comparison.",
   "Host-side SMP reporting now includes the recorded CPU vote boundaries when a timing requirement fails.",
@@ -1529,6 +1530,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "The stream verifier requires three complete ordered swaps before group termination, final count 3 and dual 768-pixel readbacks for each swap. F46cn one-shot still passes independently.",
   "The optional stream appends fixed 224-byte commands at 256-byte boundaries on CS0. EXTRACT 480/736/992, cumulative sync 1/2/3, cache flush, guard and full image checks are required before each publication. Device behavior pending.",
   "The live surface trial checks the independent worker completion on its original frame, with up to 32 one-millisecond sleeps and rejection at 32000 us elapsed. Host validated only, unsuitable for continuous acceleration.",
   "The optional --lab-gpu-surface path copies a nonuniform 32 by 24 opaque crop before GPU activation. A single worker loads the guarded result page before AS0 publication. Check every output with independent bytewise arithmetic and suppress GPIXEL. Host checks include mutation rejection and actual paired dispatch emulation. Device result pending.",
@@ -1727,6 +1729,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Use check_surface.py PMSG --stream --match-usb GPU1 to validate the optional live queue workload.",
   "The opt-in surface stream bundles CsfStream.h with the existing reviewed shader. No new firmware or GPU mappings.",
   "The capacity script accepts paired 13-block LU2 extracts for offline validation, without requiring a device connection.",
   "The CPU timing diagnostic uses existing VOTELVT fields and changes no kernel flags or image contents.",
@@ -2075,6 +2078,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Two surface and four offscreen tests passed, including removal of each individual stream record, counter reuse, invalid masks and stale results.",
   "Decode per-frame extract and sync counts, stream completion and failure stage. Windows Zig C++ passed the stream fault model and the original surface, queue and USB capture tests.",
   "Four capacity tests pass, including recomputed CRCs after unauthorized metadata and boundary mutations. This cannot verify recovery, filesystem shrink or power-loss behavior.",
   "Fourteen host service summary tests pass, including diagnosis of F46cm delayed admission. Replay still reports both the short trial and the independent restoration result.",

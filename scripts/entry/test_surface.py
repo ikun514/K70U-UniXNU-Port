@@ -9,11 +9,40 @@ from check_surface import GPU_TAGS, records
 def usb(rows):
     body = b"GPU1" + struct.pack("<I", len(rows))
     for tag, a, b, c in rows:
-        body += struct.pack("<IIQQQ", GPU_TAGS.index(tag)+1, 1 if tag=="MCOMMIT" else 0, a,b,c)
+        body += struct.pack("<IIQQQ", GPU_TAGS.index(tag)+1, a if tag=="MCOMMIT" else 0, a,b,c)
     return body + struct.pack("<I", zlib.crc32(body))
 
 
 class SurfaceTest(unittest.TestCase):
+    def test_stream(self):
+        rows = []
+        for i in range(1,4):
+            rows += [("MSWAP", 65, 0, 0x42475241), ("MQUEUE", 1, 1, 0),
+                     ("GSOURCE", i, 72, 1)]
+            if i == 1:
+                rows += [("GREF",31,0,0), ("GREF",38,1,0), ("GREF",39,1,1)]
+            rows += [("GSTEP", i, 224+256*i, i), ("GBLEND", i, 0xffffff, 0xffffff),
+                     ("GWAIT", i, 152, 3), ("GTILE", i, 768, 768),
+                     ("MCOMMIT", i, 4421, 3), ("GSCAN", i, 1, 1)]
+        rows += [("GSTREAM",3,0,312000), ("GFENCE",168,1,1), ("GAPPEND",256,224,480),
+                 ("GFIRST",168,0x4b37305543534630,1), ("GQUEUE",992,1,6),
+                 ("GRESULT",0x4b37305543534631,3,0xffffff), ("GPRE",0x86,0x87,0x100),
+                 ("GRESET",256,0,0), ("GASEND",1,0,0), ("GQUIET",63,7,0),
+                 ("GREF",40,1,1), ("GREF",41,1,0), ("GREF",32,1,0),
+                 ("GREF",33,0,0), ("GREF",34,0,0)]
+        self.assertEqual(records(usb(rows), True)[1:], (1,3))
+        with self.assertRaises(ValueError):
+            records(usb(rows))
+        for i in range(len(rows)):
+            with self.subTest(dropped=i), self.assertRaises(ValueError):
+                records(usb(rows[:i]+rows[i+1:]), True)
+        for bad in [("GSTEP",2,736,1), ("GSTEP",2,480,2), ("GWAIT",2,32000,3),
+                    ("GBLEND",2,0xffffff,0xfffffe), ("GSCAN",2,0,1), ("GTILE",2,767,768),
+                    ("MCOMMIT",2,4101,1), ("GSOURCE",2,0,1), ("GSTREAM",3,1,220000)]:
+            corrupt = [bad if row[:2] == bad[:2] else row for row in rows]
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                records(usb(corrupt), True)
+
     def test_same_frame_result(self):
         rows = [
             ("MSWAP", 65, 0, 0x42475241), ("MQUEUE", 1, 1, 0),

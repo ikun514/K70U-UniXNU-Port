@@ -134,7 +134,7 @@ def compare_buffer(rgb, data):
                 raise ValueError(f"candidate mismatch at ({x},{y})")
 
 
-def check_power(raw, expected):
+def check_power(raw, expected, *, stream=False):
     """Check a sealed F46bw or later capture after readback(raw)."""
     events = []
     retired = []
@@ -178,7 +178,8 @@ def check_power(raw, expected):
         refs(48, 1, 1)
     elif expected == "released":
         refs(40, 1, 1)
-        if retired != [("GREF", (40, 1, 1))]:
+        required = [("GREF", (39, 1, 1))]*3 if stream else [("GREF", (40, 1, 1))]
+        if retired != required:
             raise ValueError("release did not follow tile retirement")
         refs(41, 1, None)
         refs(32, 1, 0)
