@@ -8,11 +8,21 @@ import zlib
 from boot_trace import START, decode
 
 
-def readback(raw):
+def geometry(rgb):
+    if len(rgb) == 16*12*3:
+        return 16, 12
+    if len(rgb) == 32*24*3:
+        return 32, 24
+    raise ValueError("unknown gradient size")
+
+
+def readback(raw, tile=False):
+    factor = 2 if tile else 1
+    width, height = 16*factor, 12*factor
     if len(START.findall(raw)) != 1:
         raise ValueError("expected one boot")
     image = bytearray()
-    order = ["RESET", "GQUEUE", "GRESULT"] + ["GPIXEL"] * 48
+    order = ["RESET", "GQUEUE", "GRESULT"] + ["GPIXEL"] * (width*height//4)
     for line in decode(raw):
         tag, _, rest = line.partition(" ")
         if tag not in ("RESET", "GQUEUE", "GRESULT", "GPIXEL"):
@@ -25,18 +35,18 @@ def readback(raw):
                 raise ValueError("incomplete boot trace")
             continue
         if tag == "GQUEUE":
-            if row != dict(extract="2480", terminated="1", phase="6"):
+            if row != dict(extract=str(176 + width*height*12), terminated="1", phase="6"):
                 raise ValueError("queue or termination failed")
         elif tag == "GRESULT":
-            if row != dict(marker=str(0x4b37305543534631), sync="1", guards="4095"):
+            if row != dict(marker=str(0x4b37305543534631), sync="1", guards=str((1 << height)-1)):
                 raise ValueError("store, sync or row guards failed")
         else:
             if int(row["pair"]) != len(image)//6:
                 raise ValueError("wrong pair index")
             for name in ("first", "second"):
                 for b, g, r, a in struct.iter_unpack("4B", int(row[name]).to_bytes(8, "little")):
-                    y, x = divmod(len(image)//3, 16)
-                    if (r, g, b, a) != (16*x, 20*y, 240-16*y, 255):
+                    y, x = divmod(len(image)//3, width)
+                    if (r, g, b, a) != (16*x//factor, 20*y//factor, 240-16*y//factor, 255):
                         raise ValueError(f"mismatch at ({x},{y})")
                     image.extend((r, g, b))
     if order:
@@ -45,16 +55,18 @@ def readback(raw):
 
 
 def compare_buffer(rgb, data):
-    """Compare the completed 960-byte Metal buffer with observed CSF pixels."""
-    if len(data) != 12*80 or len(rgb) != 12*16*3:
+    """Compare the completed padded Metal buffer with observed CSF pixels."""
+    width, height = geometry(rgb)
+    stride = width*4 + 16
+    if len(data) != height*stride:
         raise ValueError("unexpected gradient buffer extent")
     guard = struct.pack("<Q", 0x5a96c33c6996a55a)
-    for y in range(12):
-        row = data[y*80:(y+1)*80]
+    for y in range(height):
+        row = data[y*stride:(y+1)*stride]
         if row[:8] != guard or row[-8:] != guard:
             raise ValueError(f"damaged guard on row {y}")
         for x, (b, g, r, a) in enumerate(struct.iter_unpack("4B", row[8:-8])):
-            i = (y*16+x)*3
+            i = (y*width+x)*3
             if a != 255 or rgb[i:i+3] != bytes((r, g, b)):
                 raise ValueError(f"candidate mismatch at ({x},{y})")
 
@@ -103,14 +115,50 @@ def check_power(raw, expected):
         raise ValueError("extra GPU transitions")
 
 
+def check_scanout(raw):
+    """Require a verified tile, both destination reads and a completed IOSurface swap."""
+    readback(raw, tile=True)
+    events = []
+    for line in decode(raw):
+        name, _, fields = line.partition(" ")
+        if name not in ("GPIXEL", "GQUIET", "MSWAP", "MQUEUE", "GTILE", "MCOMMIT", "GSCAN"):
+            continue
+        events.append((name, {k: int(v, 0) for k, v in
+                              (field.split("=") for field in fields.split())}))
+    names = [e[0] for e in events]
+    if any(names.count(tag) != 1 for tag in ("GTILE", "GSCAN", "GQUIET")):
+        raise ValueError("expected one GPU shutdown, layer and completed swap")
+    pos = names.index("GTILE")
+    if (pos < 2 or names[pos-2:pos+3] != ["MSWAP", "MQUEUE", "GTILE", "MCOMMIT", "GSCAN"] or
+            names.index("GQUIET") >= pos or "GPIXEL" in names[names.index("GQUIET"):]):
+        raise ValueError("incomplete or reordered tile path")
+    if events[names.index("GQUIET")][1] != dict(steps=63, as_phase=7, pinned=0):
+        raise ValueError("incomplete MCU or AS0 restoration")
+    swap, queue, tile, frame, retired = [e[1] for e in events[pos-2:pos+3]]
+    if (swap["check"] or swap["format"] != 0x42475241 or
+            queue["layers"] != 1 or queue["validated"] != 1):
+        raise ValueError("expected one validated BGRA IOSurface")
+    seq = tile["sequence"]
+    if (not seq or tile["primary"] != 12288 or tile["packed"] != 12288 or
+            frame["sequence"] != seq or not frame["nonblack"] or frame["pulse"] != 3 or
+            not frame.get("us32") or retired != dict(sequence=seq, mask=1, complete=1)):
+        raise ValueError("tile readback, BUSY cycle or retirement did not match")
+    if any(k == "MCOMMIT" and (r["nonblack"] or r["sequence"] >= seq)
+           for k, r in events[:pos]):
+        raise ValueError("expected first nonblack frame")
+    return f"IOSurface swap {seq}, both scanout copies 12288/12288, DSI pulse=3, retired"
+
+
 def png(rgb, scale):
+    width, height = geometry(rgb)
+    pitch = width * 3
     def chunk(kind, data):
         return (struct.pack(">I", len(data)) + kind + data
                 + struct.pack(">I", zlib.crc32(kind+data)))
-    header = struct.pack(">2I5B", 16*scale, 12*scale, 8, 2, 0, 0, 0)
+    header = struct.pack(">2I5B", width*scale, height*scale, 8, 2, 0, 0, 0)
     rows = bytearray()
-    for i in range(0, len(rgb), 48):
-        row = b"".join(rgb[p:p+3]*scale for p in range(i, i+48, 3))
+    for i in range(0, len(rgb), pitch):
+        row = b"".join(rgb[p:p+3]*scale for p in range(i, i+pitch, 3))
         rows.extend((b"\0"+row)*scale)
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
             + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
@@ -120,24 +168,30 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pmsg", type=Path)
     parser.add_argument("--power", choices=("held", "released"), help="also check F46bw reset and GPUEB counts")
-    parser.add_argument("--compare-bgra", type=Path, help="completed 12-row buffer with both guards")
+    parser.add_argument("--tile", action="store_true", help="require the 32x24 F46bz target")
+    parser.add_argument("--scanout", action="store_true", help="also require the one-shot tile on a completed swap")
+    parser.add_argument("--compare-bgra", type=Path, help="completed padded buffer with both guards")
     parser.add_argument("--png", type=Path)
     parser.add_argument("--scale", type=int, choices=(1, 8, 16, 32), default=1)
     args = parser.parse_args()
     try:
         raw = args.pmsg.read_bytes()
-        rgb = readback(raw)
+        rgb = readback(raw, args.tile or args.scanout)
+        width, height = geometry(rgb)
+        if args.scanout:
+            print(check_scanout(raw))
         if args.power:
             check_power(raw, args.power)
             print("GPU reset, AS0 and MCU verified, GPUEB references", args.power)
         if args.compare_bgra:
-            if args.compare_bgra.stat().st_size != 960:
-                raise ValueError("expected a 960-byte buffer")
+            if args.compare_bgra.stat().st_size != (width*4+16)*height:
+                raise ValueError("incorrect padded gradient size")
             compare_buffer(rgb, args.compare_bgra.read_bytes())
             print("Candidate matches all observed pixels and guards")
         if args.png:
             with args.png.open("xb") as out:
                 out.write(png(rgb, args.scale))
-        print("G720 16x12 BGRA8 verified, 192 pixels, 24 guards, extract=2480, sync=1")
+        print(f"G720 {width}x{height} BGRA8 verified, {width*height} pixels, "
+              f"{2*height} guards, extract={176+width*height*12}, sync=1")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

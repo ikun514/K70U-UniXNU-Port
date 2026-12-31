@@ -1015,3 +1015,17 @@ python3 scripts/entry/check_memory_window.py PMSG --window-mib 7744 --sweep
 ```
 
 RAMBEGIN 给出目标、起始空闲页和起始时间。RAMCHECK 依次为获得、写完、回读通过的页数。RAMBANK 按 DRAMC 空洞前后分别计数，并给出批次检查的最低空闲页。RAMEND 在归还后给出错误码、空闲页和总微秒数。错误码 1–8 依次为配置、取页预算、分配、读写预算、物理页、内容、计数、线程启动。检查器要求单次启动、正确 CRC、完整窗口和排除区、四条依次出现的记录、完整校验与合理的空闲页恢复量。空闲页差值会受系统并发活动影响。测试不强制页来自特定一侧，覆盖情况以 RAMBANK 为准。
+
+### F46bz 叠加 G720 图层
+
+在 F46by 参数上添加 `--lab-gpu-tile`，保留 `--lab-offscreen --lab-gpu-hold`。普通离屏路径仍为 16×12。新路径在 32×24 渐变的每行两端各放置 8 字节保护值，总计 3456 字节。Metal 参考入口为 `rothko_tile`，网格 16×24，每个线程写一个 uint2。主机 C++ 模拟仅用于比对计算和布局。
+
+```sh
+c++ -std=c++17 -DROTHKO_LAB_GPU_TILE=1 kits/rothko/test_csf.cpp -o /tmp/test_tile && /tmp/test_tile
+c++ -std=c++17 -DROTHKO_LAB_GPU_TILE=1 kits/rothko/test_csf_submit.cpp -o /tmp/test_submit && /tmp/test_submit
+c++ -std=c++17 kits/rothko/test_scanout_tile.cpp -o /tmp/test_scanout && /tmp/test_scanout
+python3 scripts/entry/check_offscreen.py PMSG --tile --power held
+python3 scripts/entry/check_offscreen.py PMSG --scanout --power held --compare-bgra BUFFER --png OUTPUT.png --scale 16
+```
+
+`--tile` 验收队列、独立同步与 GPU 结果。`--scanout` 还要求 GQUIET、MSWAP、MQUEUE、GTILE、MCOMMIT、GSCAN 有序出现。PNG 只包含 GPU 图层，显示提交的证据来自保留日志。电源引用另用 `--power held` 或 `--power released` 验证。

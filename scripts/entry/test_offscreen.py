@@ -2,7 +2,7 @@
 import unittest
 import zlib
 
-from check_offscreen import readback, png, check_power, compare_buffer
+from check_offscreen import readback, png, check_power, compare_buffer, check_scanout
 
 
 def capture(rows):
@@ -27,6 +27,44 @@ class Gradient(unittest.TestCase):
                      released[:5] + [("GASEND", 1, 0, 1)] + released[6:]):
             with self.assertRaises(ValueError):
                 check_power(capture(rows), "released")
+
+    def test_scanout(self):
+        rows = [("GQUEUE", 9392, 1, 6), ("GRESULT", 0x4b37305543534631, 1, 0xffffff)]
+        guard = bytes.fromhex("5aa596693cc3965a")
+        buf = bytearray()
+        for y in range(24):
+            buf.extend(guard)
+            for x in range(0, 32, 4):
+                data = bytes(v for i in range(x, x+4) for v in (240-y*8, y*10, i*8, 255))
+                buf.extend(data)
+                rows.append(("GPIXEL", 16*y+x//2, int.from_bytes(data[:8], "little"),
+                             int.from_bytes(data[8:], "little")))
+            buf.extend(guard)
+        rows.extend([("GQUIET", 63, 7, 0), ("MSWAP", 1, 0, 0x42475241),
+                     ("MQUEUE", 1, 1, 0), ("GTILE", 1, 12288, 12288),
+                     ("MCOMMIT", 1, 42, 3), ("GSCAN", 1, 1, 1)])
+        def example(events):
+            raw = capture(events).split(b"F44:R5:")[0].replace(b"MCOMMIT: 0x0", b"MCOMMIT: 0x1")
+            return raw + f"F44:R5:{zlib.crc32(raw):08x}\n".encode()
+        raw = example(rows)
+        rgb = readback(raw, True)
+        self.assertEqual(len(rgb), 2304)
+        compare_buffer(rgb, buf)
+        self.assertIn("both scanout copies", check_scanout(raw))
+        with self.assertRaises(ValueError):
+            readback(raw)
+        self.assertEqual(png(rgb, 1)[16:24], bytes.fromhex("0000002000000018"))
+        for index, field in [(0, 1), (1, 2), (1, 3), (-7, 3), (-6, 1), (-5, 3),
+                             (-4, 1), (-4, 2), (-3, 2), (-3, 3), (-2, 3), (-1, 1), (-1, 3)]:
+            bad = list(rows)
+            event = list(bad[index])
+            event[field] ^= 1
+            bad[index] = tuple(event)
+            with self.subTest(index=index, field=field), self.assertRaises(ValueError):
+                check_scanout(example(bad))
+        for bad in (rows[:-1], rows + rows[-1:], rows[:-2] + rows[-2:][::-1]):
+            with self.assertRaises(ValueError):
+                check_scanout(example(bad))
 
     def test_capture(self):
         rows = [("GQUEUE", 2480, 1, 6), ("GRESULT", 0x4b37305543534631, 1, 4095)]
