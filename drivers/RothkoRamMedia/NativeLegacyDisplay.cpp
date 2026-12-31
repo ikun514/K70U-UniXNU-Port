@@ -48,7 +48,7 @@ void native_aks_call(uint32_t selector, int32_t rc) { rothkoTrace35("AKSSTATE", 
 void rothkoTileRetired(unsigned);
 #endif
 bool rothkoPanelReady();
-bool rothkoPresent(const void *, uint64_t, uint64_t, unsigned &);
+bool rothkoPresent(const void *, uint64_t, uint64_t, unsigned &, RothkoPanel::LayerHistory *);
 using namespace RothkoPanel;
 
 static void stage(unsigned step, unsigned status = 0, unsigned detail = 0)
@@ -162,6 +162,10 @@ class NativeLegacyDisplay final : public IOMobileFramebufferLegacy {
     bool primary = false, kicking = false, powered = true;
     // IOKit zeroes instances. Serialize validation against the gated consumer.
     RothkoSwap::Validated accepted;
+#if defined(ROTHKO_LAB_DAMAGE)
+    LayerHistory history{};
+    unsigned invalidate = 0;
+#endif
     unsigned tracking;
     bool track(const void *request, const void *surface, bool check = false)
     {
@@ -270,6 +274,10 @@ public:
         reinterpret_cast<unsigned char *>(this)[140] = 1;
         OriginalLegacyStateRequest request = {0, 1, 0, 1, 1, {}};
         stage(11, applyStateRequest(&request, false));
+#if defined(ROTHKO_LAB_DAMAGE)
+        if (!history.words) history.words = static_cast<uint64_t *>(IOMalloc(secondBytes));
+        history.valid = false;
+#endif
         startRefresh();
         return true;
     }
@@ -282,6 +290,10 @@ public:
     void free() override
     {
         stopRefresh();
+#if defined(ROTHKO_LAB_DAMAGE)
+        if (history.words) IOFree(history.words,secondBytes);
+        history = {};
+#endif
         IOMobileFramebufferLegacy::free();
     }
     void registerService(IOOptionBits options = 0) override
@@ -303,6 +315,10 @@ public:
     int applyStateRequest(OriginalLegacyStateRequest *request, bool flag) override
     {
         int rc = IOMobileFramebufferLegacy::applyStateRequest(request, flag);
+#if defined(ROTHKO_LAB_DAMAGE)
+        if (request && !request->skipPowered)
+            __atomic_store_n(&invalidate, 1u, __ATOMIC_RELEASE);
+#endif
         if (!rc && request && !request->skipPowered) powered = request->powered != 0;
 #if defined(ROTHKO_CPU_COMPOSITOR)
         if (request) {
@@ -381,8 +397,14 @@ public:
             auto *map = memory->map(kIOMapAnywhere | kIOMapReadOnly | kIOMapCopybackCache);
             if (!map) stage(13, 5);
             unsigned tile = 0;
+            LayerHistory *delta = nullptr;
+#if defined(ROTHKO_LAB_DAMAGE)
+            if (__atomic_exchange_n(&invalidate,0u,__ATOMIC_ACQUIRE) || !powered || !map)
+                history.valid = false;
+            if (history.words && powered) delta = &history;
+#endif
             bool sent = map && rothkoPresent(reinterpret_cast<const void *>(map->getVirtualAddress()),
-                                              map->getLength(), native_legacy_surface_stride(surface), tile);
+                                              map->getLength(), native_legacy_surface_stride(surface), tile, delta);
             if (map) map->release();
             surface->release();
             if (!sent || !activateOnlyPendingSwap(head)) { stage(13, sent ? 3 : 2); break; }

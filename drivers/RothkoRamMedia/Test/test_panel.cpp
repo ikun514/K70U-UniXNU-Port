@@ -297,5 +297,43 @@ int main()
     assert(!memcmp(q, copy+1, secondBytes));
     assert(primary[1] == 0x5a5a5a5a && p[bytes/4] == 0x5a5a5a5a);
     assert(secondary[1] == 0x5a5a5a5a && q[width*height] == 0x5a5a5a5a);
-    puts("Panel configuration, DSI pulses and single-pass N12 layer copies passed");
+    static uint64_t history[secondBytes/8];
+    LayerHistory delta{history,0,false};
+    auto draw = [&]() {
+        assert((copyLayers<true,true>(p,q,rows+1,bytes,pitch,ink,&delta)));
+        assert(ink == sourceInk(rows+1,pitch));
+        for (unsigned y=0; y<height; ++y) {
+            assert(!memcmp(p+y*(pitch/4),rows+1+y*pitch,packed));
+            assert(!memcmp(q+y*width,rows+1+y*pitch,packed));
+            assert(!memcmp(history+y*(packed/8),rows+1+y*pitch,packed));
+            assert(p[y*(pitch/4)+width] == 0x5a5a5a5a);
+        }
+        assert(!delta.valid);
+        delta.finish(3,0);
+        return delta.written;
+    };
+    assert(draw()==secondBytes && draw()==0);
+    rows[1+packed]^=1; // padding
+    assert(draw()==0);
+    rows[1+3]^=128; // alpha only
+    rows[1+pitch+64]^=4;
+    rows[1+(height-1)*pitch+packed-1]^=128;
+    assert(draw()==64+64+16);
+    p[0]^=1; q[0]^=1; // independently composited overlay
+    delta.finish(3,1);
+    assert(draw()==secondBytes);
+    delta.finish(2,0);
+    assert(draw()==secondBytes);
+    assert((!copyLayers<false,true>(p,q,rows+1,bytes-1,pitch,ink,&delta)));
+    assert(!delta.valid && draw()==secondBytes);
+    delta.words=reinterpret_cast<uint64_t *>(p);
+    assert((!copyLayers<false,true>(p,q,rows+1,bytes,pitch,ink,&delta)));
+    assert(!delta.valid);
+    delta.words=history;
+    assert((copyLayers<false,true>(p,q,rows+1,bytes,pitch,ink,&delta)));
+    assert(delta.written==secondBytes && !ink);
+    delta.finish(3,0);
+    assert((copyLayers<false,true>(p,q,rows+1,bytes,pitch,ink,&delta)));
+    assert(!delta.written && !ink);
+    puts("Panel geometry, DSI pulses, full and incremental N12 layer copies passed");
 }

@@ -147,6 +147,7 @@ FIELDS = {
     "MBOX": "sequence left top right bottom last128",
     "MQUEUE": "layers validated full", "MREAD": "sequence nonblack different",
     "MAIR": "mair reserved0 reserved1", "APPMAP": "pid mair policy",
+    "MDIRTY": "sequence bytes_per_layer copy_us",
     "MCOMMIT": "sequence nonblack pulse",
     "APPFAULT": "pid code far", "APPATTR": "pid attr fsc",
     "APPTRAP": "pid pc lr", "APPESR": "pid role esr",

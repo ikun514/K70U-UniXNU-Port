@@ -196,15 +196,37 @@ inline unsigned render(volatile uint32_t *pixels, const unsigned char (&picture)
 
 // Both scanout layers consume the same visible BGRA row. Keep aligned
 // volatile device stores, and sample RGB from the same words being sent.
-template<bool sample>
+// One history per display, owned by the serialized swap path. Never compare
+// with the device mappings, which have expensive and platform-specific reads.
+struct LayerHistory {
+    uint64_t *words;
+    unsigned written;
+    bool valid;
+    void finish(unsigned pulse, unsigned overlay) { valid = words && pulse == 3 && !overlay; }
+};
+
+template<bool sample, bool differential = false>
 inline bool copyLayers(volatile uint32_t *primary, volatile uint32_t *secondary,
-                       const void *source, uint64_t length, uint64_t stride, unsigned &ink)
+                       const void *source, uint64_t length, uint64_t stride, unsigned &ink,
+                       LayerHistory *history = nullptr)
 {
     static_assert(!(pitch % 8) && !(packed % 8), "aligned N12 rows");
     const auto a = reinterpret_cast<uintptr_t>(primary);
     const auto b = reinterpret_cast<uintptr_t>(secondary);
     const auto src = reinterpret_cast<uintptr_t>(source);
     ink = 0;
+    bool compare = false;
+    if (differential) {
+        if (!history) return false;
+        const auto last = reinterpret_cast<uintptr_t>(history->words);
+        compare = history->valid;
+        history->valid = false;
+        history->written = 0;
+        if (!last || (last&7) || last > UINTPTR_MAX-secondBytes ||
+            (last < a+bytes && a < last+secondBytes) ||
+            (last < b+secondBytes && b < last+secondBytes) ||
+            (last < src+length && src < last+secondBytes)) return false;
+    }
     if (!a || !b || !src || ((a | b) & 7) || stride < packed || stride > length / height ||
         a > UINTPTR_MAX - bytes || b > UINTPTR_MAX - secondBytes ||
         length > UINTPTR_MAX - src || (a < b + secondBytes && b < a + bytes) ||
@@ -225,6 +247,16 @@ inline bool copyLayers(volatile uint32_t *primary, volatile uint32_t *secondary,
                     total += (words[i] & 0xffffff) != 0;
                     total += ((words[i] >> 32) & 0xffffff) != 0;
                 }
+            }
+            if (differential) {
+                auto *previous = history->words + y*(packed/8) + x;
+                if (compare) {
+                    uint64_t changed = 0;
+                    for (unsigned i = 0; i < n; ++i) changed |= previous[i] ^ words[i];
+                    if (!changed) continue;
+                }
+                for (unsigned i = 0; i < n; ++i) previous[i] = words[i];
+                history->written += n*8;
             }
             for (unsigned i = 0; i < n; ++i) p[x+i] = words[i];
             for (unsigned i = 0; i < n; ++i) q[x+i] = words[i];

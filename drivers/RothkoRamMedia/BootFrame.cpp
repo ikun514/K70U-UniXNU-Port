@@ -12,7 +12,7 @@
 #if defined(ROTHKO_LAB_ECM)
 extern "C" void rothkoPreview(const void *, uint64_t, unsigned);
 #endif
-#if defined(ROTHKO_DISPLAY_AB)
+#if defined(ROTHKO_DISPLAY_AB) || defined(ROTHKO_LAB_DAMAGE)
 extern "C" uint64_t rothkoLaunchdTime();
 #endif
 #if defined(ROTHKO_LAB_GPU_TILE)
@@ -310,8 +310,11 @@ extern "C" bool rothkoLight(unsigned op, unsigned *result)
 #endif
 
 // The source is held by the caller until both stores and the command submit finish.
-bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigned &tile)
+bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigned &tile, RothkoPanel::LayerHistory *delta)
 {
+#if !defined(ROTHKO_LAB_DAMAGE)
+    (void)delta;
+#endif
     tile = 0;
     if (!rothkoPanelReady()) { rothkoTrace35("MOBILE", 19, 1, 0); return false; }
     if (__atomic_exchange_n(&copying, 1u, __ATOMIC_ACQUIRE)) {
@@ -346,9 +349,22 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
     }
 #else
     if (copied) {
-        copied = sample ? copyLayers<true>(primaryPixels, packedPixels, source, length, stride, ink)
-                        : copyLayers<false>(primaryPixels, packedPixels, source, length, stride, ink);
+#if defined(ROTHKO_LAB_DAMAGE)
+        const auto started = rothkoLaunchdTime();
+        if (delta) {
+            copied = sample ? copyLayers<true,true>(primaryPixels,packedPixels,source,length,stride,ink,delta)
+                            : copyLayers<false,true>(primaryPixels,packedPixels,source,length,stride,ink,delta);
+        } else
+#endif
+        {
+            copied = sample ? copyLayers<true>(primaryPixels, packedPixels, source, length, stride, ink)
+                            : copyLayers<false>(primaryPixels, packedPixels, source, length, stride, ink);
+        }
         if (copied) live.barrier();
+#if defined(ROTHKO_LAB_DAMAGE)
+        if (sample && sequence < 48)
+            rothkoTrace35("MDIRTY",sequence+1,delta ? delta->written : UINT32_MAX,rothkoLaunchdTime()-started);
+#endif
     }
 #endif
     if (copied) {
@@ -446,6 +462,10 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
 #endif
     }
     ++sequence;
+#if defined(ROTHKO_LAB_DAMAGE)
+    // A partial pulse or GPU write invalidates the ordinary CPU history.
+    if (delta) delta->finish(state,tile);
+#endif
     // A partial DSI pulse cannot retire a GPU tile.
     if (state != 3) tile = 0;
     if (sample) rothkoTrace35("MCOMMIT", sequence, ink, state);

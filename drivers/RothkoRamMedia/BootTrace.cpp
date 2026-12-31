@@ -451,6 +451,11 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         unsigned &budget = same(kind, "MOBILE") ? init : same(kind, "MCLIENT") ? clients :
             same(kind, "AKSSTATE") ? aks : swaps;
         if (next(budget) > 48) return 0;
+#if defined(ROTHKO_LAB_DAMAGE)
+    } else if (same(kind, "MDIRTY")) {
+        static unsigned copies;
+        if (next(copies) > 48) return 0;
+#endif
     } else if (same(kind, "MCOMMIT")) {
         if (!rothkoSampleCommit(unsigned(a))) return 0;
         ticket = static_cast<unsigned>(rothkoTraceUsec());
