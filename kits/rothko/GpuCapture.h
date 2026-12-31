@@ -13,7 +13,8 @@ struct GpuCapture {
     static unsigned code(const char *kind) {
         if (*kind != 'G' && *kind != 'M') return 0;
         const char *const names[] = {"GREF", "GQUEUE", "GRESULT", "GPIXEL", "GPRE",
-            "GRESET", "GASEND", "GQUIET", "MSWAP", "MQUEUE", "GTILE", "MCOMMIT", "GSCAN"};
+            "GRESET", "GASEND", "GQUIET", "MSWAP", "MQUEUE", "GTILE", "MCOMMIT", "GSCAN",
+            "GFIRST"};
         for (unsigned i = 0; i < sizeof(names)/sizeof(*names); ++i)
             if (!__builtin_strcmp(kind, names[i])) return i+1;
         return 0;

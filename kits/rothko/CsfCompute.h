@@ -29,6 +29,17 @@ struct Compute {
     static constexpr unsigned redStep = 0x100000 / scale;
     static constexpr unsigned stride = width*4+16, image = 0x208;
     static constexpr unsigned basicBytes = 168;
+#if defined(ROTHKO_LAB_GPU_PAIR)
+#if !defined(ROTHKO_LAB_GPU_AIR)
+#error "The paired queue probe requires the fixed AIR tile"
+#endif
+    // Stage both streams before publishing AS0. Keep the second stream in
+    // a fresh 256-byte window (a G925 precaution, not a G720 ABI claim).
+    static constexpr unsigned tileStart = 256;
+#else
+    static constexpr unsigned tileStart = 0;
+#endif
+    static constexpr uint64_t firstExpected = 0x4b37305543534630ULL;
 #if defined(ROTHKO_LAB_GPU_AIR)
     static constexpr unsigned imageBytes = basicBytes + 7*8;
     static_assert(scale == 2 && result == 0x08020000 && image == 0x208 &&
@@ -46,10 +57,13 @@ struct Compute {
     }
     static_assert(image-8+height*stride <= 4096 && height < 32 &&
                   uniformBase+height*pairs*32 <= (scale == 2 ? 65536 : 4096) &&
-                  imageBytes < (scale == 2 ? uniformBase : 65536),
+                  tileStart+imageBytes < (scale == 2 ? uniformBase : 65536) &&
+                  (!tileStart || (basicBytes <= tileStart && !(tileStart % 256))),
                   "fixed gradient fits the existing mappings");
     bool offscreen = false;
     unsigned insert = 0;
+    bool paired() const { return tileStart && offscreen; }
+    unsigned end() const { return offscreen ? tileStart+imageBytes : basicBytes; }
     bool prepare(const Arena &a, uint8_t *cpu, bool gradient = false) {
         insert = 0;
         offscreen = gradient;
@@ -75,16 +89,34 @@ struct Compute {
         auto emit = [&](unsigned op, unsigned reg, uint64_t value) {
             q[n++] = (uint64_t(op) << 56) | (uint64_t(reg) << 48) | value;
         };
-        emit(34, 0, 1); // request compute
-        emit(28, 0, 3); // endpoint scoreboard
-        emit(1, 0, 0);
-        emit(2, 8, shader + 0x180);
-        emit(2, 9, 2 << 24);
-        emit(1, 16, shader + 0x100);
-        emit(1, 24, shader + 0x140);
-        for (unsigned r = 32; r < 40; ++r) emit(2, r, r >= 37 ? 1 : 0);
-        emit(4, 0, (4 << 16) | 1);
-        emit(3, 0, 8 << 16); // wait for endpoint
+        auto marker = [&](unsigned uniforms) {
+            emit(34, 0, 1); // request compute
+            emit(28, 0, 3); // endpoint scoreboard
+            emit(1, 0, 0);
+            emit(2, 8, shader + uniforms);
+            emit(2, 9, 2 << 24);
+            emit(1, 16, shader + 0x100);
+            emit(1, 24, shader + 0x140);
+            for (unsigned r = 32; r < 40; ++r) emit(2, r, r >= 37 ? 1 : 0);
+            emit(4, 0, (4 << 16) | 1);
+            emit(3, 0, 8 << 16); // wait for endpoint
+        };
+        auto finish = [&](unsigned sync) {
+            emit(28, 0, (2ULL << 32) | 3);
+            emit(1, 0, result + sync);
+            emit(1, 2, 1);
+            emit(37, 0, 2ULL << 32); // independent completion counter
+        };
+        if (paired()) {
+            if (out[0x140/8] || out[0x148/8]) return false;
+            code[0x1a0/8] = result + 0x140;
+            code[0x1a8/8] = firstExpected;
+            marker(0x1a0);
+            finish(0x148);
+            if (n*8 != basicBytes) return false;
+            while (n < tileStart/8) q[n++] = 0; // CS NOP
+        }
+        marker(0x180);
         if (offscreen) {
             for (unsigned y = 0; y < height; ++y) {
                 out[(offset(y,0)-8)/8] = guard;
@@ -132,12 +164,9 @@ struct Compute {
             }
 #endif
         }
-        emit(28, 0, (2ULL << 32) | 3);
-        emit(1, 0, result + 0x108);
-        emit(1, 2, 1);
-        emit(37, 0, 2ULL << 32); // completion counter, independent of shader store
+        finish(0x108);
         insert = n*8;
-        return insert == (offscreen ? imageBytes : basicBytes);
+        return insert == end();
     }
 };
 } // namespace RothkoCsf

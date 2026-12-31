@@ -1086,3 +1086,26 @@ python3 scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid
 ```
 
 不加 `--mid-900` 时仍要求原 39 票。主机同时检查实际调档时长和 8 票恢复，即使提前退档后完整恢复，150 秒资格检查仍会失败。提前退档时用 window_summary.py 查 CPUVOTE、VOTELVT 和 VOTERAW，VALID=0 的原始计数只用于判断保护动作，不换算成温度。
+
+### F46ci 同一 CS0 的两次提交
+
+在上面的 120 秒 `--lab-gpu-air --lab-gpu-release` 配置追加 `--lab-gpu-pair`。默认配置仍为单次提交。主机可独立检查命令布局、队列状态机、故障和日志格式。
+
+```sh
+for t in csf csf_submit gpu_capture; do
+  c++ -std=c++17 -Wall -Wextra -Werror -DROTHKO_LAB_GPU_TILE=1 \
+    -DROTHKO_LAB_GPU_AIR=1 -DROTHKO_LAB_GPU_PAIR=1 \
+    kits/rothko/test_$t.cpp -o /tmp/test_$t && /tmp/test_$t || exit 1
+done
+python3 -m unittest discover -s scripts/entry -p test_offscreen.py
+```
+
+在 AS0 发布前写好两段命令和两组独立的输出地址。先把 INSERT 设为 168，观察到 EXTRACT=168 才在原组上将 INSERT 推进到 480。中间 88 字节为 NOP，第二段沿用 224 字节的 AIR 图块。256 字节起点参考 [GT7 的 G925 预取记录](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/blob/6ddd719/patches/xnu-12377/added/bsd/dev/board/mali.c#L2027-L2041)，本实验不能确定 G720 的预取宽度。两次提交之间不重写命令、描述符或结果，也不重新上电。
+
+EXTRACT 只判定命令消费位置。终止队列组、停止 MCU 并清理缓存后，要求 GFIRST 的标记为 `0x4b37305543534630`，GRESULT 的标记为 `0x4b37305543534631`，各自的同步计数均为 1。任何一项异常都不发布图块。GFIRST 使用单独的日志配额和 GPU1 事件号 14，保留原有 192 条 GPIXEL。验收仍包括显示回读、AS0 恢复和关电。
+
+```sh
+python3 scripts/entry/check_offscreen.py PMSG --pair --air --scanout --power released --timing --match-usb FIRST.gpu --compare-bgra tile.bgra
+```
+
+缺少 USB 文件时去掉 `--match-usb FIRST.gpu`，单独注明证据来源。`--pair` 检查一次启动内的两次提交，`--repeat` 需要第二次独立启动。

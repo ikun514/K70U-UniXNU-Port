@@ -331,9 +331,9 @@ struct McuBus {
     }
     unsigned cores() const { return gpu[0x100/4]; }
     unsigned shaderReady() const { return gpu[0x140/4]; }
-    void insert(const RothkoCsf::Compute &job) {
+    void insert(const RothkoCsf::Compute &job, unsigned end) {
         auto *p = reinterpret_cast<volatile uint64_t *>(base - csfResult[2] + job.groupOff + 0xe000);
-        *p = job.insert;
+        *p = end;
         __asm__ volatile("dc cvac, %0\n dsb sy" :: "r"(p) : "memory");
     }
     uint64_t read64(unsigned off) const {
@@ -427,6 +427,9 @@ struct McuBus {
 #if defined(ROTHKO_LAB_OFFSCREEN)
         mcuMark(62, csfSubmit.rows);
         mcuMark(63, csfSubmit.guards);
+#if defined(ROTHKO_LAB_GPU_PAIR)
+        rothkoTrace35("GFIRST", csfSubmit.firstExtract, csfSubmit.firstValue, csfSubmit.firstCount);
+#endif
         rothkoTrace35("GQUEUE", csfSubmit.extract, csfSubmit.terminated, csfSubmit.phase);
         rothkoTrace35("GRESULT", csfSubmit.value, csfSubmit.count, csfSubmit.guards);
         // Record only the fixed, validated target after HALT and cache clean.

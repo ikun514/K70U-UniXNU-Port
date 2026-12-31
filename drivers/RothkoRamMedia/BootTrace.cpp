@@ -359,6 +359,11 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
                same(kind, "GQUIET") || same(kind, "GREF")) {
         static unsigned powerRecords;
         if (next(powerRecords) > 16) return 0;
+#if defined(ROTHKO_LAB_GPU_PAIR)
+    } else if (same(kind, "GFIRST")) {
+        static unsigned firstJob;
+        if (next(firstJob) > 1) return 0;
+#endif
     } else if (same(kind, "GQUEUE") || same(kind, "GRESULT") || same(kind, "GPIXEL")) {
         static unsigned gpuRecords;
 #if defined(ROTHKO_LAB_GPU_TILE)

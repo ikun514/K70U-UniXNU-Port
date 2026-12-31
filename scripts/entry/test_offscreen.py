@@ -83,9 +83,23 @@ class Gradient(unittest.TestCase):
         raw = example(rows)
         compiled = example([("GQUEUE", 224, 1, 6)] + rows[1:])
         self.assertIn("both scanout copies", check_scanout(compiled, air=True))
-        def released(seq, usb=False):
+        prefix = [("GFIRST", 168, 0x4b37305543534630, 1), ("GQUEUE", 480, 1, 6)]
+        paired = example(prefix + rows[1:])
+        self.assertIn("both scanout copies", check_scanout(paired, air=True, pair=True))
+        with self.assertRaises(ValueError):
+            check_scanout(paired, air=True)
+        for bad in (prefix[1:], prefix[::-1], prefix[:1]+prefix, [("GQUEUE", 224, 1, 6)],
+                    [("GFIRST", 168, 0x4b37305543534630, 2), prefix[1]],
+                    [("GFIRST", 168, 0x4b37305543534631, 1), prefix[1]],
+                    [("GFIRST", 160, 0x4b37305543534630, 1), prefix[1]],
+                    [prefix[0], ("GQUEUE", 224, 1, 6)]):
+            with self.assertRaises(ValueError):
+                check_scanout(example(bad + rows[1:]), air=True, pair=True)
+        def released(seq, usb=False, pair=False):
             events = [("GREF", 31, 0, 0), ("GREF", 38, 1, 0), ("GREF", 39, 1, 1),
                       ("GQUEUE", 224, 1, 6)] + rows[1:-6]
+            if pair:
+                events[3:4] = prefix
             events += [("GPRE", 0x86, 0x87, 0x100), ("GRESET", 256, 0, 0),
                        ("GASEND", 1, 0, 0), rows[-6], ("GREF", 40, 1, 1)]
             events += rows[-5:-3] + [("GTILE", seq, 12288, 12288), ("MCOMMIT", seq, 42, 3),
@@ -98,6 +112,11 @@ class Gradient(unittest.TestCase):
                 return body + struct.pack("<I", zlib.crc32(body))
             return example(events)
         snapshot = released(3, True)
+        two = released(3, True, True)
+        self.assertEqual(check_pair(released(3, pair=True), two, pair=True), (len(two)-12)//32)
+        self.assertEqual(len(check_repeat(two, released(4, True, True), pair=True)), 2)
+        with self.assertRaises(ValueError):
+            check_repeat(two, snapshot, pair=True)
         self.assertEqual(len(check_repeat(snapshot, released(4, True))), 2)
         for bad in (snapshot[:-1], snapshot+b"x", snapshot[:4], snapshot[:-4]+bytes(4), snapshot*2):
             with self.assertRaises(ValueError):

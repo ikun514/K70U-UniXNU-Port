@@ -12,6 +12,8 @@ struct Submit {
     enum : unsigned { none, layout, config, start, running, extracted, completed, failed };
     unsigned phase = none, extract = 0, seen = 0, count = 0;
     uint64_t value = 0;
+    unsigned firstExtract = 0;
+    uint64_t firstValue = 0, firstCount = 0;
     bool terminated = false;
     unsigned rows = 0, guards = 0;
     uint64_t pixels[Compute::height * Compute::pairs]{};
@@ -31,12 +33,31 @@ struct Submit {
         b.ring();
     }
     template<class Bus>
+    bool submit(Bus &b, const Compute &job, unsigned end) {
+        phase = running;
+        b.insert(job, end);
+        notify(b, true);
+        for (unsigned i = 0; i < 20000; ++i) {
+            if (b.status() != 1 || b.fault() || (b.load(so) >> 30)) {
+                phase = failed;
+                return false;
+            }
+            seen |= b.shaderReady();
+            const uint64_t pos = b.read64(job.groupOff+0xf000);
+            if (pos < extract || pos > end) { phase = failed; return false; }
+            extract = unsigned(pos);
+            if (extract == end) return true;
+            b.delay();
+        }
+        return false;
+    }
+    template<class Bus>
     void run(Bus &b, const Compute &job) {
         if (phase != none) return;
         phase = layout;
         constexpr unsigned va = 0x04000000;
         const auto cores = b.cores();
-        if (b.load(0) != 0x03060000 || job.insert != (job.offscreen ? Compute::imageBytes : Compute::basicBytes) || cores != 0x7700bb ||
+        if (b.load(0) != 0x03060000 || job.insert != job.end() || cores != 0x7700bb ||
             b.load(0x1004) != va+gi || b.load(0x1008) != va+go ||
             b.load(0x100c) != 0x6c00 || b.load(0x1010) != 0x6c00 ||
             b.load(0x1040) != 0x7107f ||
@@ -75,21 +96,14 @@ struct Submit {
         b.put(gi, groupReq);
         notify(b, true);
         if (wait(b, go, 0x17, groupReq) && wait(b, so, 7, 1)) {
-            phase = running;
-            b.insert(job);
-            notify(b, true);
-            for (unsigned i = 0; i < 20000; ++i) {
-                if (b.status() != 1 || b.fault() || (b.load(so) >> 30)) {
-                    phase = failed;
-                    break;
-                }
-                seen |= b.shaderReady();
-                const uint64_t pos = b.read64(job.groupOff+0xf000);
-                if (pos > job.insert) { phase = failed; break; }
-                extract = unsigned(pos);
-                if (extract == job.insert) { phase = extracted; break; }
-                b.delay();
+            // Only advance INSERT once CS0 consumed the complete prefix.
+            // Neither submission changes the ring or its descriptors.
+            bool ready = true;
+            if (job.paired()) {
+                ready = submit(b, job, Compute::basicBytes);
+                firstExtract = extract;
             }
+            if (ready && submit(b, job, job.insert)) phase = extracted;
         }
         if (b.status() == 1 && !b.fault()) {
             b.put(gi, groupReq & ~7u);
@@ -105,6 +119,12 @@ struct Submit {
         value = b.read64(job.resultOff+0x100);
         const uint64_t sync = b.read64(job.resultOff+0x108);
         count = unsigned(sync);
+        if (job.paired()) {
+            firstValue = b.read64(job.resultOff+0x140);
+            firstCount = b.read64(job.resultOff+0x148);
+            if (firstExtract != Compute::basicBytes || firstValue != Compute::firstExpected ||
+                firstCount != 1) return;
+        }
         if (phase != extracted || !terminated || sync != 1 || value != Compute::expected) return;
         if (job.offscreen) {
             using C = Compute;

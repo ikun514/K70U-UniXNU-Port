@@ -107,19 +107,30 @@ static void walk(const Layout &layout, const uint8_t *blob, unsigned size) {
     assert(compute.insert == 168 && !compute.offscreen);
     constexpr bool wide = Compute::scale == 2;
 #if defined(ROTHKO_LAB_GPU_AIR)
-    assert(wide && compute.prepare(job, arena, true) && compute.insert == 224);
+    assert(wide && compute.prepare(job, arena, true) && compute.insert == Compute::tileStart+224);
+#if defined(ROTHKO_LAB_GPU_PAIR)
+    assert(compute.insert == 480 && compute.paired());
+    assert(code[0x1a0/8] == Compute::result + 0x140 && code[0x1a8/8] == Compute::firstExpected);
+    assert(ring[3] == (0x0208000000000000ULL | (Compute::shader+0x1a0)));
+    assert(ring[18] == (0x0100000000000000ULL | (Compute::result+0x148)));
+    assert(ring[20] == 0x2500000200000000ULL);
+    for (unsigned i = 21; i < 32; ++i) assert(!ring[i]);
+    assert(ring[32+3] == (0x0208000000000000ULL | (Compute::shader+0x180)));
+    assert(ring[32+25] == (0x0100000000000000ULL | (Compute::result+0x108)));
+#endif
     assert(code[0x120/8] == 0x0001068080000018ULL);
     assert(code[0x128/8] == Compute::shader+0x200);
     assert(memcmp(code+0x200/8, airTile, sizeof(airTile)) == 0);
-    assert(ring[18] == 0x0108000000000000ULL);
-    assert(ring[19] == 0x0221000000000c07ULL);
-    assert(ring[20] == 0x0225000000000002ULL && ring[21] == 0x0226000000000006ULL);
-    assert(ring[22] == ring[15] && ring[23] == ring[16]);
+    auto *tile = ring + Compute::tileStart/8;
+    assert(tile[18] == 0x0108000000000000ULL);
+    assert(tile[19] == 0x0221000000000c07ULL);
+    assert(tile[20] == 0x0225000000000002ULL && tile[21] == 0x0226000000000006ULL);
+    assert(tile[22] == tile[15] && tile[23] == tile[16]);
 #else
     assert(compute.prepare(job, arena, true) && compute.insert == (wide ? 9392 : 2480));
     assert(code[12] == 0x00a0c20000000302ULL && code[13] == (wide ? 0x0110c30008000002ULL : 0x0110c30010000002ULL));
 #endif
-    assert(ring[17] == (0x0110000000000000ULL | (Compute::shader+0x120)));
+    assert(ring[Compute::tileStart/8+17] == (0x0110000000000000ULL | (Compute::shader+0x120)));
     auto *output = reinterpret_cast<uint64_t *>(arena + compute.resultOff);
 #if !defined(ROTHKO_LAB_GPU_AIR)
     auto *uniforms = wide ? ring : code;

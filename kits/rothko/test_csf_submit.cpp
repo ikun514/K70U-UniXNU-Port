@@ -18,9 +18,24 @@ struct Model {
         assert(off < sizeof(page));
         page[off/4] = val;
     }
-    void insert(const C &job) { assert(bells == 2); pos = job.insert; }
+    void insert(const C &job, unsigned end) {
+        if (bells == 2) {
+            assert(end == (job.paired() ? 168 : job.insert));
+        } else {
+            assert(job.paired() && bells == 3 && pos == 168 && end == 480);
+        }
+        pos = end;
+    }
     uint64_t read64(unsigned off) const {
-        if (off == 0xf000) return test == 3 ? 0 : pos;
+        if (off == 0xf000) {
+            if (test == 3 || test == 13) return 0;
+            if (test == 14) return 176; // beyond the first INSERT
+            if (test == 15 && bells == 4) return 160; // regression
+            if (test == 16 && bells == 4) return 168; // stalled second job
+            return pos;
+        }
+        if (off == 0x10140) return test == 17 ? 0 : C::firstExpected;
+        if (off == 0x10148) return test == 18 ? 2 : test == 19 ? 0 : 1;
         if (off == 0x10100) return test == 4 ? 0 : C::expected;
         if (off >= 0x10200) {
             unsigned y = (off-0x10200)/C::stride, pos = (off-0x10200)%C::stride;
@@ -32,7 +47,7 @@ struct Model {
             return C::pixel(x,y) | (uint64_t(C::pixel(x+1,y)) << 32);
         }
         assert(off == 0x10108);
-        return test == 5 ? 0 : 1;
+        return test == 5 ? 0 : test == 20 ? 2 : 1;
     }
     void ring() {
         ++bells;
@@ -49,17 +64,17 @@ struct Model {
             assert(load(S::gi+0x34) == 1 && load(S::gi+0x50) == 0);
             put(S::go, load(S::gi));
             put(S::so, 1);
-        } else if (bells == 3) {
-            assert(pos == (test >= 8 ? C::imageBytes : 168u));
-            if (test == 6) put(S::so, 1u << 30);
+        } else if (load(S::gi) & 7) {
+            assert(bells == 3 || (bells == 4 && pos == 480));
+            if (test == 6 || (test == 21 && bells == 4)) put(S::so, 1u << 30);
         } else {
-            assert(bells == 4 && !(load(S::gi) & 7));
+            assert(bells == 4 || bells == 5);
             if (test != 7) put(S::go, 0);
         }
     }
 };
 int main() {
-    for (unsigned i = 0; i < 13; ++i) {
+    for (unsigned i = 0; i < (C::tileStart ? 22u : 13u); ++i) {
         Model bus{i};
         bus.put(0, 0x03060000);
         bus.put(0x1040, 0x7107f);
@@ -76,7 +91,7 @@ int main() {
         C job{};
         job.resultOff = 65536;
         job.offscreen = i >= 8;
-        job.insert = i >= 8 && i != 12 ? C::imageBytes : 168;
+        job.insert = i == 12 ? 168 : job.end();
         S probe{};
         probe.run(bus, job);
         probe.verify(bus, job);
@@ -88,7 +103,12 @@ int main() {
         if (i == 12) { assert(!bus.bells); continue; }
         if (i == 1) assert(!bus.bells);
         if (i == 2) assert(bus.bells == 1);
-        if (i >= 3) assert(bus.bells == 4);
+        if (i >= 3) {
+            const bool second = job.paired() && i != 13 && i != 14;
+            assert(bus.bells == (second ? 5u : 4u));
+            if (second) assert(probe.firstExtract == 168 && probe.terminated);
+            if (i >= 13) assert(probe.phase != S::completed && !probe.rows);
+        }
     }
     puts("CSF fixed queue, extraction, independent store and sync checks passed");
 }

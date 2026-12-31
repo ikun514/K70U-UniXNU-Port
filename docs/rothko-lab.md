@@ -2079,3 +2079,5 @@ bd7fcf4，iOS 27.2.1 / 24B156，23052cf RELEASE FD。18 份 IIG、严格预链�
 - **`Settings` 视觉瑕疵**：`frame=203` 中各行左侧图标呈蓝色虚线 `[?]` 占位符，底部 `Privacy & Security` 过渡帧与 `Search` 条短暂重叠；`frame=198` 启动过渡帧出现短暂白屏横线撕裂。
 - **调档与 GPU**：两轮 `F46ch` 因温控保护提前退票（未跑满 150s），本轮未复跑 `check_offscreen.py`。
 - **设备状态**：手机已自动回到 Android A（Enforcing），`boot_b` 全量回读与 `F46ch` 签名镜像一致，Data 13 个有效检查点且 `check_varstore.py` 校验通过。
+
+**F46ch-r2 GPU 补验**　从 Android A 读取本轮保留的 pmsg，`boot_b` 仍与上面的签名镜像一致。用 `check_offscreen.py PMSG --air --scanout --power released --timing --compare-bgra tile.bgra` 验证，CRC 正确、无尾随字节，单次 EXTRACT=224，sync=1，768 像素和 48 个行保护值全部匹配。首次非黑提交为第 1 帧（126.449393 s），两层各回读 12288 像素，BUSY 周期完成，GREF 34 为 0/0。47 个相邻间隔中位数为 79.375 ms。仅有 pmsg 证据，未补取当轮 USB 记录。
