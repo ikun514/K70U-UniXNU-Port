@@ -211,6 +211,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The vendor_boot_a platform fsck.f2fs passed a file-backed round trip under Android A. The running recovery environment, its decryption support and 4 KiB block-device behavior remain unverified.",
   "GPU1 tag 22 carries only the sequence, opacity and number of changed output pixels. Earlier GPU1 IDs and the 384-record capacity stay unchanged.",
   "The host Preferences report checker accepts only the existing sealed trace and a matching stack for each trapped Preferences activation. No new firmware or trace format.",
   "The host joins existing F44 records in capture order with no change to the trace format. Stacks follow CHILD and are dropped from the association on the next successful tracked exec for that PID.",
@@ -1781,6 +1782,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The 256 GiB projection retains the original unixnu and the 2 MiB marker reservation. Offline F2FS inputs are three 8192-byte local extracts. Neither snapshots nor resizing code are added to any boot image.",
   "Stage CsfOver.h and OverTile.h only on the new --lab-gpu-over stream path, retaining the same GPU firmware and mappings.",
   "The report matcher runs on the host against Android A and pinned Data metadata. Only the module, offset and match count are reported with the PID. Tests reject stale and ambiguous reports.",
   "0054 follows the Preferences trap observer. This diagnostic does not modify shared cache contents, relocation or memory allocation.",
@@ -2139,6 +2141,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "The offline F2FS checker compares both superblocks at three stages and rejects a sector-size mismatch. Android A reports 4096-byte sectors on the mapped device as well as LU2. No sector count from a 512-byte scratch file is applied to the phone.",
   "check_surface.py --stream --over requires three opacity values of 96/160/224 and nonzero initial changes, verifies both plane masks, binds output to 384-pixel scanout counts and rejects earlier captures.",
   "The F46cp low-log trace has no launchd cache placement because vm_unix.c gated it on the verbose cache trace. 0054 enables this one observation independently for future development lab captures. Use only a same-boot placement to symbolize Preferences.",
   "Service reports join successful activations to subsequent traps, child exits and post-exit stack records. Six staging tests cover interleaved exits, failed activation and PID reuse. All three F46cp Preferences exits are visible on replay.",
