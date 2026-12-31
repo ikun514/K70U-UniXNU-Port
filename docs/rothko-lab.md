@@ -2045,3 +2045,22 @@ bd7fcf4，iOS 27.2.1 / 24B156，23052cf RELEASE FD。18 份 IIG、严格预链�
 | F46cg 第二轮 | 35 | 123.226070 | 130.268447 | 73.045 | USB 确认请求恢复 |
 
 以上均取前 48 次连续提交，排除后续稀疏样本。起温和首屏内容可能影响间隔。保留 35 票作为候选，维持温控门限，默认档不变。后续在相近起温下复核封口日志，再评估同次启动第二个 GPU 任务。实机观感仍待集中确认亮度变化、实体按键和触控滑动。
+
+### F46cg 跳过 Setup 助手实测（oobe1–oobe6）
+
+复用现有 `F46cg` `boot_b`（`6d93f3d9c10f86b84d9c27c15607de899be18febd12f710644e4d4dce056c248`），零内核重编、零重刷、零 dylib 注入、未启用 `no-lc`、未修改 `/private/var/root/Library/Lockdown/data_ark.plist`。仅通过已有 USB SSH（`mobile` / uid 501）备份并修改 `/private/var/mobile/Library/Preferences/com.apple.purplebuddy.plist`（原 90 字节文件已备份为同目录 `.bak-f46` 并拉回本地，随时可恢复）。
+
+| 轮次 | 操作 | 窗口与返回 | Setup 状态 | 关键结果 |
+| --- | --- | --- | --- | --- |
+| oobe1 | 92s 写入新 XML plist（此时 `SpringBoard` 已起） | `CRC ok`，120.036s，ADB 331s | `pid=292` 仍启动 | `Setup` 将文件覆写回 `lastPrepareLaunchSentinel`（`14:20:07`, `1`）；Data `xid=9709` |
+| oobe2 | 165.5s 晚写新 XML plist（`Setup` 写完之后） | `CRC ok`，120.033s，ADB 332s | `pid=303` 仍启动 | 回 Android A 直读 `sdc93` 确认落盘 405 字节（`501:501`, `0600`）；`102.7s` 见 1 次 `VMERR error=10`（`pid=85`）；Data `xid=9871` |
+| oobe3 | 冷启动复测持久化 plist，多帧抓图 | `ring=2 armed=0`，无 pmsg，ADB 757s | 全程 `pid=0` | `Setup.app` 未启动；iOS 27.2.1 将 plist 转为 208 字节二进制并保留全部 5 个跳过键，`lastPrepareLaunchSentinel[1]` 由 `1` 改为 `0`；`frame=53` 截获真实锁屏（`Tue 29 Dec` / `6:20` / `Swipe up to unlock`）；`reports=168`、`frame=77`（未抓到末帧）；机主反馈上滑进入 `passcode` 页；Data `xid=10617` |
+| oobe4 | 冷启动观察（UFS 退至 `gear=1`） | `ring=3 armed=0`，USB 176s 超时，ADB 632s | 全程 `pid=0` | SSH 读回 `com.apple.springboard.plist` 证实 `oobe3` 使 `SBCoverSheetGesturalDismissalCount` 由 `2` 增至 `4`、`SBCoverSheetGrabberSuccessfulPullCount=1`；Data `xid=10703` |
+| oobe5 | 1.5s 变化帧连抓（无人触摸，`reports=0`） | `ring=2 armed=0`，无 pmsg，ADB 757s | 全程 `pid=0` | `gear=4`；抓到 `frame=9`（亮屏锁屏+控制中心提示）、`frame=46`（提示渐隐）、`frame=80`（暗屏待机锁屏）；Data `xid=11003` |
+| oobe6 | 1.5s 变化帧连抓（无人触摸，`reports=0`） | `CRC ok`，120.039s，ADB 331s | 未观测到 Setup | `gear=4`、`MCOMMIT 48/48` 非黑、`K70PAN/KSTATE/APPFAULT/APPTRAP/VMERR=0`；`AKSSTATE` 记录 `sel=7`（15）、`sel=0`（14）、`sel=17`（13）、`sel=35`（3）、`sel=14`（1）、`sel=10`（1, `0xe00002c7`）、`sel=107`（1, `0xe00002c7`）；Data `xid=11180` |
+
+**当前边界与下一步：**
+- `com.apple.purplebuddy.plist` 写入键为 `SetupDone=True`、`SetupFinishedAllSteps=True`、`SetupVersion=11`、`SetupState=SetupUsingAssistant`、`ForceNoBuddy=True`。
+- 直读 `sdc93`（`xid=11003`）已确认 `/mobile/Library/SpringBoard/IconState.plist`（992 字节，含 `buttonBar`、`iconLists`、`today`）已生成；`/keybags` 存在但无 `systembag.kb` 与 `backup`；`/root/Library/Lockdown/data_ark.plist` 仍无 `-ActivationState`。
+- **尚未拍到解锁后的桌面或 `passcode` 实机截图。** 机主回忆 `oobe3` 上滑进入 `passcode` 页，源码核查发现 `drivers/RothkoRamMedia/NativeLegacyDisplay.cpp` 的 `native_aks_lock_state()` 仍返回 `0`（已解锁），而非 `NativeKeyStoreEvents.cpp` 注释中对应“无密码”的 `3`（`kMobileKeyBagDisabled`）。下一步优先拍实 `passcode` 页确认文案，并评估将 `native_aks_lock_state()` 改为 `3` 做单变量验证（同时留意 `data_ark.plist` 未激活状态及 `kIOHIDDigitizerEventFromEdgeTip`）。
+- 手机已恢复 Android A（Enforcing），`boot_b` 保持 `F46cg`，云机未启动（保持 `TERMINATED` 留盘）。
