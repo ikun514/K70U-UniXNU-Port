@@ -239,13 +239,19 @@ python scripts/entry/check_gpu_client.py submitted.pmsg --client over.stdout --m
 ## Full-width source over
 
 Rebuild the pinned compiler with the current check_air.cpp and pan_tile.c.
-The band variant changes only the geometry of over.ll. The dedicated lab
-path has a larger binding than the 32-pixel NativeMetal command adapter.
+The band variant changes only the geometry of over.ll. The host
+adapter checks the larger binding independently of the 32-pixel user
+command. The latter keeps its existing payload and limits.
 
 ~~~sh
 python "$kit/fixture.py" --band band.bc band.bgra
 build/src/panfrost/rothko/rothko-air band.bc band.bin
 python "$kit/emit.py" band.bin CsfBand.h --band
+diff -u --strip-trailing-cr "$kit/../CsfBand.h" CsfBand.h
+zig c++ -std=c++20 -Wall -Wextra -Werror -UNDEBUG -DROTHKO_LAB_GPU_BAND=1 \
+  -I../NativeMaliMetal/csf-mali/include kits/rothko/metal/test_dispatch.cpp \
+  -o /tmp/rothko-band
+/tmp/rothko-band band.bgra
 ~~~
 
 The 77 by 3 workgroups issue 616 pairs per row. Only the first 610 pairs

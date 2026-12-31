@@ -39,11 +39,12 @@ struct BlendDispatch {
             b.buffers[0].gpu_va != C::result+C::image-8 ||
             b.buffers[0].size_bytes != C::stride*C::height)
             return Error::resources;
+        constexpr unsigned groups = (C::pairs+7)/8;
         if (d.base_wg_x || d.base_wg_y || d.base_wg_z || d.base_global_x || d.base_global_y ||
             d.base_global_z || d.repeat_count>1 || d.barrier_between_repeats || d.emit_scoreboard_init ||
-            (d.total_grid_x && d.total_grid_x!=2) || (d.total_grid_y && d.total_grid_y!=C::dispatchHeight/4) ||
+            (d.total_grid_x && d.total_grid_x!=groups) || (d.total_grid_y && d.total_grid_y!=C::dispatchHeight/4) ||
             (d.total_grid_z && d.total_grid_z!=1) ||
-            (d.threads_per_grid_x && d.threads_per_grid_x!=16) ||
+            (d.threads_per_grid_x && d.threads_per_grid_x!=groups*8) ||
             (d.threads_per_grid_y && d.threads_per_grid_y!=C::dispatchHeight) ||
             (d.threads_per_grid_z && d.threads_per_grid_z!=1))
             return Error::geometry;

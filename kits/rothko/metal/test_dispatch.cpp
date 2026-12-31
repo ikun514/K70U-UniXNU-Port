@@ -3,12 +3,17 @@
 #define ROTHKO_LAB_GPU_AIR 1
 #define ROTHKO_LAB_GPU_PAIR 1
 #define ROTHKO_LAB_GPU_BLEND 1
+#if defined(ROTHKO_LAB_GPU_BAND)
+#define ROTHKO_LAB_GPU_STREAM 1
+#define ROTHKO_LAB_GPU_SURFACE 1
+#define ROTHKO_LAB_GPU_OVER 1
+#endif
 #include "BlendDispatch.h"
 #include <cassert>
 #include <cstdio>
 using namespace RothkoCsf;
 
-#if defined(ROTHKO_LAB_GPU_OVER)
+#if defined(ROTHKO_LAB_GPU_OVER) && !defined(ROTHKO_LAB_GPU_BAND)
 #include "OverQueue.h"
 #include <initializer_list>
 struct Arguments {
@@ -173,13 +178,18 @@ int main(int argc, char **argv) {
     assert(argc==1);
     constexpr unsigned rows = 24, binaryBytes = 512;
 #endif
+#if defined(ROTHKO_LAB_GPU_BAND)
+    constexpr unsigned groups=77, bytes=117504, shader=0x0803d000;
+#else
+    constexpr unsigned groups=2, bytes=3456, shader=0x08021000;
+#endif
     using E = BlendDispatch::Error;
     NmMaliCsfHwProps hw{};
     hw.gpu_id = 0xc8700008;
     hw.gpu_variant = 4;
     NmMaliCsfShaderDesc s{};
     s.stage = NM_MALI_CSF_STAGE_COMPUTE;
-    s.code_gpu_va = 0x08021200;
+    s.code_gpu_va = shader+0x200;
     s.code_bytes = binaryBytes;
     s.work_reg_count = 32;
     s.preload_mask = 0x0680000000000000ULL;
@@ -187,16 +197,16 @@ int main(int argc, char **argv) {
     s.writes_global = true;
     NmMaliCsfBufferBinding buffer{};
     buffer.gpu_va = 0x08020200;
-    buffer.size_bytes = 3456;
+    buffer.size_bytes = bytes;
     NmMaliCsfComputeDispatch d{};
     d.shader=&s;
     d.bindings.buffers=&buffer;
     d.bindings.buffer_count=1;
-    d.grid_x=2; d.grid_y=rows/4; d.grid_z=1;
+    d.grid_x=groups; d.grid_y=rows/4; d.grid_z=1;
 
     const uint64_t reference[] = {
-        0x0110000008021120, 0x0108000000000000, 0x0221000000000c07,
-        0x0225000000000002, 0x0226000000000000 | (rows/4), 0x0400000000040001,
+        0x0110000000000000ULL | (shader+0x120), 0x0108000000000000, 0x0221000000000c07,
+        0x0225000000000000ULL | groups, 0x0226000000000000 | (rows/4), 0x0400000000040001,
         0x0300000000080000
     };
     BlendDispatch out{};
@@ -207,14 +217,17 @@ int main(int argc, char **argv) {
     };
     check(E::ok);
     d.local_size_x=8; d.local_size_y=4; d.local_size_z=1;
-    d.total_grid_x=2; d.threads_per_grid_y=rows;
+    d.total_grid_x=groups; d.threads_per_grid_y=rows;
+    d.threads_per_grid_x=groups*8;
+    --d.total_grid_x; check(E::geometry); ++d.total_grid_x;
+    --d.threads_per_grid_x; check(E::geometry); ++d.threads_per_grid_x;
     d.total_grid_y = rows==12 ? 6 : 3; check(E::geometry); d.total_grid_y=rows/4;
     d.grid_y = rows==12 ? 6 : 3; check(E::geometry); d.grid_y=rows/4;
     check(E::ok);
     hw.gpu_id=NM_MALI_CSF_GPU_ID_VIOLIN_G925; check(E::device); hw.gpu_id=0xc8700008;
     d.base_global_x=1; check(E::geometry); d.base_global_x=0;
     d.local_size_z=2; check(E::geometry); d.local_size_z=1;
-    d.grid_x=3; check(E::geometry); d.grid_x=2;
+    ++d.grid_x; check(E::geometry); --d.grid_x;
     d.threads_per_grid_y=rows-1; check(E::geometry); d.threads_per_grid_y=rows;
     d.repeat_count=2; check(E::geometry); d.repeat_count=1;
     s.preload_mask^=1; check(E::program); s.preload_mask^=1;
@@ -236,8 +249,17 @@ int main(int argc, char **argv) {
     Arena arena{};
     assert(arena.plan(reinterpret_cast<const uint8_t *>(header),sizeof(header),true));
     assert(arena.bytes() <= sizeof(cpu));
-    Compute job{};
-#if defined(ROTHKO_LAB_GPU_OVER)
+    static Compute job{};
+#if defined(ROTHKO_LAB_GPU_BAND)
+    static uint32_t bg[12*1220], fg[12*1220];
+    for (unsigned i=0; i<12*1220; ++i) {
+        const unsigned a=i%256, b=(i*79+255)%256;
+        fg[i]=a | ((i*31%(a+1))<<8) | (a<<24);
+        bg[i]=i*17%(b+1) | (b<<8) | (((i*53+1)%(b+1))<<16) | (b<<24);
+    }
+    assert(job.surface.layers.bind({bg,sizeof(bg),4880},{fg,sizeof(fg),4880}));
+    job.surface.ready=1;
+#elif defined(ROTHKO_LAB_GPU_OVER)
     assert(!job.prepare(arena,cpu,true));
     uint8_t bg[12*148+1]{}, fg[12*132+1]{};
     OverTile::Plane dst{bg+1,11*148+128,148}, src{fg+1,11*132+128,132};
@@ -255,16 +277,24 @@ int main(int argc, char **argv) {
 #endif
     assert(job.prepare(arena,cpu,true) && job.insert == 480);
 #if defined(ROTHKO_LAB_GPU_OVER)
+#if defined(ROTHKO_LAB_GPU_BAND)
+    assert(job.bindSurface(cpu,sizeof(cpu)));
+#endif
     FILE *file=fopen(argv[1],"rb");
-    uint64_t expected[24][18];
+    static uint64_t expected[24][Compute::pairs+2];
     assert(file && fread(expected,1,sizeof(expected),file)==sizeof(expected));
     assert(fgetc(file)==EOF && !ferror(file));
     fclose(file);
     for (unsigned y=0; y<24; ++y) {
         const auto *staged=cpu+job.resultOff+Compute::offset(y,0)-8;
-        assert(!memcmp(staged,expected[y],8) && !memcmp(staged+136,expected[y]+17,8));
+        assert(!memcmp(staged,expected[y],8));
+        assert(!memcmp(staged+Compute::stride-8,expected[y]+Compute::pairs+1,8));
+#if defined(ROTHKO_LAB_GPU_BAND)
+        assert(!memcmp(staged+8,(y<12 ? bg+y*1220 : fg+(y-12)*1220),4880));
+#else
         assert(!memcmp(staged+8,(y<12 ? bg+1+y*148 : fg+1+(y-12)*132),128));
-        for (unsigned x=0; x<32; ++x)
+#endif
+        for (unsigned x=0; x<Compute::width; ++x)
             assert(job.expectedPixel(x,y)==uint32_t(expected[y][1+x/2]>>((x%2)*32)));
     }
 #endif
@@ -275,7 +305,7 @@ int main(int argc, char **argv) {
     altered[binaryBytes/8-1]^=1;
     assert(out.lower(hw,d,altered,sizeof(altered))==E::program);
     for (auto w: out.words) assert(!w);
-#if defined(ROTHKO_LAB_GPU_OVER)
+#if defined(ROTHKO_LAB_GPU_OVER) && !defined(ROTHKO_LAB_GPU_BAND)
     commandTests(arena,cpu,bg+1,fg+1,expected);
 #endif
     puts("NativeMaliMetal grid and binding match all seven reviewed G720 CS words");
