@@ -15,6 +15,7 @@
 #include <kern/task.h>
 #include <kern/task_ref.h>
 #include "RothkoMaliCsfDispatch.h"
+#include "RothkoMaliCsfSync.h"
 
 namespace RothkoMaliXnu {
 
@@ -23,6 +24,8 @@ static constexpr uint64_t kMaliPaLimit  = (1ULL << ROTHKO_MALI_PA_BITS);
 static constexpr uint32_t kMaxTables    = 256U;
 static constexpr uint32_t kCacheLine    = 64U;
 
+static SyncBudget syncBudget{};
+
 struct BoCookie {
     IOMemoryDescriptor *desc = nullptr;
     uint64_t bytes = 0ULL;
@@ -30,6 +33,7 @@ struct BoCookie {
     uint8_t prepared = 0U;
     uint8_t read_only = 0U;
     uint8_t write_combine = 0U;
+    SyncMapping<IOMemoryMap> mapping{};
 };
 
 struct TableCookie {
@@ -111,6 +115,7 @@ class RothkoMaliUserClient final : public IOUserClient {
     RothkoLpaeTableMeta *meta_ = nullptr;
     RothkoMaliXnu::TableCookie *tables_ = nullptr;
     RothkoMaliXnu::HwBridge bridge_{};
+    RothkoMaliXnu::SyncStats syncStats_{};
     bool kmd_ready_ = false;
     bool kmd_quarantined_ = false;
     bool live_busy_ = false;
@@ -198,8 +203,11 @@ class RothkoMaliUserClient final : public IOUserClient {
         RothkoMaliXnu::clean_range(reinterpret_cast<uintptr_t>(cpu), bytes, ROTHKO_MALI_SYNC_TO_DEVICE);
     }
 
-    static void hw_release_bo_cb(void *, void *cookie, uint64_t, uint32_t) {
-        RothkoMaliXnu::release_bo_cookie(static_cast<RothkoMaliXnu::BoCookie *>(cookie));
+    static void hw_release_bo_cb(void *ctx, void *cookie, uint64_t, uint32_t) {
+        auto *b = static_cast<RothkoMaliXnu::BoCookie *>(cookie);
+        auto *self = static_cast<RothkoMaliUserClient *>(ctx);
+        if (b) b->mapping.drop(RothkoMaliXnu::syncBudget, self->syncStats_);
+        RothkoMaliXnu::release_bo_cookie(b);
     }
 
     static void hw_flush_tlb_cb(void *ctx) {
@@ -207,16 +215,22 @@ class RothkoMaliUserClient final : public IOUserClient {
         if (self->bridge_.flush_as_tlb) self->bridge_.flush_as_tlb(self->bridge_.ctx);
     }
 
-    static int hw_cache_sync_cb(void *, void *cookie, uint64_t offset, uint64_t size, uint32_t direction) {
+    static int hw_cache_sync_cb(void *ctx, void *cookie, uint64_t offset, uint64_t size, uint32_t direction) {
         auto *b = static_cast<RothkoMaliXnu::BoCookie *>(cookie);
         if (!b || !b->desc || offset > b->bytes || size > b->bytes - offset) return ROTHKO_MALI_ERR_RANGE;
         /* Always maintain PoC even for WC-flagged BOs: IOBufferMemoryDescriptor holds a
          * Normal-WB kernel mapping, and G720 AS0 uses NC (attr_idx=1). */
-        IOMemoryMap *m = b->desc->createMappingInTask(kernel_task, 0, kIOMapAnywhere, offset, size);
-        if (!m) return ROTHKO_MALI_ERR_NOMEM;
-        RothkoMaliXnu::clean_range(static_cast<uintptr_t>(m->getVirtualAddress()), static_cast<size_t>(size), direction);
-        m->release();
-        return ROTHKO_MALI_OK;
+        auto *self = static_cast<RothkoMaliUserClient *>(ctx);
+        const bool imported = (b->flags & ROTHKO_MALI_BO_FLAG_HOST_IMPORTED) != 0;
+        const bool ok = b->mapping.sync(RothkoMaliXnu::syncBudget, self->syncStats_,
+            imported, b->bytes, offset, size,
+            [b](uint64_t start, uint64_t length) {
+                return b->desc->createMappingInTask(kernel_task, 0, kIOMapAnywhere, start, length);
+            },
+            [direction](uintptr_t va, uint64_t length) {
+                RothkoMaliXnu::clean_range(va, static_cast<size_t>(length), direction);
+            });
+        return ok ? ROTHKO_MALI_OK : ROTHKO_MALI_ERR_NOMEM;
     }
 
     static int hw_enqueue_cb(void *ctx, uint32_t csg_slot, uint32_t subq_idx,
@@ -544,6 +558,7 @@ public:
                     const int rc = rothko_mali_client_close(kmd_);
                     rothkoTrace35("MALICLOSE", static_cast<unsigned long long>(rc < 0 ? -rc : 0),
                                   kmd_->total_submissions, kmd_->total_completions);
+                    rothkoTrace35("MSYNCMAP", syncStats_.kept, syncStats_.hits, syncStats_.dropped);
                     if (rc == ROTHKO_MALI_OK) kmd_ready_ = false;
                     else kmd_quarantined_ = true;
                 } else {

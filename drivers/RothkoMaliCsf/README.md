@@ -41,6 +41,23 @@ c++ -std=c++17 -Wall -Wextra -Werror -O2 -I drivers/RothkoMaliCsf \
   -o /tmp/test_transport_loopback && /tmp/test_transport_loopback
 ```
 
+## Mapping reuse for imported planes
+
+The first full synchronization of a 1 to 16 MiB imported buffer can keep
+its kernel mapping until the BO retires. All clients share a 32 MiB
+budget. Over budget, the original temporary mapping path still works.
+Each sync still maintains the requested cache lines and issues a barrier.
+The last reference to a retained mapping drops before descriptor completion.
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 drivers/RothkoMaliCsf/test_sync_mapping.cpp -o /tmp/test_sync_mapping
+/tmp/test_sync_mapping
+```
+
+For the F46do workload with mmap backing, check for two retained mappings,
+three reuses on the destination and two releases in MSYNCMAP. Compare
+sync-to-device, GPU wait and sync-from-device independently.
+
 ## Remaining Next Steps
 
 1. Generate `iPhoneOS27.2` `.tbd` stubs from the `24B156` dyld shared cache (`Foundation`, `CoreFoundation`, `Metal`, `IOSurface`, `IOKit`, `libobjc`, `libSystem`) and link `NativeMaliMetalV2.bundle` for `v12` using `patches/native-mali-v12/0001..0003`, `~/mesa-61a4146/build-v12` static archives, and `RothkoMaliCsfTransport.hpp`.

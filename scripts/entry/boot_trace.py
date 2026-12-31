@@ -143,6 +143,7 @@ FIELDS = {
     "GRESET": "gpu_raw gpu_status mmu_raw", "GASEND": "as_config as_status mcu_status",
     "GQUIET": "steps as_phase pinned", "GREF": "step power active",
     "MALISVC": "ok hw_flags abi_version",
+    "MSYNCMAP": "kept hits dropped",
     "MLIVE": "step arg0 arg1",
     "MLIVECMP": "error fence fault_flags",
     "MALICLOSE": "error submissions completions",
