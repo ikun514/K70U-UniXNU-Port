@@ -110,6 +110,35 @@ class CheckpointTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 vs.system_apps(vol)
 
+    def test_migration_records(self):
+        paths = {
+            "/db/.rothko-24B156-migration-v1.plist": (1, 8),
+            "/datamigrator/migrate": (2, 8),
+            "/containers/Data/System": (3, 4),
+            "/containers/Data/System/private-id/Library/MobileInstallation": (4, 4),
+            "/mobile/Library/Caches": (5, 4),
+        }
+        data = plistlib.dumps({"private-key": 1})
+        files = {1: SimpleNamespace(mode=0o100600, size=len(data), contents=lambda: data),
+                 2: SimpleNamespace(mode=0o100644, size=0)}
+        dirs = {3: [("private-id", 10, 4)], 4: [("SystemAppState.plist", 11, 8)],
+                5: [("com.apple.LaunchServices-private", 12, 8), ("unrelated", 13, 8)]}
+        vol = SimpleNamespace(lookup=paths.get, inode=files.get, dir_entries=dirs.get)
+        state = vs.migration_state(vol)
+        self.assertTrue(state["saved"] and state["trigger"])
+        self.assertFalse(state["current"])
+        self.assertNotIn("private", repr(state))
+        self.assertEqual((state["ls_caches"], state["SystemAppState.plist"]), (1, 1))
+        files[2].size = 1
+        with self.assertRaises(ValueError):
+            vs.migration_state(vol)
+        del paths["/datamigrator/migrate"]
+        self.assertFalse(vs.migration_state(vol)["trigger"])
+        data = b"invalid plist"
+        files[1].size = len(data)
+        with self.assertRaises(ValueError):
+            vs.migration_state(vol)
+
     def test_read_guard(self):
         with patch.object(vs, "root") as root:
             for start, count in ((vs.FIRST - 256, 2), (vs.FIRST - 1, 1),

@@ -202,6 +202,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The migration inventory uses the same 24B156 APFS reader pin and validated Data UUID as --staged-apps. It never exports preference values.",
   "stage_verified emits the logical Data size with a ULL suffix. Media contents and the physical 2 GiB extent are unchanged.",
   "--lab-app-migration requires --lab-staged-apps and the matched 7744 MiB eight-core lab kernel. No change to default arguments.",
   "The live append uses the existing 64 KiB ring mapping. No command is taken from USB or a user-selected address. test_csf passed on the recovered 180-page firmware layout.",
@@ -739,6 +740,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "check_varstore.py --migration-state inspects the saved and active preferences, trigger, icon files, MobileInstallation leaves and LaunchServices cache counts through the bounded read-only Data view. Pair it with --staged-apps to locate the actual bundles.",
   "Persistent Data now returns logical bytes as uint64_t through the XNU, runtime and IOBlockStorageDevice interfaces. test_vario.py passed 2, 4 and 256 GiB mocked transfers at both ends and the middle with 32+1 block batching, short and overflowing requests rejected. The physical allowlist still fixes Data to 2 GiB.",
   "On reopened F46cj Data, 0050 creates the Application root, saves the mobile migration preference with RENAME_EXCL and creates the native migrate trigger. It attempts rollback if exclusive trigger creation fails. No launch or icon state is removed.",
   "The lab worker reports the number of verified late command bytes separately from the live first sync. GAPPEND consumes one dedicated trace slot.",
@@ -1671,6 +1673,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The optional migration inventory is a host diagnostic only. No mobile installation files are included in boot artifacts.",
   "Keep the APFS seed capacity constant and the kernel query 64-bit. The sparse RAM and persistent Data selection and allowed sizes remain unchanged.",
   "Application migration is opt-in and separate from the first staged bundle copy. The source is the existing OS and the destination is the 2 GiB Data provider.",
   "Check new paired submissions with --append, which implies the live fence check. The original F46cj stream correctly fails this stricter check.",
@@ -2008,6 +2011,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "test_varstore.py covers direct and containerized migration records, present and absent triggers, invalid preferences and redaction. Cache counts are not evidence of registration.",
   "test_vario.py runs the persistent provider with mock transfers through the last block of a 256 GiB volume. Cache extraction ends at fetchPolicyPage so later VarStore code does not leak into the mock.",
   "APPMIG distinguishes native migration request, skipped repeat, preparation errors and preference rollback. check_staged_apps.py --migration also requires marker reuse and no repeated copy. Installation is separately checked on Android A.",
   "The GAPPEND check requires exactly 256/224/480 between GFENCE and GFIRST, and rejects absent, partial, duplicate or reordered append records.",
