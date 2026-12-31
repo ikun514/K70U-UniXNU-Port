@@ -2767,3 +2767,29 @@ python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 15103 -
 
 两次全屏测试的同步至设备、等待和同步回 CPU 三段合计分别为 91.476 ms 和 116.352 ms。未计入图像生成、结果校验及显示。27.1 倍仅比较等待字段，包含常驻模式省去的冷启停开销。两次使用 mmap，未验证 IOSurface 或系统桌面帧率。
 - **保留日志 `pmsg46do.raw`（`108,634 B`，单次启动，CRC 正确）**：`MALISVC ok=1 hw_flags=11 abi_version=1`。用户态 `INFO flags=0x3f` 在桥接标志 0x0b 上增加了非一致性、Tiler Heap 和时间戳能力；整轮 8 次提交仅触发 **1 次** `GREF step=40 power=1 active=1` 与 `MLIVE step=4 version=0x03060000 cores=0x7700bb`，连续完成 `MLIVECMP error=0 fence=1..8 fault_flags=0`，并在句柄关闭时一次性完成 `GQUIET(31,7,0)` → `GRESET(0x100,0,0)` → `GASEND(1,0,0)` → `MLIVE 7(1,7)` → `GREF 41(1,0)` → `GREF 42(0,0)` → `MLIVE 8(pwrOffOk=1, submitCount=8)` → `MLIVE 9(0,15)` → `MALICLOSE(0,8,8)`。`SpringBoard`、`backboardd`、`lsd` 存活至 `180 s` 窗口结束（`287` 进程），零 `K70PAN/K70DAT/APPFAULT/APPTRAP/VMERR/NOSPACE`（仅 1 次早期 `LBA 1 UFSERR 0x60102`）。
+
+### F46dp 全屏导入映射复用和等待时间差
+
+源码 `fb0e30675ec6a6a6a5a930ba086277f37959571a`，UEFI `23052cf`，24B156，4 KiB 页。沿用 F46do 的 180 秒窗口、常驻队列和同一个用户态测试程序。只刷 boot_b。构建通过原有严格预链接检查，含 MSYNCMAP。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46dp.offline.bin | 513e6beff7a22d0cdbfc1e4ac823520f8c3f27cfb143d2defd039c7edc12f378 |
+| K70U-F46dp/boot.lab.bin | d56c965861d74a754c7cbb88e887a40c357a3e527e3afebdfd21a125b5a8292b |
+
+首次完整同步时保留导入缓冲的内核映射。只缓存 1 至 16 MiB 的整块导入，所有客户端总上限 32 MiB。每次仍对请求范围进行缓存维护。MSYNCMAP 实测保留 2 次，命中 3 次，释放 2 次。两次 1220×2712 全屏计算均核对 3308640 个输出像素和 130176 个填充字节。仍为 mmap，IOSurfaceCreate 返回空，未走桌面送显链。
+
+| 镜像与 fence | 同步至设备 µs | 提交等待 µs | 其中 executeStream µs | 同步至 CPU µs | 三段合计 µs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| F46do 7 | 38027 | 35837 | 35131 | 17612 | 91476 |
+| F46dp 7 | 31960 | 36016 | 34429 | 1951 | 69927 |
+| F46do 8 | 45339 | 35442 | 35045 | 35571 | 116352 |
+| F46dp 8 | 614 | 229473 | 34462 | 641 | 230728 |
+
+第二次双向同步合计从 80910 降到 1255 µs，三段合计却增加到 230728 µs。等待比 executeStream 多 195011 µs。后者含硬件命令与轮询。现有记录无法分辨排队、执行前准备、锁竞争及唤醒。只有各一次对照，不据此估算持续帧率。
+
+```sh
+python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse
+```
+
+第 14 次 USB 连接完成测试，MALI_RC=0。单次启动，PMSG 103594 字节，CRC 正确，无尾部数据。服务标志 11，客户端能力 0x3f。两条逻辑子队列交替使用 CSG0，8 次提交和完成，零故障、隔离、延迟回收。单次 GREF 40 → 41 → 42，复位、AS0 恢复和关电成功。保留 LBA 1 UFSERR 0x60102。Android A 在 399 秒重新连接，411 秒就绪，Enforcing，boot_b 全量回读一致。
