@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import plistlib
+import runpy
 from pathlib import Path
 import stat
 import struct
@@ -341,7 +342,29 @@ def migration_state(volume, app_paths=False):
     return result
 
 
-def fingerprints(diting, xid, validate=False, apps=False, migration=False, preferences_pmsg=None, app_paths=False):
+def check_over_program(volume, expected):
+    directory = volume.lookup("/ngpu")
+    if not directory or directory[1] != 4:
+        raise ValueError("missing owner directory")
+    root = volume.inode(directory[0])
+    if not stat.S_ISDIR(root.mode) or root.owner or stat.S_IMODE(root.mode) != 0o755:
+        raise ValueError("unexpected owner directory metadata")
+    item = volume.lookup("/ngpu/rothko-over")
+    if not item or item[1] != 8:
+        raise ValueError("missing standalone GPU client")
+    binary = volume.inode(item[0])
+    if (not stat.S_ISREG(binary.mode) or stat.S_IMODE(binary.mode) != 0o755 or
+            binary.owner != 0 or binary.parent_id != directory[0] or
+            binary.nlink != 1 or not 0 < binary.size <= 1 << 20):
+        raise ValueError("unexpected GPU client metadata")
+    data = binary.contents()
+    if len(data) != binary.size or hashlib.sha256(data).hexdigest() != expected:
+        raise ValueError("unexpected GPU client executable")
+    return binary.size, binary.group
+
+
+def fingerprints(diting, xid, validate=False, apps=False, migration=False, preferences_pmsg=None, app_paths=False,
+                 over_program=False):
     pin = Path(__file__).resolve().parents[2] / "iphone-reference.toml"
     rev = tomllib.loads(pin.read_text(encoding="utf8"))["iphone_reference"]["revision"]
     code = subprocess.check_output(["git", "-C", diting, "show", rev + ":tools/apfs/apfs.py"])
@@ -354,6 +377,10 @@ def fingerprints(diting, xid, validate=False, apps=False, migration=False, prefe
     volume, = container.volumes()
     if volume.vol_uuid != UUID("11d026ae-d2ce-41fb-bdc3-61ad7a156e55").bytes:
         raise ValueError("unexpected Data UUID")
+    if over_program:
+        package = runpy.run_path(str(pin.parent / "kits/rothko/ssh/package.py"))
+        size, gid = check_over_program(volume, package["OVER_SHA256"])
+        print(f"rothko-over: {size} bytes, 0:{gid} mode 0755, single link, pinned SHA-256 matched")
     if preferences_pmsg:
         from preferences_fault import correlate
         for row in correlate(volume, preferences_pmsg.read_bytes()):
@@ -410,6 +437,7 @@ def main():
     parser.add_argument("--after", type=int, help="require a newer checkpoint than this xid")
     parser.add_argument("--diting", type=Path, help="pinned APFS reader repository")
     parser.add_argument("--preferences-pmsg", type=Path, help="match Preferences trap stacks to Data crash reports")
+    parser.add_argument("--over-program", action="store_true", help="verify owner GPU client metadata and digest")
     parser.add_argument("--app-paths", action="store_true", help="compare selected LS cache paths and SpringBoard icon entries")
     parser.add_argument("--migration-state", action="store_true",
                         help="inspect trigger, saved preferences and installation cache counts")
@@ -421,8 +449,8 @@ def main():
     mode.add_argument("--compare", type=Path, help="compare against private fingerprints")
     args = parser.parse_args()
     if bool(args.diting) != bool(args.save or args.compare or args.validate_plists or args.staged_apps
-                                or args.migration_state or args.preferences_pmsg or args.app_paths):
-        parser.error("use --diting with --save, --compare, --staged-apps, --validate-plists, --migration-state, --app-paths or --preferences-pmsg")
+                                or args.migration_state or args.preferences_pmsg or args.app_paths or args.over_program):
+        parser.error("use --diting with --save, --compare, --staged-apps, --validate-plists, --migration-state, --app-paths, --over-program or --preferences-pmsg")
     for name, want in (("ro.product.device", b"rothko"), ("ro.product.model", b"2407FRK8EC"),
                        ("ro.boot.slot_suffix", b"_a"), ("sys.boot_completed", b"1")):
         if adb("shell", "getprop", name).strip() != want:
@@ -437,7 +465,7 @@ def main():
         raise ValueError("checkpoint did not advance")
     if args.diting:
         records = fingerprints(args.diting, xid, args.validate_plists, args.staged_apps,
-                               args.migration_state, args.preferences_pmsg, args.app_paths)
+                               args.migration_state, args.preferences_pmsg, args.app_paths, args.over_program)
         if args.save:
             with args.save.open("x", encoding="utf8") as out:
                 json.dump(records, out)

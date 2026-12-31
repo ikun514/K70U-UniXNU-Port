@@ -29,6 +29,26 @@ def nx(xid, base=16, count=4, uuid=vs.UUID_BYTES):
 
 
 class CheckpointTests(unittest.TestCase):
+    def test_owner_program(self):
+        data = b"program"
+        digest = hashlib.sha256(data).hexdigest()
+        root = SimpleNamespace(mode=0o40755, owner=0)
+        binary = SimpleNamespace(mode=0o100755, owner=0, group=0, parent_id=10, nlink=1,
+                                 size=len(data), contents=lambda: data)
+        files = {"/ngpu": (10, 4), "/ngpu/rothko-over": (11, 8)}
+        volume = SimpleNamespace(lookup=files.get, inode={10: root, 11: binary}.get)
+        self.assertEqual(vs.check_over_program(volume, digest), (7, 0))
+        for obj, field, bad in ((root, "owner", 501), (root, "mode", 0o40777),
+                                (binary, "mode", 0o120755), (binary, "mode", 0o100644),
+                                (binary, "owner", 501), (binary, "parent_id", 7),
+                                (binary, "nlink", 2), (binary, "size", 8),
+                                (binary, "contents", lambda: data[::-1])):
+            with patch.object(obj, field, bad), self.assertRaises(ValueError):
+                vs.check_over_program(volume, digest)
+        files.pop("/ngpu/rothko-over")
+        with self.assertRaises(ValueError):
+            vs.check_over_program(volume, digest)
+
     def test_preference_structure(self):
         for fmt in (plistlib.FMT_XML, plistlib.FMT_BINARY):
             vs.validate_preference(plistlib.dumps({"flag": True}, fmt=fmt))
