@@ -223,7 +223,9 @@ and a matching shutdown trace before claiming an end-to-end result.
 
 Check the two cases separately using one sealed boot per invocation.
 Capture the unmodified stdout of one standalone invocation in the same
-boot for the active case. The two files have no common run identifier,
+boot for the active case. Require a successful APPEXEC before staging.
+The optional USB check compares every ticket and payload field through
+power release. The files have no common run identifier,
 so keep them together at collection time. The idle check requires the
 registration and cutoff records without any GPU power or queue records.
 It cannot establish userspace matching or client access.
@@ -231,7 +233,7 @@ It cannot establish userspace matching or client access.
 ~~~sh
 python drivers/RothkoRamMedia/Test/test_gpu_client.py
 python scripts/entry/check_gpu_client.py idle.pmsg --idle
-python scripts/entry/check_gpu_client.py submitted.pmsg --client over.stdout
+python scripts/entry/check_gpu_client.py submitted.pmsg --client over.stdout --match-usb capture.gpu
 ~~~
 
 ## Isolate bitmap creation for Preferences
