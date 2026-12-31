@@ -9,7 +9,7 @@
 using namespace RothkoCsf;
 
 #if defined(ROTHKO_LAB_GPU_OVER)
-#include "OverExternal.h"
+#include "OverQueue.h"
 #include <initializer_list>
 struct Arguments {
     unsigned version, selector;
@@ -33,8 +33,17 @@ static void commandTests(const Arena &arena, uint8_t *cpu, const uint8_t *bg,
             __builtin_memcpy(bytes+off,&value,sizeof(value));
         }
     } bus{cpu};
+    struct Client {
+        Q command{};
+        unsigned refs=1;
+        void retain() { assert(refs==1); ++refs; }
+        void release() { assert(refs==2); --refs; }
+    };
     for (unsigned scenario=0;scenario<12;++scenario) {
-        Q q{};
+        Client client{},other{};
+        OverQueue<Client> queue{};
+        Q &q=client.command;
+        assert(!queue.post(client) && !queue.claim());
         RothkoOverInput input{};
         RothkoOverOutput output{};
         input.version=1; input.width=32; input.height=12;
@@ -81,14 +90,21 @@ static void commandTests(const Arena &arena, uint8_t *cpu, const uint8_t *bg,
             return code;
         };
         assert(status()==RothkoOverPending);
+        assert(queue.post(client) && client.refs==2);
+        assert(other.command.enqueue(&input,sizeof(input)));
+        assert(!queue.post(other) && other.refs==1 && !queue.post(client));
+        OverQueue<Client> cancelled{};
+        assert(cancelled.post(other) && other.refs==2);
+        cancelled.stop(); cancelled.stop();
+        assert(!cancelled.claim() && other.refs==1 && other.command.state()==Q::closed);
         memset(&input,0,sizeof(input));
         assert(!q.take(&output,sizeof(output)));
         if (scenario==1) {
             q.close(); q.close();
-            assert(!q.claim() && q.state()==Q::closed);
+            assert(!queue.claim() && q.state()==Q::closed && client.refs==1);
             continue;
         }
-        auto *w=q.claim();
+        auto *w=queue.claim();
         assert(w && !q.claim() && q.state()==Q::running);
         auto &job=w->job;
         memset(cpu,0,arena.bytes());
@@ -114,8 +130,15 @@ static void commandTests(const Arena &arena, uint8_t *cpu, const uint8_t *bg,
         if (scenario==9) cpu[job.resultOff+C::offset(12,0)]^=1;
         s.verify(bus,job);
         if (scenario==11) q.close();
-        assert(q.complete(scenario!=10)==(scenario==0));
-        assert(!q.complete(true));
+        queue.stop();
+        assert(!queue.claim() && client.refs==2);
+        assert(queue.retire(scenario!=10,true)==(scenario==0));
+        if (scenario==10) {
+            assert(client.refs==2 && status()==RothkoOverFailed);
+            assert(!queue.retire(false,false) && client.refs==2);
+            assert(!queue.retire(true,true));
+        }
+        assert(!queue.retire(true,true) && client.refs==1);
         if (scenario) {
             assert(status()==RothkoOverFailed);
             bytes=sizeof(output);

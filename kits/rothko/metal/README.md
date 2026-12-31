@@ -159,6 +159,17 @@ closes the connection. The polling limit is 1200 iterations with a 10 ms
 sleep while pending. Exit 3 indicates no matching service. This build does
 not install a service, grant privileges or include a client in a boot image.
 
+OverQueue retains the connection across submission and retirement. It
+accepts a single command for a non-wrapping power cycle. The worker stops
+admission on exit. A timeout immediately fails the result but retains the
+connection until the worker confirms quiescence. Run the host race test
+with assertions enabled.
+
+~~~sh
+zig c++ -std=c++20 -Wall -Wextra -Werror -UNDEBUG kits/rothko/metal/test_over_race.cpp -o /tmp/over-race
+/tmp/over-race
+~~~
+
 ## Isolate bitmap creation for Preferences
 
 F46cq reached the resize branch in _IconServices_SwiftUI, then trapped
