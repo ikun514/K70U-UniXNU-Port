@@ -2283,3 +2283,29 @@ python scripts/entry/check_memory_window.py PMSG --window-mib 7744 --sweep
 python scripts/entry/check_staged_apps.py PMSG --migration --services
 python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12715 --staged-apps --migration-state --validate-plists
 ~~~
+
+### F46cq 设置闪退定位
+
+源码 `991e97ca147fba6f7890dc82ad375ac5f6fbc5ab`，UEFI `23052cf`，启动参数同 F46cp。加入 0053，增量路径复用已统计的非黑像素数。仅更新 boot_b，332 秒后 ADB 返回，347 秒 Android A 就绪，完整回读匹配，SELinux Enforcing。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46cq.offline.bin | d9f981266e87cbd54d25a87d374bff3ad374ab7510f781d04ffedee896b5ae93 |
+| K70U-F46cq/boot.lab.bin | bd290383c5c0eb9d6ae6124a1ae32bee070d3e26467552d14d40a5e47323c66d |
+
+- **首个已定位的设置故障**。PID 317、351 分别在 129.368145 和 134.853175 秒完成 exec，均以 SIGTRAP 退出。两次 ESR 0xf2000001。两份系统报告各有 186 帧，前 16 帧与各自退出栈全部匹配。共看到九份 Preferences 报告均指向 `_IconServices_SwiftUI + 0x5eec`。用本轮报告的映射基址，不借用其他启动的偏移。0054 在此版之后才加入。
+- 24B156 的调用路径经过 SwiftUICore 的 Image.ImageViewChild.updateValue()。图像尺寸或缩放不同时，先得到非空原图，再请求 IFGraphicsContext 的 bitmapContextWithSize:scale:derivePixelFormatFromCGImage:。两份寄存器快照均为原图非空、上下文及重绘后图像为空。+0x5e5c 处的空值分支抵达 +0x5eec。尚未查清上下文创建失败的原因。下一步需要记录重绘尺寸、比例、像素格式与创建结果。保留原始异常行为。
+- 188 条 PMSG 与 USB 事件逐条匹配。三帧输入非黑像素 83、292、292，EXTRACT 480、736、992，两层各 768 像素和 48 个边界值通过。GWAIT 6950、0、0 微秒，GSTREAM 3/0、254015 微秒。三次 GSCAN，GPUEB 正常释放。此版为 32×24 渐变混合。后续双层 source-over 程序未参与本次启动。
+- 125.152466 秒首个非黑提交，前 48 帧跨度 2.440012 秒，47 个间隔中位数 39.124 ms。增量复制中位数 15.684 ms，双层省去 1162005120 字节写入。仅比较启动期样本，未测到持续桌面帧率。窗口末 USB 记录第 101 帧、19 份触控报告，源图可见桌面设置、电话图标。
+- 120.037903 秒窗口，CRC 正确，八核 29 次快照，CPU4 投票恢复，5 GiB 扫描通过。启动早期一次 LBA 1 错误 0x60102，Data 成功重开，最新有效事务 13074。五个应用仍在暂存区。
+
+~~~sh
+python scripts/entry/check_surface.py PMSG --stream --match-usb GPU1
+python scripts/entry/window_summary.py PMSG
+python scripts/entry/check_memory_window.py PMSG --window-mib 7744 --sweep
+python scripts/entry/check_smp.py PMSG --cpus 8 --core-sample --all-votes --mid-900
+python scripts/entry/check_staged_apps.py PMSG --migration --services
+python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12871 --preferences-pmsg PMSG --migration-state --staged-apps --validate-plists
+~~~
+
+最后一项只从 Android A 读取项目 Data，需保留对应的系统崩溃报告。仅比较本次记录内的进程号、信号、异常地址和全部已采集栈帧。重名旧报告不能单独证明当前启动遇到了相同问题。

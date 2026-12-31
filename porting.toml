@@ -210,6 +210,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The host Preferences report checker accepts only the existing sealed trace and a matching stack for each trapped Preferences activation. No new firmware or trace format.",
   "The host joins existing F44 records in capture order with no change to the trace format. Stacks follow CHILD and are dropped from the association on the next successful tracked exec for that PID.",
   "Role 23 names Preferences in APPESR on the host. The existing fixed trace layout and UEFI interface are unchanged.",
   "Update the ACM compute summary to report only the final tile result for the paired profiles.",
@@ -961,6 +962,7 @@ next_action = [
   "Characterize LBA 1 error 0x60102. Verify recovery filesystem tools, data preservation and rollback before changing the dual-boot layout.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12871 --staged-apps --migration-state --validate-plists", revision = "991e97ca147fba6f7890dc82ad375ac5f6fbc5ab", result = "K70U-F46cq/boot.lab.bin. Data xid 13074. Five staged apps, unchanged migration state, four valid settings dictionaries."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12715 --staged-apps --migration-state --validate-plists", revision = "290bb97ca5ebc53b70d79d8f778c9cdde05c94af", result = "K70U-F46cp/boot.lab.bin. xid 12871, five staged apps, unchanged migration preferences and trigger still present."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12555 --staged-apps --migration-state --validate-plists", revision = "fdd18b5332ed9384ec6cd05b19100b74a9115b7e", result = "K70U-F46co/boot.lab.bin. xid 12715 and five intact staged apps, migration trigger remained."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 12348 --staged-apps --migration-state --validate-plists", revision = "9ebdff82239e3a63dd4378aeb1d68f35cf884688", result = "K70U-F46cn/boot.lab.bin. xid 12555, all five bundles staged, identical preferences and trigger still present."},
@@ -1324,6 +1326,7 @@ next_action = [
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "991e97ca147fba6f7890dc82ad375ac5f6fbc5ab", result = "K70U-F46cq/boot.lab.bin. Median 39.124 ms over 47 intervals, 15.684 ms incremental copy. CPU desktop, no claim of sustained rate."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "290bb97ca5ebc53b70d79d8f778c9cdde05c94af", result = "K70U-F46cp/boot.lab.bin. 48 samples, 1164306304 bytes of dual scanout stores avoided. Median interval 45.741 ms over 47 pairs."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "fdd18b5332ed9384ec6cd05b19100b74a9115b7e", result = "K70U-F46co/boot.lab.bin. Three matched pairs of 768 pixels and three GSCAN acknowledgements. Median 38.227 ms over 47 intervals. CPU desktop composition."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_surface.py PMSG --match-usb GPU1", revision = "9ebdff82239e3a63dd4378aeb1d68f35cf884688", result = "K70U-F46cn/boot.lab.bin. 18426 us wait. Both copies matched 768 pixels in frame 1. DSI pulse 3 and GSCAN complete. Median 52.396 ms across 47 intervals."},
@@ -1592,6 +1595,7 @@ next_action = [
   "Extend verified live work beyond three test tiles to useful surface processing. Keep per-frame validation, bounded shutdown and CPU fallback.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_surface.py PMSG --stream --match-usb GPU1", revision = "991e97ca147fba6f7890dc82ad375ac5f6fbc5ab", result = "K70U-F46cq/boot.lab.bin. 188 matching events, three crops, both layers verified. Group completed in 254015 us, GPUEB released."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_surface.py PMSG --stream --match-usb GPU1", revision = "290bb97ca5ebc53b70d79d8f778c9cdde05c94af", result = "K70U-F46cp/boot.lab.bin. All 189 events match, three live crops, both layers and all guards pass. Group completed in 224051 us, three scan acknowledgements and GREF 34 at 0/0."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "fdd18b5332ed9384ec6cd05b19100b74a9115b7e", result = "K70U-F46co/boot.lab.bin. Three live crops on one CSG, EXTRACT 480/736/992 with counters 1/2/3 and all masks. Third retirement missed the group deadline at 450859 us. GREF 48 held both references, no USB seal."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_surface.py PMSG --match-usb GPU1", revision = "9ebdff82239e3a63dd4378aeb1d68f35cf884688", result = "K70U-F46cn/boot.lab.bin. Frame 1 real 32x24 blend. All 768 device comparisons and 48 guards passed, 174 events match through GPUEB 0/0. One frame only."},
@@ -1763,6 +1767,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The report matcher runs on the host against Android A and pinned Data metadata. Only the module, offset and match count are reported with the PID. Tests reject stale and ambiguous reports.",
   "0054 follows the Preferences trap observer. This diagnostic does not modify shared cache contents, relocation or memory allocation.",
   "The offline app staging report includes terminal signals alongside activation results without requiring a new image or interpreting missing exit records as proof of a working app.",
   "The device patch list and resolver both end at 0053-preferences-trap. No change to AppOS, ramdisk data, payload geometry or signing.",
@@ -2324,9 +2329,11 @@ limits = [
   "SETWAIT records the latest receive. F46p hit both job and input log caps. Its first trace was not sealed.",
 ]
 next_action = [
+  "Identify why the IconFoundation bitmap context is null when Preferences redraws an icon. Check size, scale and format before changing display policy.",
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --diting ../UniXNU-diting --preferences-pmsg PMSG", revision = "991e97ca147fba6f7890dc82ad375ac5f6fbc5ab", result = "K70U-F46cq/boot.lab.bin. Both Preferences SIGTRAPs match all 16 captured frames of their own reports. _IconServices_SwiftUI+0x5eec, null bitmap context in the resize path."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_staged_apps.py PMSG --migration --services", revision = "290bb97ca5ebc53b70d79d8f778c9cdde05c94af", result = "K70U-F46cp/boot.lab.bin. Migration and installation services executed. All three successful Preferences execs were followed by SIGTRAP exits."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_staged_apps.py PMSG --migration --services", revision = "08e82de44811b102de637b4de2a95901e1343a14", result = "K70U-F46cm/boot.lab.bin. APPLOOK saw applications and migration-pref twice each. No plugin execution established."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_staged_apps.py PMSG --migration --services", revision = "720f4ef6b500a4b4048ca13166bf7c4ae1417740", result = "K70U-F46cl/boot.lab.bin. SpringBoard, datamigrator, installd, MobileInstallationHelperService, installcoordinationd and Preferences image activation returned zero. No proof of plugin dispatch or registration."},

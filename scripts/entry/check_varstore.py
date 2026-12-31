@@ -248,7 +248,7 @@ def migration_state(volume):
     return result
 
 
-def fingerprints(diting, xid, validate=False, apps=False, migration=False):
+def fingerprints(diting, xid, validate=False, apps=False, migration=False, preferences_pmsg=None):
     pin = Path(__file__).resolve().parents[2] / "iphone-reference.toml"
     rev = tomllib.loads(pin.read_text(encoding="utf8"))["iphone_reference"]["revision"]
     code = subprocess.check_output(["git", "-C", diting, "show", rev + ":tools/apfs/apfs.py"])
@@ -261,6 +261,10 @@ def fingerprints(diting, xid, validate=False, apps=False, migration=False):
     volume, = container.volumes()
     if volume.vol_uuid != UUID("11d026ae-d2ce-41fb-bdc3-61ad7a156e55").bytes:
         raise ValueError("unexpected Data UUID")
+    if preferences_pmsg:
+        from preferences_fault import correlate
+        for row in correlate(volume, preferences_pmsg.read_bytes()):
+            print(row)
     if migration:
         print("Migration records", migration_state(volume))
         print("Presence or removal of a trigger alone cannot establish migration success.")
@@ -310,6 +314,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--after", type=int, help="require a newer checkpoint than this xid")
     parser.add_argument("--diting", type=Path, help="pinned APFS reader repository")
+    parser.add_argument("--preferences-pmsg", type=Path, help="match Preferences trap stacks to Data crash reports")
     parser.add_argument("--migration-state", action="store_true",
                         help="inspect trigger, saved preferences and installation cache counts")
     parser.add_argument("--staged-apps", action="store_true", help="check selected 24B156 bundle locations and executables")
@@ -319,8 +324,9 @@ def main():
     mode.add_argument("--save", type=Path, help="new private settings fingerprint file")
     mode.add_argument("--compare", type=Path, help="compare against private fingerprints")
     args = parser.parse_args()
-    if bool(args.diting) != bool(args.save or args.compare or args.validate_plists or args.staged_apps or args.migration_state):
-        parser.error("use --diting with --save, --compare, --staged-apps or --validate-plists or --migration-state")
+    if bool(args.diting) != bool(args.save or args.compare or args.validate_plists or args.staged_apps
+                                or args.migration_state or args.preferences_pmsg):
+        parser.error("use --diting with --save, --compare, --staged-apps, --validate-plists, --migration-state or --preferences-pmsg")
     for name, want in (("ro.product.device", b"rothko"), ("ro.product.model", b"2407FRK8EC"),
                        ("ro.boot.slot_suffix", b"_a"), ("sys.boot_completed", b"1")):
         if adb("shell", "getprop", name).strip() != want:
@@ -334,7 +340,8 @@ def main():
     if args.after is not None and xid <= args.after:
         raise ValueError("checkpoint did not advance")
     if args.diting:
-        records = fingerprints(args.diting, xid, args.validate_plists, args.staged_apps, args.migration_state)
+        records = fingerprints(args.diting, xid, args.validate_plists, args.staged_apps,
+                               args.migration_state, args.preferences_pmsg)
         if args.save:
             with args.save.open("x", encoding="utf8") as out:
                 json.dump(records, out)
