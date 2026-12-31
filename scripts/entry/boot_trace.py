@@ -111,6 +111,8 @@ FIELDS = {
     "GPIXEL": "pair first second",
     "GDVM": "stage mfg37 request_ack", "GCLK": "stage ao_clock footprint",
     "FDVOTE": "cpu vote request_khz",
+    "FDAPPLY": "cpu vote request_khz",
+    "FDRESET": "cpu vote request_khz",
     "GTILE": "sequence primary packed", "GSCAN": "sequence mask complete",
     "DSIPATH": "stage start_status dbg6", "DSIGATE": "stage mutex_cg dis1",
     "DSIDRAIN": "level armed dbg6",

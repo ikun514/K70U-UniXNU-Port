@@ -2,7 +2,7 @@
 import unittest
 
 from boot_trace import decode
-from check_smp import check_core_samples, check_timed_vote
+from check_smp import check_all_votes, check_core_samples, check_timed_vote
 from window_summary import summary
 
 
@@ -61,6 +61,25 @@ class ServiceSummary(unittest.TestCase):
         for bad in (lines[:-1], lines + lines, lines[::-1]):
             with self.assertRaises(ValueError):
                 check_timed_vote(bad)
+
+    def test_all_votes(self):
+        def group(tag, values):
+            return [f"{tag} cpu={i} vote={v} request_khz={v*26000}" for i, v in enumerate(values)]
+        before = [39]*4 + [27]*3 + [49]
+        lines = (group("FDVOTE", before) + ["CPUVOTE phase=0", "CPUVOTE phase=1"]
+                 + group("FDAPPLY", [43]*4+[39]*3+[54]) + ["CPUVOTE phase=9"]
+                 + group("FDRESET", before))
+        self.assertIn("restored", check_all_votes(lines))
+        for i, line in enumerate(lines):
+            with self.assertRaises(ValueError):
+                check_all_votes(lines[:i] + lines[i+1:])
+            if line.startswith("FD"):
+                for old, new in (("vote=", "vote=0"), ("request_khz=", "request_khz=0"),
+                                 ("cpu=", "cpu=9")):
+                    bad = lines.copy()
+                    bad[i] = line.replace(old, new)
+                    with self.assertRaises(ValueError):
+                        check_all_votes(bad)
 
     def test_core_sample(self):
         def sample(flags):

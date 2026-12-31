@@ -271,6 +271,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "CPUVOTE") || same(kind, "VOTELVT") || same(kind, "VOTERAW")) {
         static unsigned votes;
         if (next(votes) > 12) return 0;
+    } else if (same(kind, "FDVOTE") || same(kind, "FDAPPLY") || same(kind, "FDRESET")) {
+        static unsigned frequencyRecords;
+        if (next(frequencyRecords) > 24) return 0;
     } else if (same(kind, "RAMBEGIN") || same(kind, "RAMCHECK") ||
                same(kind, "RAMBANK") || same(kind, "RAMEND")) {
         static unsigned sweepEvents;
@@ -363,9 +366,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "GTILE") || same(kind, "GSCAN")) {
         static unsigned tileRecords;
         if (next(tileRecords) > 2) return 0;
-    } else if (same(kind, "GDVM") || same(kind, "GCLK") || same(kind, "FDVOTE")) {
+    } else if (same(kind, "GDVM") || same(kind, "GCLK")) {
         static unsigned meterRecords;
-        if (next(meterRecords) > 12) return 0;
+        if (next(meterRecords) > 4) return 0;
 #else
         if (next(gpuRecords) > 50) return 0;
 #endif

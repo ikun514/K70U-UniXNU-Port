@@ -6,17 +6,39 @@ namespace Rothko {
 // Timed K70U lab only. Firmware owns voltage, PLL, domain enable and CCI.
 // Only use the vendor FDVFS interface if already selected and populated.
 struct CpuStep {
-    static constexpr unsigned targetMHz = 1000;
-    static constexpr unsigned vote = (targetMHz + 25) / 26;
+#if defined(ROTHKO_LAB_CPU_ALL)
+    static constexpr unsigned first = 0, limit = 8;
+#else
+    static constexpr unsigned first = 4, limit = 7;
+#endif
+    static constexpr unsigned bank(unsigned i) { return i < 4 ? 0 : i < 7 ? 1 : 2; }
+    static constexpr unsigned initial(unsigned i) { return i < 4 ? 39 : i < 7 ? 27 : 49; }
+    static constexpr unsigned targetMHz(unsigned i) { return i < 4 ? 1100 : i < 7 ? 1000 : 1400; }
+    static constexpr unsigned vote(unsigned i) { return (targetMHz(i) + 25) / 26; }
+    static const volatile uint32_t *domain(const volatile uint32_t *cpu, unsigned i) {
+        return cpu + (0x360 + 0x120*bank(i))/4;
+    }
+    static bool admits(const volatile uint32_t *cpu, unsigned i) {
+        const auto *lut = domain(cpu, i);
+        if (lut[0x88/4] != initial(i)*26000) return false;
+        unsigned last = 4096;
+        for (unsigned j = 0; j < 32; ++j) {
+            const unsigned mhz = lut[j] & 4095;
+            if (!mhz || mhz >= last) return false;
+            if (mhz == targetMHz(i)) return true;
+            last = mhz;
+        }
+        return false;
+    }
     uint64_t next = 0, changed[16]{}, valid[16]{};
-    unsigned prior[3]{}, samples[16]{}, warm = 0, phase = 0;
+    unsigned prior[8]{}, samples[16]{}, warm = 0, phase = 0;
     unsigned retries = 0, fault = 0, grace = 0, low = 18000, high = 15000;
     bool active = false, done = false;
 
     template<class Bus> void stop(Bus &bus, unsigned why) {
         if (active) {
-            for (unsigned i = 0; i < 3; ++i)
-                if (bus.read(i+4) == vote) bus.write(i+4, prior[i]);
+            for (unsigned i = first; i < limit; ++i)
+                if (bus.read(i) == vote(i)) bus.write(i, prior[i]);
             bus.fence();
             active = false;
         }
@@ -31,8 +53,12 @@ struct CpuStep {
         next = us + 250000;
         if (!pilot || us >= 155000000) return stop(bus, 9);
         if (!cpu || !mcu || !bus.ready() || !cpu[0x81c/4]) return stop(bus, 2);
-        const auto *mid = cpu + 0x480/4;
-        if ((mid[0] & 4095) != 2850 || mid[0x8c/4] != 3) return stop(bus, 3);
+        for (unsigned i = first; i < limit; ++i) {
+            if (i > first && bank(i) == bank(i-1)) continue;
+            const auto *lut = domain(cpu, i);
+            const unsigned top = i < 4 ? 2000 : i < 7 ? 2850 : 3400;
+            if ((lut[0] & 4095) != top || lut[0x8c/4] != 3) return stop(bus, 3);
+        }
         // This unit: all four MCU golden values 61, coefficients <= 224000.
         // At 15000 counts the hottest possible reading is below 52 C.
         bool fresh = false;
@@ -78,25 +104,19 @@ struct CpuStep {
         }
         fault = 0;
         if (active) {
-            for (unsigned i = 4; i <= 6; ++i)
-                if (bus.read(i) != vote) return stop(bus, 8);
+            for (unsigned i = first; i < limit; ++i)
+                if (bus.read(i) != vote(i)) return stop(bus, 8);
             return;
         }
         if (++warm < 9 || !fresh) return;
-        bool found = false;
-        unsigned last = 4096;
-        for (unsigned i = 0; i < 32; ++i) {
-            unsigned mhz = mid[i] & 4095;
-            if (!mhz || mhz >= last) break;
-            if (mhz == targetMHz) { found = true; break; }
-            last = mhz;
+        // Validate every domain and every prior vote before the first write.
+        for (unsigned i = first; i < limit; ++i) {
+            if ((i == first || bank(i) != bank(i-1)) && !admits(cpu, i))
+                return stop(bus, 6);
+            prior[i] = bus.read(i);
+            if (prior[i] != initial(i)) return stop(bus, 7);
         }
-        if (!found || mid[0x88/4] != 702000) return stop(bus, 6);
-        for (unsigned i = 0; i < 3; ++i) {
-            prior[i] = bus.read(i+4);
-            if (prior[i] != 27) return stop(bus, 7);
-        }
-        for (unsigned i = 4; i <= 6; ++i) bus.write(i, vote);
+        for (unsigned i = first; i < limit; ++i) bus.write(i, vote(i));
         bus.fence();
         active = true;
         phase = 1;

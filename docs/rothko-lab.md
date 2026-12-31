@@ -1918,3 +1918,9 @@ iOS 27.2.1 / 24B156，内核源 062348a，沿用 23052cf RELEASE FD。18 份 IIG
 手写 `tile.ll` → LLVM 14 typed pointer bitcode → NativeMetal 100be55d 的 bitcode、metadata、AIR 降低 → NIR → Mesa 85fda3b3 Panfrost v12 Valhall。复现见 [固定程序编译说明](../kits/rothko/metal/README.md)。未引入 metal2vulkan，未经过 Apple MSL 编译器。主机 LLVM 执行覆盖越界线程，与 bz 实机 3456 字节回读一致。两次生成相同的 384 字节程序，SHA-256 为 38068cfc85b01e9857f866f5ed188edc304ec64bdc09afba4cf5dbf444fc1252。编译后云机已停机留盘。
 
 新增 `--lab-gpu-air`，须同时选择 `--lab-gpu-tile`。仅允许固化的着色器，SSBO 0 绑定到原结果页内的 3456 字节。r55、r57、r58 预载，32 个工作寄存器。图层从 384 次派发改为一次，工作组 8×4，网格 2×6 组。保留独立标记和完成计数。主机三种队列回放、错误长度拒绝和 28 项入口工具测试通过。实机判据为 `check_offscreen.py PMSG --air --scanout --power held --compare-bgra tile.bgra`，要求 224 字节队列。沿用 bz 的 CPU、内存、SSH 和电源设置，等待实测。
+
+### F46cb 三组 FDVFS 主机试验条件
+
+在 ca 退回 Android 前准备下一次独立测试。MT6989 的 fdvfs 驱动按每个策略的全部 CPU 写入向上取整的 26 MHz 票数，XNU 基线分别为 39、27、49。可选 `--lab-cpu-all` 复用现有 16 通道温控与 155 秒退出点。三组固件表首项须为 2000、2850、3400 MHz，状态为 3，表内必须分别出现 1100、1000、1400 MHz。核对八个初始票数和三组请求后才可写入 43、39、54。预期请求 1118、1014、1404 MHz。固件仍负责 PLL、电压和 CCI。退出只还原仍由本次试验持有的票。
+
+主机 18 个原始用例和 46 个三组路径通过。新增 `check_smp.py PMSG --cpus 8 --core-sample --all-votes`，核对八核初始值、调档与还原后各延迟 250 ms 的读数、温控和定时退出。读数反映请求，实际工作频率仍须和 PMU 样本分开记录。尚未验证三组同时提高时的实机温度、启动和帧间隔。

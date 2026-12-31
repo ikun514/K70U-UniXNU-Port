@@ -524,11 +524,12 @@ evidence = [
 id = "cpu"
 status = "device-verified"
 components = ["ArmCpu", "MtkCpuFreq"]
-paths = ["drivers/ArmCpu/**", "drivers/MtkCpuFreq/**", "dts/rothko.dts", "scripts/check-rothko-dts.py", "scripts/check-secondary-objects.py", "scripts/android-cpu-check.c", "scripts/entry/check_smp.py"]
+paths = ["drivers/ArmCpu/**", "drivers/MtkCpuFreq/**", "kits/rothko/CpuStep.h", "kits/rothko/test_cpu_all.cpp", "dts/rothko.dts", "scripts/check-rothko-dts.py", "scripts/check-secondary-objects.py", "scripts/android-cpu-check.c", "scripts/entry/check_smp.py"]
 inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
 findings = [
+  "F46cb host trials check all three FDVFS tables and all eight prior votes before requesting 43/39/54. Device thermal and rate checks pending.",
   "Optional --lab-core-sample requests one local PACIA/AUTIA round trip on a real IPI on each core. Report PMU state and a short rate sample only if PMCCNTR is enabled, undivided and counting at EL1. No PMU writes.",
   "F46al passed two 300 s windows. F46bg CPU7 had an unexpired timer with SGI progress. F46bh passed all eight cores over 120 s.",
   "check_smp.py reports the last two counter deltas per CPU, preserving the final adjacent snapshot check for both timer and SGI.",

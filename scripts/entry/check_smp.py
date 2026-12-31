@@ -71,7 +71,23 @@ def check_timed_vote(lines):
             f"LVTS counts {ranges[-1]['min_count']}..{ranges[-1]['max_count']}")
 
 
-def verify(data, count, core_sample=False, timed_vote=False):
+def check_all_votes(lines):
+    """Require three ordered snapshots with both vote and cluster request."""
+    baseline = (39, 39, 39, 39, 27, 27, 27, 49)
+    raised = (43, 43, 43, 43, 39, 39, 39, 54)
+    tags = ("FDVOTE", "FDAPPLY", "FDRESET")
+    events = [line.split() for line in lines if line.partition(" ")[0] in (*tags, "CPUVOTE")]
+    order = [tags[0]]*8 + ["CPUVOTE"]*2 + [tags[1]]*8 + ["CPUVOTE"] + [tags[2]]*8
+    require([row[0] for row in events] == order, "incomplete or reordered all-core trial")
+    for tag, expected in zip(tags, (baseline, raised, baseline)):
+        for i, row in enumerate(r for r in events if r[0] == tag):
+            require(row[1:] == [f"cpu={i}", f"vote={expected[i]}",
+                                f"request_khz={expected[i]*26000}"],
+                    f"{tag} CPU{i} vote or cluster request mismatch")
+    return "CPU0-3/4-6/7 requests 1014/702/1274 -> 1118/1014/1404 MHz and restored"
+
+
+def verify(data, count, core_sample=False, timed_vote=False, all_votes=False):
     require(len(START.findall(data)) == 1, "expected a single boot")
     lines = list(decode(data))
     require(lines[0] == "RESET remaining=5 crc=ok trailing=0", "incomplete first-try evidence")
@@ -89,9 +105,11 @@ def verify(data, count, core_sample=False, timed_vote=False):
             "expected a matching 80, 120, 240 or 300 s trial")
     span = (int(window[1]["us32"]) - int(window[0]["us32"])) & 0xffffffff
     require(span >= seconds * 1000000, "short window")
-    if timed_vote:
+    if timed_vote or all_votes:
         require(count == 8 and seconds == 120, "expected the 120 s eight-core trial")
         print(check_timed_vote(lines))
+        if all_votes:
+            print(check_all_votes(lines))
     summaries = events("CPUS")
     require(len(summaries) >= 2, "insufficient snapshots")
     full = (1 << count) - 1
@@ -149,8 +167,10 @@ if __name__ == "__main__":
                      help="require one PAC round trip per CPU and report optional rate samples")
     cli.add_argument("--timed-vote", action="store_true",
                      help="require F46bx 39-vote admission, full timed interval and CPU4 restoration")
+    cli.add_argument("--all-votes", action="store_true",
+                     help="require the timed vote and all eight admission, raised and restored requests")
     args = cli.parse_args()
     try:
-        verify(args.pmsg.read_bytes(), args.cpus, args.core_sample, args.timed_vote)
+        verify(args.pmsg.read_bytes(), args.cpus, args.core_sample, args.timed_vote, args.all_votes)
     except (ValueError, KeyError) as exc:
         cli.error(str(exc))

@@ -1022,11 +1022,16 @@ static void ecmWorker(void *, wait_result_t)
     CpuVotes bus{reinterpret_cast<const volatile uint32_t *>(ml_io_map(0x0c0de000, 4096)),
                  reinterpret_cast<volatile uint32_t *>(ml_io_map(0x0c068000, 4096)), 0};
     unsigned lastPhase = ~0u;
-#if defined(ROTHKO_LAB_GPU_TILE)
-    if (meters.cpu && bus.ready()) {
-        for (unsigned i=0; i<8; ++i)
-            rothkoTrace35("FDVOTE", i, bus.read(i), meters.cpu[(0x360+0x120*(i<4 ? 0 : i<7 ? 1 : 2)+0x88)/4]);
-    }
+#if defined(ROTHKO_LAB_GPU_TILE) || defined(ROTHKO_LAB_CPU_ALL)
+    const auto snapshotVotes = [&](const char *tag) {
+        if (!meters.cpu || !bus.ready()) return;
+        for (unsigned i = 0; i < 8; ++i)
+            rothkoTrace35(tag, i, bus.read(i), Rothko::CpuStep::domain(meters.cpu, i)[0x88/4]);
+    };
+    snapshotVotes("FDVOTE");
+#endif
+#if defined(ROTHKO_LAB_CPU_ALL)
+    uint64_t sampleAt = 0;
 #endif
 #endif
     auto *image = static_cast<uint8_t *>(IOMalloc(2 * Ecm::bytes));
@@ -1064,8 +1069,18 @@ static void ecmWorker(void *, wait_result_t)
                 rothkoTrace35("VOTELVT", (start-begin)/1000, trial.retries, trial.fault);
                 rothkoTrace35("VOTERAW", trial.low, trial.high, trial.grace);
                 lastPhase = trial.phase;
+#if defined(ROTHKO_LAB_CPU_ALL)
+                // Give firmware one control period to reflect the request.
+                sampleAt = (trial.phase == 1 || trial.phase == 9) ? start + 250000 : 0;
+#endif
             }
         }
+#if defined(ROTHKO_LAB_CPU_ALL)
+        if (sampleAt && start >= sampleAt) {
+            snapshotVotes(trial.active ? "FDAPPLY" : "FDRESET");
+            sampleAt = 0;
+        }
+#endif
 #endif
 #if defined(ROTHKO_LAB_GPUEB)
         if (!gpuBus.attempted && start-begin >= 45000000 && timedPilot()) gpuBus.start(start);
