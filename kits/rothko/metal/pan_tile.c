@@ -9,9 +9,10 @@
 #define G720_ID 0xc8700008u
 #define TILE_BASE 0x08020200u
 #define TILE_BYTES 3456u
+#define BAND_BYTES 117504u
 
 const nir_shader_compiler_options *rothko_options(void);
-int rothko_compile(nir_shader *s, const char *output);
+int rothko_compile(nir_shader *s, const char *output, unsigned bytes);
 
 const nir_shader_compiler_options *rothko_options(void)
 {
@@ -19,7 +20,7 @@ const nir_shader_compiler_options *rothko_options(void)
 }
 
 struct bindings {
-   unsigned addr, size;
+   unsigned addr, size, bytes;
    bool invalid;
 };
 
@@ -43,7 +44,7 @@ static bool bind_tile(nir_builder *b, nir_intrinsic_instr *intr, void *data)
       value = nir_imm_int64(b, TILE_BASE);
       bindings->addr++;
    } else {
-      value = nir_imm_int(b, TILE_BYTES);
+      value = nir_imm_int(b, bindings->bytes);
       bindings->size++;
    }
    nir_def_rewrite_uses(&intr->def, value);
@@ -51,11 +52,12 @@ static bool bind_tile(nir_builder *b, nir_intrinsic_instr *intr, void *data)
    return true;
 }
 
-int rothko_compile(nir_shader *s, const char *output)
+int rothko_compile(nir_shader *s, const char *output, unsigned bytes)
 {
+   if (bytes != TILE_BYTES && bytes != BAND_BYTES) return 12;
    struct pan_compile_inputs inputs = {.gpu_id = G720_ID, .gpu_variant = 4};
    struct pan_shader_info info = {0};
-   struct bindings bindings = {0};
+   struct bindings bindings = {.bytes = bytes};
    struct util_dynarray bin = {0};
    if (s->info.stage != MESA_SHADER_COMPUTE || s->info.workgroup_size[0] != 8 ||
        s->info.workgroup_size[1] != 4 || s->info.workgroup_size[2] != 1 ||

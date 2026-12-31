@@ -236,6 +236,24 @@ python scripts/entry/check_gpu_client.py idle.pmsg --idle
 python scripts/entry/check_gpu_client.py submitted.pmsg --client over.stdout --match-usb capture.gpu
 ~~~
 
+## Full-width source over
+
+Rebuild the pinned compiler with the current check_air.cpp and pan_tile.c.
+The band variant changes only the geometry of over.ll. The dedicated lab
+path has a larger binding than the 32-pixel NativeMetal command adapter.
+
+~~~sh
+python "$kit/fixture.py" --band band.bc band.bgra
+build/src/panfrost/rothko/rothko-air band.bc band.bin
+python "$kit/emit.py" band.bin CsfBand.h --band
+~~~
+
+The 77 by 3 workgroups issue 616 pairs per row. Only the first 610 pairs
+may access the two 1220 by 12 planes. Each row includes two 8-byte guards.
+The binding starts at 0x08020200 and spans 117504 bytes. LLVM tests one
+extra group on each axis, unchanged foreground and all 65536 combinations
+of alpha and destination byte. Compare generated headers before use.
+
 ## Isolate bitmap creation for Preferences
 
 F46cq reached the resize branch in _IconServices_SwiftUI, then trapped
