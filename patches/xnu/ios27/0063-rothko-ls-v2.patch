@@ -1,0 +1,38 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9829,10 +9829,11 @@
+ }
+ 
+ static int
+-rothko_ls_rebuild(proc_t p, user_addr_t scratch, mount_t mp, unsigned *phase)
++rothko_ls_rebuild(proc_t p, user_addr_t scratch, mount_t mp, unsigned *phase, int gen)
+ {
+-	static const char saved[] = "/private/var/db/.rothko-24B156-ls-v1";
++	const char *saved = gen == 2 ? "/private/var/db/.rothko-24B156-ls-v2" : "/private/var/db/.rothko-24B156-ls-v1";
++	const uint64_t expect_bytes = gen == 2 ? 10158080ULL : 10108928ULL;
+ 	static const char base[] = "/private/var/mobile/Containers/Data/InternalDaemon";
+ 	static const char *const parents[] = {"/private/var/db", "/private/var/mobile",
+ 	    "/private/var/mobile/Containers", "/private/var/mobile/Containers/Data"};
+ 	*phase = 1;
+@@ -9882,7 +9882,7 @@
+ 	if (!VATTR_IS_SUPPORTED(&va, va_uid) || !VATTR_IS_SUPPORTED(&va, va_gid) ||
+ 	    !VATTR_IS_SUPPORTED(&va, va_mode) || !VATTR_IS_SUPPORTED(&va, va_nlink) ||
+ 	    !VATTR_IS_SUPPORTED(&va, va_data_size) || va.va_uid != 501 || va.va_gid != 501 ||
+-	    (va.va_mode & 07777) != 0660 || va.va_nlink != 1 || va.va_data_size != 10108928) return EINVAL;
++	    (va.va_mode & 07777) != 0660 || va.va_nlink != 1 || va.va_data_size != expect_bytes) return EINVAL;
+ 	*phase = 6;
+ 	rc = rothko_app_move(p, scratch, source, saved);
+ 	if (!rc) *phase = 2;
+@@ -9992,9 +9992,9 @@
+ 	if (!err && app_view) {
+ 		bool valid = rothko_app_view_check();
+ 		int rebuild = 0;
+-		if (PE_parse_boot_argn("rothko-ls", &rebuild, sizeof(rebuild)) && rebuild == 1) {
++		if (PE_parse_boot_argn("rothko-ls", &rebuild, sizeof(rebuild)) && (rebuild == 1 || rebuild == 2)) {
+ 			unsigned phase = 0;
+-			int result_ls = valid ? rothko_ls_rebuild(p, scratch, mp, &phase) : EINVAL;
++			int result_ls = valid ? rothko_ls_rebuild(p, scratch, mp, &phase, rebuild) : EINVAL;
+ 			rothkoTrace35("APPLS", phase, (unsigned)result_ls, 0);
+ 		}
+ 	}

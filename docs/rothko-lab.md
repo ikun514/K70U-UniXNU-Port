@@ -2646,3 +2646,30 @@ python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 15103 -
 
 - **交叉编译审计（M4b）**：见 `patches/native-mali-v12/README.md`——使用 `clang 24` + `zig` Darwin 头文件在 `arm64e-apple-ios27.2` 目标下已通过 `26/31` 编译单元（其余 `5/31` 分别为 `pan_kmod.h` 引入 `xf86drm.h` 的 3 个 `csf_v13_*.c` 与 `pan_compiler.h:295` `-Wpadded` 触发的 2 个 `va_*.cpp`）。
 - **M5b 观测记录**：`xid=15571` 只读 `csstore` 核对显示 `SystemDataOnly` 含 263 个 `/Applications/*.app`（含 `Calculator`/`EmojiPoster`/`GradientPoster` 及 `staged_system_apps/WeatherPosterApp.app`），用户 `csstore`（`u32[1]=0xe4670002`）含 213 个且 50 个 `bindfs` 应用全为 0；结合 `F46dd` `/sbin/mount` 实测 `nobrowse` 与 `bind_vfsops.c:216` 无条件 `MNT_DONTBROWSE`，已定位出明确的待验证方向（尚未刷机验证去 `MNT_DONTBROWSE`）。
+
+### F46dg–F46dj 连续动态 VA `over_bo`（Mesa Valhall `v12`）、BO 缓存一致性修复与 M5b 用户 `csstore` 重建
+
+全程仅刷 `boot_b`，Android A `Enforcing`，每轮均完成 64 MiB `boot_b` 全量回读校验。
+
+| 轮次 | `offline` / `boot` SHA-256 | 关键改动与实机结果 |
+| --- | --- | --- |
+| `F46dg` | `e051ba62…7c6a3` / `2e364ae1…fae89`（`pmsg` 104,600 B） | 修复 `LabLog.cpp` `gMaliWorkState` 连续提交竞争（在 `rothkoMaliLiveComplete` 前清零或锁存状态 `4`），并加 `0062-rothko-apps-bindfs-browsable.patch`（仅对 `/Applications` 去除 `MNT_DONTBROWSE`）。单句柄三次连续提交（`0x10000000 → 0x10010000 → 0x10000000`）全部通过：`marker=0x4b37305543534631/32/33`, `sync=1`, `fence=1/2/3`, `sub=3 cmp=3 faults=0 q=0 def=0`, `MALI_RC=0`, `MALICLOSE(0,3,3)`。 |
+| `F46dh` | `6c47dbec…0ed44` / `d3c39978…a8225`（`pmsg` 104,941 B） | 新增 `0063-rothko-ls-v2.patch`（`rothko-ls=2` 一次性改名旧 10,158,080 B 用户 `csstore`）并在 `mali_csf_smoke.c` 嵌入 Mesa `61a4146` 编译的动态 VA `kOverBoV12[64]`（`512 B`, `32 regs`, `preload=0x3000000000000000`, `u0:u1=tile_va`）。**M5b 验证通过**：实机 `/sbin/mount` 确认 `/Applications` 去除 `nobrowse`（其余 4 处 `bindfs` 保留 `nobrowse`），`sdc93`（`xid=18017`）用户 `csstore` 从 `10,158,080 B`（`4/8/0/0/0/0/0`）重建为 **`11,489,280 B`（`4/8/3/2/1/7/4`）**，与 `SystemDataOnly` 吻合（`Calculator=3`, `EmojiPoster=3`, `GradientPoster=3`, `DocumentsApp=15`, `mobilecal=32`, `mobiletimer=42`, `MobileAddressBook=22`, `staged_system_apps=3`）。`over_bo[1]` 报 `sync=1 fence=2 bad_px=40 bad_fg=0 bad_g=0`（`344/384` 命中）。 |
+| `F46di` | `c8882ec2…2ad37` / `6f32ccf6…d2279`（`pmsg` 104,355 B） | 仅增 `MISS[1]` 诊断打印，同一着色器返回 `bad_px=384 bad_fg=0 bad_g=0`，全部 `got == bg`（如 `(0,0) bg=ff28131f fg=a0001da0 got=ff28131f want=ff0f24ac`），暴露缓存一致性问题而非算术误差。 |
+| `F46dj` | `ada4866e…977` / `567db3fb…bb2c`（`pmsg` 104,411 B） | **根因修复**：`RothkoMaliCsfService.h` 此前在 `hw_cache_sync_cb` 中对 `WRITE_COMBINE` 标记的 BO 跳过 `dc cvac`/`dc civac`（仅 `dsb oshst`），且 `clientMemoryForType` 在 `IOBufferMemoryDescriptor` 的 Normal-WB 内核映射上叠加了 `kIOMapWriteCombineCache`（ARM64 异属性别名），`alloc_bo_cb` 仅做 `dc cvac` 而非 `dc civac`。改为统一 `kIOMapDefaultCache` + `CTR_EL0.DminLine` 步长 + 分配清零后 `dc civac` + 无条件执行 `dc cvac`（`TO_DEVICE`）/ `dc civac`（`FROM_DEVICE`），同步修正 `RothkoMaliCsfClient.hpp` 与 `mali_csf_smoke.c`（校验 `sync_from` 返回值）。**实机一次全过**： |
+
+完整 SHA-256：
+- `F46dg`: `offline` `e051ba624f70f1b24c73a046c82ea29808101d41a37adaf58b3baa332e47c6a3`, `boot` `2e364ae1c2da50f4931b5150cb66ac4c83c6b36f012fb7836107e7983f4fae89`
+- `F46dh`: `offline` `6c47dbec8062adbb4f7f0d48c0cf6d49158745918c4fc648abaf9151d680ed44`, `boot` `d3c399789547313c88a25f8ba581cd2593b4c176efca103c6cb7bf0a483a8225`
+- `F46di`: `offline` `c8882ec23ced0220937fee5075871f1aedd9f0face14e51859aff5ba8e72ad37`, `boot` `6f32ccf665f8f555b323140c89aeb274ffa1cd370220624195b9ca9f04dd2279`
+- `F46dj`: `offline` `ada4866e18d56127732d6bb1a24f64e77c09686c837c1a5038e0011a41f63977`, `boot` `567db3fb8c8301943fcc8a48f1a637c8c5429e8edcaa70c9cd0518cae0c9bb2c`
+
+`F46dj` 实机输出（USB SSH 第 14 次，`MALI_RC=0`，`boot_b` 回读一致）：
+- `INFO ok ver=1 id=0xc8700008 arch=12 pg=4096 cores=0x7700bb flags=0xf nc=1`
+- `PASS mali_csf_submit[0] va=0x10000000 marker=0x4b37305543534631 sync=1 fence=1 state=0`
+- `PASS mali_csf_over_bo[1] tile_va=0x10012200 alpha=160 px=384/384 fg=384/384 guards=48/48 sync=1 fence=2 state=0`
+- `PASS mali_csf_over_bo[2] tile_va=0x10002200 alpha=96 px=384/384 fg=384/384 guards=48/48 sync=1 fence=3 state=0`
+- `PASS mali_csf_smoke sub=3 cmp=3 faults=0 q=0 def=0`
+- `pmsg46dj.raw`（104,411 B）：`MLIVE 1/3/6/5/7/8/9`、`GQUIET(0x1f,7,0)`、`GRESET(0x100,0,0)`、`GASEND(1,0,0)`、`MLIVE 8 (pwrOffOk=1, faults=0)` 与 `MLIVECMP(0, 1..3, 0)` 全部三次通过，`MALICLOSE(0,3,3)`；`GREF` 受 7 条预算限制记录前两次 `40/41/42` 及第三次 `40`。零 `K70PAN/K70DAT/APPFAULT/APPTRAP/VMERR/NOSPACE`（仅 1 次早期 `LBA 1 UFSERR 0x60102`）。
+- 预览截屏 `shot-1.png` / `shot-2.png`（6,217 B）为存活锁屏（`8:49`），用户 `csstore` 图标在主屏的肉眼确认仍需物理上滑解锁。
+- **M4c / M4d 进展**：见 `patches/native-mali-v12/README.md` 与 `drivers/RothkoMaliCsf/README.md`——`arm64e-apple-ios27.2` 交叉编译通过 **`30/30` Mali 编译单元**（`-DHAVE_FUNC_ATTRIBUTE_PACKED=1` 修复 `ENUM_PACKED` 静默失效，`LAYOUT_ASSERT_OK`、`ZERO_DRM_SYMBOLS`）；新增 `0003-rothko-v12-core-range.patch`（`csf_v13_formats_desc.c:36,1556,1572` 在 `PAN_ARCH==12` 下将 `core_id_range` 从 G925 `27` 修正为 G720 `23`，`patch -p1 --dry-run` 通过）及 `drivers/RothkoMaliCsf/RothkoMaliCsfTransport.hpp`（`test_transport_loopback.cpp` 与 `test_client_loopback.cpp` 在 `-Wall -Wextra -Werror` 下均通过）。

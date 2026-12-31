@@ -76,6 +76,8 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0059-rothko-over-program.patch",
     "patches/xnu/ios27/0060-rothko-app-lookups.patch",
     "patches/xnu/ios27/0061-rothko-mali-smoke-constraint.patch",
+    "patches/xnu/ios27/0062-rothko-apps-bindfs-browsable.patch",
+    "patches/xnu/ios27/0063-rothko-ls-v2.patch",
 )
 
 

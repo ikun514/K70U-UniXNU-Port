@@ -1,0 +1,42 @@
+--- a/csf-mali/src/csf_v13_formats_desc.c
++++ b/csf-mali/src/csf_v13_formats_desc.c
+@@ -33,7 +33,11 @@
+     out->tiler_chunk_size = 2u * 1024u * 1024u;
+     out->cs_reg_count = NM_MALI_CSF_REG_COUNT_V13;
+     out->unpreserved_cs_reg_count = NM_MALI_CSF_KERN_REG_COUNT_V13;
++#if defined(PAN_ARCH) && (PAN_ARCH == 12)
++    out->core_id_range = 23u; /* util_last_bit64(0x7700bb) = 23 on rothko Immortalis-G720 MC12 */
++#else
+     out->core_id_range = 27u; /* util_last_bit64(0x5770677) = 27 on violin Immortalis-G925 MC16 */
++#endif
+ }
+ 
+ uint32_t nm_mali_csf_format_bpp(uint32_t fmt) {
+@@ -1552,8 +1556,13 @@
+ 
+     unsigned instances = pan_calc_wls_instances(&local_dim, &kprops, &grid_dim);
+     if (out_wls_instances) *out_wls_instances = instances;
++#if defined(PAN_ARCH) && (PAN_ARCH == 12)
++    /* Match Mesa pan_query_core_id_range(): util_last_bit64(shader_present) = 23 on rothko G720 (sh=0x7700bb). */
++    unsigned core_range = hw->core_id_range ? hw->core_id_range : MAX2(hw->core_count ? hw->core_count : 12u, 23u);
++#else
+     /* Match Mesa pan_query_core_id_range(): util_last_bit64(shader_present) = 27 on violin G925 (sh=0x5770677). */
+     unsigned core_range = hw->core_id_range ? hw->core_id_range : MAX2(hw->core_count ? hw->core_count : 16u, 27u);
++#endif
+     return (uint64_t)pan_calc_total_wls_size((uint32_t)eff_wls, instances, core_range);
+ }
+ 
+@@ -1568,8 +1577,13 @@
+ uint64_t nm_mali_csf_calc_tls_bytes(const NmMaliCsfHwProps *hw, uint32_t tls_size_bytes) {
+     if (!hw || tls_size_bytes == 0u) return 0u;
+     unsigned threads_per_core = hw->max_threads_per_core ? hw->max_threads_per_core : 2048u;
++#if defined(PAN_ARCH) && (PAN_ARCH == 12)
++    /* Match Mesa pan_query_core_id_range(): util_last_bit64(shader_present) = 23 on rothko G720 (sh=0x7700bb). */
++    unsigned core_range = hw->core_id_range ? hw->core_id_range : MAX2(hw->core_count ? hw->core_count : 12u, 23u);
++#else
+     /* Match Mesa pan_query_core_id_range(): util_last_bit64(shader_present) = 27 on violin G925 (sh=0x5770677). */
+     unsigned core_range = hw->core_id_range ? hw->core_id_range : MAX2(hw->core_count ? hw->core_count : 16u, 27u);
++#endif
+     return (uint64_t)pan_get_total_stack_size(tls_size_bytes, threads_per_core, core_range);
+ }
+ 

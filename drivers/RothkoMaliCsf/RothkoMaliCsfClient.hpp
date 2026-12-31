@@ -181,16 +181,9 @@ public:
         return ROTHKO_MALI_OK;
     }
 
-    // 2. make_gpu_visible (COHERENCY_NONE: always sync WB / imported BOs)
+    // 2. make_gpu_visible (COHERENCY_NONE + Normal-WB mappings: always issue TO_DEVICE sync)
     int make_gpu_visible(const GpuBuffer &bo, uint64_t offset = 0ULL, uint64_t size = 0ULL) {
         if (!bo.handle) return ROTHKO_MALI_ERR_INVAL;
-        if (bo.write_combine && !bo.imported) {
-#if defined(__aarch64__)
-            __asm__ volatile("dsb oshst" ::: "memory");
-#endif
-            wc_skipped_syncs_++;
-            return ROTHKO_MALI_OK;
-        }
         const uint64_t sz = size ? size : (bo.bytes - offset);
         RothkoMaliAbiBoCpuSync req{ bo.handle, offset, sz, ROTHKO_MALI_SYNC_TO_DEVICE, 0U };
         auto r = tr_.call(ROTHKO_MALI_METHOD_BO_CPU_SYNC, &req, sizeof(req), nullptr, 0U);
@@ -198,16 +191,9 @@ public:
         return r.rc;
     }
 
-    // 3. make_cpu_visible (COHERENCY_NONE: always sync WB / imported BOs)
+    // 3. make_cpu_visible (COHERENCY_NONE + Normal-WB mappings: always issue FROM_DEVICE sync)
     int make_cpu_visible(const GpuBuffer &bo, uint64_t offset = 0ULL, uint64_t size = 0ULL) {
         if (!bo.handle) return ROTHKO_MALI_ERR_INVAL;
-        if (bo.write_combine && !bo.imported) {
-#if defined(__aarch64__)
-            __asm__ volatile("dmb osh" ::: "memory");
-#endif
-            wc_skipped_syncs_++;
-            return ROTHKO_MALI_OK;
-        }
         const uint64_t sz = size ? size : (bo.bytes - offset);
         RothkoMaliAbiBoCpuSync req{ bo.handle, offset, sz, ROTHKO_MALI_SYNC_FROM_DEVICE, 0U };
         auto r = tr_.call(ROTHKO_MALI_METHOD_BO_CPU_SYNC, &req, sizeof(req), nullptr, 0U);

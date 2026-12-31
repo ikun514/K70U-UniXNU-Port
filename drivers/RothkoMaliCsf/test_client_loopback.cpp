@@ -110,7 +110,7 @@ int main() {
     assert(client.device_info().gpu_id == ROTHKO_MALI_GPU_ID_G720);
     assert(client.device_info().memattr_nc_idx == 1U);
 
-    // WC stream BO skips BO_CPU_SYNC; imported WB BO MUST issue TO_DEVICE and FROM_DEVICE.
+    // Normal-WB + non-coherent interconnect: BOTH WC-flagged and imported BOs MUST issue BO_CPU_SYNC.
     rothko::mali::GpuBuffer stream{}, imported{};
     assert(client.allocate_and_map(4096ULL, ROTHKO_MALI_BO_FLAG_WRITE_COMBINE,
                                    ROTHKO_MALI_VM_FLAG_READ, stream) == ROTHKO_MALI_OK);
@@ -119,7 +119,7 @@ int main() {
 
     assert(client.make_gpu_visible(stream) == ROTHKO_MALI_OK);
     assert(client.make_gpu_visible(imported) == ROTHKO_MALI_OK);
-    assert(hw.sync_to == 1U && client.wc_skipped_syncs() == 1U);
+    assert(hw.sync_to == 2U && client.wc_skipped_syncs() == 0U);
 
     uint64_t fence = 0, completed = 0;
     assert(client.submit(0U, stream.gpu_va, 168U, 0U, fence) == ROTHKO_MALI_OK);
@@ -138,7 +138,7 @@ int main() {
     assert(hw.releases == 1U);
 
     assert(client.make_cpu_visible(imported) == ROTHKO_MALI_OK);
-    assert(hw.sync_from == 1U && client.issued_syncs() == 2U);
+    assert(hw.sync_from == 1U && client.issued_syncs() == 3U);
     assert(client.retire(imported) == ROTHKO_MALI_OK);
     assert(hw.releases == 2U);
 
@@ -146,6 +146,6 @@ int main() {
     assert(rothko_mali_client_close(&kmd) == ROTHKO_MALI_OK);
     assert(pool.allocs == pool.frees);
     for (auto *pg : pool.pages) std::free(pg);
-    std::puts("PASS: Phase1Client six-primitive loopback (WC skip, WB sync, deferred retire)");
+    std::puts("PASS: Phase1Client six-primitive loopback (mandatory PoC sync, deferred retire)");
     return 0;
 }

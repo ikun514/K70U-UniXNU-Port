@@ -1,0 +1,24 @@
+diff --git a/bsd/miscfs/bindfs/bind_vfsops.c b/bsd/miscfs/bindfs/bind_vfsops.c
+--- a/bsd/miscfs/bindfs/bind_vfsops.c
++++ b/bsd/miscfs/bindfs/bind_vfsops.c
+@@ -267,12 +267,20 @@
+ 	}
+ 
+ 	/* force these flags */
+ 	flags |= (MNT_DONTBROWSE | MNT_MULTILABEL | MNT_NOSUID | MNT_RDONLY);
++#if DEVELOPMENT && defined(ROTHKO_24B156) && defined(ROTHKO_SSH_ADDON)
++	/* Keep /Applications bindfs visible to LaunchServices user-store indexing;
++	 * leave /bin, /usr/libexec, LaunchDaemons, xpc, and normal bindfs nobrowse. */
++	sp = vfs_statfs(mp);
++	if (native_bindfs_boot_mount && sp && strcmp(sp->f_mntonname, "/Applications") == 0) {
++		flags &= ~MNT_DONTBROWSE;
++	}
++#endif
+ 	vfs_setflags(mp, flags);
+ 
+ 	vfs_setfsprivate(mp, xmp);
+ 	vfs_getnewfsid(mp);
+ 	vfs_setlocklocal(mp);
+ 
+ 	/* fill in the stat block */
+ 	sp = vfs_statfs(mp);

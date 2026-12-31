@@ -1436,7 +1436,7 @@ static bool waitGpuebPower(bool on, bool active, uint32_t expectRes, uint32_t ex
            gpuBus.shared[0x2c/4] == expectAct;
 }
 
-static void runMaliLiveJob(const MaliLiveWork &work) {
+static uint32_t runMaliLiveJob(const MaliLiveWork &work) {
     rothkoTrace35("MLIVE", 1, work.group_id, work.stream_size);
     uint32_t faultFlags = kMaliFaultFatal;
     uint64_t streamPa = 0, streamPte = 0;
@@ -1458,15 +1458,13 @@ static void runMaliLiveJob(const MaliLiveWork &work) {
         gpuBus.shared[0x1c/4] || gpuBus.shared[0x2c/4]) {
         rothkoTrace35("MLIVE", 10, static_cast<unsigned>(trc < 0 ? -trc : 0),
                       gpuBus.shared ? gpuBus.shared[0x1c/4] : 99);
-        rothkoMaliLiveComplete(work.client, work.group_id, work.subq_idx, work.fence, faultFlags);
-        return;
+        return faultFlags;
     }
 
     RothkoCsf::Layout layout{};
     if (!layout.parse(csfBlob, sizeof(csfBlob))) {
         rothkoTrace35("MLIVE", 20, 0, 0);
-        rothkoMaliLiveComplete(work.client, work.group_id, work.subq_idx, work.fence, faultFlags);
-        return;
+        return faultFlags;
     }
     constexpr unsigned csgPages = 16U;
     const unsigned totalPages = layout.pages + csgPages;
@@ -1660,7 +1658,7 @@ cleanup:
         if (mappedVas) IOFree(mappedVas, sizeof(uint64_t) * totalPages);
     }
     rothkoTrace35("MLIVE", 9, faultFlags, asTrial.checks);
-    rothkoMaliLiveComplete(work.client, work.group_id, work.subq_idx, work.fence, faultFlags);
+    return faultFlags;
 }
 } // namespace
 
@@ -1780,8 +1778,12 @@ static void ecmWorker(void *, wait_result_t)
             __atomic_store_n(&gMaliWorkState, 3U, __ATOMIC_RELEASE);
             const MaliLiveWork job = gMaliWork;
             gMaliWork = {};
-            runMaliLiveJob(job);
-            __atomic_store_n(&gMaliWorkState, 0U, __ATOMIC_RELEASE);
+            const uint32_t maliFaults = runMaliLiveJob(job);
+            /* Release slot before waking userspace so immediate back-to-back submits cannot race BUSY;
+             * latch state 4 on quarantine so pinned pages are never overwritten. */
+            __atomic_store_n(&gMaliWorkState,
+                             (maliFaults & kMaliFaultQuarantine) ? 4U : 0U, __ATOMIC_RELEASE);
+            rothkoMaliLiveComplete(job.client, job.group_id, job.subq_idx, job.fence, maliFaults);
         }
 #elif defined(ROTHKO_LAB_GPU_ID)
 #if defined(ROTHKO_LAB_GPU_SURFACE)

@@ -30,15 +30,55 @@ static int check_rejected(
 }
 
 static const uint64_t kMarkerExpected = 0x4b37305543534631ULL;
+static const uint64_t kTileGuard = 0x5a96c33c6996a55aULL;
+
+/* Compiled by Mesa 61a4146 pan_shader_compile for G720 (0xc8700008, v12, 32 regs,
+ * preload 0x3000000000000000 = global_invocation_id.{x,y}, dynamic tile base in u0:u1). */
+static const uint64_t kOverBoV12[64] = {
+    0x00f0c00490c0cb3dULL, 0x00f0c0049140cc3cULL, 0x501fc03000003440ULL, 0x00a0c000180acc7dULL,
+    0x00a8c0000000407cULL, 0x00b4c0011dc0c840ULL, 0x0110c00000000840ULL, 0x0091c100000000c0ULL,
+    0x0091c20000000080ULL, 0x0091c30000000081ULL, 0x01abc00000074042ULL, 0x0110c2000006c0c0ULL,
+    0x0091c300000000c0ULL, 0x01abc20000074200ULL, 0x086084f428000000ULL, 0x106082f468000042ULL,
+    0x0090c60030100003ULL, 0x0110c7000000ffc0ULL, 0x00a8c60000014607ULL, 0x0090c80030100002ULL,
+    0x00a8c70000014847ULL, 0x0110c800ff00ffc0ULL, 0x00b4c90011c0ca05ULL, 0x00b4c5011008c045ULL,
+    0x00b4c9011008c049ULL, 0x00a0c500000a0645ULL, 0x00a0c600000a4649ULL, 0x00b4c90011c0ca04ULL,
+    0x00b4c4011008c044ULL, 0x00b4c9011008c049ULL, 0x00a0c400000a0744ULL, 0x00a0c700000a4749ULL,
+    0x0110c50080008045ULL, 0x00b4c90011c0ca05ULL, 0x00b4c9011008c049ULL, 0x00a8c50000004945ULL,
+    0x0110c60080008046ULL, 0x00b4c90011c0ca06ULL, 0x00b4c9011008c049ULL, 0x00a8c60000004946ULL,
+    0x0110c40080008044ULL, 0x00b4c90011c0ca04ULL, 0x00b4c9011008c049ULL, 0x00a8c40000004944ULL,
+    0x0110c70080008047ULL, 0x00b4c90011c0ca07ULL, 0x00b4c9011008c049ULL, 0x00a8c70000004947ULL,
+    0x00b4c50011c0ca45ULL, 0x00b8c50300084645ULL, 0x00b4c40011c0ca44ULL, 0x00b8c40300484744ULL,
+    0x00a8c30000004543ULL, 0x00a8c20000004442ULL, 0x50614204a8000040ULL, 0x7800c00000000000ULL,
+    0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL,
+    0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL,
+};
+
+static uint32_t premul_px(uint32_t b, uint32_t g, uint32_t r, uint32_t a) {
+    uint32_t bp = (b * a + 127U) / 255U;
+    uint32_t gp = (g * a + 127U) / 255U;
+    uint32_t rp = (r * a + 127U) / 255U;
+    return (a << 24U) | (rp << 16U) | (gp << 8U) | bp;
+}
+
+static uint32_t over_ref(uint32_t bg, uint32_t fg) {
+    uint32_t inv = 255U - (fg >> 24U);
+    uint32_t out = fg;
+    for (unsigned s = 0U; s < 32U; s += 8U) {
+        out += ((((bg >> s) & 255U) * inv + 127U) / 255U) << s;
+    }
+    return out;
+}
 
 static int run_hw_submit(
     kern_return_t (*call)(mach_port_t, uint32_t, const void *, size_t, void *, size_t *),
     kern_return_t (*map64)(mach_port_t, uint32_t, mach_port_t, mach_vm_address_t *, mach_vm_size_t *, uint32_t),
     kern_return_t (*unmap64)(mach_port_t, uint32_t, mach_port_t, mach_vm_address_t),
-    mach_port_t conn, uint64_t group_id) {
-    const uint64_t kStreamVa = 0x10000000ULL;
-    const uint64_t kShaderVa = 0x10001000ULL;
-    const uint64_t kResultVa = 0x10002000ULL;
+    mach_port_t conn, uint64_t group_id,
+    uint64_t base_va, uint64_t expected_marker, uint64_t expected_fence, int pass_idx,
+    int use_over, uint32_t fg_alpha) {
+    const uint64_t kStreamVa = base_va;
+    const uint64_t kShaderVa = base_va + 0x1000ULL;
+    const uint64_t kResultVa = base_va + 0x2000ULL;
     const uint64_t vas[3] = { kStreamVa, kShaderVa, kResultVa };
     const uint32_t vm_flags[3] = {
         ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE,
@@ -84,38 +124,94 @@ static int run_hw_submit(
         }
     }
 
-    /* Populate verified MT6989 G720 v12 marker shader + descriptors + uniform. */
+    /* Populate verified MT6989 G720 v12 shader + descriptors + uniform/tile inputs. */
+    uint32_t expected_bg[12U * 32U];
+    uint32_t expected_fg[12U * 32U];
+    memset(expected_bg, 0, sizeof(expected_bg));
+    memset(expected_fg, 0, sizeof(expected_fg));
     uint64_t *code = (uint64_t *)(uintptr_t)uvas[1];
-    for (unsigned r = 0; r < 4U; ++r) {
-        code[r] = 0x0091c00000000080ULL | ((uint64_t)r << 40U) | r;
-    }
-    code[4] = 0x0061420428000000ULL; /* STORE.i64 [r0:r1], r2:r3 */
-    code[5] = 0x0800c00000000000ULL; /* WAIT */
-    code[6] = 0x7800c00000000000ULL; /* END */
-    code[0x100U / 8U] = (1ULL << 48U) | 0x80000018U;
-    code[0x108U / 8U] = kShaderVa;
-    code[0x140U / 8U] = 31ULL << 32U;
-    code[0x180U / 8U] = kResultVa;
-    code[0x188U / 8U] = kMarkerExpected;
-
-    uint64_t *stream = (uint64_t *)(uintptr_t)uvas[0];
+    uint64_t *res = (uint64_t *)(uintptr_t)uvas[2];
+    const uint64_t tile_va = kResultVa + 0x200ULL;
     size_t n = 0U;
-    stream[n++] = rothko_csf_v12_enable_compute(1ULL);
-    stream[n++] = rothko_csf_v12_set_sb_entry(3U, 0U);
-    stream[n++] = rothko_csf_v12_move64(0U, 0ULL);
-    stream[n++] = rothko_csf_v12_move32(8U, (uint32_t)(kShaderVa + 0x180ULL));
-    stream[n++] = rothko_csf_v12_move32(9U, 2U << 24U);
-    stream[n++] = rothko_csf_v12_move64(16U, kShaderVa + 0x100ULL);
-    stream[n++] = rothko_csf_v12_move64(24U, kShaderVa + 0x140ULL);
-    for (uint8_t r = 32U; r < 40U; ++r) {
-        stream[n++] = rothko_csf_v12_move32(r, r >= 37U ? 1U : 0U);
+    uint64_t *stream = (uint64_t *)(uintptr_t)uvas[0];
+
+    if (use_over) {
+        for (size_t i = 0U; i < 64U; ++i) code[0x200U / 8U + i] = kOverBoV12[i];
+        code[0x120U / 8U] = ((1ULL << 48U) | 0x80000018U) | (0x3000ULL << 32U);
+        code[0x128U / 8U] = kShaderVa + 0x200ULL;
+        code[0x140U / 8U] = 31ULL << 32U;
+        code[0x180U / 8U] = tile_va;
+        for (unsigned y = 0U; y < 24U; ++y) {
+            uint64_t *row = (uint64_t *)((uint8_t *)res + 0x200U + y * 144U);
+            row[0] = kTileGuard;
+            row[17] = kTileGuard;
+            for (unsigned x = 0U; x < 32U; ++x) {
+                uint32_t px;
+                if (y < 12U) {
+                    px = premul_px((x * 7U + pass_idx * 31U) & 255U,
+                                   (y * 21U + 19U) & 255U,
+                                   ((x + y) * 9U + 40U) & 255U, 255U);
+                    expected_bg[y * 32U + x] = px;
+                } else {
+                    unsigned ry = y - 12U;
+                    px = premul_px((255U - x * 6U) & 255U,
+                                   (ry * 18U + pass_idx * 47U) & 255U,
+                                   (x * 8U + ry * 11U) & 255U, fg_alpha);
+                    expected_fg[ry * 32U + x] = px;
+                }
+                ((uint32_t *)(row + 1))[x] = px;
+            }
+        }
+        stream[n++] = rothko_csf_v12_enable_compute(1ULL);
+        stream[n++] = rothko_csf_v12_set_sb_entry(3U, 0U);
+        stream[n++] = rothko_csf_v12_move64(0U, 0ULL);
+        stream[n++] = rothko_csf_v12_move32(8U, (uint32_t)(kShaderVa + 0x180ULL));
+        stream[n++] = rothko_csf_v12_move32(9U, 2U << 24U);
+        stream[n++] = rothko_csf_v12_move64(16U, kShaderVa + 0x120ULL);
+        stream[n++] = rothko_csf_v12_move64(24U, kShaderVa + 0x140ULL);
+        stream[n++] = rothko_csf_v12_move32(32U, 0U);
+        stream[n++] = rothko_csf_v12_move32(33U, (3U << 10U) | 7U); /* 8x4 workgroup */
+        stream[n++] = rothko_csf_v12_move32(34U, 0U);
+        stream[n++] = rothko_csf_v12_move32(35U, 0U);
+        stream[n++] = rothko_csf_v12_move32(36U, 0U);
+        stream[n++] = rothko_csf_v12_move32(37U, 2U); /* 2 groups X (16 pairs) */
+        stream[n++] = rothko_csf_v12_move32(38U, 3U); /* 3 groups Y (12 rows) */
+        stream[n++] = rothko_csf_v12_move32(39U, 1U); /* 1 group Z */
+        stream[n++] = rothko_csf_v12_run_compute(4U, 1U);
+        stream[n++] = rothko_csf_v12_wait_sb(8U);
+        stream[n++] = rothko_csf_v12_set_sb_entry(3U, 2U);
+        stream[n++] = rothko_csf_v12_move64(0U, kResultVa + 8ULL);
+        stream[n++] = rothko_csf_v12_move64(2U, 1ULL);
+        stream[n++] = rothko_csf_v12_sync_add32(2U);
+    } else {
+        for (unsigned r = 0; r < 4U; ++r) {
+            code[r] = 0x0091c00000000080ULL | ((uint64_t)r << 40U) | r;
+        }
+        code[4] = 0x0061420428000000ULL; /* STORE.i64 [r0:r1], r2:r3 */
+        code[5] = 0x0800c00000000000ULL; /* WAIT */
+        code[6] = 0x7800c00000000000ULL; /* END */
+        code[0x100U / 8U] = (1ULL << 48U) | 0x80000018U;
+        code[0x108U / 8U] = kShaderVa;
+        code[0x140U / 8U] = 31ULL << 32U;
+        code[0x180U / 8U] = kResultVa;
+        code[0x188U / 8U] = expected_marker;
+        stream[n++] = rothko_csf_v12_enable_compute(1ULL);
+        stream[n++] = rothko_csf_v12_set_sb_entry(3U, 0U);
+        stream[n++] = rothko_csf_v12_move64(0U, 0ULL);
+        stream[n++] = rothko_csf_v12_move32(8U, (uint32_t)(kShaderVa + 0x180ULL));
+        stream[n++] = rothko_csf_v12_move32(9U, 2U << 24U);
+        stream[n++] = rothko_csf_v12_move64(16U, kShaderVa + 0x100ULL);
+        stream[n++] = rothko_csf_v12_move64(24U, kShaderVa + 0x140ULL);
+        for (uint8_t r = 32U; r < 40U; ++r) {
+            stream[n++] = rothko_csf_v12_move32(r, r >= 37U ? 1U : 0U);
+        }
+        stream[n++] = rothko_csf_v12_run_compute(4U, 1U);
+        stream[n++] = rothko_csf_v12_wait_sb(8U);
+        stream[n++] = rothko_csf_v12_set_sb_entry(3U, 2U);
+        stream[n++] = rothko_csf_v12_move64(0U, kResultVa + 8ULL);
+        stream[n++] = rothko_csf_v12_move64(2U, 1ULL);
+        stream[n++] = rothko_csf_v12_sync_add32(2U);
     }
-    stream[n++] = rothko_csf_v12_run_compute(4U, 1U);
-    stream[n++] = rothko_csf_v12_wait_sb(8U);
-    stream[n++] = rothko_csf_v12_set_sb_entry(3U, 2U);
-    stream[n++] = rothko_csf_v12_move64(0U, kResultVa + 8ULL);
-    stream[n++] = rothko_csf_v12_move64(2U, 1ULL);
-    stream[n++] = rothko_csf_v12_sync_add32(2U);
     const size_t words_written = n;
     if (words_written != 21U || stream[20] != 0x2500000200000000ULL) {
         puts("FAIL emit_marker_sync");
@@ -164,17 +260,59 @@ static int run_hw_submit(
 
     RothkoMaliAbiBoCpuSync rs = { bos[2].handle, 0ULL, 4096ULL, ROTHKO_MALI_SYNC_FROM_DEVICE, 0U };
     out_sz = 0;
-    (void)call(conn, ROTHKO_MALI_METHOD_BO_CPU_SYNC, &rs, sizeof(rs), NULL, &out_sz);
-    uint64_t *res = (uint64_t *)(uintptr_t)uvas[2];
-    if (res[0] != kMarkerExpected || res[1] != 1ULL) {
-        printf("FAIL submit result marker=0x%llx sync=%llu\n",
-               (unsigned long long)res[0], (unsigned long long)res[1]);
-        rc = 48;
+    if (call(conn, ROTHKO_MALI_METHOD_BO_CPU_SYNC, &rs, sizeof(rs), NULL, &out_sz) != KERN_SUCCESS) {
+        printf("FAIL submit sync_from[2]\n");
+        rc = 49;
         goto cleanup;
     }
-    printf("PASS mali_csf_submit marker=0x%llx sync=%llu fence=%llu state=%u\n",
-           (unsigned long long)res[0], (unsigned long long)res[1],
-           (unsigned long long)wrep.completed_fence, wrep.group_state);
+    res = (uint64_t *)(uintptr_t)uvas[2];
+    if (use_over) {
+        unsigned bad_px = 0U, bad_fg = 0U, bad_g = 0U, printed = 0U;
+        for (unsigned y = 0U; y < 24U; ++y) {
+            uint64_t *row = (uint64_t *)((uint8_t *)res + 0x200U + y * 144U);
+            if (row[0] != kTileGuard) bad_g++;
+            if (row[17] != kTileGuard) bad_g++;
+            for (unsigned x = 0U; x < 32U; ++x) {
+                uint32_t got = ((uint32_t *)(row + 1))[x];
+                if (y < 12U) {
+                    uint32_t bg = expected_bg[y * 32U + x];
+                    uint32_t fg = expected_fg[y * 32U + x];
+                    uint32_t want = over_ref(bg, fg);
+                    if (got != want) {
+                        if (printed < 8U) {
+                            printf("MISS[%d] (%u,%u) bg=%08x fg=%08x got=%08x want=%08x\n",
+                                   pass_idx, x, y, bg, fg, got, want);
+                            printed++;
+                        }
+                        bad_px++;
+                    }
+                } else {
+                    if (got != expected_fg[(y - 12U) * 32U + x]) bad_fg++;
+                }
+            }
+        }
+        if (res[1] != 1ULL || wrep.completed_fence != expected_fence || bad_px || bad_fg || bad_g) {
+            printf("FAIL over_bo[%d] r0=0x%llx sync=%llu fence=%llu bad_px=%u bad_fg=%u bad_g=%u\n",
+                   pass_idx, (unsigned long long)res[0], (unsigned long long)res[1],
+                   (unsigned long long)wrep.completed_fence, bad_px, bad_fg, bad_g);
+            rc = 48;
+            goto cleanup;
+        }
+        printf("PASS mali_csf_over_bo[%d] tile_va=0x%llx alpha=%u px=384/384 fg=384/384 guards=48/48 sync=%llu fence=%llu state=%u\n",
+               pass_idx, (unsigned long long)tile_va, fg_alpha,
+               (unsigned long long)res[1], (unsigned long long)wrep.completed_fence, wrep.group_state);
+    } else {
+        if (res[0] != expected_marker || res[1] != 1ULL || wrep.completed_fence != expected_fence) {
+            printf("FAIL submit[%d] marker=0x%llx sync=%llu fence=%llu (want %llu)\n",
+                   pass_idx, (unsigned long long)res[0], (unsigned long long)res[1],
+                   (unsigned long long)wrep.completed_fence, (unsigned long long)expected_fence);
+            rc = 48;
+            goto cleanup;
+        }
+        printf("PASS mali_csf_submit[%d] va=0x%llx marker=0x%llx sync=%llu fence=%llu state=%u\n",
+               pass_idx, (unsigned long long)base_va, (unsigned long long)res[0],
+               (unsigned long long)res[1], (unsigned long long)wrep.completed_fence, wrep.group_state);
+    }
 
 cleanup:
     for (int i = 2; i >= 0; --i) {
@@ -349,9 +487,21 @@ int main(int argc, char **argv) {
 
     if (want_submit) {
         if (info.flags & ROTHKO_MALI_DEV_FLAG_HW_LIVE) {
-            rc = run_hw_submit(IOConnectCallStructMethod, IOConnectMapMemory64,
-                               IOConnectUnmapMemory64, conn, grep.group_id);
-            if (rc) goto close_conn;
+            const uint64_t vas[3] = { 0x10000000ULL, 0x10010000ULL, 0x10000000ULL };
+            const uint64_t markers[3] = {
+                kMarkerExpected,
+                0ULL,
+                0ULL,
+            };
+            const int use_over[3] = { 0, 1, 1 };
+            const uint32_t alphas[3] = { 0U, 160U, 96U };
+            for (int p = 0; p < 3; ++p) {
+                rc = run_hw_submit(IOConnectCallStructMethod, IOConnectMapMemory64,
+                                   IOConnectUnmapMemory64, conn, grep.group_id,
+                                   vas[p], markers[p], (uint64_t)(p + 1), p,
+                                   use_over[p], alphas[p]);
+                if (rc) goto close_conn;
+            }
         } else {
             printf("SKIP submit: HW_LIVE=0 (Phase-1 LPAE/ABI smoke only)\n");
         }

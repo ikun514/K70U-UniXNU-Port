@@ -40,10 +40,14 @@ struct TableCookie {
 
 static inline void clean_range(uintptr_t start, size_t size, uint32_t direction) {
     if (!start || !size) return;
-    const uintptr_t aligned = start & ~(uintptr_t)(kCacheLine - 1U);
-    const uintptr_t end = (start + size + kCacheLine - 1U) & ~(uintptr_t)(kCacheLine - 1U);
 #if defined(__aarch64__)
-    for (uintptr_t a = aligned; a < end; a += kCacheLine) {
+    uint64_t ctr = 0ULL;
+    __asm__ volatile("mrs %0, ctr_el0" : "=r"(ctr));
+    const uintptr_t line = static_cast<uintptr_t>(4U) << ((ctr >> 16U) & 15U);
+    const uintptr_t mask = line - 1U;
+    const uintptr_t aligned = start & ~mask;
+    const uintptr_t end = (start + size + mask) & ~mask;
+    for (uintptr_t a = aligned; a < end; a += line) {
         if (direction == ROTHKO_MALI_SYNC_TO_DEVICE) {
             __asm__ volatile("dc cvac, %0" :: "r"(a) : "memory");
         } else {
@@ -52,7 +56,7 @@ static inline void clean_range(uintptr_t start, size_t size, uint32_t direction)
     }
     __asm__ volatile("dsb sy" ::: "memory");
 #else
-    (void)aligned; (void)end; (void)direction;
+    (void)start; (void)size; (void)direction;
 #endif
 }
 
@@ -201,12 +205,8 @@ class RothkoMaliUserClient final : public IOUserClient {
     static int hw_cache_sync_cb(void *, void *cookie, uint64_t offset, uint64_t size, uint32_t direction) {
         auto *b = static_cast<RothkoMaliXnu::BoCookie *>(cookie);
         if (!b || !b->desc || offset > b->bytes || size > b->bytes - offset) return ROTHKO_MALI_ERR_RANGE;
-        if (b->write_combine) {
-#if defined(__aarch64__)
-            __asm__ volatile("dsb oshst" ::: "memory");
-#endif
-            return ROTHKO_MALI_OK;
-        }
+        /* Always maintain PoC even for WC-flagged BOs: IOBufferMemoryDescriptor holds a
+         * Normal-WB kernel mapping, and G720 AS0 uses NC (attr_idx=1). */
         IOMemoryMap *m = b->desc->createMappingInTask(kernel_task, 0, kIOMapAnywhere, offset, size);
         if (!m) return ROTHKO_MALI_ERR_NOMEM;
         RothkoMaliXnu::clean_range(static_cast<uintptr_t>(m->getVirtualAddress()), static_cast<size_t>(size), direction);
@@ -283,7 +283,7 @@ class RothkoMaliUserClient final : public IOUserClient {
         if (cpu) {
             bzero(cpu, static_cast<size_t>(bytes));
             RothkoMaliXnu::clean_range(reinterpret_cast<uintptr_t>(cpu), static_cast<size_t>(bytes),
-                                       ROTHKO_MALI_SYNC_TO_DEVICE);
+                                       ROTHKO_MALI_SYNC_FROM_DEVICE);
         }
         auto *cookie = IONewData(RothkoMaliXnu::BoCookie, 1);
         if (!cookie) { desc->complete(); desc->release(); return ROTHKO_MALI_ERR_NOMEM; }
@@ -488,7 +488,9 @@ public:
                     if (cookie && cookie->desc) {
                         cookie->desc->retain();
                         *memory = cookie->desc;
-                        *options = cookie->write_combine ? kIOMapWriteCombineCache : kIOMapDefaultCache;
+                        /* Keep user and kernel mappings both Normal-WB (matching IOBufferMemoryDescriptor)
+                         * to avoid ARM64 mismatched cacheability aliases; explicit BO_CPU_SYNC maintains PoC. */
+                        *options = kIOMapDefaultCache;
                         if (cookie->read_only) *options |= kIOMapReadOnly;
                         rc = kIOReturnSuccess;
                     }
