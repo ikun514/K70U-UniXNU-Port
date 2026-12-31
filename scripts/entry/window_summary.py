@@ -50,6 +50,32 @@ def damage_summary(rows):
            f"avoided_cpu_store_bytes={saved} median_copy_ms={median(times)/1000:.3f}")
 
 
+def touch_summary(rows):
+    """Post-HID controller observations, independent of boot RGB sampling."""
+    windows = defaultdict(list)
+    downs = Counter(int(r["us32"]) for r in rows["FTSEND"] if "us32" in r
+                    and r["event"] == "0" and r["result"] == "0")
+    for r in rows["MTOUCH"]:
+        windows[int(r["down_us"])].append({k:int(v) for k,v in r.items()})
+    for stamp, frames in windows.items():
+        first = frames[0]["sequence"]
+        if (not stamp or downs[stamp & 0xffffffff] != 1 or not first or len(frames)>16 or
+                any(f["sample"]!=i+1 or f["sequence"]!=first+i or f["pulse"]!=3 or
+                    not 0<=f["entry_delta_us"]<2000000 or
+                    f["end_delta_us"]<f["entry_delta_us"] or
+                    (i and f["entry_delta_us"]<frames[i-1]["end_delta_us"])
+                    for i,f in enumerate(frames))):
+            yield f"MTOUCH sequence={first} incomplete or unmatched"
+            continue
+        start = frames[0]
+        ends = [f["end_delta_us"] for f in frames]
+        gaps = [b-a for a,b in zip(ends,ends[1:])]
+        cadence = f"{median(gaps)/1000:.3f}" if gaps else "unknown"
+        yield (f"MTOUCH sequence={first} samples={len(frames)} "
+               f"down_to_entry_ms={start['entry_delta_us']/1000:.3f} "
+               f"down_to_submit_end_ms={ends[0]/1000:.3f} adjacent_median_ms={cadence}")
+
+
 def present_summary(rows, checked):
     tails = {r["sequence"]: r for r in rows["MTAIL"]}
     for legacy in ("1", "0"):
@@ -133,7 +159,7 @@ def summary(data):
     if len(START.findall(data)) != 1:
         raise ValueError("expected one boot")
     tags = "K70PAN K70DAT KSTATE APPFAULT APPTRAP VMERR VRERR BIOERR UFSERR UTPEND".split()
-    wanted = set(tags + "RESET WINDOW ACTIVE VARPAGES VARSTORE VARMNT RAMVAR MTU3 NOSPACE MCOMMIT MDIRTY MBAND GTILE GSCAN MREAD MCPY MTAIL FBATTR APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
+    wanted = set(tags + "RESET WINDOW ACTIVE VARPAGES VARSTORE VARMNT RAMVAR MTU3 NOSPACE MCOMMIT MDIRTY MBAND MTOUCH GTILE GSCAN MREAD MCPY MTAIL FBATTR APPSTART LIVE CHILD FTHID FTSEND FTSCAN".split())
     wanted.update("CPUVOTE VOTELVT VOTERAW DSIDRAIN".split())
     wanted.update("SSHLOAD SSHSTART SSHIMAGE SSHPOL SSHEXIT KEYHID KEYSEND DSILIGHT DSIWAIT DSIPATH DSIGATE DSIPULSE".split())
     rows = defaultdict(list)
@@ -267,6 +293,7 @@ def summary(data):
         yield (f"Nonblack BUSY cycles samples={len(cycles)} "
                f"median_ms={median(cycles)/1000:.3f}")
     yield from damage_summary(rows)
+    yield from touch_summary(rows)
     yield from present_summary(rows, checked)
 
     starts = {r["pid"]: r for r in rows["APPSTART"] if r["role"] == "Setup"}

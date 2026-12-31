@@ -27,6 +27,20 @@ class ServiceSummary(unittest.TestCase):
         self.assertIn("store_confirmed=False",result(992,3,phase=7))
         self.assertIn("gradient_confirmed=True",result(224,1))
 
+    def test_touch_window(self):
+        head = b"K70U-F44:UFSIN!\n[S]WINDOW: 0x0 0x78 0x1000 0x0\n[S]FTSEND: 0x64 0x0 0x0 0x59\n"
+        def sample(i, entry, end, pulse=3):
+            key = (89+i)<<16 | i<<8 | pulse
+            return f"[S]MTOUCH: 0x0 {key:#x} 0x100000064 {(entry<<32)|end:#x}\n".encode()
+        first = sample(1,1000,8000)
+        second = sample(2,12000,24000)
+        self.assertIn("down_to_entry_ms=1.000 down_to_submit_end_ms=8.000 adjacent_median_ms=16.000",
+                      "\n".join(summary(head+first+second)))
+        for raw in (head+second, head+first+first, head+sample(1,1,10,2),
+                    head+first+sample(2,7999,8100), head+sample(1,2000000,2100000),
+                    head.replace(b"0x64",b"0x65")+first, head+sample(1,33,22)):
+            self.assertIn("incomplete or unmatched","\n".join(summary(raw)))
+
     def test_damage(self):
         events = [("WINDOW",120,4096,0), ("GTILE",1,768,768)]
         for i in range(1,49):

@@ -220,6 +220,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Window summaries pair post-down submissions with successful FTSEND timestamps. Host replays reject partial pulses, sequence gaps, unmatched events and reversed timestamps. Physical interaction still needs measurement.",
   "GCORES appends GPU1 tag 24 for the band request and observed ready masks. Host checks reject duplicate or invalid samples and keep earlier captures readable. No storage or network configuration change.",
   "MBAND is limited to three updates. The 48-sample damage summary requires matching 14640-pixel copies, retirement and bounded RGB counts before accepting incremental writes after an overlay. Legacy traces still require full repair.",
   "check_surface --stream --over --band requires 14640 verified pixels on each scanout copy for all three swaps. Synthetic captures reject short copies, oversized counts and mismatched modes.",
@@ -811,6 +812,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Damage-mode MTOUCH observes up to 16 display submissions begun within two seconds of a successful HID down. It does not force a swap, log coordinates or identify the first changed frame. Kernel host tests cover input gating, time limits and rearming.",
   "GCORES appends GPU1 tag 24 for the band request and observed ready masks. Host checks reject duplicate or invalid samples and keep earlier captures readable. No storage or network configuration change.",
   "In damage plus band mode the CPU history retains verified full-width output after both scanout copies match and a complete BUSY cycle. Host tests exercised the top and bottom 12 rows, RGB accounting, last 16 bytes, and full repair after a partial pulse. Physical effect pending.",
   "LabLog scales CSF staging and cache clean lengths with the selected result mapping. No UFS or network protocol changes.",
@@ -1263,6 +1265,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Damage-mode MTOUCH observes up to 16 display submissions begun within two seconds of a successful HID down. It does not force a swap, log coordinates or identify the first changed frame. Kernel host tests cover input gating, time limits and rearming.",
   "Opt-in --lab-gpu-all-cores sets the CSF 3.6 compute endpoint limit to the 12 present cores for the band stream only. Tests checked the sparse mask, default limit 1, wide limit 12 and simultaneous versus cumulative readiness. Ready cores do not prove utilization.",
   "In damage plus band mode the CPU history retains verified full-width output after both scanout copies match and a complete BUSY cycle. Host tests exercised the top and bottom 12 rows, RGB accounting, last 16 bytes, and full repair after a partial pulse. Physical effect pending.",
   "Host NativeMaliMetal a353fdb dispatch checks match all seven G720 words for 77x3 groups, a 117504-byte binding and 616 threads per row. The staged band inputs and C++ oracle agree with the LLVM fixture across both planes. Both small dispatch tests passed. User client remains 32x12.",
@@ -1599,6 +1602,7 @@ inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Optional --focal-probe --focal-start --focal-hid on N12 36. Only submit after IOHID binding and a valid SPI frame."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
+  "Damage-mode MTOUCH observes up to 16 display submissions begun within two seconds of a successful HID down. It does not force a swap, log coordinates or identify the first changed frame. Kernel host tests cover input gating, time limits and rearming.",
   "F46ah and F46aj had owner-confirmed touch response. MT6363 edges and GPIO196/KPCOL0 deduplication passed host tests. F46bi stopped before HID registration.",
   "Live Android FDT and input capability bits agree. MT6363 SID4 maps power to 116 and home to volume down (114). GPIO196 active low and keypad slot 0 both advertise volume up (115). XNU key edges still need verification.",
   "Host replay of 136 F46n pairs changed three X values (mean absolute error 11.9 to 8.0 pixels for those three). No changed Y samples. Map only the outer tenth of a cell to reach HID endpoints. Physical edge verification pending.",
@@ -1917,6 +1921,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Window summaries pair post-down submissions with successful FTSEND timestamps. Host replays reject partial pulses, sequence gaps, unmatched events and reversed timestamps. Physical interaction still needs measurement.",
   "GCORES appends GPU1 tag 24 for the band request and observed ready masks. Host checks reject duplicate or invalid samples and keep earlier captures readable. No storage or network configuration change.",
   "MBAND is limited to three updates. The 48-sample damage summary requires matching 14640-pixel copies, retirement and bounded RGB counts before accepting incremental writes after an overlay. Legacy traces still require full repair.",
   "check_surface --stream --over --band requires 14640 verified pixels on each scanout copy for all three swaps. Synthetic captures reject short copies, oversized counts and mismatched modes.",
@@ -2296,6 +2301,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Window summaries pair post-down submissions with successful FTSEND timestamps. Host replays reject partial pulses, sequence gaps, unmatched events and reversed timestamps. Physical interaction still needs measurement.",
   "GCORES appends GPU1 tag 24 for the band request and observed ready masks. Host checks reject duplicate or invalid samples and keep earlier captures readable. No storage or network configuration change.",
   "MBAND is limited to three updates. The 48-sample damage summary requires matching 14640-pixel copies, retirement and bounded RGB counts before accepting incremental writes after an overlay. Legacy traces still require full repair.",
   "check_surface --stream --over --band requires 14640 verified pixels on each scanout copy for all three swaps. Synthetic captures reject short copies, oversized counts and mismatched modes.",

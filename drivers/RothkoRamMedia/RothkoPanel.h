@@ -207,6 +207,21 @@ struct LayerHistory {
     void finish(unsigned pulse, unsigned overlay) { valid = words && pulse == 3 && !overlay; }
 };
 
+// Display owner only. Observe up to 16 submissions begun after each
+// accepted down, for at most two seconds. Never wait for input or a frame.
+struct TouchWindow {
+    uint64_t down = 0;
+    unsigned samples = 0;
+    unsigned begin(uint64_t stamp, uint64_t now) {
+        if (!stamp || stamp>now || now-stamp>=2000000 || stamp<down) return 0;
+        if (stamp!=down) {
+            down=stamp;
+            samples=0;
+        }
+        return samples<16 ? ++samples : 0;
+    }
+};
+
 inline unsigned nonblack(uint64_t pair)
 {
     return ((pair & 0xffffff) != 0) + (((pair >> 32) & 0xffffff) != 0);

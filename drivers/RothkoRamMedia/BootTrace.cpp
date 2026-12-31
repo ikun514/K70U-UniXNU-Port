@@ -89,6 +89,15 @@ extern "C" bool native_aks_state_enabled()
 }
 #endif
 
+#if defined(ROTHKO_LAB_DAMAGE)
+// Only a successful HID down can start a measurement. Do not store coordinates.
+static uint64_t lastTouchDown;
+extern "C" uint64_t rothkoTouchDown()
+{
+    return __atomic_load_n(&lastTouchDown, __ATOMIC_ACQUIRE);
+}
+#endif
+
 // One producer increments the sequence under the display copy lock.
 // Share the sampling decision so dropped records cost no full RGB pass.
 extern "C" bool rothkoSampleCommit(unsigned sequence)
@@ -374,6 +383,16 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "FTHID") || same(kind, "FTRX") || same(kind, "FTSEND")) {
         static unsigned input;
         if (next(input) > 96) return 0;
+#if defined(ROTHKO_LAB_DAMAGE)
+        if (!a && !b && same(kind,"FTSEND")) {
+            const uint64_t stamp = rothkoTraceUsec();
+            ticket = unsigned(stamp);
+            __atomic_store_n(&lastTouchDown, stamp, __ATOMIC_RELEASE);
+        }
+    } else if (same(kind,"MTOUCH")) {
+        static unsigned samples;
+        if (next(samples)>48) return 0;
+#endif
     } else if (same(kind, "FTBUS") || same(kind, "FTPINS") || same(kind, "FTPOWER") ||
                same(kind, "FTVOLT") || same(kind, "FTSTART") ||
                same(kind, "FTID") || same(kind, "MBOX") || same(kind, "MREAD")) {

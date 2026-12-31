@@ -297,6 +297,12 @@ int main()
     assert(!memcmp(q, copy+1, secondBytes));
     assert(primary[1] == 0x5a5a5a5a && p[bytes/4] == 0x5a5a5a5a);
     assert(secondary[1] == 0x5a5a5a5a && q[width*height] == 0x5a5a5a5a);
+    TouchWindow touch{};
+    assert(!touch.begin(0,123) && !touch.begin(100,99));
+    for (unsigned n=1; n<=16; ++n) assert(touch.begin(100,100+n)==n);
+    assert(!touch.begin(100,117) && touch.begin(200,201)==1);
+    assert(!touch.begin(100,210) && !touch.begin(200,2000200));
+    assert(touch.begin(0x100000001ULL,0x100000005ULL)==1);
     static uint64_t history[secondBytes/8];
     LayerHistory delta{history,0,false};
     auto draw = [&]() {

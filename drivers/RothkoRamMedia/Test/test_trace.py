@@ -141,6 +141,14 @@ int main() {
     rothkoTrace35("FTHEAD", 3, 0xa55f00350000a54cULL, 0x0000021bffff5ab3ULL);
     rothkoTrace35("FTGRID", 3, 1109, 285);
     rothkoTrace35("FTSEND", 2, 0, 81);
+#if defined(ROTHKO_LAB_DAMAGE)
+    rothkoTrace35("FTSEND", 1, 0, 81);
+    rothkoTrace35("FTSEND", 0, 1, 81);
+    assert(!rothkoTouchDown());
+    rothkoTrace35("FTSEND", 0, 0, 81);
+    assert(rothkoTouchDown()==1234);
+    rothkoTrace35("MTOUCH",(82ULL<<16)|259,rothkoTouchDown(),(123ULL<<32)|8234);
+#endif
     rothkoHex32("UOC", 15);
     rothkoHex32("SEL", 0x487d9);
     rothkoTrace35("UTPEND", 0, 0, 800);
@@ -726,11 +734,13 @@ def run(compiler):
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         data = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
         lines = list(DECODE(data))
-        source.write_text("#define ROTHKO_LOW_LOG 1\n#define ROTHKO_MOBILE_DISPLAY 1\n"
+        source.write_text("#define ROTHKO_LOW_LOG 1\n#define ROTHKO_MOBILE_DISPLAY 1\n#define ROTHKO_LAB_DAMAGE 1\n"
                           + HOST + log + RENDER + sample + MAIN)
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         quiet = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
         reduced = list(DECODE(quiet))
+        assert "FTSEND event=0 result=0 presented=81 us32=1234" in reduced
+        assert "MTOUCH sequence=82 sample=1 pulse=3 down_us=1234 entry_delta_us=123 end_delta_us=8234" in reduced
         for trace in (lines, reduced):
             assert sum(row.startswith("APPLOOK path=ls-system-rename pid=120 result=0 ") for row in trace) == 6
             assert sum(row.startswith("APPLOOK path=ls-user-lookup pid=120 result=2 ") for row in trace) == 1

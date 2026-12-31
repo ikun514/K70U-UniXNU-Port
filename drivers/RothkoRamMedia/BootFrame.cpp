@@ -25,6 +25,9 @@ const uint64_t *rothkoTakeTile();
 #endif
 #endif
 extern "C" bool rothkoSampleCommit(unsigned);
+#if defined(ROTHKO_LAB_DAMAGE)
+extern "C" uint64_t rothkoTouchDown();
+#endif
 #define ROTHKO_SCANOUT 1
 #endif
 
@@ -321,6 +324,12 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
         rothkoTrace35("MOBILE", 19, 2, 0);
         return false;
     }
+#if defined(ROTHKO_LAB_DAMAGE)
+    static TouchWindow touch;
+    const auto down = rothkoTouchDown();
+    const auto entered = down ? rothkoLaunchdTime() : 0;
+    const unsigned observation = touch.begin(down,entered);
+#endif
     unsigned state = 0, ink = 0;
 #if defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_GPU_BAND)
     bool remembered = false;
@@ -482,6 +491,14 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
     }
     ++sequence;
 #if defined(ROTHKO_LAB_DAMAGE)
+    if (observation) {
+        const auto finished = rothkoLaunchdTime();
+        if (finished>=entered && finished-down<=UINT32_MAX) {
+            const uint64_t key = (uint64_t(sequence)<<16) | (observation<<8) | state;
+            const uint64_t times = ((entered-down)<<32) | (finished-down);
+            rothkoTrace35("MTOUCH",key,down,times);
+        }
+    }
     // Invalidate on a partial pulse or any untracked GPU write.
     if (delta) {
 #if defined(ROTHKO_LAB_GPU_BAND)

@@ -155,6 +155,7 @@ FIELDS = {
     "MBOX": "sequence left top right bottom last128",
     "MQUEUE": "layers validated full", "MREAD": "sequence nonblack different",
     "MAIR": "mair reserved0 reserved1", "APPMAP": "pid mair policy",
+    "MTOUCH": "sequence sample pulse down_us entry_delta_us end_delta_us",
     "MBAND": "sequence pixels nonblack",
     "MDIRTY": "sequence bytes_per_layer copy_us",
     "MCOMMIT": "sequence nonblack pulse",
@@ -437,6 +438,9 @@ def decode(log):
         if kind == "MRENDER":
             sample, status, packed = words
             words = [sample, status, packed >> 1, packed & 1]
+        if kind == "MTOUCH":
+            key, down, times = words
+            words = [key >> 16, (key >> 8) & 255, key & 255, down, times >> 32, times & 0xffffffff]
         if kind == "MSTACK":
             key, site, status = words
             words = [key >> 32, key & 0xffffffff, site, status >> 32, status & 0xffffffff]
@@ -540,7 +544,7 @@ def decode(log):
                                 ("no_match", words[1] & ~words[2])):
                 found = [name for i, name in enumerate(SERVICES) if bits & (1 << i)]
                 fields.append(field + "=" + (",".join(found) or "-"))
-        if ticket and kind in ("WINDOW", "MCOMMIT", "APPSTART", "CHILD", "APPEXEC", "APPLOOK", "GCLIENT"):
+        if ticket and kind in ("WINDOW", "FTSEND", "MCOMMIT", "APPSTART", "CHILD", "APPEXEC", "APPLOOK", "GCLIENT"):
             fields.append(f"us32={ticket}")
         yield label + " " + " ".join(fields)
     while marker:
