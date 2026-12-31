@@ -184,6 +184,40 @@ def system_apps(volume):
     return found
 
 
+def icon_entries(node):
+    """Report only known identifiers in the dock and page lists, including folders."""
+    if not 0 < node.size <= 2 << 20:
+        raise ValueError("unexpected icon state size")
+    data = node.contents()
+    if len(data) != node.size:
+        raise ValueError("short icon state read")
+    try:
+        root = plistlib.loads(data)
+    except Exception:
+        raise ValueError("unreadable icon state") from None
+    if not isinstance(root, dict) or not isinstance(root.get("iconLists"), list):
+        raise ValueError("unknown icon state layout")
+    known = {"com.apple.Preferences": "Preferences", "com.apple.mobilephone": "MobilePhone"}
+    known.update({spec[0]: name for name, spec in SYSTEM_APPS.items()})
+    counts = dict.fromkeys(known.values(), 0)
+    stack = [root["iconLists"], root.get("buttonBar", [])]
+    for _ in range(16384):
+        if not stack:
+            return counts
+        item = stack.pop()
+        if isinstance(item, list):
+            if len(stack) + len(item) > 16384:
+                break
+            stack.extend(item)
+        elif isinstance(item, dict):
+            for key in ("iconLists", "displayIdentifier"):
+                if key in item:
+                    stack.append(item[key])
+        elif isinstance(item, str) and item in known:
+            counts[known[item]] += 1
+    raise ValueError("oversized or cyclic icon lists")
+
+
 def migration_state(volume, app_paths=False):
     """Inspect only the migration request and known installation records."""
     def entries(path):
@@ -212,6 +246,12 @@ def migration_state(volume, app_paths=False):
         node = volume.inode(item[0])
         if item[1] != 8 or not stat.S_ISREG(node.mode):
             raise ValueError(f"invalid migration file type for {key}")
+        if app_paths and key in ("icons", "desired"):
+            # A newer SpringBoard layout must not hide independent LS evidence.
+            try:
+                result[key + "_entries"] = icon_entries(node)
+            except ValueError:
+                result[key + "_entries"] = "unverified"
         if key == "ls_saved":
             if node.size != 10108928:
                 raise ValueError("unexpected size of retained LaunchServices cache")
@@ -298,7 +338,7 @@ def fingerprints(diting, xid, validate=False, apps=False, migration=False, prefe
     if migration or app_paths:
         print("Migration records", migration_state(volume, app_paths))
         if app_paths:
-            print("Cache path hits alone do not prove registration or launch.")
+            print("Cache paths and stored icon entries do not prove visibility or launch.")
         print("Presence or removal of a trigger alone cannot establish migration success.")
     if apps:
         for name, location in sorted(system_apps(volume).items()):
@@ -347,7 +387,7 @@ def main():
     parser.add_argument("--after", type=int, help="require a newer checkpoint than this xid")
     parser.add_argument("--diting", type=Path, help="pinned APFS reader repository")
     parser.add_argument("--preferences-pmsg", type=Path, help="match Preferences trap stacks to Data crash reports")
-    parser.add_argument("--app-paths", action="store_true", help="count known app path tokens in a single LS cache")
+    parser.add_argument("--app-paths", action="store_true", help="compare selected LS cache paths and SpringBoard icon entries")
     parser.add_argument("--migration-state", action="store_true",
                         help="inspect trigger, saved preferences and installation cache counts")
     parser.add_argument("--staged-apps", action="store_true", help="check selected 24B156 bundle locations and executables")

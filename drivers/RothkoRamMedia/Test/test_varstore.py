@@ -110,6 +110,25 @@ class CheckpointTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 vs.system_apps(vol)
 
+    def test_icon_entries(self):
+        record = {"buttonBar": ["com.apple.mobilephone"],
+                  "iconLists": [[{"displayIdentifier": "com.apple.Preferences"},
+                                 {"iconLists": [["com.apple.calculator", "private.app"]]}]],
+                  "hidden": ["com.apple.mobiletimer"]}
+        for fmt in (plistlib.FMT_XML, plistlib.FMT_BINARY):
+            data = plistlib.dumps(record, fmt=fmt)
+            node = SimpleNamespace(size=len(data), contents=lambda: data)
+            entries = vs.icon_entries(node)
+            self.assertEqual(sum(entries.values()), 3)
+            self.assertEqual(entries["Calculator"], 1)
+            self.assertNotIn("private", repr(entries))
+            node.size += 1
+            with self.assertRaisesRegex(ValueError, "short icon"):
+                vs.icon_entries(node)
+        for data in (b"private", plistlib.dumps({"unexpected": []})):
+            with self.assertRaisesRegex(ValueError, "icon state"):
+                vs.icon_entries(SimpleNamespace(size=len(data), contents=lambda: data))
+
     def test_migration_records(self):
         paths = {
             "/db/.rothko-24B156-migration-v1.plist": (1, 8),
@@ -130,6 +149,11 @@ class CheckpointTests(unittest.TestCase):
         self.assertNotIn("private", repr(measured))
         self.assertEqual(measured["app_path_hits"]["Calculator"], 0)
         self.assertEqual(measured["app_path_hits"]["Preferences"], 1)
+        layout = "/mobile/Library/SpringBoard/IconState.plist"
+        paths[layout] = (16, 8)
+        files[16] = SimpleNamespace(mode=0o100600, size=7, contents=lambda: b"private")
+        self.assertEqual(vs.migration_state(vol, True)["icons_entries"], "unverified")
+        del paths[layout]
         saved = "/db/.rothko-24B156-ls-v1"
         paths[saved] = (15, 8)
         old = b"/Applications/Calculator.app".ljust(10108928, b" ")
