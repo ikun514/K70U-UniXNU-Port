@@ -1,0 +1,352 @@
+/* SPDX-License-Identifier: BSD-2-Clause-Patent */
+#include "RothkoMaliCsfKmd.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* --- Host mock 4 KiB page-table pool --- */
+#define POOL_MAX 64U
+
+typedef struct MockPool {
+    uint64_t *pages[POOL_MAX];
+    uint64_t pas[POOL_MAX];
+    uint8_t used[POOL_MAX];
+    uint32_t allocs;
+    uint32_t frees;
+    uint32_t flushes;
+} MockPool;
+
+static uint64_t *pool_alloc(void *ctx, uint64_t *pa_out) {
+    MockPool *p = (MockPool *)ctx;
+    for (uint32_t i = 0; i < POOL_MAX; ++i) {
+        if (!p->used[i]) {
+            if (!p->pages[i]) {
+                p->pages[i] = (uint64_t *)calloc(512U, sizeof(uint64_t));
+                p->pas[i] = 0x100000000ULL + (uint64_t)i * 4096ULL;
+            }
+            p->used[i] = 1U;
+            p->allocs++;
+            *pa_out = p->pas[i];
+            return p->pages[i];
+        }
+    }
+    return NULL;
+}
+
+static void pool_free(void *ctx, uint64_t pa, uint64_t *cpu) {
+    MockPool *p = (MockPool *)ctx;
+    for (uint32_t i = 0; i < POOL_MAX; ++i) {
+        if (p->used[i] && p->pas[i] == pa && p->pages[i] == cpu) {
+            p->used[i] = 0U;
+            p->frees++;
+            return;
+        }
+    }
+    assert(!"pool_free mismatched table");
+}
+
+static uint64_t *pool_pa_to_cpu(void *ctx, uint64_t pa) {
+    MockPool *p = (MockPool *)ctx;
+    for (uint32_t i = 0; i < POOL_MAX; ++i) {
+        if (p->used[i] && p->pas[i] == pa) return p->pages[i];
+    }
+    return NULL;
+}
+
+static void pool_flush(void *ctx, uint64_t *cpu, size_t bytes) {
+    MockPool *p = (MockPool *)ctx;
+    assert(cpu != NULL && bytes == 4096U);
+    p->flushes++;
+}
+
+static void pool_cleanup(MockPool *p) {
+    for (uint32_t i = 0; i < POOL_MAX; ++i) {
+        free(p->pages[i]);
+        p->pages[i] = NULL;
+    }
+}
+
+/* --- Host mock HW ops --- */
+typedef struct MockHw {
+    uint32_t tlb_flushes;
+    uint32_t releases;
+    uint32_t syncs;
+    uint32_t last_sync_dir;
+    uint32_t packets;
+    uint32_t terminates;
+    int fail_terminate;
+    int fail_enqueue;
+} MockHw;
+
+static void hw_release_bo(void *ctx, void *cookie, uint64_t bytes, uint32_t flags) {
+    MockHw *h = (MockHw *)ctx;
+    (void)cookie; (void)bytes; (void)flags;
+    h->releases++;
+}
+
+static void hw_flush_tlb(void *ctx) {
+    ((MockHw *)ctx)->tlb_flushes++;
+}
+
+static int hw_sync(void *ctx, void *cookie, uint64_t off, uint64_t sz, uint32_t dir) {
+    MockHw *h = (MockHw *)ctx;
+    (void)cookie; (void)off; (void)sz;
+    h->syncs++;
+    h->last_sync_dir = dir;
+    return ROTHKO_MALI_OK;
+}
+
+static int hw_enqueue(void *ctx, uint32_t slot, uint32_t subq, uint64_t ring_off,
+                      uint64_t stream_addr, uint32_t stream_size,
+                      uint64_t fence, uint32_t latest_flush) {
+    MockHw *h = (MockHw *)ctx;
+    (void)slot; (void)subq; (void)ring_off; (void)stream_addr;
+    (void)stream_size; (void)fence; (void)latest_flush;
+    if (h->fail_enqueue) return ROTHKO_MALI_ERR_FAULT;
+    h->packets++;
+    return ROTHKO_MALI_OK;
+}
+
+static int hw_terminate(void *ctx, uint32_t slot, uint64_t gid) {
+    MockHw *h = (MockHw *)ctx;
+    (void)slot; (void)gid;
+    h->terminates++;
+    return h->fail_terminate ? -1 : 0;
+}
+
+static void test_lpae_defects_fixed(void) {
+    MockPool pool = {0};
+    RothkoLpaeOps ops = { &pool, pool_alloc, pool_free, pool_pa_to_cpu, pool_flush };
+    RothkoLpaeTableMeta meta[32];
+    RothkoLpaeCtx ctx;
+    assert(rothko_lpae_init(&ctx, &ops, meta, 32U) == ROTHKO_MALI_OK);
+    assert(ctx.used_tables == 1U);
+
+    /* Reject r=0,w=0 (previously produced AP=00 privileged RW). */
+    RothkoLpaeAttr bad = { 0, 0, 0, 0, ROTHKO_MALI_MEMATTR_IDX_NC };
+    assert(rothko_lpae_map_page(&ctx, 0x200000ULL, 0x200000000ULL, bad) == ROTHKO_MALI_ERR_PERM);
+    /* Reject write-only (invalid LPAE AP encoding). */
+    RothkoLpaeAttr wo = { 0, 1, 0, 0, ROTHKO_MALI_MEMATTR_IDX_NC };
+    assert(rothko_lpae_map_page(&ctx, 0x200000ULL, 0x200000000ULL, wo) == ROTHKO_MALI_ERR_PERM);
+    /* Reject PA >= 2^40 and memattr_idx > 7. */
+    RothkoLpaeAttr nc_rw = { 1, 1, 0, 0, ROTHKO_MALI_MEMATTR_IDX_NC };
+    assert(rothko_lpae_map_page(&ctx, 0x200000ULL, (1ULL << 40), nc_rw) == ROTHKO_MALI_ERR_RANGE);
+    RothkoLpaeAttr bad_attr = { 1, 1, 0, 0, 8U };
+    assert(rothko_lpae_map_page(&ctx, 0x200000ULL, 0x200000000ULL, bad_attr) == ROTHKO_MALI_ERR_INVAL);
+    assert(ctx.used_tables == 1U); /* zero leak on failed map */
+
+    /* Map and verify MT6989 MEMATTR idx 1 (NC), AP=RW, NX, SH_OUTER. */
+    assert(rothko_lpae_map_page(&ctx, 0x200000ULL, 0x200000000ULL, nc_rw) == ROTHKO_MALI_OK);
+    assert(ctx.used_tables == 4U);
+    uint64_t pa = 0ULL, pte = 0ULL;
+    assert(rothko_lpae_translate(&ctx, 0x200123ULL, &pa, &pte) == ROTHKO_MALI_OK);
+    assert(pa == 0x200000123ULL);
+    assert(((pte >> 2U) & 7ULL) == ROTHKO_MALI_MEMATTR_IDX_NC);
+    assert((pte & ROTHKO_LPAE_NX) != 0ULL);
+    assert((pte & (3ULL << 6U)) == ROTHKO_LPAE_AP_RW);
+
+    /* Reject silent L3 overwrite. */
+    assert(rothko_lpae_map_page(&ctx, 0x200000ULL, 0x200001000ULL, nc_rw) == ROTHKO_MALI_ERR_EXISTS);
+    assert(rothko_lpae_translate(&ctx, 0x200000ULL, &pa, NULL) == ROTHKO_MALI_OK);
+    assert(pa == 0x200000000ULL);
+
+    /* Unmap reclaims all 3 child tables cleanly. */
+    assert(rothko_lpae_unmap_page(&ctx, 0x200000ULL) == ROTHKO_MALI_OK);
+    assert(ctx.used_tables == 1U);
+    assert(ctx.mapped_pages == 0ULL);
+
+    /* Inject non-table block entry (type 0x1) at L0; must reject with FAULT, not walk it. */
+    ctx.pgd_cpu[0] = 0x200000001ULL;
+    assert(rothko_lpae_map_page(&ctx, 0x200000ULL, 0x200000000ULL, nc_rw) == ROTHKO_MALI_ERR_FAULT);
+    ctx.pgd_cpu[0] = 0ULL;
+
+    rothko_lpae_destroy(&ctx);
+    assert(pool.allocs == pool.frees);
+    pool_cleanup(&pool);
+    puts("PASS: lpae defects fixed (type check, AP=00, no overwrite, table reclaim)");
+}
+
+static void init_client(RothkoMaliClient *c, MockHw *hw, MockPool *pool,
+                        RothkoLpaeTableMeta *meta, uint32_t max_tables) {
+    RothkoMaliHwOps hops = { hw, hw_release_bo, hw_flush_tlb, hw_sync, hw_enqueue, hw_terminate };
+    RothkoLpaeOps lops = { pool, pool_alloc, pool_free, pool_pa_to_cpu, pool_flush };
+    assert(rothko_mali_init(c, &hops, &lops, meta, max_tables,
+                            ROTHKO_MALI_DEV_FLAG_HW_LIVE | ROTHKO_MALI_DEV_FLAG_MCU_READY) == ROTHKO_MALI_OK);
+    RothkoMaliAbiDeviceInfo info;
+    rothko_mali_query_info(c, &info);
+    assert(info.gpu_id == ROTHKO_MALI_GPU_ID_G720);
+    assert(info.arch == 12U && info.page_size == 4096U);
+    assert(info.memattr_nc_idx == 1U);
+    assert(info.timestamp_frequency == 13000000ULL);
+    assert((info.flags & ROTHKO_MALI_DEV_FLAG_NON_COHERENT) != 0U);
+}
+
+static void test_stream_bounds_and_deferred_retire(void) {
+    MockPool pool = {0};
+    MockHw hw = {0};
+    RothkoLpaeTableMeta meta[32];
+    RothkoMaliClient c;
+    init_client(&c, &hw, &pool, meta, 32U);
+
+    RothkoMaliAbiBoAllocReply stream_bo, data_bo;
+    assert(rothko_mali_bo_register(&c, 8192ULL, ROTHKO_MALI_BO_FLAG_WRITE_COMBINE,
+                                   0x210000000ULL, NULL, NULL, &stream_bo) == ROTHKO_MALI_OK);
+    assert(rothko_mali_bo_register(&c, 8192ULL, ROTHKO_MALI_BO_FLAG_HOST_IMPORTED,
+                                   0x220000000ULL, NULL, NULL, &data_bo) == ROTHKO_MALI_OK);
+
+    RothkoMaliAbiVmMapReply vm1, vm2;
+    RothkoMaliAbiVmMap m1 = { stream_bo.handle, 0x00200000ULL, 8192ULL, 0ULL,
+                              ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE, 0U };
+    RothkoMaliAbiVmMap m2 = { data_bo.handle, 0x00300000ULL, 8192ULL, 0ULL,
+                              ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_WRITE | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE, 0U };
+    assert(rothko_mali_vm_map(&c, &m1, &vm1) == ROTHKO_MALI_OK);
+    assert(rothko_mali_vm_map(&c, &m2, &vm2) == ROTHKO_MALI_OK);
+
+    /* Reject kernel-range mapping & overlapping mapping. */
+    RothkoMaliAbiVmMap kern = m1;
+    kern.gpu_va = ROTHKO_MALI_KERN_GROUP_VA_BASE;
+    assert(rothko_mali_vm_map(&c, &kern, &vm1) == ROTHKO_MALI_ERR_RANGE);
+    assert(rothko_mali_vm_map(&c, &m1, &vm1) == ROTHKO_MALI_ERR_EXISTS);
+
+    /* BO_CPU_SYNC range validation. */
+    RothkoMaliAbiBoCpuSync syn = { data_bo.handle, 0ULL, 4096ULL, ROTHKO_MALI_SYNC_TO_DEVICE, 0U };
+    assert(rothko_mali_bo_cpu_sync(&c, &syn) == ROTHKO_MALI_OK);
+    syn.offset = 8192ULL;
+    assert(rothko_mali_bo_cpu_sync(&c, &syn) == ROTHKO_MALI_ERR_RANGE);
+    assert(hw.syncs == 1U);
+
+    RothkoMaliAbiGroupCreate gc = { 2U, 0U, 0ULL, 4096ULL, 0U };
+    RothkoMaliAbiGroupCreateReply gcr;
+    assert(rothko_mali_group_create(&c, &gc, &gcr) == ROTHKO_MALI_OK);
+
+    /* Reject kernel VA, unmapped VA, overflowing span, and misaligned stream. */
+    RothkoMaliAbiGroupSubmit sub = { gcr.group_id, ROTHKO_MALI_KERN_GROUP_VA_BASE, 64U, 0U, 0U, 0U };
+    RothkoMaliAbiGroupSubmitReply srep;
+    assert(rothko_mali_group_submit(&c, &sub, NULL, 0U, &srep) == ROTHKO_MALI_ERR_RANGE);
+    sub.stream_addr = 0x00200000ULL + 8192ULL - 16ULL; sub.stream_size = 64U;
+    assert(rothko_mali_group_submit(&c, &sub, NULL, 0U, &srep) == ROTHKO_MALI_ERR_RANGE);
+    sub.stream_addr = 0x00200004ULL; sub.stream_size = 64U;
+    assert(rothko_mali_group_submit(&c, &sub, NULL, 0U, &srep) == ROTHKO_MALI_ERR_UNALIGNED);
+
+    /* Valid submit referencing data_bo. */
+    uint64_t refs[1] = { data_bo.handle };
+    sub.stream_addr = 0x00200000ULL; sub.stream_size = 64U;
+    assert(rothko_mali_group_submit(&c, &sub, refs, 1U, &srep) == ROTHKO_MALI_OK);
+    assert(srep.fence == 1ULL && hw.packets == 1U);
+
+    /* Attempt bo_free while CPU mapped -> MUST return BUSY. */
+    RothkoMaliAbiBoCpuMap cm = { data_bo.handle };
+    RothkoMaliAbiBoCpuMapReply cmr;
+    assert(rothko_mali_bo_cpu_map(&c, &cm, &cmr) == ROTHKO_MALI_OK);
+    RothkoMaliAbiBoFree f2 = { data_bo.handle };
+    assert(rothko_mali_bo_free(&c, &f2) == ROTHKO_MALI_ERR_BUSY);
+    assert(rothko_mali_bo_cpu_unmap(&c, &(RothkoMaliAbiBoCpuUnmap){ data_bo.handle, cmr.token, 0U }) == ROTHKO_MALI_OK);
+
+    /* Attempt vm_unmap + bo_free while fence 1 is still in flight -> must DEFER! */
+    RothkoMaliAbiVmUnmap u2 = { 0x00300000ULL, 8192ULL };
+    assert(rothko_mali_vm_unmap(&c, &u2) == ROTHKO_MALI_OK);
+    assert(rothko_mali_bo_free(&c, &f2) == ROTHKO_MALI_OK);
+    assert(hw.releases == 0U);
+    uint64_t pa = 0ULL;
+    assert(rothko_lpae_translate(&c.lpae, 0x00300000ULL, &pa, NULL) == ROTHKO_MALI_OK);
+    RothkoMaliAbiStatus st;
+    rothko_mali_get_status(&c, &st);
+    assert(st.deferred_retires == 2U);
+
+    /* Submit fence 2 on subq 1; completing fence 2 BEFORE fence 1 must NOT prematurely retire! */
+    RothkoMaliAbiGroupSubmit sub1 = { gcr.group_id, 0x00200000ULL, 64U, 1U, 0U, 0U };
+    RothkoMaliAbiGroupSubmitReply srep1;
+    assert(rothko_mali_group_submit(&c, &sub1, NULL, 0U, &srep1) == ROTHKO_MALI_OK);
+    assert(srep1.fence == 2ULL);
+    uint32_t rb = 0U, rv = 0U;
+    assert(rothko_mali_complete_and_retire(&c, gcr.group_id, 1U, 2ULL, srep1.ring_insert_off, 0U, &rb, &rv) == ROTHKO_MALI_OK);
+    assert(rv == 0U && rb == 0U && hw.releases == 0U);
+
+    /* Reject invalid extract_off going past insert_off. */
+    assert(rothko_mali_complete_and_retire(&c, gcr.group_id, 0U, 1ULL, srep.ring_insert_off + 32ULL, 0U, &rb, &rv) == ROTHKO_MALI_ERR_RANGE);
+
+    /* Complete fence 1 -> deferred unmap + BO release happen together! */
+    assert(rothko_mali_complete_and_retire(&c, gcr.group_id, 0U, 1ULL, srep.ring_insert_off, 0U, &rb, &rv) == ROTHKO_MALI_OK);
+    assert(rv == 1U && rb == 1U && hw.releases == 1U);
+    assert(rothko_lpae_translate(&c.lpae, 0x00300000ULL, &pa, NULL) == ROTHKO_MALI_ERR_NOT_FOUND);
+
+    assert(rothko_mali_client_close(&c) == ROTHKO_MALI_OK);
+    assert(hw.releases == 2U && pool.allocs == pool.frees);
+    pool_cleanup(&pool);
+    puts("PASS: stream VMA bounds, BO_CPU_SYNC range, out-of-order subq, and deferred retire");
+}
+
+static void test_ring_full_refcount_and_quarantine(void) {
+    MockPool pool = {0};
+    MockHw hw = {0};
+    RothkoLpaeTableMeta meta[32];
+    RothkoMaliClient c;
+    init_client(&c, &hw, &pool, meta, 32U);
+
+    RothkoMaliAbiBoAllocReply sbo;
+    assert(rothko_mali_bo_register(&c, 4096ULL, ROTHKO_MALI_BO_FLAG_WRITE_COMBINE,
+                                   0x230000000ULL, NULL, NULL, &sbo) == ROTHKO_MALI_OK);
+    RothkoMaliAbiVmMapReply vmr;
+    RothkoMaliAbiVmMap vm = { sbo.handle, 0x00400000ULL, 4096ULL, 0ULL,
+                              ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE, 0U };
+    assert(rothko_mali_vm_map(&c, &vm, &vmr) == ROTHKO_MALI_OK);
+
+    /* 4096 B ring / 32 B slot = 128 packets; 129th MUST return BUSY with zero overwrite. */
+    RothkoMaliAbiGroupCreate gc = { 1U, 0U, 0ULL, 4096ULL, 0U };
+    RothkoMaliAbiGroupCreateReply gcr;
+    assert(rothko_mali_group_create(&c, &gc, &gcr) == ROTHKO_MALI_OK);
+    RothkoMaliAbiGroupSubmit sub = { gcr.group_id, 0x00400000ULL, 64U, 0U, 0U, 0U };
+    RothkoMaliAbiGroupSubmitReply srep;
+    for (uint32_t i = 0; i < 128U; ++i) {
+        assert(rothko_mali_group_submit(&c, &sub, NULL, 0U, &srep) == ROTHKO_MALI_OK);
+    }
+    assert(rothko_mali_group_submit(&c, &sub, NULL, 0U, &srep) == ROTHKO_MALI_ERR_BUSY);
+    assert(hw.packets == 128U);
+
+    /* Drain all 128 submits. */
+    assert(rothko_mali_complete_and_retire(&c, gcr.group_id, 0U, 128ULL, srep.ring_insert_off, 0U, NULL, NULL) == ROTHKO_MALI_OK);
+    /* Slot accepts a new submit again after draining. */
+    assert(rothko_mali_group_submit(&c, &sub, NULL, 0U, &srep) == ROTHKO_MALI_OK);
+    assert(rothko_mali_complete_and_retire(&c, gcr.group_id, 0U, 129ULL, srep.ring_insert_off, 0U, NULL, NULL) == ROTHKO_MALI_OK);
+
+    /* Refcount keeps group alive across destroy while waiter holds ref. */
+    RothkoMaliGroup *held = rothko_mali_group_acquire(&c, gcr.group_id);
+    assert(held != NULL && held->refcount == 2U);
+    RothkoMaliAbiGroupDestroy gd = { gcr.group_id };
+    assert(rothko_mali_group_destroy(&c, &gd) == ROTHKO_MALI_OK);
+    assert(held->in_use == 1U && held->destroying == 1U && held->refcount == 1U);
+    assert(rothko_mali_group_submit(&c, &sub, NULL, 0U, &srep) == ROTHKO_MALI_ERR_NOT_FOUND);
+    rothko_mali_group_release(&c, held);
+    assert(held->in_use == 0U);
+
+    /* Pin blocks eviction; failed terminate QUARANTINES slot and refuses BO release on close! */
+    assert(rothko_mali_group_create(&c, &gc, &gcr) == ROTHKO_MALI_OK);
+    assert(rothko_mali_group_submit(&c, &(RothkoMaliAbiGroupSubmit){ gcr.group_id, 0x00400000ULL, 64U, 0U, 0U, 0U },
+                                    NULL, 0U, &srep) == ROTHKO_MALI_OK);
+    assert(rothko_mali_complete_and_retire(&c, gcr.group_id, 0U, srep.fence, srep.ring_insert_off, 0U, NULL, NULL) == ROTHKO_MALI_OK);
+    assert(rothko_mali_group_pin(&c, gcr.group_id) == ROTHKO_MALI_OK);
+    assert(rothko_mali_evict_csg_slot(&c, 0U) == ROTHKO_MALI_ERR_BUSY);
+    assert(rothko_mali_group_unpin(&c, gcr.group_id) == ROTHKO_MALI_OK);
+
+    hw.fail_terminate = 1;
+    assert(rothko_mali_client_close(&c) == ROTHKO_MALI_ERR_QUARANTINE);
+    assert(c.slots[0].quarantined == 1U && c.slots[0].occupied == 1U);
+    assert(hw.releases == 0U); /* sbo MUST remain pinned in quarantined AS, never freed! */
+    RothkoMaliAbiStatus st;
+    rothko_mali_get_status(&c, &st);
+    assert(st.quarantined_slots == 1U);
+
+    rothko_lpae_destroy(&c.lpae);
+    assert(pool.allocs == pool.frees);
+    pool_cleanup(&pool);
+    puts("PASS: ring-full BUSY, refcounted destroy-during-wait, pin & failed-terminate quarantine");
+}
+
+int main(void) {
+    test_lpae_defects_fixed();
+    test_stream_bounds_and_deferred_retire();
+    test_ring_full_refcount_and_quarantine();
+    puts("ALL RothkoMaliCsf Phase-1 host tests passed");
+    return 0;
+}

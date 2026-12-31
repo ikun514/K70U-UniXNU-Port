@@ -1,0 +1,29 @@
+# RothkoMaliCsf (Phase-1 Core)
+
+Platform-independent, pure-C11 kernel core for the MT6989 Immortalis-G720 (`v12`, `0xC8700008` variant 4, `4 KiB` pages, non-coherent interconnect).
+
+## Scope
+
+Decouples the future general-purpose GPU user-client ABI from `drivers/RothkoRamMedia/Ufs/LabLog.cpp`. This directory currently provides the host-verified state machine and page-table layer — **not** yet wired into XNU MMIO, `IOUserClient`, or `NativeMaliMetalV2`.
+
+- `RothkoMaliCsfABI.h` — v1 wire ABI (`15` Phase-1 selectors aligned with `XringMaliCsfABI` v2 slots `1..7`, `12..18`, `22` for `NativeMetal`'s `GpuBackendPrimitives`). Keeps MT6989 `MEMATTR = 0x4C88` (`idx 1 = NC`, never `Xring`'s `idx 5`), `TRANSCFG = 0x420001C6`, `303104 B` firmware, `13 MHz` timestamp clock, and `4 KiB` page alignment.
+- `RothkoMaliCsfLpae.{h,c}` — 48-bit VA / 40-bit PA 4-level `4 KiB` LPAE page tables: strict `TYPE_TABLE` validation, forbids `r=0,w=0` (`AP=00`) and write-only mappings, forbids silent L3 overwrites, and reclaims empty child tables bottom-up.
+- `RothkoMaliCsfKmd.{h,c}` — client BO/VMA/group/CSG lifecycle: group refcounting across unlocked submit/wait, per-BO and per-VMA in-flight fence deferred retire, strict `stream_addr`/`stream_size` single-readable-VMA bounds, `ROTHKO_MALI_ERR_BUSY` on full rings (never overwrites), CSG slot pin checks, and failed-terminate quarantine (never frees backing pages on timeout).
+- `test_rothko_mali_csf.c` — host unit test suite covering all invariants above.
+
+## Host Test
+
+```sh
+zig cc -std=c11 -Wall -Wextra -Werror \
+  drivers/RothkoMaliCsf/RothkoMaliCsfLpae.c \
+  drivers/RothkoMaliCsf/RothkoMaliCsfKmd.c \
+  drivers/RothkoMaliCsf/test_rothko_mali_csf.c \
+  -o /tmp/test_rothko_mali_csf && /tmp/test_rothko_mali_csf
+```
+
+## Remaining Before Device Bring-Up
+
+1. Verify MT6989 doorbell stride (`0x13080000` base) before writing MMIO wrappers.
+2. Wire `IOUserClient` + `RothkoGpueb` singleton (with `CsfShutdown.h` `beforeL2Off()` and `CsfLayout.h` 48 KiB shared region) and `24B156` XNU hooks (`NativeSandboxGrant`, MIG `2863–2865`, `HW_PAGESIZE`, generic GPU WC PTE attributes).
+3. Test `FLUSH_CACHE2` (op 36) / `SYNC_SET64` (op 52) on G720 `v12` hardware; keep `0x3304` / `SYNC_ADD32` fallback.
+4. Port `NativeMaliMetalV2` with `-DPAN_ARCH=12`, aligned Mesa baseline, removed `24A446` blind writes, `1220×2712`, bounded pools, and real encoder fences.
