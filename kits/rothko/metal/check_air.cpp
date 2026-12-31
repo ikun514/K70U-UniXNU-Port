@@ -29,17 +29,18 @@ int main(int argc, char **argv) {
     if (module.target_triple != "air64-apple-ios27.2.0" || module.entries.size() != 1) return 3;
     const auto &ep = module.entries[0];
     const auto *fn = module.lookup_function(ep.func_val_id);
-    if (!fn || fn->is_declaration || ep.func_name != "rothko_tile" ||
+    const bool blend = ep.func_name == "rothko_blend";
+    if (!fn || fn->is_declaration || (!blend && ep.func_name != "rothko_tile") ||
         ep.stage != AirStage::Compute || ep.inputs.size() != 2 || !ep.outputs.empty() ||
         ep.reqd_workgroup_size[0] != 8 || ep.reqd_workgroup_size[1] != 4 ||
         ep.reqd_workgroup_size[2] != 1) return 4;
     const auto &buf = ep.inputs[0], &gid = ep.inputs[1];
     if (buf.kind != AirArgKind::Buffer || buf.arg_index || !buf.has_location_index ||
-        buf.location_index || buf.address_space != 1 || buf.access != 2 ||
+        buf.location_index || buf.address_space != 1 || buf.access != (blend ? 3u : 2u) ||
         buf.type_size != 8 || buf.type_align != 8 || buf.type_name != "uint2" ||
         gid.arg_index != 1 || gid.kind != AirArgKind::ThreadPosInGrid ||
         gid.type_name != "uint2") return 5;
-    std::cout << "NativeMetal parsed " << ep.func_name << ", 8x4x1, write buffer(0), uint2 grid\n";
+    std::cout << "NativeMetal parsed " << ep.func_name << ", 8x4x1, " << (blend ? "read/write" : "write") << " buffer(0), uint2 grid\n";
 #ifdef NM_AIR_HAS_MESA
     glsl_type_singleton_init_or_ref();
     LoweringOptions opts{};

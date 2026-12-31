@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 #pragma once
 #include "CsfArena.h"
-#if defined(ROTHKO_LAB_GPU_AIR)
+#if defined(ROTHKO_LAB_GPU_BLEND)
+#if !defined(ROTHKO_LAB_GPU_PAIR)
+#error "The blend requires a paired AIR submission"
+#endif
+#include "CsfBlend.h"
+#elif defined(ROTHKO_LAB_GPU_AIR)
 #include "CsfAir.h"
 #endif
 
@@ -33,7 +38,7 @@ struct Compute {
 #if !defined(ROTHKO_LAB_GPU_AIR)
 #error "The paired queue probe requires the fixed AIR tile"
 #endif
-    // Stage both streams before publishing AS0. Keep the second stream in
+    // Append the second stream after the live fence. Keep it in
     // a fresh 256-byte window (a G925 precaution, not a G720 ABI claim).
     static constexpr unsigned tileStart = 256;
 #else
@@ -42,8 +47,13 @@ struct Compute {
     static constexpr uint64_t firstExpected = 0x4b37305543534630ULL;
 #if defined(ROTHKO_LAB_GPU_AIR)
     static constexpr unsigned imageBytes = basicBytes + 7*8;
+#if defined(ROTHKO_LAB_GPU_BLEND)
+    static constexpr unsigned programBytes = 512;
+#else
+    static constexpr unsigned programBytes = 384;
+#endif
     static_assert(scale == 2 && result == 0x08020000 && image == 0x208 &&
-                  stride == 144 && height == 24 && sizeof(airTile) == 384,
+                  stride == 144 && height == 24 && sizeof(airTile) == programBytes,
                   "fixed AIR store bounds and geometry");
 #else
     static constexpr unsigned imageBytes = basicBytes+8+height*pairs*24;
@@ -52,8 +62,17 @@ struct Compute {
     static constexpr unsigned offset(unsigned y, unsigned pair) {
         return image + y*stride + pair*8;
     }
+    static constexpr uint32_t background(unsigned x, unsigned y) {
+        return ((x/4 ^ y/4) & 1) ? 0xffd9411fu : 0xff189aceu;
+    }
     static constexpr uint32_t pixel(unsigned x, unsigned y) {
-        return 0xff000000u | (x*redStep) | (y*(20/scale) << 8) | (240-y*(16/scale));
+        const uint32_t src = 0xff000000u | (x*redStep) | (y*(20/scale) << 8) | (240-y*(16/scale));
+#if defined(ROTHKO_LAB_GPU_BLEND)
+        const uint32_t dst = background(x,y);
+        return (src & dst) + (((src ^ dst) & 0xfefefefeu) >> 1);
+#else
+        return src;
+#endif
     }
     static_assert(image-8+height*stride <= 4096 && height < 32 &&
                   uniformBase+height*pairs*32 <= (scale == 2 ? 65536 : 4096) &&
@@ -145,8 +164,12 @@ struct Compute {
             for (unsigned y = 0; y < height; ++y) {
                 out[(offset(y,0)-8)/8] = guard;
                 out[offset(y,pairs)/8] = guard;
-                for (unsigned p = 0; p < pairs; ++p)
+                for (unsigned p = 0; p < pairs; ++p) {
                     if (out[offset(y,p)/8]) return false;
+#if defined(ROTHKO_LAB_GPU_BLEND)
+                    out[offset(y,p)/8] = background(2*p,y) | (uint64_t(background(2*p+1,y)) << 32);
+#endif
+                }
             }
 #if defined(ROTHKO_LAB_GPU_AIR)
             // v12 Shader Program, 32 registers, preload r55/r57/r58.

@@ -86,6 +86,19 @@ class Gradient(unittest.TestCase):
         prefix = [("GFIRST", 168, 0x4b37305543534630, 1), ("GQUEUE", 480, 1, 6)]
         from check_offscreen import check_fence
         paired = example(prefix + rows[1:])
+        mixed = []
+        for tag, index, lo, hi in rows[1:]:
+            if tag == "GPIXEL":
+                y, pair = divmod(index, 16)
+                base = (31, 65, 217, 255) if (pair//2 ^ y//4) & 1 else (206, 154, 24, 255)
+                data = bytes((a+b)//2 for a,b in zip(struct.pack("<QQ", lo, hi), base*4))
+                lo, hi = struct.unpack("<QQ", data)
+            mixed.append((tag, index, lo, hi))
+        blended = example(prefix + mixed)
+        self.assertIn("both scanout copies", check_scanout(blended, air=True, pair=True, blend=True))
+        for data, mode in ((blended, False), (paired, True)):
+            with self.assertRaises(ValueError):
+                check_scanout(data, air=True, pair=True, blend=mode)
         fence = ("GFENCE", 168, 1, 4)
         self.assertEqual(check_fence(example([fence] + prefix + rows[1:])), 4)
         append = ("GAPPEND", 256, 224, 480)

@@ -63,7 +63,9 @@ def check_fence(raw, append=False):
     return int(row["polls"])
 
 
-def readback(raw, tile=False, air=False, pair=False):
+def readback(raw, tile=False, air=False, pair=False, blend=False):
+    if blend and not (air and pair):
+        raise ValueError("blend requires paired AIR")
     if pair and not air:
         raise ValueError("paired submission requires AIR")
     if air and not tile:
@@ -103,7 +105,11 @@ def readback(raw, tile=False, air=False, pair=False):
             for name in ("first", "second"):
                 for b, g, r, a in struct.iter_unpack("4B", int(row[name]).to_bytes(8, "little")):
                     y, x = divmod(len(image)//3, width)
-                    if (r, g, b, a) != (16*x//factor, 20*y//factor, 240-16*y//factor, 255):
+                    wanted = (16*x//factor, 20*y//factor, 240-16*y//factor, 255)
+                    if blend:
+                        base = (217, 65, 31, 255) if (x//4 ^ y//4) & 1 else (24, 154, 206, 255)
+                        wanted = tuple((src+dst)//2 for src, dst in zip(wanted, base))
+                    if (r, g, b, a) != wanted:
                         raise ValueError(f"mismatch at ({x},{y})")
                     image.extend((r, g, b))
     if order:
@@ -184,9 +190,9 @@ def check_power(raw, expected):
         raise ValueError("extra GPU transitions")
 
 
-def check_scanout(raw, air=False, pair=False):
+def check_scanout(raw, air=False, pair=False, blend=False):
     """Require a verified tile, both destination reads and a completed IOSurface swap."""
-    readback(raw, tile=True, air=air, pair=pair)
+    readback(raw, tile=True, air=air, pair=pair, blend=blend)
     events = []
     for line in decode(raw):
         name, _, fields = line.partition(" ")
@@ -240,12 +246,12 @@ def timing(raw):
             f"47 adjacent intervals median {median(gaps)/1000:.3f} ms")
 
 
-def check_pair(pmsg, usb, pair=False):
+def check_pair(pmsg, usb, pair=False, blend=False):
     """Match the complete GPU1 stream to the same boot up to POWER_OFF."""
     if not usb.startswith(b"GPU1") or pmsg.startswith(b"GPU1"):
         raise ValueError("expected a pmsg and its WinUSB GPU1 capture")
     for raw in (pmsg, usb):
-        check_scanout(raw, air=True, pair=pair)
+        check_scanout(raw, air=True, pair=pair, blend=blend)
         check_power(raw, "released")
     def records(raw):
         return [row for row in decode(raw) if row.partition(" ")[0] in GPU_TAGS]
@@ -257,7 +263,7 @@ def check_pair(pmsg, usb, pair=False):
     return len(events)
 
 
-def check_repeat(first, second, pair=False):
+def check_repeat(first, second, pair=False, blend=False):
     """Require two distinct sealed AIR captures with the same verified output."""
     if first.startswith(b"GPU1") != second.startswith(b"GPU1"):
         raise ValueError("repeat requires the same capture format")
@@ -265,7 +271,7 @@ def check_repeat(first, second, pair=False):
         raise ValueError("repeat is a duplicate capture")
     swaps = []
     for raw in (first, second):
-        swaps.append(check_scanout(raw, air=True, pair=pair))
+        swaps.append(check_scanout(raw, air=True, pair=pair, blend=blend))
         check_power(raw, "released")
     # readback() checks each pixel against the same fixed gradient on both runs.
     return swaps
@@ -290,6 +296,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pmsg", type=Path, help="sealed pmsg or GPU1 WinUSB capture")
     parser.add_argument("--power", choices=("held", "released"), help="also check F46bw reset and GPUEB counts")
+    parser.add_argument("--blend", action="store_true", help="require channel averages from the in-place AIR blend")
     parser.add_argument("--pair", action="store_true", help="require both same-CS0 submissions (168 then 480)")
     parser.add_argument("--fence", action="store_true", help="require a live CS0 sync before the second INSERT")
     parser.add_argument("--append", action="store_true", help="require publication of the second stream after sync")
@@ -309,7 +316,7 @@ if __name__ == "__main__":
             print("WinUSB GPU-only capture, no system reset or pmsg evidence")
             if not (args.scanout and args.air and args.power == "released"):
                 raise ValueError("GPU1 requires --air --scanout --power released")
-        rgb = readback(raw, args.tile or args.scanout or args.air, args.air, args.pair)
+        rgb = readback(raw, args.tile or args.scanout or args.air, args.air, args.pair, args.blend)
         width, height = geometry(rgb)
         if args.fence or args.append:
             if not args.pair:
@@ -323,12 +330,12 @@ if __name__ == "__main__":
             second = args.repeat.read_bytes()
             if args.fence or args.append:
                 check_fence(second, args.append)
-            for i, report in enumerate(check_repeat(raw, second, args.pair), 1):
+            for i, report in enumerate(check_repeat(raw, second, args.pair, args.blend), 1):
                 print(f"Run {i}: {report}, GPUEB references released")
                 if args.timing:
                     print(timing(raw if i == 1 else second))
         elif args.scanout:
-            print(check_scanout(raw, args.air, args.pair))
+            print(check_scanout(raw, args.air, args.pair, args.blend))
         if args.power and not args.repeat:
             check_power(raw, args.power)
             print("GPU reset, AS0 and MCU verified, GPUEB references", args.power)
@@ -339,7 +346,7 @@ if __name__ == "__main__":
         if args.match_usb:
             if not (args.air and args.scanout and args.power == "released"):
                 raise ValueError("--match-usb requires --air --scanout --power released")
-            count = check_pair(raw, args.match_usb.read_bytes(), args.pair)
+            count = check_pair(raw, args.match_usb.read_bytes(), args.pair, args.blend)
             print(f"All {count} GPU and display events through POWER_OFF match WinUSB")
         if args.compare_bgra:
             if args.compare_bgra.stat().st_size != (width*4+16)*height:

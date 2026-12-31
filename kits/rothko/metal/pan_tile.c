@@ -67,6 +67,9 @@ int rothko_compile(nir_shader *s, const char *output)
    pan_preprocess_nir(s, inputs.gpu_id);
    const nir_lower_ssbo_options opts = {.bounds_check = true};
    if (!nir_lower_ssbo(s, &opts)) return 7;
+   /* Bounds-checked loads introduce branches and a merge phi. Refresh
+    * dominance after nir_lower_ssbo adds those blocks in the pinned Mesa. */
+   nir_metadata_invalidate(s);
    nir_shader_intrinsics_pass(s, bind_tile, nir_metadata_control_flow, &bindings);
    if (bindings.invalid || !bindings.addr || !bindings.size) return 8;
    nir_validate_shader(s, "after tile binding");

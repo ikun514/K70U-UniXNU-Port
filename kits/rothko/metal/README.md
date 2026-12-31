@@ -43,3 +43,29 @@ sync increment. CSF termination, cache clean, marker, sync, every row
 guard, all pixels and both scanout copies are checked separately. A
 different binary requires a fresh inspection of addresses, register
 preloads, resources and descriptor layout.
+
+## In-place opaque blend
+
+Use the same pinned build above. The blend needs a rebuild of the frontend
+and tile adapter. Bounds-checked SSBO loads add a merge phi in this Mesa
+revision. The adapter invalidates cached control-flow metadata after that
+pass so the optimizer recomputes dominance before removing phis.
+
+~~~sh
+python "$kit/fixture.py" --blend blend.bc blend.bgra
+build/src/panfrost/rothko/rothko-air blend.bc blend.bin
+python "$kit/emit.py" blend.bin CsfBlend.h --blend
+diff -u --strip-trailing-cr "$kit/../CsfBlend.h" CsfBlend.h
+~~~
+
+The reviewed program is 512 bytes with 32 registers, the original preload
+mask and no FAU constants. Each thread loads and stores a pair of pixels.
+The CPU seeds alternating 4 by 4 squares in BGRA order with 31/65/217/255
+and 206/154/24/255 before publishing the arena. The shader averages each
+channel with the gradient, rounding down. The host reference computes these
+averages separately and exercises extra invocations outside the tile.
+
+Add --lab-gpu-blend to the paired AIR release profile. Check with
+--blend --pair --append --air --scanout --power released --compare-bgra blend.bgra.
+The input is synthetic and opaque. This test does not sample a desktop
+surface or implement general Metal blending.
