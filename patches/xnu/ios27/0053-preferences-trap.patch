@@ -1,0 +1,41 @@
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -105,13 +105,14 @@
+ 	unsigned role = rothko_role(p);
+ 	if (!strncmp(p->p_comm, "lsd", sizeof(p->p_comm)))
+ 		rothkoTrace35("LSTRAP", (unsigned)proc_pid(p), pc, esr);
+-	if (role != 1 && role != 2) return;
++	if (!strncmp(p->p_comm, "Preferences", sizeof(p->p_comm))) role = 23;
++	if (role != 1 && role != 2 && role != 23) return;
+ 	unsigned pid = (unsigned)proc_pid(p);
+ 	rothkoTrace35("APPTRAP", pid, pc, lr);
+ 	rothkoTrace35("APPESR", pid, role, esr);
+ }
+ 
+-// Record only terminal EL0 faults from the two display processes. Do
++// Record terminal EL0 faults for the display pair and Preferences. Do
+ // not touch the faulting mapping or walk the user stack in the abort path.
+ void rothko_display_fault(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
+ void
+@@ -120,7 +121,8 @@
+ 	if (!rothkoWindow()) return;
+ 	proc_t p = current_proc();
+ 	unsigned role = rothko_role(p);
+-	if (role != 1 && role != 2) return;
++	if (!strncmp(p->p_comm, "Preferences", sizeof(p->p_comm))) role = 23;
++	if (role != 1 && role != 2 && role != 23) return;
+ 	unsigned pid = (unsigned)proc_pid(p);
+ 	rothkoTrace35("APPTRAP", pid, pc, lr);
+ 	rothkoTrace35("APPESR", pid, role, esr);
+diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -1662,6 +1662,7 @@
+ 		    (exit_reason->osr_code == SIGTRAP || exit_reason->osr_code == SIGBUS ||
+ 		    exit_reason->osr_code == SIGSEGV) && rothkoWindow() &&
+ 		    (!strncmp(p->p_comm, "SpringBoard", sizeof(p->p_comm)) ||
++		    !strncmp(p->p_comm, "Preferences", sizeof(p->p_comm)) ||
+ 		    !strncmp(p->p_comm, "backboardd", sizeof(p->p_comm)))) {
+ 			uintptr_t frames[16] = {0};
+ 			struct backtrace_user_info info = BTUINFO_INIT;

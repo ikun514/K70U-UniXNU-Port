@@ -50,3 +50,4 @@ ios27/0049-rothko-staged-apps.patch
 ios27/0050-rothko-app-migration.patch
 ios27/0051-app-service-trace.patch
 ios27/0052-app-lookups.patch
+ios27/0053-preferences-trap.patch

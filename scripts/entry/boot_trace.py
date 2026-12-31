@@ -16,7 +16,7 @@ SERVICES = (
 )
 ROLES = ("unknown", "SpringBoard", "backboardd", "WindowServer", "mobileactivationd",
          "securityd", "keybagd", "runningboardd", "watchdogd", "trustd", "notifyd",
-         "logd", "coreauthd", "usermanagerd", "configd", "launchservicesd", "mediaserverd", "xpcproxy", "applekeystored", "lsd", "Setup", "liveactivitiesd", "chronod")
+         "logd", "coreauthd", "usermanagerd", "configd", "launchservicesd", "mediaserverd", "xpcproxy", "applekeystored", "lsd", "Setup", "liveactivitiesd", "chronod", "Preferences")
 APP_PATHS = ("unknown", "migrators", "system-app-info", "system-app-plugin", "ls-plugin",
              "trigger", "staged", "calculator", "calculator-info", "applications",
              "migration-pref", "data-migration-pref")

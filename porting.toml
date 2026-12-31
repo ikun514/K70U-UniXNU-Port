@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "0053 extends the bounded display trap and exit observers to Preferences. The pinned tree accepts it after the 155 existing patches. No change to the syscall activity classifier.",
   "Non-default --lab-damage requires timed CPU scanout without the alternate display benchmark.",
   "Optional --lab-gpu-stream requires --lab-gpu-surface. The default remains unchanged.",
   "155 ordered patches replay on the pinned XNU tree including 0052. APPLOOK requires development boot tracing and 24B156.",
@@ -208,6 +209,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Role 23 names Preferences in APPESR on the host. The existing fixed trace layout and UEFI interface are unchanged.",
   "Update the ACM compute summary to report only the final tile result for the paired profiles.",
   "Validated per-frame ordering independently from group termination. The first two swaps still retire during the running phase.",
   "Decode MDIRTY counters separately from GPU overlay writes. No image or sampled pixels are needed.",
@@ -1756,6 +1758,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The device patch list and resolver both end at 0053-preferences-trap. No change to AppOS, ramdisk data, payload geometry or signing.",
   "The existing usb_summary.py entry point accepts the paired and three-frame lab profiles.",
   "The --stream validator checks separate command and display timelines while retaining strict power ordering.",
   "The existing window_summary.py reports differential copy timing when all 48 sampled frames are present.",
@@ -2109,6 +2112,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "F46cp Preferences PIDs 381, 394 and 423 each have a later CHILD status 5, namespace 2, reason 5. 0053 observes Preferences traps and signal exit stacks in the graphics window using the existing bounded display events.",
   "Sixteen service tests pass. ACM replay identifies the final F46cp tile and release, rejects phase 7 and wrong counts, and keeps per-frame scanout verification separate.",
   "Synthetic traces with delayed last GSCAN before and after reset pass. Retirement after IDLE and missing records fail. All six surface and offscreen tests pass.",
   "Fifteen host service tests pass. Missing BUSY acknowledgements, fallback, malformed counts and a skipped refresh after a GPU tile suppress the store savings result.",
@@ -2314,7 +2318,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
-  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_staged_apps.py PMSG --migration --services", revision = "290bb97ca5ebc53b70d79d8f778c9cdde05c94af", result = "K70U-F46cp/boot.lab.bin. Migration and installation services executed. Three successful Preferences execs without proof of usable app UI."},
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_staged_apps.py PMSG --migration --services", revision = "290bb97ca5ebc53b70d79d8f778c9cdde05c94af", result = "K70U-F46cp/boot.lab.bin. Migration and installation services executed. All three successful Preferences execs were followed by SIGTRAP exits."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_staged_apps.py PMSG --migration --services", revision = "08e82de44811b102de637b4de2a95901e1343a14", result = "K70U-F46cm/boot.lab.bin. APPLOOK saw applications and migration-pref twice each. No plugin execution established."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_staged_apps.py PMSG --migration --services", revision = "720f4ef6b500a4b4048ca13166bf7c4ae1417740", result = "K70U-F46cl/boot.lab.bin. SpringBoard, datamigrator, installd, MobileInstallationHelperService, installcoordinationd and Preferences image activation returned zero. No proof of plugin dispatch or registration."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py console", revision = "810fca1ac0c88e7bb4fb3d9af2f408aa90b281e0", result = "K70U-F46bj/boot.lab.bin. Corrected copyinstr probe, 120.037624 s, eight CPUs and CRC passed. G720 compute confirmed, Setup survived."},
