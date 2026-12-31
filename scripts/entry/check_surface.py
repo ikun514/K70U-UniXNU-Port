@@ -6,8 +6,21 @@ from pathlib import Path
 from check_offscreen import START, GPU_TAGS, check_fence, check_power, decode, timing
 
 
-def stream_range(events):
+def stream_range(events, over=False):
+    size = 384 if over else 768
     names = [name for name, _ in events]
+    if over:
+        stages = [(name, data) for name, data in events if name in ("GBLEND","GOVER","GWAIT")]
+        if [name for name, _ in stages] != ["GBLEND", "GOVER", "GWAIT"]*3:
+            raise ValueError("expected three verified source-over stages")
+        for i in range(3):
+            blend, layer, wait = (data for _, data in stages[3*i:3*i+3])
+            if (layer["sequence"] != blend["sequence"] or wait["sequence"] != layer["sequence"]
+                    or layer["alpha"] != 96+64*i or not 0 <= layer["changed"] <= size
+                    or (not i and not layer["changed"])):
+                raise ValueError("invalid source-over opacity or changed pixel count")
+    elif "GOVER" in names:
+        raise ValueError("source-over capture requires --over")
     # Exclude unrelated ordinary swaps before and after the selected frames.
     keys = "GSOURCE GSTEP GBLEND GWAIT GTILE GSCAN".split()
     tail = "GSTREAM GFENCE GAPPEND GFIRST GQUEUE GRESULT GPRE GRESET GASEND GQUIET".split()
@@ -34,11 +47,11 @@ def stream_range(events):
         swap, queue, src, step, blend, wait, tile, frame, scan = [v for _,v in part]
         if (swap["check"] or swap["format"] != 0x42475241 or queue["layers"] != 1 or
                 queue["validated"] != 1 or src["sequence"] != seq or src["bound"] != 1 or
-                not 1 <= src["visible"] <= 768 or
+                not (0 if over and i else 1) <= src["visible"] <= size or
                 step != dict(sequence=seq, extract=480+256*i, count=i+1) or
                 blend != dict(sequence=seq, rows=0xffffff, guards=0xffffff) or
                 wait["sequence"] != seq or wait["flags"] != 3 or not 0 <= wait["elapsed_us"] < 32000 or
-                tile != dict(sequence=seq, primary=768, packed=768) or
+                tile != dict(sequence=seq, primary=size, packed=size) or
                 frame["sequence"] != seq or not frame["nonblack"] or frame["pulse"] != 3 or
                 frame.get("us32",0) <= last_time or scan != dict(sequence=seq, mask=1, complete=1)):
             raise ValueError(f"stream swap {seq} lacks a matched dispatch and retirement")
@@ -46,7 +59,9 @@ def stream_range(events):
     return first, first+2
 
 
-def records(raw, stream=False):
+def records(raw, stream=False, over=False):
+    if over and not stream:
+        raise ValueError("--over requires --stream")
     usb = raw.startswith(b"GPU1")
     rows = list(decode(raw))
     if not rows or not rows[0].endswith("crc=ok trailing=0") or (
@@ -58,9 +73,9 @@ def records(raw, stream=False):
     events = [(line.split()[0], {k: int(v, 0) for k,v in (item.split("=") for item in line.split()[1:])})
               for line in selected]
     if stream:
-        return selected, *stream_range(events)
+        return selected, *stream_range(events, over)
     names = [name for name, _ in events]
-    if "GSTREAM" in names or "GSTEP" in names:
+    if "GSTREAM" in names or "GSTEP" in names or "GOVER" in names:
         raise ValueError("use --stream for multi-frame captures")
     required = "GSOURCE GFENCE GAPPEND GFIRST GQUEUE GRESULT GBLEND GQUIET GWAIT GTILE GSCAN".split()
     if "GPIXEL" in names or [name for name in names if name in required] != required:
@@ -106,20 +121,22 @@ def main():
     parser.add_argument("capture", type=Path)
     parser.add_argument("--match-usb", type=Path)
     parser.add_argument("--stream", action="store_true", help="require all three swaps on one CSG")
+    parser.add_argument("--over", action="store_true", help="verify a three-swap premultiplied crossfade")
     args = parser.parse_args()
     raw = args.capture.read_bytes()
-    rows, src, dst = records(raw, args.stream)
+    rows, src, dst = records(raw, args.stream, args.over)
     if args.match_usb:
         usb = args.match_usb.read_bytes()
         if raw.startswith(b"GPU1") or not usb.startswith(b"GPU1"):
             raise ValueError("expected pmsg and USB")
-        other, _, _ = records(usb, args.stream)
+        other, _, _ = records(usb, args.stream, args.over)
         if other[-1] != "GREF step=34 power=0 active=0" or rows[:len(other)] != other:
             raise ValueError("USB prefix differs or lacks power release")
         print(f"All {len(other)} GPU and display events through POWER_OFF match USB")
-    print(f"IOSurface swaps {src}..{dst}, 768 checked pixels and 48 guards each, both copies, GPUEB released")
+    checked = "384 output pixels, 384 preserved source pixels" if args.over else "768 checked pixels"
+    print(f"IOSurface swaps {src}..{dst}, {checked} and 48 guards each, both copies, GPUEB released")
     for line in rows:
-        if line.startswith(("GWAIT ", "GSTREAM ")):
+        if line.startswith(("GWAIT ", "GSTREAM ", "GOVER ")):
             print(line)
     print(timing(raw))
 

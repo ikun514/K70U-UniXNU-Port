@@ -51,7 +51,11 @@ static RothkoCsf::FrameStream frameStream{};
 #if defined(ROTHKO_LAB_GPU_TILE)
 #include "ScanoutTile.h"
 static_assert(RothkoCsf::Compute::width == RothkoTile::width &&
+#if defined(ROTHKO_LAB_GPU_OVER)
+              RothkoCsf::Compute::dispatchHeight == RothkoTile::height, "two-layer output geometry");
+#else
               RothkoCsf::Compute::height == RothkoTile::height, "tile geometry");
+#endif
 static unsigned tileReady;
 #if defined(ROTHKO_LAB_GPU_SURFACE)
 static bool surfaceBound, surfaceVerified;
@@ -90,7 +94,11 @@ RothkoCsf::Compute csfJob{};
 RothkoCsf::Submit csfSubmit{};
 constexpr bool withJob = true;
 #if defined(ROTHKO_LAB_GPU_TILE)
+#if defined(ROTHKO_LAB_GPU_OVER)
+static_assert(sizeof(csfSubmit.pixels) == 2*RothkoTile::pairs*sizeof(uint64_t), "output and retained foreground");
+#else
 static_assert(sizeof(csfSubmit.pixels) == RothkoTile::pairs * sizeof(uint64_t), "tile extent");
+#endif
 #endif
 #else
 constexpr bool withJob = false;
@@ -385,6 +393,16 @@ struct McuBus {
     static void confirm(unsigned seq, unsigned extract, unsigned count, unsigned rows, unsigned guards) {
         rothkoTrace35("GSTEP", seq, extract, count);
         rothkoTrace35("GBLEND", seq, rows, guards);
+#if defined(ROTHKO_LAB_GPU_OVER)
+        // readImage verified both planes. Count actual changed output
+        // pixels without logging either source or any pixel values.
+        const auto &crop = csfJob.source(count-1);
+        const auto *pixels = frameStream.frames[count-1].pixels;
+        unsigned changed = 0;
+        for (unsigned k=0; k<crop.count; ++k)
+            changed += uint32_t(pixels[k/2]>>((k&1)*32)) != crop.input()[k];
+        rothkoTrace35("GOVER",seq,crop.input()[crop.count]>>24,changed);
+#endif
     }
     bool stream(RothkoCsf::Submit &s, const RothkoCsf::Compute &job) {
         const auto start = now();

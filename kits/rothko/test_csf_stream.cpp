@@ -18,7 +18,7 @@ struct Bus {
     unsigned pages[0x8000/4]{}, pos=0, us=0, flushed=0, ready=0, test=0, bells=0;
     void offer(unsigned seq) {
         uint32_t pixel=seq*0x123456;
-        memcpy(frame+12*stride+16*4,&pixel,4);
+        memcpy(frame+(Tile::h/2)*stride+16*4,&pixel,4);
         queue.offer(job,frame,sizeof(frame),stride,seq);
     }
     void setup(unsigned scenario) {
@@ -87,7 +87,7 @@ struct Bus {
                 auto *p=memory+job.resultOff+C::offset(y,x/2)+(x%2)*4;
                 uint32_t v;
                 memcpy(&v,p,4);
-                assert(v==job.source(n-1).pixels[y*C::width+x]);
+                assert(v==job.source(n-1).input()[y*C::width+x]);
                 v=job.source(n-1).expected(x,y);
                 memcpy(p,&v,4);
             }
@@ -125,7 +125,18 @@ int main() {
             assert(!b.queue.retire(b.job,4) && !b.queue.allRetired());
             assert(b.queue.retire(b.job,3) && b.queue.allRetired());
             for (unsigned i=0;i<3;++i)
-                assert(uint32_t(b.queue.frames[i].pixels[12*16+8])==b.job.source(i).expected(16,12));
+                assert(uint32_t(b.queue.frames[i].pixels[Tile::h/2*16+8])==
+                       b.job.source(i).expected(16,Tile::h/2));
+#if defined(ROTHKO_LAB_GPU_OVER)
+            for (unsigned i=0;i<3;++i) {
+                const auto &tile=b.job.source(i);
+                assert(tile.left==0 && tile.top==0);
+                const unsigned center=Tile::h/2*32+16;
+                assert(tile.input()[center]==(0xff000000u|i*0x123456u));
+                assert((tile.input()[center+Tile::count]>>24)==96+i*64);
+                assert(tile.expected(16,Tile::h/2)!=tile.input()[center]);
+            }
+#endif
         } else {
             assert(submit.phase==S::failed && b.queue.completed<2 && b.pos<=736);
             assert(!b.queue.frames[2].available);

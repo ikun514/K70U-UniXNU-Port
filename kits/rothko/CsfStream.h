@@ -26,7 +26,11 @@ struct FrameStream {
         }
         const unsigned i = index(job,seq);
         if (i && i < limit && __atomic_load_n(&frames[i-1].retired,__ATOMIC_ACQUIRE))
+#if defined(ROTHKO_LAB_GPU_OVER)
+            job.more[i-1].offer(p,bytes,stride,seq,&job.source(i-1),i);
+#else
             job.more[i-1].offer(p,bytes,stride,seq);
+#endif
     }
     bool retire(const C &job, unsigned seq) {
         const unsigned i = index(job,seq);
@@ -54,7 +58,7 @@ struct FrameStream {
             bytes-job.resultOff < 4096 || !job.publish(cpu,bytes,i)) return false;
         auto *out = cpu+job.resultOff;
         for (unsigned y=0; y<C::height; ++y)
-            __builtin_memcpy(out+C::offset(y,0), job.source(i).pixels+y*C::width, C::width*4);
+            __builtin_memcpy(out+C::offset(y,0), job.source(i).input()+y*C::width, C::width*4);
         return true;
     }
 

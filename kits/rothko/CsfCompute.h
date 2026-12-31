@@ -2,7 +2,7 @@
 #pragma once
 #include "CsfArena.h"
 #if defined(ROTHKO_LAB_GPU_OVER)
-#if !defined(ROTHKO_LAB_GPU_BLEND) || defined(ROTHKO_LAB_GPU_SURFACE)
+#if !defined(ROTHKO_LAB_GPU_BLEND) || (defined(ROTHKO_LAB_GPU_SURFACE) && !defined(ROTHKO_LAB_GPU_STREAM))
 #error "Two-plane dispatch requires its own paired blend inputs"
 #endif
 #include "OverTile.h"
@@ -66,7 +66,9 @@ struct Compute {
 #if defined(ROTHKO_LAB_GPU_OVER)
     static constexpr unsigned programBytes = 896, dispatchHeight = OverTile::height;
     static_assert(width == OverTile::width && height == dispatchHeight*2);
+#if !defined(ROTHKO_LAB_GPU_SURFACE)
     OverTile layers{};
+#endif
 #else
     static constexpr unsigned dispatchHeight = height;
 #if defined(ROTHKO_LAB_GPU_BLEND)
@@ -103,7 +105,7 @@ struct Compute {
                   (!tileStart || (basicBytes <= tileStart && !(tileStart % 256))),
                   "fixed gradient fits the existing mappings");
 #if defined(ROTHKO_LAB_GPU_SURFACE)
-    static_assert(width == RothkoTile::SurfaceTile::w && height == RothkoTile::SurfaceTile::h);
+    static_assert(width == RothkoTile::SurfaceTile::w && dispatchHeight == RothkoTile::SurfaceTile::h);
     RothkoTile::SurfaceTile surface{};
 #if defined(ROTHKO_LAB_GPU_STREAM)
     static constexpr unsigned frames = 3;
@@ -121,7 +123,7 @@ struct Compute {
                 if (out[offset(y,p)/8]) return false;
         }
         for (unsigned y=0; y<height; ++y)
-            __builtin_memcpy(cpu + resultOff + offset(y,0), surface.pixels + y*width, width*4);
+            __builtin_memcpy(cpu + resultOff + offset(y,0), surface.input() + y*width, width*4);
         return true;
     }
 #endif
@@ -184,7 +186,7 @@ struct Compute {
     bool prepare(const Arena &a, uint8_t *cpu, bool gradient = false) {
         insert = 0;
         offscreen = gradient;
-#if defined(ROTHKO_LAB_GPU_OVER)
+#if defined(ROTHKO_LAB_GPU_OVER) && !defined(ROTHKO_LAB_GPU_SURFACE)
         if (!gradient || !layers.ready) return false;
 #endif
         if (!cpu || (uintptr_t(cpu) & 7) || !a.resolve(group, 65536, groupOff) ||
@@ -253,7 +255,7 @@ struct Compute {
                 out[offset(y,pairs)/8] = guard;
                 for (unsigned p = 0; p < pairs; ++p) {
                     if (out[offset(y,p)/8]) return false;
-#if defined(ROTHKO_LAB_GPU_OVER)
+#if defined(ROTHKO_LAB_GPU_OVER) && !defined(ROTHKO_LAB_GPU_SURFACE)
                     __builtin_memcpy(&out[offset(y,p)/8],layers.pixels+y*width+2*p,8);
 #elif defined(ROTHKO_LAB_GPU_BLEND) && !defined(ROTHKO_LAB_GPU_SURFACE)
                     out[offset(y,p)/8] = background(2*p,y) | (uint64_t(background(2*p+1,y)) << 32);

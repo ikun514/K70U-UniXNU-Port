@@ -31,6 +31,20 @@ class SurfaceTest(unittest.TestCase):
                  ("GREF",40,1,1), ("GREF",41,1,0), ("GREF",32,1,0),
                  ("GREF",33,0,0), ("GREF",34,0,0)]
         self.assertEqual(records(usb(rows), True)[1:], (1,3))
+        over = []
+        for tag, seq, b, c in rows:
+            over.append((tag, seq, 384, 384) if tag == "GTILE" else (tag, seq, b, c))
+            if tag == "GBLEND":
+                over.append(("GOVER", seq, 32+64*seq, 48))
+        self.assertEqual(records(usb(over), True, True)[1:], (1,3))
+        for bad in (("GOVER",1,96,0), ("GOVER",2,160,385), ("GOVER",3,225,1),
+                    ("GTILE",3,768,768), ("GSOURCE",2,385,1)):
+            corrupt = [bad if r[:2]==bad[:2] else r for r in over]
+            with self.assertRaises(ValueError):
+                records(usb(corrupt), True, True)
+        for candidate, mode in ((rows, True), (over, False), (over[:-1], True)):
+            with self.assertRaises(ValueError):
+                records(usb(candidate), True, mode)
         # The last display can acknowledge after reset but never after IDLE.
         for before, success in [(40,True), (41,True), (32,False)]:
             delayed = rows.copy()

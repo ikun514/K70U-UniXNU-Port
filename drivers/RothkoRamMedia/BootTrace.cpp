@@ -383,6 +383,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned surfaces;
 #if defined(ROTHKO_LAB_GPU_STREAM)
         if (next(surfaces) > 9) return 0;
+    } else if (same(kind, "GOVER")) {
+        static unsigned overlays;
+        if (next(overlays)>3) return 0;
     } else if (same(kind, "GSTEP") || same(kind, "GSTREAM")) {
         static unsigned steps;
         if (next(steps) > 4) return 0;
