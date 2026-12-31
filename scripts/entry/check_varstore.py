@@ -129,7 +129,62 @@ def validate_preference(contents):
         raise ValueError("expected a settings dictionary")
 
 
-def fingerprints(diting, xid, validate=False):
+# Executables on the pinned 24B156 OS under /private/var/staged_system_apps.
+SYSTEM_APPS = {
+    "Calculator": ("com.apple.calculator", 1708192, "cc0c1bf62a97905e78c58a00c3b1136a86c88657ddc549c2717b559ecf51718c"),
+    "Contacts": ("com.apple.MobileAddressBook", 246240, "384747a33437c84728129f5ec1f3581bd8be1346d27f74d4a6880ae5758535b3"),
+    "Files": ("com.apple.DocumentsApp", 805696, "4c57fe0becfa8c83c0db65d5a48fc7261ac3332ddbe9820daaf773f80e6f7736"),
+    "MobileCal": ("com.apple.mobilecal", 2832848, "e46f7d07d8d785f1fcc6ab4d6f94b3ea3e2b3fb75b5c97f51c0140c8882196ce"),
+    "MobileTimer": ("com.apple.mobiletimer", 1197056, "c37662cb5b7d93cf3780cb66ea93a1252e24a8f4b8600c466058c34b2c6982e2"),
+}
+
+
+def system_apps(volume):
+    """Locate only selected Apple bundles. Never report unrelated names or UUIDs."""
+    marker = volume.lookup("/db/.rothko-24B156-apps-v1")
+    if not marker or marker[1] != 8 or volume.lookup("/.rothko-24B156-apps.tmp"):
+        raise ValueError("no completion marker or partial app copy remains")
+    found = {}
+
+    def inspect_dir(oid, location):
+        for name, bundle, kind in volume.dir_entries(oid):
+            app = name.removesuffix(".app")
+            if app not in SYSTEM_APPS or name != app+".app":
+                continue
+            if kind != 4 or app in found:
+                raise ValueError(f"duplicate or invalid {app} bundle")
+            identifier, size, digest = SYSTEM_APPS[app]
+            entries = {n: obj for n, obj, t in volume.dir_entries(bundle) if t == 8}
+            if not {app, "Info.plist"} <= entries.keys():
+                raise ValueError(f"incomplete {app} bundle")
+            plist, binary = (volume.inode(entries[n]) for n in ("Info.plist", app))
+            if not 0 < plist.size <= 1 << 20 or binary.size != size:
+                raise ValueError(f"unexpected {app} file size")
+            try:
+                info = plistlib.loads(plist.contents())
+            except Exception:
+                raise ValueError(f"unreadable {app} metadata") from None
+            if (not isinstance(info, dict) or info.get("CFBundleIdentifier") != identifier or
+                    info.get("CFBundleExecutable") != app or
+                    hashlib.sha256(binary.contents()).hexdigest() != digest):
+                raise ValueError(f"unexpected {app} identity or executable")
+            found[app] = location
+
+    staged = volume.lookup("/staged_system_apps")
+    if staged and staged[1] == 4:
+        inspect_dir(staged[0], "staged")
+    for root in ("/containers/Bundle/Application", "/containers/Bundle/iOSSystem"):
+        parent = volume.lookup(root)
+        if parent and parent[1] == 4:
+            for _, oid, kind in volume.dir_entries(parent[0]):
+                if kind == 4:
+                    inspect_dir(oid, "container")
+    if found.keys() != SYSTEM_APPS.keys():
+        raise ValueError("missing selected bundles: " + ", ".join(sorted(SYSTEM_APPS.keys()-found.keys())))
+    return found
+
+
+def fingerprints(diting, xid, validate=False, apps=False):
     pin = Path(__file__).resolve().parents[2] / "iphone-reference.toml"
     rev = tomllib.loads(pin.read_text(encoding="utf8"))["iphone_reference"]["revision"]
     code = subprocess.check_output(["git", "-C", diting, "show", rev + ":tools/apfs/apfs.py"])
@@ -142,6 +197,10 @@ def fingerprints(diting, xid, validate=False):
     volume, = container.volumes()
     if volume.vol_uuid != UUID("11d026ae-d2ce-41fb-bdc3-61ad7a156e55").bytes:
         raise ValueError("unexpected Data UUID")
+    if apps:
+        for name, location in sorted(system_apps(volume).items()):
+            print(f"{name} {location}, 24B156 bundle identity and executable SHA-256 OK")
+        print("Bundle presence alone does not verify registration or launch.")
     found = {}
     for name in PREFERENCES:
         entry = volume.lookup(name)
@@ -184,14 +243,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--after", type=int, help="require a newer checkpoint than this xid")
     parser.add_argument("--diting", type=Path, help="pinned APFS reader repository")
+    parser.add_argument("--staged-apps", action="store_true", help="check selected 24B156 bundle locations and executables")
     parser.add_argument("--validate-plists", action="store_true",
                         help="parse present settings dictionaries without printing any contents")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--save", type=Path, help="new private settings fingerprint file")
     mode.add_argument("--compare", type=Path, help="compare against private fingerprints")
     args = parser.parse_args()
-    if bool(args.diting) != bool(args.save or args.compare or args.validate_plists):
-        parser.error("use --diting with --save, --compare or --validate-plists")
+    if bool(args.diting) != bool(args.save or args.compare or args.validate_plists or args.staged_apps):
+        parser.error("use --diting with --save, --compare, --staged-apps or --validate-plists")
     for name, want in (("ro.product.device", b"rothko"), ("ro.product.model", b"2407FRK8EC"),
                        ("ro.boot.slot_suffix", b"_a"), ("sys.boot_completed", b"1")):
         if adb("shell", "getprop", name).strip() != want:
@@ -205,7 +265,7 @@ def main():
     if args.after is not None and xid <= args.after:
         raise ValueError("checkpoint did not advance")
     if args.diting:
-        records = fingerprints(args.diting, xid, args.validate_plists)
+        records = fingerprints(args.diting, xid, args.validate_plists, args.staged_apps)
         if args.save:
             with args.save.open("x", encoding="utf8") as out:
                 json.dump(records, out)

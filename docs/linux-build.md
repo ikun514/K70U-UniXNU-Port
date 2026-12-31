@@ -1165,3 +1165,9 @@ ROTHKO_SPARSE_APFS_TEST=1 python3 drivers/RothkoRamMedia/Test/test_stage.py
 ~~~
 
 空卷 2 GiB 提取 18 个非零页，最大页号 2277，索引和内容与全卷顺序扫描完全相同。空卷 256 GiB 通过 apfsck，提取 35 个非零页，最大页号 27997。两者均验证 NXSB、容器和卷 UUID。测试只创建临时文件。Linux 工具和生成器验证通过，当前手机内核仍使用 2 GiB，尚未验证 256 GiB 卷在设备上的挂载或读写。
+
+从 Android A 只读检查五个包在检查点中的位置，用以下命令验证版本标记、应用标识、主程序名称、长度及 SHA-256。结果 staged 表示仍在暂存目录，container 表示找到应用容器。两者都需要独立的桌面与进程证据。工具不输出其他应用名或容器 UUID。
+
+~~~sh
+python scripts/entry/check_varstore.py --diting DITING --staged-apps --validate-plists
+~~~

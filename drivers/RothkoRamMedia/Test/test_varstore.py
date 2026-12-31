@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 """Synthetic APFS checkpoint rings for the read-only Android verifier."""
 from pathlib import Path
+import hashlib
 import plistlib
 import struct
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts/entry"))
@@ -77,6 +79,36 @@ class CheckpointTests(unittest.TestCase):
             for other in ({}, {name: [1, 2, "b"]}, {name: [2, 2, "a"]}):
                 with self.assertRaises(ValueError):
                     vs.compare({name: [1, 2, "a"]}, other)
+
+    def test_system_app_locations(self):
+        binary = b"test executable"
+        manifest = {"Test": ("com.example.Test", len(binary), hashlib.sha256(binary).hexdigest())}
+        info = plistlib.dumps({"CFBundleIdentifier": "com.example.Test", "CFBundleExecutable": "Test"})
+        files = {5: info, 6: binary}
+        roots = {"/db/.rothko-24B156-apps-v1": (0, 8), "/staged_system_apps": (1, 4)}
+        dirs = {1: [("Test.app", 2, 4)], 2: [("Info.plist", 5, 8), ("Test", 6, 8)],
+                3: [("unrelated", 4, 4)], 4: [("Test.app", 2, 4)]}
+        vol = SimpleNamespace(lookup=roots.get, dir_entries=dirs.get,
+                              inode=lambda i: SimpleNamespace(size=len(files[i]), contents=lambda: files[i]))
+        with patch.object(vs, "SYSTEM_APPS", manifest):
+            self.assertEqual(vs.system_apps(vol), {"Test": "staged"})
+            roots["/containers/Bundle/Application"] = (3, 4)
+            with self.assertRaises(ValueError):
+                vs.system_apps(vol)
+            del roots["/staged_system_apps"]
+            self.assertEqual(vs.system_apps(vol), {"Test": "container"})
+            for bad in [binary[::-1], b""]:
+                files[6] = bad
+                with self.assertRaises(ValueError):
+                    vs.system_apps(vol)
+            files[6] = binary
+            files[5] = plistlib.dumps({"CFBundleIdentifier": "com.example.Other", "CFBundleExecutable": "Test"})
+            with self.assertRaises(ValueError):
+                vs.system_apps(vol)
+            files[5] = info
+            roots["/.rothko-24B156-apps.tmp"] = (7, 4)
+            with self.assertRaises(ValueError):
+                vs.system_apps(vol)
 
     def test_read_guard(self):
         with patch.object(vs, "root") as root:
