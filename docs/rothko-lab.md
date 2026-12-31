@@ -2689,3 +2689,21 @@ python scripts/entry/check_varstore.py --diting ../UniXNU-diting --after 15103 -
   - `PASS mali_csf_smoke sub=4 cmp=4 faults=0 q=0 def=0`
 - `boot_trace.py` 解析 `pmsg46dk.raw`（104,747 B）：`MALISVC ok=1 hw_flags=11 abi_version=1`，4 次提交均完成 `MLIVE 1/3/6/5/7/8/9`（`step=8 arg0=1 arg1=0` 即 `pwrOffOk=1, faults=0`）与 `MLIVECMP error=0 fence=1..4 fault_flags=0`，`MALICLOSE error=0 submissions=4 completions=4`；`GREF`/`GQUIET`/`GRESET`/`GASEND` 受单次启动预算上限约束记录前 2–3 次。零 `K70PAN/K70DAT/APPFAULT/APPTRAP/VMERR/NOSPACE`（仅 1 次早期 `LBA 1 UFSERR 0x60102`）。
 - 主机测试：`scripts/entry/test_*.py` 全部 9 份测试套件（59 项用例）通过。
+
+### F46dl 动态线性 `over_linear`（`1220×64` / `78,080` 像素 / `256` 档透明度 / 154 页零拷贝 `BO_IMPORT`）
+
+在 `d35c023` 基础上使用 Mesa `61a4146` 编译任意尺寸与步幅的 `over_linear` Valhall `v12` 计算着色器（`512 B`, `32 regs`, `preload=0x3000000000000000`, SHA-256 `011ba7e86f9c49d9bd721a1198d6dd6373d36c2f6ef5807603d73a50228f9074`, 32 字节 FAU：`dst_va/fg_va/width_pairs/height/dst_bpr/fg_bpr`），并扩展 `mali_csf_smoke.c`（`67,136 B`, SHA-256 `d6c75eca4228c31156e8ab190254b2a20f6f759df260b3e1bbc404464b48e13e`, `usb-dl.private` `711,776 B`, CDHash `2ca8bec457bfa2ea7d7fbf3b53817a2b6871f390`）新增第 5 次提交：尝试通过 `dlopen` 调用 `IOSurfaceCreate` 创建 `1220×64` `BGRA` `bpr=4928`（`315,392 B = 77 × 4 KiB` 页）缓冲；若返回 `NULL` 则诚实回退 `mmap` 并打印实际 `backing`。前景层 `fg` 同样经 `BO_IMPORT` 零拷贝导入（`77` 页），合计 **154 个非连续 4 KiB 用户态页**；派发 `77×16` 个 `8×4` 工作组（覆盖 `616×64` 以实测 `x=610..615` 越界裁剪），每行尾 `48 B`（共 `3,072 B`）填入 `0xA5` 哨兵。
+
+- 产物：`F46dl.offline.bin` `a8f88316033860d107a9b0a55b7bda66fcda80d17951aab61cbbdaea7c0814a7`，`K70U-F46dl/boot.lab.bin` `a266d9430077744c1ca55de9a69d9738487519f9f7eb6ef6a6ff66ab52f6a8a8`。严格预链接 `0 missing / 0 stubbed / 214 + 50 = 264 branches`。仅刷 `boot_b`，Android A 411 s 就绪，`Enforcing`，`boot_b` 64 MiB 全量回读一致。
+- USB SSH 第 14 次一次通过（`MALI_RC=0`）：
+  - `INFO ok ver=1 id=0xc8700008 arch=12 pg=4096 cores=0x7700bb flags=0xf nc=1`
+  - `PASS mali_ro_import_guard`
+  - `PASS mali_csf_submit[0] va=0x10000000 marker=0x4b37305543534631 sync=1 fence=1 state=0`
+  - `PASS mali_csf_over_bo[1] tile_va=0x10012200 alpha=160 px=384/384 fg=384/384 guards=48/48 sync=1 fence=2 state=0`
+  - `PASS mali_csf_over_bo[2] tile_va=0x10002200 alpha=96 px=384/384 fg=384/384 guards=48/48 sync=1 fence=3 state=0`
+  - `PASS mali_csf_import_over_bo[3] tile_va=0x10023200 alpha=224 px=384/384 fg=384/384 guards=48/48 sync=1 fence=4 state=0`
+  - `NOTE iosurface_create=NULL`（`mobile` SSH 进程下 `IOSurfaceCreate` 返回 `NULL`，待排查参数/权限）
+  - `PASS mali_csf_iosurface_over_linear[4] backing=mmap 1220x64 bpr=4928 pages=77 px=78080/78080 pad=3072/3072 sync=1 fence=5 state=0`
+  - `PASS mali_csf_smoke sub=5 cmp=5 faults=0 q=0 def=0`
+- `boot_trace.py` 解析 `pmsg46dl.raw`（106,397 B）：`MALISVC ok=1 hw_flags=11 abi_version=1`，5 次提交均完成 `MLIVE 1/3/6/5/7/8/9`（`step=8 arg0=1 arg1=0` 即 `pwrOffOk=1, faults=0`）与 `MLIVECMP error=0 fence=1..5 fault_flags=0`，`MALICLOSE error=0 submissions=5 completions=5`。零 `K70PAN/K70DAT/APPFAULT/APPTRAP/VMERR/NOSPACE`（仅 1 次早期 `LBA 1 UFSERR 0x60102`）。
+- 限制：本轮为 `mmap` 双平面 154 页零拷贝（非真 `IOSurface` 对象）；`IOSurfaceCreate=NULL` 需进一步检查是字典属性还是 `mobile` SSH 会话权限所致。

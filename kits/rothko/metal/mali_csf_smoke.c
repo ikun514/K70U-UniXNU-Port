@@ -54,6 +54,27 @@ static const uint64_t kOverBoV12[64] = {
     0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL,
 };
 
+/* Compiled by Mesa 61a4146 pan_shader_compile for G720 (0xc8700008, v12, 32 regs,
+ * preload 0x3000000000000000, 32-byte FAU: dst_va, fg_va, w_pairs, h, dst_bpr, fg_bpr). */
+static const uint64_t kOverLinearV12[64] = {
+    0x00f0c00480c0853dULL, 0x00f0c0048140843cULL, 0x501fc03000003740ULL, 0x00b4c0011dc0c87cULL,
+    0x00a0c100000a863dULL, 0x00a8c10000000041ULL, 0x0091c20000000041ULL, 0x0091c300000000c0ULL,
+    0x0091c40000000080ULL, 0x0091c50000000081ULL, 0x01abc20000074244ULL, 0x00a0c100000a877dULL,
+    0x00a8c00000004041ULL, 0x0091c100000000c0ULL, 0x0091c40000000082ULL, 0x0091c50000000083ULL,
+    0x01abc00000074044ULL, 0x086084f428000002ULL, 0x106080f468000040ULL, 0x0090c60030100001ULL,
+    0x0110c7000000ffc0ULL, 0x00a8c60000014607ULL, 0x0090c80030100000ULL, 0x00a8c70000014847ULL,
+    0x0110c800ff00ffc0ULL, 0x00b4c90011c0ca05ULL, 0x00b4c5011008c045ULL, 0x00b4c9011008c049ULL,
+    0x00a0c500000a0645ULL, 0x00a0c600000a4649ULL, 0x00b4c90011c0ca04ULL, 0x00b4c4011008c044ULL,
+    0x00b4c9011008c049ULL, 0x00a0c400000a0744ULL, 0x00a0c700000a4749ULL, 0x0110c50080008045ULL,
+    0x00b4c90011c0ca05ULL, 0x00b4c9011008c049ULL, 0x00a8c50000004945ULL, 0x0110c60080008046ULL,
+    0x00b4c90011c0ca06ULL, 0x00b4c9011008c049ULL, 0x00a8c60000004946ULL, 0x0110c40080008044ULL,
+    0x00b4c90011c0ca04ULL, 0x00b4c9011008c049ULL, 0x00a8c40000004944ULL, 0x0110c70080008047ULL,
+    0x00b4c90011c0ca07ULL, 0x00b4c9011008c049ULL, 0x00a8c70000004947ULL, 0x00b4c50011c0ca45ULL,
+    0x00b8c50300084645ULL, 0x00b4c40011c0ca44ULL, 0x00b8c40300484744ULL, 0x00a8c10000004541ULL,
+    0x00a8c00000004440ULL, 0x50614004a8000042ULL, 0x7800c00000000000ULL, 0x0000000000000000ULL,
+    0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL,
+};
+
 static uint32_t premul_px(uint32_t b, uint32_t g, uint32_t r, uint32_t a) {
     uint32_t bp = (b * a + 127U) / 255U;
     uint32_t gp = (g * a + 127U) / 255U;
@@ -68,6 +89,333 @@ static uint32_t over_ref(uint32_t bg, uint32_t fg) {
         out += ((((bg >> s) & 255U) * inv + 127U) / 255U) << s;
     }
     return out;
+}
+
+static int run_iosurface_over_linear(
+    kern_return_t (*call)(mach_port_t, uint32_t, const void *, size_t, void *, size_t *),
+    kern_return_t (*map64)(mach_port_t, uint32_t, mach_port_t, mach_vm_address_t *, mach_vm_size_t *, uint32_t),
+    kern_return_t (*unmap64)(mach_port_t, uint32_t, mach_port_t, mach_vm_address_t),
+    mach_port_t conn, uint64_t group_id, uint64_t expected_fence) {
+    const uint32_t kW = 1220U, kH = 64U, kBpr = 4928U;
+    const uint64_t kPlaneBytes = (uint64_t)kBpr * (uint64_t)kH; /* 315,392 = 77 * 4096 */
+    const uint64_t kStreamVa = 0x10030000ULL;
+    const uint64_t kShaderVa = 0x10031000ULL;
+    const uint64_t kSyncVa   = 0x10032000ULL;
+    const uint64_t kDstVa    = 0x10200000ULL;
+    const uint64_t kFgVa     = 0x10300000ULL;
+    const uint64_t vas[5] = { kStreamVa, kShaderVa, kSyncVa, kDstVa, kFgVa };
+    const uint64_t sizes[5] = { 4096ULL, 4096ULL, 4096ULL, kPlaneBytes, kPlaneBytes };
+    const uint32_t vm_flags[5] = {
+        ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE,
+        ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_EXEC | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE,
+        ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_WRITE | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE,
+        ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_WRITE | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE,
+        ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE,
+    };
+
+    RothkoMaliAbiBoAllocReply bos[5];
+    RothkoMaliAbiBoCpuMapReply maps[3];
+    mach_vm_address_t uvas[3] = { 0, 0, 0 };
+    memset(bos, 0, sizeof(bos));
+    memset(maps, 0, sizeof(maps));
+
+    /* Attempt real IOSurface.framework allocation (pure C via dlopen); report exact backing. */
+    void *cf = dlopen("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", RTLD_NOW);
+    void *ios = dlopen("/System/Library/Frameworks/IOSurface.framework/IOSurface", RTLD_NOW);
+    void *surf = NULL;
+    void (*fn_CFRelease)(void *) = NULL;
+    int (*fn_IOSLock)(void *, uint32_t, uint32_t *) = NULL;
+    int (*fn_IOSUnlock)(void *, uint32_t, uint32_t *) = NULL;
+    uint8_t *dst_ptr = NULL;
+    uint8_t *fg_ptr = NULL;
+    uint64_t dst_bytes = kPlaneBytes;
+    uint32_t dst_bpr = kBpr;
+    int using_iosurface = 0;
+
+    if (cf && ios) {
+        void *(*fn_DictCreate)(void *, long, const void *, const void *) = dlsym(cf, "CFDictionaryCreateMutable");
+        void (*fn_DictSet)(void *, const void *, const void *) = dlsym(cf, "CFDictionarySetValue");
+        void *(*fn_NumCreate)(void *, int, const void *) = dlsym(cf, "CFNumberCreate");
+        fn_CFRelease = dlsym(cf, "CFRelease");
+        const void *kcb = dlsym(cf, "kCFTypeDictionaryKeyCallBacks");
+        const void *vcb = dlsym(cf, "kCFTypeDictionaryValueCallBacks");
+        void **kW_ref   = dlsym(ios, "kIOSurfaceWidth");
+        void **kH_ref   = dlsym(ios, "kIOSurfaceHeight");
+        void **kBpe_ref = dlsym(ios, "kIOSurfaceBytesPerElement");
+        void **kFmt_ref = dlsym(ios, "kIOSurfacePixelFormat");
+        void **kBpr_ref = dlsym(ios, "kIOSurfaceBytesPerRow");
+        void **kSz_ref  = dlsym(ios, "kIOSurfaceAllocSize");
+        void *(*fn_Create)(void *) = dlsym(ios, "IOSurfaceCreate");
+        fn_IOSLock = dlsym(ios, "IOSurfaceLock");
+        fn_IOSUnlock = dlsym(ios, "IOSurfaceUnlock");
+        void *(*fn_Base)(void *) = dlsym(ios, "IOSurfaceGetBaseAddress");
+        size_t (*fn_AllocSz)(void *) = dlsym(ios, "IOSurfaceGetAllocSize");
+        size_t (*fn_GetBpr)(void *) = dlsym(ios, "IOSurfaceGetBytesPerRow");
+        if (fn_DictCreate && fn_DictSet && fn_NumCreate && fn_CFRelease && kcb && vcb &&
+            kW_ref && kH_ref && kBpe_ref && kFmt_ref && kBpr_ref && kSz_ref &&
+            fn_Create && fn_IOSLock && fn_IOSUnlock && fn_Base && fn_AllocSz && fn_GetBpr) {
+            void *dict = fn_DictCreate(NULL, 0, kcb, vcb);
+            if (dict) {
+                int32_t vw = (int32_t)kW, vh = (int32_t)kH, vbpe = 4;
+                int32_t vfmt = 0x42475241, vbpr = (int32_t)kBpr, vsz = (int32_t)kPlaneBytes;
+                void *nw = fn_NumCreate(NULL, 3, &vw), *nh = fn_NumCreate(NULL, 3, &vh);
+                void *nbpe = fn_NumCreate(NULL, 3, &vbpe), *nfmt = fn_NumCreate(NULL, 3, &vfmt);
+                void *nbpr = fn_NumCreate(NULL, 3, &vbpr), *nsz = fn_NumCreate(NULL, 3, &vsz);
+                if (nw && nh && nbpe && nfmt && nbpr && nsz) {
+                    fn_DictSet(dict, *kW_ref, nw);
+                    fn_DictSet(dict, *kH_ref, nh);
+                    fn_DictSet(dict, *kBpe_ref, nbpe);
+                    fn_DictSet(dict, *kFmt_ref, nfmt);
+                    fn_DictSet(dict, *kBpr_ref, nbpr);
+                    fn_DictSet(dict, *kSz_ref, nsz);
+                    surf = fn_Create(dict);
+                }
+                if (nw) fn_CFRelease(nw);
+                if (nh) fn_CFRelease(nh);
+                if (nbpe) fn_CFRelease(nbpe);
+                if (nfmt) fn_CFRelease(nfmt);
+                if (nbpr) fn_CFRelease(nbpr);
+                if (nsz) fn_CFRelease(nsz);
+                fn_CFRelease(dict);
+            }
+            if (surf) {
+                if (fn_IOSLock(surf, 0U, NULL) == 0) {
+                    void *base = fn_Base(surf);
+                    size_t asz = fn_AllocSz(surf);
+                    size_t gbpr = fn_GetBpr(surf);
+                    if (base && (((uintptr_t)base) & 4095U) == 0U &&
+                        asz >= kPlaneBytes && (asz & 4095U) == 0U &&
+                        gbpr >= kW * 4U && (gbpr & 7U) == 0U) {
+                        dst_ptr = (uint8_t *)base;
+                        dst_bytes = (uint64_t)asz;
+                        dst_bpr = (uint32_t)gbpr;
+                        using_iosurface = 1;
+                    } else {
+                        printf("NOTE iosurface_layout base=%p sz=%zu bpr=%zu\n", base, asz, gbpr);
+                        fn_IOSUnlock(surf, 0U, NULL);
+                        fn_CFRelease(surf);
+                        surf = NULL;
+                    }
+                } else {
+                    puts("NOTE iosurface_lock_failed");
+                    fn_CFRelease(surf);
+                    surf = NULL;
+                }
+            } else {
+                puts("NOTE iosurface_create=NULL");
+            }
+        }
+    }
+
+    int rc = 0;
+    if (!using_iosurface) {
+        void *m = mmap(NULL, (size_t)kPlaneBytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+        if (m == MAP_FAILED) { puts("FAIL linear dst mmap"); rc = 60; goto cleanup; }
+        dst_ptr = (uint8_t *)m;
+    }
+    fg_ptr = mmap(NULL, (size_t)kPlaneBytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    if (fg_ptr == MAP_FAILED) { fg_ptr = NULL; puts("FAIL linear fg mmap"); rc = 61; goto cleanup; }
+
+    /* Fill bg (with 0xA5 trailing padding sentinel) and fg (all 256 alpha values). */
+    memset(dst_ptr, 0xA5, (size_t)dst_bytes);
+    memset(fg_ptr, 0, (size_t)kPlaneBytes);
+    for (uint32_t y = 0U; y < kH; ++y) {
+        uint32_t *drow = (uint32_t *)(dst_ptr + (size_t)y * dst_bpr);
+        uint32_t *frow = (uint32_t *)(fg_ptr + (size_t)y * kBpr);
+        for (uint32_t x = 0U; x < kW; ++x) {
+            drow[x] = premul_px((x * 3U + y * 5U) & 255U,
+                                (x * 7U + 13U) & 255U,
+                                (y * 19U + x) & 255U, 255U);
+            uint32_t a = (x + y * 4U) & 255U;
+            frow[x] = premul_px((255U - (x & 255U)),
+                                (y * 11U + 37U) & 255U,
+                                (x * 5U + y * 3U) & 255U, a);
+        }
+    }
+
+    for (int i = 0; i < 3; ++i) {
+        RothkoMaliAbiBoAlloc ba = { sizes[i], ROTHKO_MALI_BO_FLAG_WRITE_COMBINE | ROTHKO_MALI_BO_FLAG_CONTIGUOUS, 12U };
+        size_t out_sz = sizeof(bos[i]);
+        if (call(conn, ROTHKO_MALI_METHOD_BO_ALLOC, &ba, sizeof(ba), &bos[i], &out_sz) != KERN_SUCCESS) {
+            printf("FAIL linear bo_alloc[%d]\n", i); rc = 62 + i; goto cleanup;
+        }
+        RothkoMaliAbiBoCpuMap cm = { bos[i].handle };
+        out_sz = sizeof(maps[i]);
+        if (call(conn, ROTHKO_MALI_METHOD_BO_CPU_MAP, &cm, sizeof(cm), &maps[i], &out_sz) != KERN_SUCCESS) {
+            printf("FAIL linear cpu_map[%d]\n", i); rc = 65 + i; goto cleanup;
+        }
+        mach_vm_size_t sz = 0;
+        if (map64(conn, maps[i].token, mach_task_self(), &uvas[i], &sz, 1U) != KERN_SUCCESS || sz != sizes[i]) {
+            printf("FAIL linear map64[%d]\n", i); rc = 68 + i; goto cleanup;
+        }
+        memset((void *)(uintptr_t)uvas[i], 0, (size_t)sizes[i]);
+        RothkoMaliAbiVmMap vm = { bos[i].handle, vas[i], sizes[i], 0ULL, vm_flags[i], 0U };
+        RothkoMaliAbiVmMapReply vr = { 0 };
+        out_sz = sizeof(vr);
+        if (call(conn, ROTHKO_MALI_METHOD_VM_MAP, &vm, sizeof(vm), &vr, &out_sz) != KERN_SUCCESS || vr.gpu_va != vas[i]) {
+            printf("FAIL linear vm_map[%d]\n", i); rc = 71 + i; goto cleanup;
+        }
+    }
+    for (int i = 3; i < 5; ++i) {
+        uint64_t sz_i = (i == 3) ? dst_bytes : kPlaneBytes;
+        void *ptr_i = (i == 3) ? (void *)dst_ptr : (void *)fg_ptr;
+        RothkoMaliAbiBoImport imp = { (uint64_t)(uintptr_t)ptr_i, sz_i, ROTHKO_MALI_BO_FLAG_HOST_IMPORTED, 0U };
+        size_t out_sz = sizeof(bos[i]);
+        if (call(conn, ROTHKO_MALI_METHOD_BO_IMPORT, &imp, sizeof(imp), &bos[i], &out_sz) != KERN_SUCCESS ||
+            bos[i].bytes != sz_i) {
+            printf("FAIL linear bo_import[%d] sz=%llu\n", i, (unsigned long long)sz_i);
+            rc = 74 + i;
+            goto cleanup;
+        }
+        RothkoMaliAbiVmMap vm = { bos[i].handle, vas[i], sz_i, 0ULL, vm_flags[i], 0U };
+        RothkoMaliAbiVmMapReply vr = { 0 };
+        out_sz = sizeof(vr);
+        if (call(conn, ROTHKO_MALI_METHOD_VM_MAP, &vm, sizeof(vm), &vr, &out_sz) != KERN_SUCCESS || vr.gpu_va != vas[i]) {
+            printf("FAIL linear vm_map[%d]\n", i); rc = 76 + i; goto cleanup;
+        }
+    }
+
+    uint64_t *code = (uint64_t *)(uintptr_t)uvas[1];
+    for (size_t i = 0U; i < 64U; ++i) code[0x200U / 8U + i] = kOverLinearV12[i];
+    code[0x120U / 8U] = ((1ULL << 48U) | 0x80000018U) | (0x3000ULL << 32U);
+    code[0x128U / 8U] = kShaderVa + 0x200ULL;
+    code[0x140U / 8U] = 31ULL << 32U;
+    code[0x180U / 8U + 0] = kDstVa;
+    code[0x180U / 8U + 1] = kFgVa;
+    code[0x180U / 8U + 2] = (uint64_t)(kW / 2U) | ((uint64_t)kH << 32U);
+    code[0x180U / 8U + 3] = (uint64_t)dst_bpr | ((uint64_t)kBpr << 32U);
+
+    uint64_t *stream = (uint64_t *)(uintptr_t)uvas[0];
+    size_t n = 0U;
+    stream[n++] = rothko_csf_v12_enable_compute(1ULL);
+    stream[n++] = rothko_csf_v12_set_sb_entry(3U, 0U);
+    stream[n++] = rothko_csf_v12_move64(0U, 0ULL);
+    stream[n++] = rothko_csf_v12_move32(8U, (uint32_t)(kShaderVa + 0x180ULL));
+    stream[n++] = rothko_csf_v12_move32(9U, 4U << 24U); /* 4 quadwords = 32 B FAU */
+    stream[n++] = rothko_csf_v12_move64(16U, kShaderVa + 0x120ULL);
+    stream[n++] = rothko_csf_v12_move64(24U, kShaderVa + 0x140ULL);
+    stream[n++] = rothko_csf_v12_move32(32U, 0U);
+    stream[n++] = rothko_csf_v12_move32(33U, (3U << 10U) | 7U); /* 8x4 */
+    stream[n++] = rothko_csf_v12_move32(34U, 0U);
+    stream[n++] = rothko_csf_v12_move32(35U, 0U);
+    stream[n++] = rothko_csf_v12_move32(36U, 0U);
+    stream[n++] = rothko_csf_v12_move32(37U, ((kW / 2U) + 7U) / 8U); /* 77 -> 616 >= 610 */
+    stream[n++] = rothko_csf_v12_move32(38U, kH / 4U);               /* 16 -> 64 */
+    stream[n++] = rothko_csf_v12_move32(39U, 1U);
+    stream[n++] = rothko_csf_v12_run_compute(4U, 1U);
+    stream[n++] = rothko_csf_v12_wait_sb(8U);
+    stream[n++] = rothko_csf_v12_set_sb_entry(3U, 2U);
+    stream[n++] = rothko_csf_v12_move64(0U, kSyncVa + 8ULL);
+    stream[n++] = rothko_csf_v12_move64(2U, 1ULL);
+    stream[n++] = rothko_csf_v12_sync_add32(2U);
+    if (n != 21U || stream[20] != 0x2500000200000000ULL) {
+        puts("FAIL linear emit"); rc = 80; goto cleanup;
+    }
+
+    for (int i = 0; i < 5; ++i) {
+        uint64_t sz_i = (i == 3) ? dst_bytes : sizes[i];
+        RothkoMaliAbiBoCpuSync sy = { bos[i].handle, 0ULL, sz_i, ROTHKO_MALI_SYNC_TO_DEVICE, 0U };
+        size_t z = 0;
+        if (call(conn, ROTHKO_MALI_METHOD_BO_CPU_SYNC, &sy, sizeof(sy), NULL, &z) != KERN_SUCCESS) {
+            printf("FAIL linear sync_to[%d]\n", i); rc = 81 + i; goto cleanup;
+        }
+    }
+
+    RothkoMaliAbiGroupSubmit sub = { group_id, kStreamVa, (uint32_t)(n * 8U), 0U, 0U, 0U };
+    RothkoMaliAbiGroupSubmitReply srep = { 0, 0 };
+    size_t out_sz = sizeof(srep);
+    if (call(conn, ROTHKO_MALI_METHOD_GROUP_SUBMIT, &sub, sizeof(sub), &srep, &out_sz) != KERN_SUCCESS || !srep.fence) {
+        puts("FAIL linear group_submit"); rc = 86; goto cleanup;
+    }
+    RothkoMaliAbiGroupWaitReply wrep = { 0, 0, 0 };
+    int done = 0;
+    for (unsigned i = 0; i < 500U; ++i) {
+        RothkoMaliAbiGroupWait wreq = { group_id, srep.fence, 10000000ULL, 0U, 0U };
+        out_sz = sizeof(wrep);
+        if (call(conn, ROTHKO_MALI_METHOD_GROUP_WAIT, &wreq, sizeof(wreq), &wrep, &out_sz) == KERN_SUCCESS &&
+            wrep.completed_fence >= srep.fence) {
+            done = 1;
+            break;
+        }
+        usleep(10000U);
+    }
+    if (!done) { puts("FAIL linear group_wait timeout"); rc = 87; goto cleanup; }
+
+    for (int idx = 2; idx <= 3; ++idx) {
+        uint64_t sz_i = (idx == 3) ? dst_bytes : sizes[idx];
+        RothkoMaliAbiBoCpuSync rs = { bos[idx].handle, 0ULL, sz_i, ROTHKO_MALI_SYNC_FROM_DEVICE, 0U };
+        size_t z = 0;
+        if (call(conn, ROTHKO_MALI_METHOD_BO_CPU_SYNC, &rs, sizeof(rs), NULL, &z) != KERN_SUCCESS) {
+            printf("FAIL linear sync_from[%d]\n", idx); rc = 88; goto cleanup;
+        }
+    }
+
+    uint64_t *sync_buf = (uint64_t *)(uintptr_t)uvas[2];
+    unsigned bad_px = 0U, bad_pad = 0U, printed = 0U;
+    for (uint32_t y = 0U; y < kH; ++y) {
+        const uint32_t *drow = (const uint32_t *)(dst_ptr + (size_t)y * dst_bpr);
+        const uint32_t *frow = (const uint32_t *)(fg_ptr + (size_t)y * kBpr);
+        for (uint32_t x = 0U; x < kW; ++x) {
+            uint32_t bg = premul_px((x * 3U + y * 5U) & 255U,
+                                    (x * 7U + 13U) & 255U,
+                                    (y * 19U + x) & 255U, 255U);
+            uint32_t fg = frow[x];
+            uint32_t want = over_ref(bg, fg);
+            if (drow[x] != want) {
+                if (printed < 4U) {
+                    printf("LMISS (%u,%u) bg=%08x fg=%08x got=%08x want=%08x\n", x, y, bg, fg, drow[x], want);
+                    printed++;
+                }
+                bad_px++;
+            }
+        }
+        const uint8_t *pad = dst_ptr + (size_t)y * dst_bpr + kW * 4U;
+        for (uint32_t p = 0U; p < dst_bpr - kW * 4U; ++p) {
+            if (pad[p] != 0xA5U) bad_pad++;
+        }
+    }
+    const uint32_t total_px = kW * kH;
+    const uint32_t total_pad = (dst_bpr - kW * 4U) * kH;
+    if (sync_buf[1] != 1ULL || wrep.completed_fence != expected_fence || bad_px || bad_pad) {
+        printf("FAIL over_linear backing=%s sync=%llu fence=%llu bad_px=%u bad_pad=%u\n",
+               using_iosurface ? "iosurface" : "mmap",
+               (unsigned long long)sync_buf[1], (unsigned long long)wrep.completed_fence,
+               bad_px, bad_pad);
+        rc = 89;
+        goto cleanup;
+    }
+    printf("PASS mali_csf_iosurface_over_linear[4] backing=%s %ux%u bpr=%u pages=%llu px=%u/%u pad=%u/%u sync=%llu fence=%llu state=%u\n",
+           using_iosurface ? "iosurface" : "mmap", kW, kH, dst_bpr,
+           (unsigned long long)(dst_bytes / 4096ULL), total_px, total_px,
+           total_pad, total_pad,
+           (unsigned long long)sync_buf[1], (unsigned long long)wrep.completed_fence, wrep.group_state);
+
+cleanup:
+    for (int i = 4; i >= 0; --i) {
+        size_t z = 0;
+        uint64_t sz_i = (i == 3) ? dst_bytes : sizes[i];
+        if (i < 3 && uvas[i]) unmap64(conn, maps[i].token, mach_task_self(), uvas[i]);
+        if (bos[i].handle) {
+            RothkoMaliAbiVmUnmap vu = { vas[i], sz_i };
+            (void)call(conn, ROTHKO_MALI_METHOD_VM_UNMAP, &vu, sizeof(vu), NULL, &z);
+        }
+        if (i < 3 && maps[i].token) {
+            RothkoMaliAbiBoCpuUnmap cu = { bos[i].handle, maps[i].token, 0U };
+            (void)call(conn, ROTHKO_MALI_METHOD_BO_CPU_UNMAP, &cu, sizeof(cu), NULL, &z);
+        }
+        if (bos[i].handle) {
+            RothkoMaliAbiBoFree bf = { bos[i].handle };
+            (void)call(conn, ROTHKO_MALI_METHOD_BO_FREE, &bf, sizeof(bf), NULL, &z);
+        }
+    }
+    if (using_iosurface && surf) {
+        fn_IOSUnlock(surf, 0U, NULL);
+        fn_CFRelease(surf);
+    } else if (dst_ptr) {
+        munmap(dst_ptr, (size_t)dst_bytes);
+    }
+    if (fg_ptr) munmap(fg_ptr, (size_t)kPlaneBytes);
+    return rc;
 }
 
 static int run_hw_submit(
@@ -585,6 +933,9 @@ int main(int argc, char **argv) {
                                    use_over[p], alphas[p], use_import[p]);
                 if (rc) goto close_conn;
             }
+            rc = run_iosurface_over_linear(IOConnectCallStructMethod, IOConnectMapMemory64,
+                                           IOConnectUnmapMemory64, conn, grep.group_id, 5ULL);
+            if (rc) goto close_conn;
         } else {
             printf("SKIP submit: HW_LIVE=0 (Phase-1 LPAE/ABI smoke only)\n");
         }
