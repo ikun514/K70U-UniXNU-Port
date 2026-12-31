@@ -121,6 +121,9 @@ int main() {
         if (!test) {
             assert(submit.phase==S::completed && submit.extract==992 && submit.count==3);
             assert(b.queue.completed==3 && b.ready==3 && b.bells==7);
+            assert(!b.queue.allRetired());
+            assert(!b.queue.retire(b.job,4) && !b.queue.allRetired());
+            assert(b.queue.retire(b.job,3) && b.queue.allRetired());
             for (unsigned i=0;i<3;++i)
                 assert(uint32_t(b.queue.frames[i].pixels[12*16+8])==b.job.source(i).expected(16,12));
         } else {

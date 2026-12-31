@@ -59,7 +59,9 @@ void rothkoOfferSurface(const void *, uint64_t, uint64_t, unsigned);
 const uint64_t *rothkoTakeSurface(const void *, uint64_t, uint64_t, unsigned, unsigned &, unsigned &);
 #endif
 #if defined(ROTHKO_LAB_GPU_RELEASE)
+#if !defined(ROTHKO_LAB_GPU_STREAM)
 static unsigned tileRetired;
+#endif
 static bool resetAcknowledged;
 void rothkoTileRetired(unsigned);
 #endif
@@ -1193,8 +1195,12 @@ static void ecmWorker(void *, wait_result_t)
             // Only this worker can request firmware power transitions.
             if (prev == Rothko::GpuIdTrial::deactivate) {
                 using Drain = RothkoCsf::Shutdown;
-                const auto decision = Drain::admission(start-begin, timedPilot(), resetAcknowledged,
-                    __atomic_load_n(&tileRetired, __ATOMIC_ACQUIRE) != 0);
+#if defined(ROTHKO_LAB_GPU_STREAM)
+                const bool retired = surfaceVerified && frameStream.allRetired();
+#else
+                const bool retired = __atomic_load_n(&tileRetired, __ATOMIC_ACQUIRE) != 0;
+#endif
+                const auto decision = Drain::admission(start-begin, timedPilot(), resetAcknowledged, retired);
                 if (decision != Drain::defer) {
                     if (decision != Drain::release || !gpuBus.ready() ||
                         !gpuTrial.power.matchesL2(gpuBus, G::L2::off)) {
@@ -1235,15 +1241,9 @@ static void ecmWorker(void *, wait_result_t)
 #endif
                 if (gpuBus.shared)
                     rothkoTrace35("GREF", step, gpuBus.shared[0x1c/4], gpuBus.shared[0x2c/4]);
-#if defined(ROTHKO_LAB_GPU_SURFACE)
-                if (step == 40 && surfaceVerified && resetAcknowledged) {
-#if defined(ROTHKO_LAB_GPU_STREAM)
-                    if (frameStream.completed == frameStream.limit && !frameStream.reason)
-                        __atomic_store_n(&tileRetired, 1u, __ATOMIC_RELEASE);
-#else
+#if defined(ROTHKO_LAB_GPU_SURFACE) && !defined(ROTHKO_LAB_GPU_STREAM)
+                if (step == 40 && surfaceVerified && resetAcknowledged)
                     __atomic_store_n(&tileReady, 1u, __ATOMIC_RELEASE);
-#endif
-                }
 #endif
                 if (gpuTrial.state == Rothko::GpuIdTrial::waitIdle) {
                     // Sample the mailbox from the always-on GPUEB side only.

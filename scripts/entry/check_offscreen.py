@@ -144,7 +144,10 @@ def check_power(raw, expected, *, stream=False):
             seq, mask, complete = (int(item.split("=")[1], 0) for item in rest.split())
             if not seq or (mask, complete) != (1, 1):
                 raise ValueError("incomplete GPU tile retirement")
-            retired.append(events[-1] if events else None)
+            # Stream results are immutable CPU copies. The final display
+            # acknowledgement may overlap CSG termination and MCU reset.
+            prior = next((event for event in reversed(events) if event[0] == "GREF"), None)
+            retired.append(prior if stream else (events[-1] if events else None))
         if name not in ("GREF", "GPRE", "GRESET", "GASEND", "GQUIET", "GQUEUE"):
             continue
         row = tuple(int(item.split("=")[1], 0) for item in rest.split())
@@ -178,8 +181,10 @@ def check_power(raw, expected, *, stream=False):
         refs(48, 1, 1)
     elif expected == "released":
         refs(40, 1, 1)
-        required = [("GREF", (39, 1, 1))]*3 if stream else [("GREF", (40, 1, 1))]
-        if retired != required:
+        running = ("GREF", (39, 1, 1))
+        reset = ("GREF", (40, 1, 1))
+        allowed = [[running, running, final] for final in (running, reset)] if stream else [[reset]]
+        if retired not in allowed:
             raise ValueError("release did not follow tile retirement")
         refs(41, 1, None)
         refs(32, 1, 0)

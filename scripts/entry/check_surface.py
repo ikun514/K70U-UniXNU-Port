@@ -11,7 +11,8 @@ def stream_range(events):
     # Exclude unrelated ordinary swaps before and after the selected frames.
     keys = "GSOURCE GSTEP GBLEND GWAIT GTILE GSCAN".split()
     tail = "GSTREAM GFENCE GAPPEND GFIRST GQUEUE GRESULT GPRE GRESET GASEND GQUIET".split()
-    if "GPIXEL" in names or [n for n in names if n in keys+tail] != keys*3+tail:
+    if ("GPIXEL" in names or [n for n in names if n in keys] != keys*3 or
+            [n for n in names if n in keys[:3]+tail] != keys[:3]*3+tail):
         raise ValueError("stream dispatches or final shutdown missing or reordered")
     summary = events[names.index("GSTREAM")][1]
     if (summary["completed"] != 3 or summary["reason"] or not 0 < summary["elapsed_us"] < 450000 or

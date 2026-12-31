@@ -35,6 +35,15 @@ struct FrameStream {
         return !__atomic_exchange_n(&frames[i].retired,1u,__ATOMIC_RELEASE);
     }
 
+    // Only the worker calls this, after group shutdown. The last display
+    // callback can still be running when CS0 is terminated.
+    bool allRetired() const {
+        if (reason || completed != limit) return false;
+        for (const auto &frame : frames)
+            if (!__atomic_load_n(&frame.retired,__ATOMIC_ACQUIRE)) return false;
+        return true;
+    }
+
     // Called after the preceding dispatch's SYNC_ADD, GPU flush, readback
     // and display retirement. Leave counters, guards and live code intact.
     bool stage(uint8_t *cpu, unsigned bytes, const C &job, unsigned i) const {
@@ -90,6 +99,13 @@ struct FrameStream {
             if (!s.readImage(b,job,frames[i].pixels,expected) || !good()) return false;
             b.confirm(src.frame,end,i+1,s.rows,s.guards);
             __atomic_store_n(&frames[i].available,1u,__ATOMIC_RELEASE);
+            // The last verified output has its own CPU allocation. No
+            // subsequent GPU write needs to reuse its inputs. End the CSG
+            // now and wait for GSCAN separately at the GPUEB release gate.
+            if (i+1 == limit) {
+                ++completed;
+                break;
+            }
             reason = 6;
             for (unsigned n=0; !__atomic_load_n(&frames[i].retired,__ATOMIC_ACQUIRE); ++n) {
                 if (n >= 64 || !good()) return false;

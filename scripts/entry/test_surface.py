@@ -31,6 +31,17 @@ class SurfaceTest(unittest.TestCase):
                  ("GREF",40,1,1), ("GREF",41,1,0), ("GREF",32,1,0),
                  ("GREF",33,0,0), ("GREF",34,0,0)]
         self.assertEqual(records(usb(rows), True)[1:], (1,3))
+        # The last display can acknowledge after reset but never after IDLE.
+        for before, success in [(40,True), (41,True), (32,False)]:
+            delayed = rows.copy()
+            ack = delayed.pop(delayed.index(("GSCAN",3,1,1)))
+            at = next(i for i,r in enumerate(delayed) if r[:2]==("GREF",before))
+            delayed.insert(at,ack)
+            if success:
+                self.assertEqual(records(usb(delayed), True)[1:], (1,3))
+            else:
+                with self.assertRaises(ValueError):
+                    records(usb(delayed), True)
         with self.assertRaises(ValueError):
             records(usb(rows))
         for i in range(len(rows)):
