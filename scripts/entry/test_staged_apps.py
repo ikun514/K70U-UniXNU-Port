@@ -26,6 +26,16 @@ class Staging(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check(capture(events), True)
 
+    def test_services(self):
+        base = REUSED + [("APPMIG", 3, 0, 0)]
+        control = ("APPEXEC", 1, 0, 30)
+        report = check(capture(base + [control, ("APPEXEC", 6, 2, 111)]), True, True)
+        self.assertIn("skipped request", report)
+        self.assertIn("service=installd error=2 pid=111", report)
+        for records in ([], [("APPEXEC", 1, 5, 30)], [control, ("APPEXEC", 9, 0, 101)]):
+            with self.assertRaises(ValueError):
+                check(capture(base + records), True, True)
+
     def test_complete(self):
         self.assertIn("published", check(capture(FIRST)))
         self.assertIn("marker", check(capture(REUSED)))

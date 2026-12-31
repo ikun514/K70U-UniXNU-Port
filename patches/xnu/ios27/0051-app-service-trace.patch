@@ -1,0 +1,51 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -3000,6 +3000,9 @@
+ #if DEVELOPMENT && defined(ROTHKO_SSH_ADDON)
+ 	unsigned usb_image = 0;
+ #endif
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE) && defined(ROTHKO_24B156)
++	unsigned app_image = 0;
++#endif
+ 
+ 	/*
+ 	 * For exec, the translock needs to be taken on old proc and not
+@@ -3030,6 +3033,26 @@
+ 	 * from exec_save_path, without printing the path or arguments. */
+ 	if (!strcmp(excpath, "/usr/libexec/dropbear"))
+ 		usb_image = 1;
++#endif
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE) && defined(ROTHKO_24B156)
++	/* Match the saved executable path, never argv. These IDs also appear
++	 * in scripts/entry/boot_trace.py. SpringBoard is a positive control. */
++	static const char *const app_paths[] = {
++		"/System/Library/CoreServices/SpringBoard.app/SpringBoard",
++		"/System/Library/PrivateFrameworks/DataMigration.framework/XPCServices/com.apple.datamigrator.xpc/com.apple.datamigrator",
++		"/System/Library/PrivateFrameworks/DataMigration.framework/XPCServices/com.apple.migrationpluginwrapper.xpc/com.apple.migrationpluginwrapper",
++		"/System/Library/PrivateFrameworks/DataMigration.framework/XPCServices/datamigratorhelper.xpc/datamigratorhelper",
++		"/System/Library/PrivateFrameworks/InstallCoordination.framework/Support/installcoordinationd",
++		"/usr/libexec/installd",
++		"/System/Library/PrivateFrameworks/MobileInstallation.framework/XPCServices/com.apple.MobileInstallationHelperService.xpc/com.apple.MobileInstallationHelperService",
++		"/Applications/Preferences.app/Preferences",
++	};
++	for (unsigned j = 0; j < sizeof(app_paths) / sizeof(app_paths[0]); j++) {
++		if (!strcmp(excpath, app_paths[j])) {
++			app_image = j + 1;
++			break;
++		}
++	}
+ #endif
+ 
+ 	ndp = kalloc_type(struct nameidata, Z_WAITOK | Z_ZERO | Z_NOFAIL);
+@@ -3184,6 +3207,10 @@
+ 	proc_transend(p, 0);
+ 
+ bad_notrans:
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE) && defined(ROTHKO_24B156)
++	if (app_image)
++		rothkoTrace35("APPEXEC", app_image, (unsigned)error, proc_getpid(p));
++#endif
+ #if DEVELOPMENT && defined(ROTHKO_SSH_ADDON)
+ 	if (usb_image)
+ 		rothkoTrace35("SSHIMAGE", usb_image, (unsigned)error, proc_getpid(p));
