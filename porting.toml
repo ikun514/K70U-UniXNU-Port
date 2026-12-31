@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Patch 0059 uses the compiled owner file count, retaining six entries by default. An optional seventh requires --lab-gpu-client and the fixed standalone build.",
   "Append 0058 to both patch lists. Development-only 24B156 tracing observes the final renameat_internal return after retries.",
   "The lab GPU client switch requires paired blend and rejects surface, stream and explicit over modes. Four invalid switch combinations rejected on host.",
   "0057 distinguishes known LaunchServices namei intents on 24B156 for the user and SystemDataOnly stores. Keep the seven-file app view admission unchanged.",
@@ -217,6 +218,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Preserve the original modules and verify the owner diagnostic code pages and exact file digest. Require matching service and client classes in the fileset.",
   "LSRENAME records the final VFS result in PMSG with two separate 16-record budgets. No additional lookup or path logging.",
   "Sealed PMSG client checks preserve the existing USB GPU1 layout. F46cu still matched all 194 GPU1 records using the shared power parser.",
   "GCLIENT remains outside the 23-tag GPU1 stream. No change to the private CSF firmware or mailbox ABI.",
@@ -798,6 +800,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Install the pinned owner diagnostic as a separate file under ngpu. The target was absent at xid 14448. No new union mount or launch job.",
   "Classify the resolved destination leaf with bounded byte comparisons before nameidone. The C harness passed non-terminated names, malformed lengths, null and all 59 single-character corruptions.",
   "The IOKit lifetime model now drives the C client through the real externalMethod with a synthetic checked result. Malformed replies leave caller pixels intact.",
   "Synthetic sealed PMSG tests cover missing, duplicate, extra, corrupt and inconsistent idle and submitted service evidence.",
@@ -1241,6 +1244,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "An optional standalone owner client can exercise the fixed offscreen service. No new display queue, driver mapping or GPU permission.",
   "The reusable C client separates submit, single status poll and take. The standalone diagnostic keeps its own timeout and comparison. The application can schedule polls outside the UI thread.",
   "The service checker accepts ordinary CPU swaps and rejects private scanout records. It does not establish hardware desktop compositing.",
   "The optional offscreen service registers beside the CPU display. Client pixels never feed scanout or GPIXEL.",
@@ -1635,6 +1639,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "A separately packaged user program provides a physical round-trip test under normal launch and GPU checks. Await activation, owner result and verified pixels.",
   "OverSession and the standalone arm64 client build together as a 50352-byte iOS PIE. Model round trip passed, including tag, geometry, short reply and failed method handling. No physical userspace execution claimed.",
   "Separate the zero-request service baseline from a submitted command. Require a checked owner result between reset and runtime idle, the paired fence, all 24 rows and guards, and independent client stdout. The latter path is synthetic only.",
   "Opt-in RothkoOverService shares the GPUEB worker for one owner-bound two-plane job. Host model passed lifetime and foreground checks. Pending arm64e link, service publication and an authorized client round trip.",
@@ -1762,6 +1767,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "The original owner archive entries and SSH service identities stay unchanged with the optional diagnostic. No change to the login service or launch restrictions.",
   "The ECM worker admits an offscreen request only after the GPUEB handshake in the 60 to 140 second window. It accepts no network submission.",
   "The ECM worker shares its time origin with the display producer, preserving the USB polling and GPU1 capture protocol.",
   "The bulk readback is internal to the MCU bus in LabLog. GPU1 and USB framing are unchanged.",
@@ -1872,6 +1878,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Verified the six original entries remain byte identical in the 704248-byte package. Invalid filename, digest and both file-count mismatches rejected. No owner binaries committed.",
   "The iPhone profile includes a passive LS cache rename result hook. No cache mutation, application replacement or bundle change is requested.",
   "The host checker consumes the standalone client output alongside PMSG from one boot. Keep raw captures outside the repository.",
   "Stage the offscreen queue headers and IOKit service only for lab GPU client builds. No client executable is packaged by this switch.",
@@ -2245,6 +2252,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Add image ID 15 for standalone rothko-over activation. Check the independent LSRENAME budgets and reject unknown image IDs.",
   "Decode the last attempt group, PID and errno for LaunchServices-shaped rename targets. Ten synthetic app tests passed including service exit, rename success, no VFS call and error. Await physical evidence.",
   "Decode GCLIENT monotonic microsecond tickets. Reject missing, duplicate or out-of-order phases and any private tile or pixel event. A prior F46cu stream correctly failed the idle check.",
   "Decode five bounded GCLIENT steps in PMSG. Service publication, staging, row masks, delivery and cutoff are distinct from client validation.",

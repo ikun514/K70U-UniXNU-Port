@@ -186,7 +186,20 @@ Add `--lab-gpu-client` to a timed `--lab-gpu-blend` build. Omit the
 surface, stream and over switches. This selects the two-plane shader
 internally and creates a sibling of the CPU display service. Only the
 opening task can call the connection, subject to the XNU foreground GPU
-check. No client program or signing exception is installed by this option.
+check. This switch alone leaves the program out of the image.
+An owner can also pass `--over-client /tmp/rothko-over` to
+`kits/rothko/ssh/package.py` for the pinned diagnostic. Only the reviewed
+binary digest and its validated code pages are accepted. Provide that
+same package to the kernel and payload builds. This adds a seventh file
+outside the SSH union mounts. The original six files, service job,
+login identities and launch checks stay unchanged. The file persists
+on Data across boots. Verify the target is free before first use.
+
+With the lab phone and host already paired, invoke
+`/private/var/ngpu/rothko-over` once as mobile inside the worker window.
+Save its stdout separately from the shell exit status and stderr.
+Record launch failures and do not relax launch or GPU access checks.
+APPEXEC tracks image activation separately from successful execution.
 Run the lifetime model with
 `python drivers/RothkoRamMedia/Test/test_over_service.py clang++`.
 

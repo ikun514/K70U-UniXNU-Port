@@ -4,6 +4,11 @@
 #include <stdint.h>
 #include "LabLog.h"
 #if defined(ROTHKO_USB_SERVER)
+extern "C" int rothkoOwnerFileCount()
+{
+    static_assert(ROTHKO_OWNER_FILES == 6 || ROTHKO_OWNER_FILES == 7);
+    return ROTHKO_OWNER_FILES;
+}
 extern "C" int native_ram_block_gpu_addon(const uint8_t **data, uint64_t *size)
 {
     // Keep the compressed payload in a non-executable, resident section.

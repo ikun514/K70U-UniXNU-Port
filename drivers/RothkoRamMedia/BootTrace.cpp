@@ -298,8 +298,8 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         ticket = static_cast<unsigned>(rothkoTraceUsec());
     } else if (same(kind, "APPEXEC")) {
         // Keep service and app images independent of the high volume task quota.
-        static unsigned images[14];
-        if (!a || a > 14 || next(images[a - 1]) > 8) return 0;
+        static unsigned images[15];
+        if (!a || a > 15 || next(images[a - 1]) > 8) return 0;
         ticket = static_cast<unsigned>(rothkoTraceUsec());
     } else if (same(kind, "APPMIG")) {
         static unsigned appMigration;

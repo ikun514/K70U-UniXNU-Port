@@ -150,11 +150,26 @@ def encode(files):
     return struct.pack("<8sIIQ", b"NGPUADD2", len(files), 0, 24+len(body)) + body
 
 
-def validate(blob):
+# Exact 5e0a3d9 standalone client from metal/build_icon.py --program over.
+# This optional seventh file is outside every union view and has no job.
+OVER_SHA256 = "5e8c2a33a89f83af3eba68084e98f4a60dec32a2ac1d4a59a1d57b21e3cd3b6e"
+
+
+def add_over(blob, binary):
+    validate(blob)
+    check(sha256(binary).hexdigest() == OVER_SHA256, "unexpected GPU diagnostic")
+    entry = encode([("rothko-over", 0o755, binary)])[24:]
+    full = struct.pack("<8sIIQ", b"NGPUADD2", 7, 0, len(blob)+len(entry)) + blob[24:] + entry
+    validate(full, with_over=True)
+    return full
+
+
+def validate(blob, *, with_over=False):
+    count = 7 if with_over else 6
     check(24 <= len(blob) <= 1 << 20 and
-          struct.unpack_from("<8sIIQ", blob) == (b"NGPUADD2", 6, 0, len(blob)), "addon header")
+          struct.unpack_from("<8sIIQ", blob) == (b"NGPUADD2", count, 0, len(blob)), "addon header")
     files, cursor = [], 24
-    for _ in range(6):
+    for _ in range(count):
         n, mode, size, packed = struct.unpack_from("<IIQQ", blob, cursor)
         cursor += 24
         check(1 < n <= 160 and blob[cursor+n-1] == 0 and 0 < size <= 4 << 20, "addon entry")
@@ -165,6 +180,12 @@ def validate(blob):
         check(len(raw) == size and stream.eof and not stream.unused_data, "short addon file")
         files.append((path, mode, raw))
         cursor += (packed+7) & ~7
+    extra = []
+    if with_over:
+        path, mode, binary = files.pop()
+        check((path, mode) == ("rothko-over", 0o755) and sha256(binary).hexdigest() == OVER_SHA256,
+              "unexpected GPU diagnostic")
+        extra.append(verify(binary))
     server, shell, key, job, cache, sig = [f[2] for f in files]
     check(cursor == len(blob) and public_key(key) == key, "addon layout")
     paths = ["bin/dropbear", "shbin/sh", "auth/authorized_keys", "daemons/"+LABEL+".plist",
@@ -177,11 +198,11 @@ def validate(blob):
     normalized = plistlib.dumps(restored, fmt=plistlib.FMT_BINARY, sort_keys=True)
     check(sha256(normalized).hexdigest() ==
           "4612645c301ebcd2ea013f9306e024a446bdbc76237d14e20252f835ff0802c7", "OS job set changed")
-    return [verify(server), verify(shell), verify(cache, sig)]
+    return [verify(server), verify(shell), verify(cache, sig)] + extra
 
 
-def extend_trust(core, original, blob):
-    hashes = validate(blob)
+def extend_trust(core, original, blob, *, with_over=False):
+    hashes = validate(blob, with_over=with_over)
     with tempfile.TemporaryDirectory() as folder:
         source, out = Path(folder)/"apple", Path(folder)/"lab"
         source.write_bytes(original)
@@ -190,7 +211,7 @@ def extend_trust(core, original, blob):
         merged = out.read_bytes()
     count, a, b, c, d = struct.unpack_from("<5I", merged)
     check(count == 4 and struct.unpack_from("<4I", original) == (3, a-4, b-4, c-4)
-          and merged[a:d] == original[16:] and len(merged)-d == 24+3*24,
+          and merged[a:d] == original[16:] and len(merged)-d == 24+len(hashes)*24,
           "expected three original modules and one owner module")
     return merged
 
@@ -199,12 +220,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for opt in ("server", "shell", "public-key", "cache", "output"):
         parser.add_argument("--"+opt, type=Path, required=True)
+    parser.add_argument("--over-client", type=Path, help="include the pinned mobile GPU diagnostic")
     args = parser.parse_args()
     check(not args.output.resolve().is_relative_to(ROOT), "keep owner files outside the checkout")
     files = contents(args.server.read_bytes(), args.shell.read_bytes(), args.public_key.read_bytes(),
                      args.cache.read_bytes())
     blob = encode(files)
-    validate(blob)
+    if args.over_client:
+        blob = add_over(blob, args.over_client.read_bytes())
+    validate(blob, with_over=bool(args.over_client))
     with args.output.open("xb") as output:
         output.write(blob)
-    print(f"{len(files)} owner files, {len(blob)} compressed bytes, 733 preserved jobs, 1 mobile job")
+    print(f"{len(files)+int(bool(args.over_client))} owner files, {len(blob)} compressed bytes, 733 preserved jobs, 1 mobile job")

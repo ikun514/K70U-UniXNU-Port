@@ -227,9 +227,11 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
     if lab_ssh:
         require(lab_ip and lab_varstore and fast_reset, "--lab-ssh needs USB IP and persistent Data")
         owner_blob = lab_ssh.read_bytes()
-        owner_hashes = runpy.run_path(str(ROOT / "kits/rothko/ssh/package.py"))["validate"](owner_blob)
-        require(len(owner_hashes) == 3 and all(len(bytes.fromhex(h)) == 20 for h in owner_hashes),
-                "expected dropbear, shell and cache CDHashes")
+        with_over = lab_gpu_client and owner_blob[8:12] == (7).to_bytes(4, "little")
+        owner_hashes = runpy.run_path(str(ROOT / "kits/rothko/ssh/package.py"))["validate"](
+            owner_blob, with_over=with_over)
+        require(len(owner_hashes) == 3 + int(with_over) and all(len(bytes.fromhex(h)) == 20 for h in owner_hashes),
+                "unexpected owner module identities")
     if lab_damage:
         require(fast_reset and cpu_compositor and not lab_display_ab,
                 "--lab-damage requires timed CPU scanout without --lab-display-ab")
@@ -456,6 +458,7 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                         shutil.copyfile(ROOT / "kits/rothko" / header, builder.parent / header)
                 if lab_ssh:
                     flags.write("#define ROTHKO_USB_SERVER 1\n")
+                    flags.write(f"#define ROTHKO_OWNER_FILES {7 if with_over else 6}\n")
                     with (builder.parent / "UsbOwner.inc").open("xb") as out:
                         for pos in range(0, len(owner_blob), 32):
                             out.write(("".join(f"{v}," for v in owner_blob[pos:pos+32]) + "\n").encode())

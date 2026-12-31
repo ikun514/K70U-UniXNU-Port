@@ -1,0 +1,25 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -3051,6 +3051,7 @@
+ 		"/Applications/MobileCal.app/MobileCal",
+ 		"/Applications/MobileTimer.app/MobileTimer",
+ 		"/usr/libexec/lsd",
++		"/private/var/ngpu/rothko-over",
+ 	};
+ 	for (unsigned j = 0; j < sizeof(app_paths) / sizeof(app_paths[0]); j++) {
+ 		if (!strcmp(excpath, app_paths[j])) {
+@@ -9400,9 +9401,11 @@
+ 	}
+ 	native_gpu_addon_install(p, scratch);
+ 	int err = native_gpu_addon_error;
+-	if (!err && (native_gpu_addon_files != 6 || native_gpu_addon_failed ||
+-	    native_gpu_addon_same + native_gpu_addon_written != 6)) err = EIO;
++	extern int rothkoOwnerFileCount(void);
++	const int expected = rothkoOwnerFileCount();
++	if (!err && (native_gpu_addon_files != expected || native_gpu_addon_failed ||
++	    native_gpu_addon_same + native_gpu_addon_written != expected)) err = EIO;
+ 	rothkoTrace35("SSHLOAD", 2, err, native_gpu_addon_written);
+ 	if (err) return;
+ 
+ 	// Keep the original job cache visible if any prerequisite fails.

@@ -337,6 +337,10 @@ int main() {
         rothkoTrace35("MBLOCK", 79, 64, 0xe00002c7);
     rothkoTrace35("APPEXEC",14,0,120);
     rothkoTrace35("APPEXEC",15,0,121);
+    rothkoTrace35("APPEXEC",16,0,122);
+    for (unsigned i=0; i<20; ++i) rothkoTrace35("LSRENAME",1,120,1ULL<<32);
+    rothkoTrace35("LSRENAME",2,120,(2ULL<<32)|13);
+    rothkoTrace35("LSRENAME",3,120,0);
     for (unsigned i=0; i<8; ++i) rothkoTrace35("APPLOOK",24,120,0);
     rothkoTrace35("APPLOOK",17,120,2);
     rothkoTrace35("APPLOOK",25,120,0);
@@ -731,6 +735,9 @@ def run(compiler):
             assert sum(row.startswith("APPLOOK path=ls-system-rename pid=120 result=0 ") for row in trace) == 6
             assert sum(row.startswith("APPLOOK path=ls-user-lookup pid=120 result=2 ") for row in trace) == 1
             assert sum(row.startswith("APPEXEC service=lsd error=0 pid=120 ") for row in trace) == 1
+            assert sum(row.startswith("APPEXEC service=rothko-over error=0 pid=121 ") for row in trace) == 1
+            assert sum(row.startswith("LSRENAME leaf=user pid=120 attempts=1 error=0 ") for row in trace) == 16
+            assert sum(row.startswith("LSRENAME leaf=system pid=120 attempts=2 error=13 ") for row in trace) == 1
         assert len(quiet) < len(data)
         for name in ("CALL", "FAULT"):
             assert not any(line.startswith(name + " #129 ") for line in reduced)

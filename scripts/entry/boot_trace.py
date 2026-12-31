@@ -26,7 +26,7 @@ APP_PATHS = ("unknown", "migrators", "system-app-info", "system-app-plugin", "ls
 APP_IMAGES = ("unknown", "SpringBoard", "datamigrator", "migrationpluginwrapper",
               "datamigratorhelper", "installcoordinationd", "installd",
               "MobileInstallationHelperService", "Preferences", "Calculator", "Contacts",
-              "Files", "MobileCal", "MobileTimer", "lsd")
+              "Files", "MobileCal", "MobileTimer", "lsd", "rothko-over")
 IO_CLASSES = (
         "other", "IOService", "IOFramebuffer", "IOMobileFramebuffer",
         "IOMobileFramebufferService", "IOMobileFramebufferAP", "IOMobileFramebufferLegacy",

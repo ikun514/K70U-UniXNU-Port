@@ -500,7 +500,11 @@ def main():
         require(tag == "F44" and args.ram_var and b"SSHLOAD\0" in kernel and addon in kernel,
                 "USB owner package and kernel differ")
         owner = runpy.run_path(str(ROOT / "kits/rothko/ssh/package.py"))
-        trust = owner["extend_trust"](args.deps / "core", trust, addon)
+        with_over = addon[8:12] == (7).to_bytes(4, "little")
+        if with_over:
+            require(b"RothkoOverService\0" in kernel and b"RothkoOverClient\0" in kernel,
+                    "owner GPU diagnostic requires the dedicated client kernel")
+        trust = owner["extend_trust"](args.deps / "core", trust, addon, with_over=with_over)
     else:
         require(b"SSHLOAD\0" not in kernel, "USB owner kernel needs its matching --lab-ssh addon")
     files = {"unixnu.toml": config, "Payloads/kernel.macho": kernel,

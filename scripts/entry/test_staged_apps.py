@@ -70,7 +70,7 @@ class Staging(unittest.TestCase):
             check(capture(base + [control, ("APPLOOK", 25, 126, 0)]), True, True)
         self.assertIn("skipped request", report)
         self.assertIn("service=installd error=2 pid=111", report)
-        for records in ([], [("APPEXEC", 1, 5, 30)], [control, ("APPEXEC", 15, 0, 101)]):
+        for records in ([], [("APPEXEC", 1, 5, 30)], [control, ("APPEXEC", 16, 0, 101)]):
             with self.assertRaises(ValueError):
                 check(capture(base + records), True, True)
 
