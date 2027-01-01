@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
-"""Check the five-bundle 24B156 copy on reopened Data. Installation is separate."""
+"""Check 24B156 app publication on persistent Data or a fresh sparse RAM boot."""
 import argparse
 from pathlib import Path
 
@@ -61,7 +61,7 @@ def installer_lookups(images):
                      ", ".join(sorted(required-best)))
 
 
-def check(raw, migration=False, services=False, view=False, rebuild=False, installer=False, full=False):
+def check(raw, migration=False, services=False, view=False, rebuild=False, installer=False, full=False, volatile=False):
     if full and (migration or view or rebuild or installer):
         raise ValueError("full staging requires native migration and no app view")
     if installer and not (services and view):
@@ -73,7 +73,16 @@ def check(raw, migration=False, services=False, view=False, rebuild=False, insta
             or not rows[1].startswith("F44 media ")):
         raise ValueError("expected a sealed F44 trace")
     store = [r for r in rows if r.startswith("VARSTORE VST=")]
-    if store != ["VARSTORE VST=2"] and not (full and store == ["VARSTORE VST=1"]):
+    ram_markers = rows[1].split().count("RAM4G!")
+    if volatile:
+        if not full or ram_markers != 1 or any(r.startswith("VARSTORE ") for r in rows):
+            raise ValueError("expected only the 4 GiB RAM backend")
+        pages = [dict(field.split("=") for field in r.split()[1:])
+                 for r in rows if r.startswith("VARPAGES ")]
+        if not pages or any(int(r["blocks"]) != 1048576 or not 0 < int(r["resident"]) <= 1048576
+                            for r in pages):
+            raise ValueError("missing or invalid sparse RAM usage")
+    elif ram_markers or (store != ["VARSTORE VST=2"] and not (full and store == ["VARSTORE VST=1"])):
         raise ValueError("unexpected persistent Data open")
     for row in rows:
         if row.startswith(("NOSPACE ", "VRERR ", "BIOERR ", "VMERR ", "VARSTORE VFL=")) or (
@@ -135,7 +144,8 @@ def check(raw, migration=False, services=False, view=False, rebuild=False, insta
         return "read-only app view, two lower and five upper executables verified" + action
     if full:
         if seed == "APPSEED stage=2 error=0 bytes=1243458174" and files == "APPFILES dirs=14692 files=6016 failed=0":
-            return "published full 24B156 tree (52 bundles, 1243458174 bytes)" + action
+            mode = "volatile RAM, " if volatile else ""
+            return mode + "published full 24B156 tree (52 bundles, 1243458174 bytes)" + action
         if store != ["VARSTORE VST=2"]:
             raise ValueError("fresh Data must have complete staging evidence")
     if not full and not migration and seed == "APPSEED stage=2 error=0 bytes=17818063" and files == "APPFILES dirs=595 files=126 failed=0":
@@ -149,6 +159,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pmsg", type=Path)
     parser.add_argument("--full", action="store_true", help="verify the complete 4 GiB profile")
+    parser.add_argument("--volatile", action="store_true", help="require a fresh --full RAM boot without UFS Data")
     parser.add_argument("--migration", action="store_true", help="also require a one-shot migration decision")
     parser.add_argument("--services", action="store_true", help="show image activation, traps and observed exits with a SpringBoard control")
     parser.add_argument("--view", action="store_true", help="require the OS app view across Data mount")
@@ -156,7 +167,7 @@ if __name__ == "__main__":
     parser.add_argument("--installer", action="store_true", help="require five successful Info.plist lookups by one installd")
     args = parser.parse_args()
     try:
-        print(check(args.pmsg.read_bytes(), args.migration, args.services, args.view, args.rebuild, args.installer, args.full))
+        print(check(args.pmsg.read_bytes(), args.migration, args.services, args.view, args.rebuild, args.installer, args.full, args.volatile))
         print("Installation, registration, launch and interaction require separate evidence.")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

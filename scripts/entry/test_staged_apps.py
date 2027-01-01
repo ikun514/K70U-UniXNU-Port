@@ -8,8 +8,10 @@ FIRST = [("APPSEED", 2, 0, 17818063), ("APPFILES", 595, 126, 0)]
 REUSED = [("APPSEED", 3, 0, 0), ("APPFILES", 0, 0, 0)]
 
 
-def capture(events, mode=2, flags=24, before=(), mib=2048):
+def capture(events, mode=2, flags=24, before=(), mib=2048, ram=False):
     raw = f"K70U-F44:UFSIN!\nK70U-F44:VST{mode:08x}\n".encode()
+    if ram:
+        raw = b"K70U-F44:UFSIN!\nK70U-F44:RAM4G!\n"
     rows = [("RAMDIR2", 197, 14580, mib), *before, ("VARMNT", 0, flags, 0), *events, ("RAMVAR", 8, 0, 197)]
     for tag, a, b, c in rows:
         raw += f"[S]{tag}: 0x0 {a:#x} {b:#x} {c:#x}\n".encode()
@@ -133,6 +135,18 @@ class Staging(unittest.TestCase):
         report = check(capture(events), services=True)
         self.assertNotIn("CHILD", report)
         self.assertNotIn("APPSTACK", report)
+
+    def test_ram_staging(self):
+        events = [("APPSEED", 2, 0, 1243458174), ("APPFILES", 14692, 6016, 0)]
+        def run(data, blocks=1048576, ram=True):
+            return capture(data + [("VARPAGES", 1234, 400000, blocks)], mib=4096, ram=ram)
+        self.assertIn("volatile RAM", check(run(events), full=True, volatile=True))
+        for bad in (run(REUSED), run(events, 524288), run(events, ram=False),
+                    capture(events, ram=True, mib=4096)):
+            with self.assertRaises(ValueError):
+                check(bad, full=True, volatile=True)
+        with self.assertRaises(ValueError):
+            check(run(events), full=True)
 
     def test_full_staging(self):
         events = [("APPSEED", 2, 0, 1243458174), ("APPFILES", 14692, 6016, 0)]
