@@ -632,6 +632,8 @@ public:
     IOReturn externalMethod(uint32_t selector, IOExternalMethodArguments *args,
                             IOExternalMethodDispatch *, OSObject *, void *) override {
         if (!args || !lock_) return kIOReturnBadArgument;
+        const uint64_t entryUs = selector == ROTHKO_MALI_METHOD_GROUP_SUBMIT
+            ? rothkoLaunchdTime() : 0;
         if (!permitted(owner_)) {
             args->scalarOutputCount = 0;
             args->structureOutputSize = 0;
@@ -655,6 +657,7 @@ public:
             IOLockUnlock(lock_);
             return kIOReturnBusy;
         }
+        const uint64_t lockedUs = entryUs ? rothkoLaunchdTime() : 0;
         RothkoMaliAbiGroupSubmit sreq{};
         bool have_sreq = false;
         if (selector == ROTHKO_MALI_METHOD_GROUP_SUBMIT &&
@@ -713,12 +716,16 @@ public:
                                       args->structureOutput, args->structureOutputSize,
                                       &wrote);
         args->structureOutputSize = static_cast<uint32_t>(wrote);
-        if (rc == ROTHKO_MALI_OK && have_sreq &&
-            (sreq.flags & ROTHKO_MALI_SUBMIT_FLAG_WAIT_SYNC) && bridge_.submit_live) {
-            RothkoMaliAbiGroupSubmitReply srep{};
+        RothkoMaliAbiGroupSubmitReply srep{};
+        if (rc == ROTHKO_MALI_OK && have_sreq && bridge_.submit_live) {
             if (args->structureOutput && wrote == sizeof(srep)) {
                 memcpy(&srep, args->structureOutput, sizeof(srep));
+                if (srep.fence && srep.fence <= 8)
+                    rothkoTrace35("MENTRY", srep.fence, entryUs, lockedUs);
             }
+        }
+        if (rc == ROTHKO_MALI_OK && have_sreq &&
+            (sreq.flags & ROTHKO_MALI_SUBMIT_FLAG_WAIT_SYNC) && bridge_.submit_live) {
             AbsoluteTime deadline = 0;
             clock_interval_to_deadline(5000U, kMillisecondScale, &deadline);
             while (live_busy_ && kmd_ready_) {

@@ -396,6 +396,21 @@ int main() {
     rothkoTrace35("REGION", 82, 250, 0);
     rothkoProgress(32768);
     for (unsigned i=0; i<100; ++i) rothkoTrace35("INIT", i, 0, 0);
+    // The generic budget is exhausted. Saturate the Mali budget separately.
+    rothkoTrace35("MALISVC", 1, 11, 1);
+    for (unsigned i = 1; i <= 8; ++i) {
+        rothkoTrace35("MLIVE", 1, 1, 168);
+        rothkoTrace35("MENTRY", i, 1, 1);
+        rothkoTrace35("MPOST", i, 1, 2);
+        rothkoTrace35("MRUN", i, 3, 4);
+        rothkoTrace35("MLIVECMP", 0, i, 0);
+        rothkoTrace35("MRETURN", i, 5, 6);
+    }
+    for (unsigned i = 0; i < 90; ++i) rothkoTrace35("MLIVE", 5, 7, 100);
+    for (unsigned i = 0; i < 6; ++i) {
+        rothkoTrace35("MALICLOSE", 0, 8, 8);
+        rothkoTrace35("MSYNCMAP", 2, 3, 2);
+    }
     const char *kinds[] = {"REASON", "BREAK", "FAIL"}; for (auto k : kinds) rothkoTrace35(k, 2, 3, 4);
     rothkoTrace35("CONTEXT", 0x92000004, 0x100000001ULL, 0x100000008ULL);
     rothkoTrace35("KSTATE", 0x1234, 0x5678, 0x96000004);
@@ -742,6 +757,11 @@ def run(compiler):
         reduced = list(DECODE(quiet))
         assert "FTSEND event=0 result=0 presented=81 us32=1234" in reduced
         assert "MTOUCH sequence=82 sample=1 pulse=3 down_us=1234 entry_delta_us=123 end_delta_us=8234" in reduced
+        for raw in (data, quiet):
+            for tag in (b"MENTRY", b"MPOST", b"MRUN", b"MLIVECMP", b"MRETURN"):
+                assert raw.count(b"[S]"+tag+b":") == 8
+            assert raw.count(b"[S]MALISVC:") == 1 and raw.count(b"[S]MLIVE:") == 39
+            assert raw.count(b"[S]MALICLOSE:") == raw.count(b"[S]MSYNCMAP:") == 4
         for trace in (lines, reduced):
             for app in ("contacts","files","mobilecal","mobiletimer"):
                 for leaf in ("info","exec"):

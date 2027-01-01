@@ -144,6 +144,7 @@ FIELDS = {
     "GQUIET": "steps as_phase pinned", "GREF": "step power active",
     "MALISVC": "ok hw_flags abi_version",
     "MSYNCMAP": "kept hits dropped",
+    "MENTRY": "fence entry_us locked_us",
     "MPOST": "fence posted_us picked_us",
     "MRUN": "fence start_us end_us",
     "MRETURN": "fence completed_us observed_us",

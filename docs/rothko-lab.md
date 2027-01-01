@@ -2793,3 +2793,21 @@ python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse
 ```
 
 第 14 次 USB 连接完成测试，MALI_RC=0。单次启动，PMSG 103594 字节，CRC 正确，无尾部数据。服务标志 11，客户端能力 0x3f。两条逻辑子队列交替使用 CSG0，8 次提交和完成，零故障、隔离、延迟回收。单次 GREF 40 → 41 → 42，复位、AS0 恢复和关电成功。保留 LBA 1 UFSERR 0x60102。Android A 在 399 秒重新连接，411 秒就绪，Enforcing，boot_b 全量回读一致。
+
+### F46dq 常驻队列的计时缺口
+
+源码 `8f8c63e6da1e9e15087dd120c44f33140e997fd4`，24B156，4 KiB，UEFI `23052cf`，180 秒窗口。只刷 boot_b，沿用 F46do 的独立 C 客户端。F46dq 增加分段计时并修正工作线程关闭期间的客户端引用。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46dq.offline.bin | 8f2caf37e63e61feb15f1ad2e09a53b7533723ed666306bf808852f8b4605099 |
+| K70U-F46dq/boot.lab.bin | 5a691edf4ad96d6e120a4c3a56da693aa79460d0b6f22dcc84bbb09bf74f497d |
+
+第 14 次 USB SSH 连接完成。客户端 8 次提交、8 次完成，故障、隔离和延迟回收均为零。两次全屏均为 mmap，逐像素 3308640/3308640，填充 130176/130176，IOSurfaceCreate 仍为空。
+
+| fence | 同步至设备 µs | 等待 µs | 同步至 CPU µs | 三段合计 µs |
+| --- | ---: | ---: | ---: | ---: |
+| 7 | 25292 | 35061 | 684 | 61037 |
+| 8 | 644 | 35044 | 596 | 36284 |
+
+严格检查 `check_mali_resident.py PMSG CLIENT_LOG --reuse --latency` **未通过**。单次启动，103571 字节，CRC 正确，无尾部数据。fence 1 用户态等待 510564 µs，内核 MPOST 到 MRETURN 只有 16716 µs。该区间不含发布前及观察后返回用户态的时间。fence 1 至 6 有完整计时，fence 7 只留下 MLIVE 第 1 步，随后缺失计时、关闭和映射计数。原通用事件共用 64 条配额，独立的 GQUIET、GRESET、GASEND、GREF 41/42 仍存在。保留 LBA 1 UFSERR 0x60102。Android A 在 396 秒重新连接，411 秒就绪，Enforcing，boot_b 全量回读一致。

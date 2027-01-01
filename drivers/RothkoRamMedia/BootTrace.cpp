@@ -412,6 +412,16 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned jobs;
         if (next(jobs) > 96) return 0;
 #endif
+    } else if (kind[0] == 'M' && (same(kind, "MALISVC") || same(kind, "MLIVE") ||
+               same(kind, "MLIVECMP") || same(kind, "MPOST") || same(kind, "MRUN") ||
+               same(kind, "MRETURN") || same(kind, "MENTRY"))) {
+        // One eight-submit trace needs 67 records before shutdown. F46dq
+        // exhausted the shared 64-event limit during the seventh submit.
+        static unsigned residentRecords;
+        if (next(residentRecords) > 80) return 0;
+    } else if (same(kind, "MALICLOSE") || same(kind, "MSYNCMAP")) {
+        static unsigned closeRecords;
+        if (next(closeRecords) > 8) return 0;
     } else if (same(kind, "GRESET") || same(kind, "GASEND") ||
                same(kind, "GQUIET") || same(kind, "GREF")) {
         static unsigned powerRecords;
