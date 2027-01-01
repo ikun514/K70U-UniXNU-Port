@@ -730,6 +730,67 @@ int main(void) {
     subprocess.run([exe], check=True)
 
 
+def icon_test(compiler, folder):
+    patch = ROOT / "patches/xnu/ios27/0068-rothko-icon-size.patch"
+    candidate, hook = ("\n".join(line[1:] for line in part.splitlines()
+                                  if line.startswith("+") and not line.startswith("+++"))
+                       for part in patch.read_text().split("diff --git ")[1:])
+    source = folder / "icon.c"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+struct proc { char p_comm[17]; };
+typedef struct proc *proc_t;
+static struct proc p = {"Preferences"};
+static proc_t current_proc(void) { return &p; }
+static unsigned active, hits;
+unsigned rothkoResidentPolling(void) { return active; }
+void rothkoIconSize(uint64_t w, uint64_t h) { assert(w == 11 && h == 22); ++hits; }
+typedef struct { uint64_t pc, lr, x[22]; } state_t;
+typedef struct {
+    state_t ss;
+    struct { struct { struct { uint64_t q[10]; } v; } ns_64; } ns;
+    unsigned sane;
+} arm_context_t;
+#define TEST_CONTEXT64_SANITY(c) ((c)->sane)
+#define get_saved_state_pc(s) ((s)->pc)
+#define get_saved_state_lr(s) ((s)->lr)
+#define get_saved_state_reg(s,i) ((s)->x[i])
+""" + candidate + r"""
+static void observe(const state_t *state, uint64_t esr) {
+""" + hook + r"""
+}
+int main(void) {
+    arm_context_t c = {0};
+    c.ss.pc = 0x155eec; c.ss.lr = c.ss.pc - 0x90; c.ss.x[19] = 1;
+    c.ns.ns_64.v.q[8] = 11; c.ns.ns_64.v.q[9] = 22;
+    const uint64_t esr = 0xf2000001ULL;
+    observe(&c.ss, esr);
+    active = 1;
+    observe(&c.ss, esr);
+    c.sane = 1;
+    observe(&c.ss, esr+1);
+    c.ss.lr++;
+    observe(&c.ss, esr);
+    c.ss.lr--;
+    strcpy(p.p_comm,"PreferencesX");
+    observe(&c.ss, esr);
+    strcpy(p.p_comm,"Preferences");
+    unsigned regs[] = {0,19,20,21};
+    for (unsigned i=0;i<4;++i) {
+        c.ss.x[regs[i]] ^= 1; observe(&c.ss, esr); c.ss.x[regs[i]] ^= 1;
+    }
+    assert(!hits);
+    observe(&c.ss, esr);
+    assert(hits == 1);
+}
+""")
+    exe = folder / "icon.exe"
+    subprocess.run([*compiler, "-std=c11", source, "-o", exe], check=True)
+    subprocess.run([exe], check=True)
+
+
 def exit_test(compiler, folder):
     # Replay the actual signal/name filter from kern_exit with the startup
     # window both open and closed. The consumer is tested in resident_log.
@@ -792,6 +853,7 @@ def run(compiler):
         d = Path(tmp)
         spawn_test(compiler, d)
         exit_test(compiler, d)
+        icon_test(compiler, d)
         compiler = [*compiler, "-I", ROOT / "drivers/RothkoMaliCsf", "-I", ROOT / "drivers/RothkoRamMedia/Ufs"]
         key = d / "fixture"
         key.write_bytes(b"VROOTKEY" + bytes(384) + b"\x01\x00\x01")
@@ -1085,6 +1147,7 @@ static Rothko::LabSamples labSamples{};
                           "#define ROTHKO_GRAPHICS_SECONDS 180\n" + HOST + resident_log + r"""
 int main(int argc, char **) {
     assert(!rothkoResidentPolling());
+    rothkoIconSize(0, 0);
     rothkoResidentExit(1);
     rothkoResidentExit(2);
     regs[0] = 125; regs[1] = 51200; cacheWdt = regs;
@@ -1122,6 +1185,9 @@ int main(int argc, char **) {
     assert(rothkoResidentPolling());
     unsigned v[4];
     assert(labSamples.read(22, v) && !v[1] && !v[2]);
+    assert(labSamples.read(151, v) && !v[0]);
+    rothkoIconSize(0x403d800000000000ULL, 0x403e000000000000ULL);
+    assert(labSamples.read(151, v) && v[0] && v[1] == 7552 && v[2] == 7680 && !v[3]);
     rothkoResidentExit(0);
     rothkoResidentExit(1);
     rothkoResidentExit(2);

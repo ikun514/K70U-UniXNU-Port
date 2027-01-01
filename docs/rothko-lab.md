@@ -3118,3 +3118,11 @@ python scripts/entry/check_resident.py WATCH.log --cache-log CLIENT_LOG
 常驻后 USB faults 中 apptrap=0。原有异常钩子经过 rothkoWindow() 判断，常驻模式返回 0。系统退出报告证明这个读数会漏报，不能据此判断应用稳定性。现有报告未给出原图的像素格式。
 
 同次启动超过 35 分钟后，USB 仍有应答。设备计时 2113 秒时 SpringBoard 30 与 backboardd 65 均采到 sample_s=2020，帧号 423。通过固定密钥的 SSH 在 mobile 下执行已签名的 `rothko-mali-smoke --regions`。四键和六键 IOSurfaceCreate 均为空，max_width=0。实际使用 mmap。两项标记通过，四次全屏和两次局部更新各检查 3308640 像素和 130176 字节行尾，差异均为 0，sync 均为 1。客户端等待 36227、35333、34990、35403、2419、952 µs，MALI_RC=0。结束后设备计时 2148 秒，帧号仍为 423。只用 check_compute_regions.verify_client 复核该输出。没有内核时间线，也未向屏幕提交帧。
+
+设备计时 2675.6 秒时，两个进程采样均为 2580 秒，PID 未变。帧号 423。用同机 Android 的 LVTS 系数换算，16 路中 15 路有效，33.719–35.476 °C。第 4 组第 3 路无效。CPU 0、4、7 的请求值分别为 1014、702、1274 MHz。这是静态桌面的一次采样，未测持续负载。
+
+### 设置图标重绘的尺寸判据
+
+同一次启动的五份报告匹配 24B156 的 _IconServices_SwiftUI，UUID 为 `f4a6a477-1b2e-3459-95bc-d42ba3ef3f38`。PC 在 +0x5eec，LR 在 +0x5e5c，ESR 为 0xf2000001。五次 X19 都非零，X20、X21、X0 都为零。源图非空，创建上下文已经返回空。对照该映像的调用顺序，+0x5dd8 和 +0x5ddc 保存请求宽高至 D8 和 D9，+0x5df0 和 +0x5df4 在调用工厂前取回。后续抵达断点的路径未覆盖这两个被调用者保存的值。系统报告没有相应浮点寄存器，不能从报告恢复实际尺寸。
+
+0068 只在本机开发版进入常驻、进程名为 Preferences 且异常及寄存器特征相符时记录最近一次候选尺寸。USB 151 通过 `python scripts/entry/usb_debug.py iconsize` 读取。sampled=0 表示尚无采样，数值按点向下取整到 1/256，零单独保留，超出范围显示 invalid。无新定时器，不读取用户内存，不改写异常或持久日志。需要同时核对同次启动的系统报告才能归因。尺寸不包含倍率、色彩空间或位图格式。F46ed 和 F46ee 均不含此改动。

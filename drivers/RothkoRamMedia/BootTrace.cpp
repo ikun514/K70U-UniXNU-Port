@@ -97,6 +97,15 @@ extern "C" unsigned rothkoResidentPolling()
 #endif
 }
 
+extern "C" void rothkoIconSize(uint64_t width, uint64_t height)
+{
+#if defined(ROTHKO_RESIDENT) && defined(ROTHKO_LAB_ECM)
+    if (rothkoResidentPolling()) labSamples.iconSize(width, height);
+#else
+    (void)width; (void)height;
+#endif
+}
+
 extern "C" void rothkoResidentExit(unsigned kind)
 {
 #if defined(ROTHKO_RESIDENT) && defined(ROTHKO_LAB_ECM)

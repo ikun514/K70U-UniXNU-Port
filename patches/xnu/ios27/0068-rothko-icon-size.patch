@@ -1,0 +1,45 @@
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -114,6 +114,16 @@
+ 	rothkoTrace35("APPESR", pid, role, esr);
+ }
+ 
++unsigned rothko_icon_candidate(void);
++unsigned
++rothko_icon_candidate(void)
++{
++	extern unsigned rothkoResidentPolling(void);
++	if (!rothkoResidentPolling()) return 0;
++	proc_t p = current_proc();
++	return p && !strncmp(p->p_comm, "Preferences", sizeof(p->p_comm));
++}
++
+ // Record terminal EL0 faults for the display pair and Preferences. Do
+ // not touch the faulting mapping or walk the user stack in the abort path.
+ void rothko_display_fault(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
+diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
+--- a/osfmk/arm64/sleh.c
++++ b/osfmk/arm64/sleh.c
+@@ -1545,6 +1545,21 @@
+ #if DEVELOPMENT && defined(ROTHKO_24B156)
+ 	extern void rothko_display_trap(uint64_t, uint64_t, uint64_t);
+ 	rothko_display_trap(get_saved_state_pc(state), get_saved_state_lr(state), esr);
++	/* 24B156 Preferences icon redraw candidate. Q8/Q9 retain the two
++	 * point dimensions across calls. Never touch the CGImage or user
++	 * stack, change the exception, or export raw register values. */
++	extern unsigned rothko_icon_candidate(void);
++	extern void rothkoIconSize(uint64_t, uint64_t);
++	const arm_context_t *ctx = (const arm_context_t *)(const void *)state;
++	_Static_assert(__builtin_offsetof(arm_context_t, ss) == 0, "saved state first");
++	if (esr == 0xf2000001ULL && TEST_CONTEXT64_SANITY(ctx) &&
++	    (get_saved_state_pc(state) & 4095) == 0xeec &&
++	    get_saved_state_lr(state) == get_saved_state_pc(state) - 0x90 &&
++	    !get_saved_state_reg(state, 0) && get_saved_state_reg(state, 19) &&
++	    !get_saved_state_reg(state, 20) && !get_saved_state_reg(state, 21) &&
++	    rothko_icon_candidate()) {
++		rothkoIconSize((uint64_t)ctx->ns.ns_64.v.q[8], (uint64_t)ctx->ns.ns_64.v.q[9]);
++	}
+ #endif
+ 	codes[1] = get_saved_state_pc(state);
+ 	exception_triage(exception, codes, numcodes);

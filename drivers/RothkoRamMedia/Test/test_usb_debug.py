@@ -13,6 +13,7 @@ import usb_debug as debug
 from usb_summary import csf_summary, display_intervals, off_samples, summary
 
 SOURCE = r"""
+#define ROTHKO_RESIDENT 1
 #define ROTHKO_LAB_BACKLIGHT 1
 #define ROTHKO_LAB_GPU_RELEASE 1
 #include "Mtu3Ecm.h"
@@ -57,6 +58,12 @@ int main() {
         stats.error(LabSamples::noSpace);
         stats.mode = 2;
         stats.data(8, 0, 197);
+        if (stats.points256(0) != 0 || stats.points256(0x4080000000000000ULL) != 131072 ||
+            stats.points256(0x3f70000000000000ULL) != 1) return 5;
+        for (auto bits : {1ULL, 0xbff0000000000000ULL, 0x7ff8000000000000ULL,
+                          0x7ff0000000000000ULL, 0x4080000000000001ULL})
+            if (stats.points256(bits) != UINT32_MAX) return 6;
+        stats.iconSize(0x403d800000000000ULL, 0x403e000000000000ULL);
         unsigned values[4];
         if (!stats.read(e.command, values)) return 4;
         __builtin_memcpy(e.reply + 44, values, sizeof(values));
@@ -188,6 +195,7 @@ def main():
         subprocess.run([*compiler, "-std=c++17", "-I", ROOT / "drivers/RothkoRamMedia/Ufs",
                         src, "-o", exe], check=True)
         link = Loopback(exe)
+        assert debug.command(link, debug.OPS["iconsize"]) == (56, 1234, (1, 7552, 7680, 0))
         for status, error in ((3, BlockingIOError), (5, OSError)):
             try:
                 debug.command(CaptureStatus(exe, status), debug.OPS["gpucheck"])

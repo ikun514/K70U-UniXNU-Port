@@ -24,7 +24,7 @@ OPS = {**LIGHT_PRESETS, "backlight": 146, "ping": 1, "status": 2, "screen": 3, "
        "gpupath": 19, "gpu": 20, "volup": 21,
        "faults": 22, "ioerrors": 23, "progress": 24, "gpueb": 25, "firstio": 26, "gpustatus": 35, "gpuclock": 36,
        "gpupower": 37, "gpuid": 38, "gpuisolation": 39, "gpuactive": 40, "gpupeak": 41,
-       "gpupresent": 42, "gpummu": 43, "gpuas0": 44, "gpusmmu": 45, "csfstage": 46, "as0trial": 47, "csfmcu": 48, "csfpower": 49, "gpucheck": 150,
+       "gpupresent": 42, "gpummu": 43, "gpuas0": 44, "gpusmmu": 45, "csfstage": 46, "as0trial": 47, "csfmcu": 48, "csfpower": 49, "gpucheck": 150, "iconsize": 151,
        **{f"core{i}": 27+i for i in range(8)}}
 P, U, B = ct.c_void_p, ct.c_uint32, ct.c_ubyte
 
@@ -332,6 +332,16 @@ def execute(link, name, output=None, cal=None):
         pending, detail, header, status = payload
         detail = (f" pending={pending} last_level={detail >> 8} result={detail & 255}"
                   f" cmdq0={header:#x} intsta={status:#x}")
+    if name == "iconsize":
+        present, w, h, reserved = payload
+        if (present not in (0, 1) or reserved or (not present and (w or h))
+                or any(v > 512 * 256 and v != 0xffffffff for v in (w, h))):
+            raise ValueError("invalid icon size sample")
+        def points(v):
+            return "invalid" if v == 0xffffffff else str(v / 256)
+        detail = f" sampled={present}"
+        if present:
+            detail += f" width_pt={points(w)} height_pt={points(h)}"
     if name == "faults":
         detail = " kstate={} appfault={} apptrap={} vmerr={}".format(*payload)
     if name == "ioerrors":

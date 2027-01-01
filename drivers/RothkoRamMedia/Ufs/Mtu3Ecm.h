@@ -58,6 +58,21 @@ struct LabSamples {
         polls = unsigned(counts >> 32);
         reports = unsigned(counts);
     }
+#if defined(ROTHKO_RESIDENT)
+    // Latest matching draw request only. Convert binary64 to unsigned 1/256
+    // points using integer operations. Reserve UINT32_MAX for invalid input.
+    Row icon;
+    static unsigned points256(uint64_t bits) {
+        if (!bits) return 0;
+        if (bits > 0x4080000000000000ULL) return UINT32_MAX; // 512 pt, signed or non-finite
+        const unsigned exponent = unsigned(bits >> 52);
+        if (exponent < 1015) return UINT32_MAX; // below 1/256 pt
+        return unsigned(((bits & ((1ULL << 52) - 1)) | (1ULL << 52)) >> (1067-exponent));
+    }
+    void iconSize(uint64_t width, uint64_t height) {
+        icon.save(1, points256(width), points256(height), 0);
+    }
+#endif
     unsigned firstIo[4], ioReady;
     void ufsFailure(uint64_t block, uint64_t code) {
         if (__atomic_add_fetch(&errors[ufsError], 1u, __ATOMIC_RELAXED) != 1) return;
@@ -111,6 +126,9 @@ struct LabSamples {
             return true;
         }
 #endif
+#if defined(ROTHKO_RESIDENT)
+        if (op == 151) return icon.access(values, false);
+#endif
         if (op == 26) {
             if (__atomic_load_n(&ioReady, __ATOMIC_ACQUIRE))
                 __builtin_memcpy(values, firstIo, sizeof(firstIo));
@@ -131,6 +149,9 @@ struct LabSamples {
 // supplies a cookie, never a pointer, size, filename or register address.
 struct Ecm {
     static bool supported(unsigned op) {
+#if defined(ROTHKO_RESIDENT)
+        if (op == 151) return true;
+#endif
 #if defined(ROTHKO_LAB_GPU_RELEASE)
         if (op == 150) return true;
 #endif

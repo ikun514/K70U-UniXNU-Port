@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "0068 samples a bounded Preferences icon redraw size on a matching resident trap. USB op 151 returns the latest point dimensions only. Host XNU replay, exception filter, resident and ECM loopback passed. Device sample pending.",
   "Patch 0067 follows 0066 in the 24B156 resolver. It filters terminal signal exits from Preferences, backboardd and SpringBoard after startup. No boot argument added.",
   "Allow a 4 GiB sparse RAM first-boot rehearsal with the same full staging and signed owner package. Require the 180 s timed profile without persistent Data. Packer rejects a mixed RAM4G and persistent signature. Host test_vario passed sparse 2 and 4 GiB last block, bounds and allocation failure tests. Not a persistence test.",
   "F46ea d7b63fa combines the 4 GiB persistent Data profile and full staging with resident UI polling and F46dz scanout. Resolved 169 patches. Linux systemcalls.o references both polling functions, strict prelink has 0 missing and 0 stubs with 264 branches. Local AVB and b17201 layout verified. Not booted. See docs/linux-build.md.",
@@ -237,6 +238,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "0068 samples a bounded Preferences icon redraw size on a matching resident trap. USB op 151 returns the latest point dimensions only. Host XNU replay, exception filter, resident and ECM loopback passed. Device sample pending.",
   "check_resident.py reports apptrap and appfault separately from continued UI process sampling. The first-trial gate and watchdog are unchanged.",
   "Resident checks use post-180 s UI samples for digitizer timing. The first-trial admission and hardware watchdog checks remain independent of whether a user touches the phone.",
   "Build and pin the 106720-byte unsigned arm64e probe after ad-hoc signing (d404b159). New --cache compares driver-allocated NC/WB/WB/NC at constant increment 4 then two WB regions. Both signed probe variants verified, altered binaries rejected. Five Python cases and C++ backend passed. Device timings pending.",
@@ -876,6 +878,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "0068 samples a bounded Preferences icon redraw size on a matching resident trap. USB op 151 returns the latest point dimensions only. Host XNU replay, exception filter, resident and ECM loopback passed. Device sample pending.",
   "Host replay of the resident exit counters left pmsg size, watchdog and reset requests unchanged. It ignores events outside resident operation.",
   "The on-device preview worker now reads HID counts from a single atomic pair. Neither APFS I/O nor the size and limits of the persistent F44 trace change.",
   "Add opt-in GPU write-back for non-executable driver data with immutable per-BO policy. No change to imported pages or default allocations. C11 UBSan LPAE/KMD suite and C++20 NativeMaliMetal backend loopback passed, including slot 0 and SH_IS inspection. Not included in F46eb. Hardware comparison pending.",
@@ -1376,6 +1379,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "0068 samples a bounded Preferences icon redraw size on a matching resident trap. USB op 151 returns the latest point dimensions only. Host XNU replay, exception filter, resident and ECM loopback passed. Device sample pending.",
   "RothkoBlend.hpp now shares queue 1 submission across matching and independently pitched planes. Host UBSan verified offsets, 4 KiB readback ranges, rejected overlaps and completion failures. The --layer client cross-compiled for arm64 iOS. Pending signed arm64e run and compositor handoff.",
   "NativeMaliMetal 0006 reads complete indirect draw arguments only after the required cache transition. CPU scanout remains unchanged and graphics submission is still unsupported.",
   "F46ec first post-down submission gaps include time before surface validation and mapping. Cadence fixes only affect HID input before this measurement, so the long waits remain unresolved.",
@@ -1583,6 +1587,7 @@ next_action = [
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "Read same-boot Preferences IPS and usb_debug.py watch --processes --health with LVTS calibration", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. Five traps with non-null original image and null context. At uptime 2675.6 s UI PIDs 30 and 65 retained. 15 valid LVTS channels 33.719 to 35.476 C."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "rothko-mali-smoke --regions and check_compute_regions.verify_client(log, mmap)", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. After 35 min in resident mode both markers and six blends passed on imported mmap. IOSurface creation failed twice. No display handoff."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py watch --health --processes and read-only Preferences IPS review", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. Frame 419 showed Settings and Phone after 1471s uptime. Later frame 420 with SpringBoard 30, backboardd 65 at sample_s=1460."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_resident.py WATCH.log --cache-log CLIENT_LOG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. SpringBoard 30 and backboardd 65 advanced 180 to 330s. Frame 218 retained. No post-window input evidence."},
@@ -2045,6 +2050,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "0068 samples a bounded Preferences icon redraw size on a matching resident trap. USB op 151 returns the latest point dimensions only. Host XNU replay, exception filter, resident and ECM loopback passed. Device sample pending.",
   "ECM status uses the existing offsets 52 and 56 for successful digitizer reports and poll count. The same snapshot remains readable after resident log suppression and does not include keys.",
   "Build and pin the 106720-byte unsigned arm64e probe after ad-hoc signing (d404b159). New --cache compares driver-allocated NC/WB/WB/NC at constant increment 4 then two WB regions. Both signed probe variants verified, altered binaries rejected. Five Python cases and C++ backend passed. Device timings pending.",
   "Patch 0066 refreshes the two USB UI samples every 10 s after resident admission. Report missing services as PID 0. No new pmsg or watchdog reload. Checked patched systemcalls.c tick with simulated processes over 8640 intervals, test_trace.py including shutdown and three resident checker tests. F46dx predates this change. Await device validation.",
@@ -2192,6 +2198,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "0068 samples a bounded Preferences icon redraw size on a matching resident trap. USB op 151 returns the latest point dimensions only. Host XNU replay, exception filter, resident and ECM loopback passed. Device sample pending.",
   "Both XNU patch lists include 0067. Tested the exit filter on the host. F46ee predates this patch and cannot report these resident exits.",
   "NativeMaliMetal patches 0001 through 0006 apply in order to 7445c697. The new helper lives beside nm_mali_cmdbuf.cpp. F46ee uses the prior signed client and does not contain the patched runtime.",
   "The resident checker uses the existing USB status fields from both old and new images. A frozen F46ed FTSCAN snapshot gives no input cadence result.",
@@ -2622,6 +2629,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "0068 samples a bounded Preferences icon redraw size on a matching resident trap. USB op 151 returns the latest point dimensions only. Host XNU replay, exception filter, resident and ECM loopback passed. Device sample pending.",
   "F46ed missed five Preferences SIGTRAPs after admission. Patch 0067 adds USB-only terminal exit counters, tested with the C filter and resident replay. No individual attribution or post-admission stacks.",
   "The USB checker rejects inconsistent 32-bit counters and reports missing or stationary input samples separately from process continuity. F46ed returned a stationary poll count as expected.",
   "Build and pin the 106720-byte unsigned arm64e probe after ad-hoc signing (d404b159). New --cache compares driver-allocated NC/WB/WB/NC at constant increment 4 then two WB regions. Both signed probe variants verified, altered binaries rejected. Five Python cases and C++ backend passed. Device timings pending.",
@@ -2894,6 +2902,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "Read same-boot Preferences IPS and usb_debug.py watch --processes --health with LVTS calibration", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. Five traps with non-null original image and null context. At uptime 2675.6 s UI PIDs 30 and 65 retained. 15 valid LVTS channels 33.719 to 35.476 C."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py watch --health --processes and read-only Preferences IPS review", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. Five same-session Preferences reports, PIDs 887/942/945/948/950, SIGTRAP _IconServices_SwiftUI+0x5eec. USB apptrap remained zero in resident mode."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/ecm.cpp", command = "zig c++ -std=c++17 -Wall -Wextra -Werror -fsanitize=undefined -UNDEBUG drivers/RothkoRamMedia/Test/ecm.cpp -o TEST && TEST", revision = "1acadbf26289423600335f81cc8bcde349bf4393", result = "USB input count pair preserved past 10000 polls, including counter wrap. Resident trace replay passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_resident.py WATCH.log --cache-log CLIENT_LOG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. Continuous USB watch passed, no reset trailer expected."},
