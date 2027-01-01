@@ -857,6 +857,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Promote F46dy mapping reuse to every completed powered frame with valid damage history. Remove the experimental frame range and MMAPIO kernel logging. All 30000 simulated triple-buffer rotations stayed at three retained references and drained on clear. Await combined preview and scanout validation.",
   "Use the same differential N12 copy pass to mark changed even rows for 610x1356 USB previews. Frame gaps, missing history, overlays and buffer replacement require full conversion. Host ECM bytes, first and last row, padding, lost frame, and panel tests passed. F46dy still uses full previews.",
   "Reject nonzero group masks outside the 12-core 0x7700bb topology before allocating an ID. Missing groups and invalid hardware masks no longer broaden to all cores. C11 host suite passed with zero, sparse valid, absent, mixed and high-bit cases. Not part of the F46dy device image.",
   "Measure IOSurface mapping lifetime in the gated N12 consumer. Frames 13 through 36 hold up to three read-only mapping references while calling IOKit map on every swap. Measure map, copy and release separately. Host panel geometry, pulse, mapping ownership and differential copy tests passed. Pending device comparison.",
@@ -1345,6 +1346,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Promote F46dy mapping reuse to every completed powered frame with valid damage history. Remove the experimental frame range and MMAPIO kernel logging. All 30000 simulated triple-buffer rotations stayed at three retained references and drained on clear. Await combined preview and scanout validation.",
   "Use the same differential N12 copy pass to mark changed even rows for 610x1356 USB previews. Frame gaps, missing history, overlays and buffer replacement require full conversion. Host ECM bytes, first and last row, padding, lost frame, and panel tests passed. F46dy still uses full previews.",
   "Add check_scanout_copy --maps for F46dy. Require all 48 ordered commits, cold first map, valid pulse and extent plus per-stage timings. Three host test cases passed and F46du replay remained unchanged. Await mapping evidence.",
   "Measure IOSurface mapping lifetime in the gated N12 consumer. Frames 13 through 36 hold up to three read-only mapping references while calling IOKit map on every swap. Measure map, copy and release separately. Host panel geometry, pulse, mapping ownership and differential copy tests passed. Pending device comparison.",

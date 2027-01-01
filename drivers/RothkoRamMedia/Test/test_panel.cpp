@@ -191,6 +191,13 @@ static void mappingLifetime()
     assert(!maps.finish(a.map(),true) && !a.refs);
     assert(maps.finish(c.map(),true) == 1);
     assert(!maps.finish(c.map(),false) && !c.refs);
+    Mock *cycle[] = {&b, &c, &d};
+    for (unsigned i = 0; i < 30000; ++i) {
+        assert(maps.finish(cycle[i%3]->map(),true) == (i < 3 ? 1U : 2U));
+        assert(b.refs + c.refs + d.refs == (i < 3 ? i+1 : 3));
+    }
+    maps.clear();
+    assert(!b.refs && !c.refs && !d.refs);
     maps.clear();
 }
 

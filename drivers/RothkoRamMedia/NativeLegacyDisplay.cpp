@@ -29,7 +29,6 @@ void initDisplay() __asm__("__GLOBAL__sub_I_NativeLegacyDisplay.cpp");
 void initKeys() __asm__("__GLOBAL__sub_I_NativeKeyStoreEvents.cpp");
 unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
 int proc_selfpid(void);
-uint64_t rothkoLaunchdTime(void);
 IOService *native_keyevents_allocate();
 IOMemoryDescriptor *native_legacy_surface_descriptor(OSObject *);
 OSObject *native_legacy_surface_create(OSObject *, void *, OSDictionary *);
@@ -166,7 +165,6 @@ class NativeLegacyDisplay final : public IOMobileFramebufferLegacy {
 #if defined(ROTHKO_LAB_DAMAGE)
     LayerHistory history{};
     RecentScanouts<IOMemoryMap> mappings{};
-    unsigned measuredSwaps = 0;
     unsigned invalidate = 0;
 #endif
     unsigned tracking;
@@ -403,32 +401,26 @@ public:
             if (!memory) { stage(13, 1); break; }
             surface->retain();
 #if defined(ROTHKO_LAB_DAMAGE)
-            const bool measure = measuredSwaps < 48;
-            const bool keep = measuredSwaps >= 12 && measuredSwaps < 36 && powered;
-            const auto startMap = measure ? rothkoLaunchdTime() : 0;
-            const bool changedPower = __atomic_exchange_n(&invalidate,0u,__ATOMIC_ACQUIRE);
-            if (changedPower || !keep) mappings.clear();
+            if (__atomic_exchange_n(&invalidate,0u,__ATOMIC_ACQUIRE) || !powered) {
+                mappings.clear();
+                history.valid = false;
+            }
 #endif
             auto *map = memory->map(kIOMapAnywhere | kIOMapReadOnly | kIOMapCopybackCache);
             if (!map) stage(13, 5);
             unsigned tile = 0;
             LayerHistory *delta = nullptr;
 #if defined(ROTHKO_LAB_DAMAGE)
-            const auto mapUs = measure ? rothkoLaunchdTime() - startMap : 0;
-            if (changedPower || !powered || !map)
-                history.valid = false;
+            if (!map || !powered) history.valid = false;
             if (history.words && powered) delta = &history;
 #endif
             bool sent = map && rothkoPresent(reinterpret_cast<const void *>(map->getVirtualAddress()),
                                               map->getLength(), native_legacy_surface_stride(surface), tile, delta);
 #if defined(ROTHKO_LAB_DAMAGE)
-            const auto startRelease = measure ? rothkoLaunchdTime() : 0;
-            const unsigned mode = mappings.finish(map, keep && sent && powered &&
-                !__atomic_load_n(&invalidate, __ATOMIC_ACQUIRE));
-            if (sent && measure) {
-                const auto releaseUs = rothkoLaunchdTime() - startRelease;
-                rothkoTrace35("MMAPIO", ++measuredSwaps, mode, (mapUs << 32) | releaseUs);
-            }
+            // Keep only completed, powered frames. A new swap still asks
+            // the validated surface descriptor for its own read-only map.
+            mappings.finish(map, sent && powered && delta && delta->valid &&
+                            !__atomic_load_n(&invalidate, __ATOMIC_ACQUIRE));
 #else
             if (map) map->release();
 #endif
