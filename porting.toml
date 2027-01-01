@@ -2160,6 +2160,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "F46ev ECM sampling ended at 266.293 s after a ring=2 first selection. The dedicated resident path now retains USB only after the final UI census and all startup checks; ordinary retries stay bounded.",
   "F46ev uses the eight-file lab package and the same paired USB channel. The last logged sample is at 265.549s with no transport cause recorded.",
   "F46em pins the new arm64e diagnostic as the seventh owner file with no entitlements. First six entries compare equal to F46el, including the SSH server, shell, public key and job cache.",
   "Read-only USB tur op 152 reports pending or a completed TEST UNIT READY with zero to two ASC/ASCQ pairs. The first I/O error sample and its counters remain separate.",
