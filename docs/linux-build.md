@@ -1282,3 +1282,11 @@ python scripts/entry/check_varstore.py --data-mib 4096 --diting DITING --staged-
 在 F46dw 的低日志参数上加 `--resident`，保留 `--graphics-seconds 180`。默认构建仍在采样结束后复位。常驻配置只允许首次 B 试启动，不确认 B 槽，不改硬件看门狗超时。Data 挂载、触控绑定、非黑帧与面板脉冲、末次 SpringBoard 和 backboardd 枚举以及最近 20 秒内的 launchd 续期必须全部通过。触控停止、暂存错误、校验失败、块 I/O 错误或空间耗尽会阻止切换。
 
 通过检查后写入 RESIDE，关闭采样窗口与高频系统调用日志，保留 USB、背光和触控工作线程。之后仅有 PID 1 成功派生进程或有效事件返回才能每隔至少 10 秒续看门狗，磁盘活动不能续期。PID 1 退出与 panic 仍走原复位路径。健康运行期间不会生成定时复位的 CRC 尾部。触控失效或桌面进程在切换后卡死但 PID 1 仍活跃时，可能需要人工重启。尚未验证长期温控、休眠、充电或真实待机。
+
+## F46dx 组合构建
+
+版本 328e2a894ced12b2140bea6e6bc9b806edbf5366。在 F46dw 的低日志配置下将容量替换为 4096 MiB 并追加 `--resident`，打包用 `--lab-full-apps` 取代 `--lab-app-view`。保留 8 核、7744 MiB 固定窗口和 7 项私有 USB 测试包。原始系统的 52 个暂存目录各有同名 AppPlaceholders 目录，均与 /Applications 下的 .app 目录不重名。
+
+严格预链接 0 缺失、0 存根。214 个基准分支和 50 个 IOHIDFamily 分支均匹配。内核和预链接输出均检查到 RESIDE 和 APPSTEP。F46dx.offline.bin 为 50790400 字节，SHA256 `c420352270829366830d155c85c18d84be7ae3edc2ba9191146dfe0a7d4f1646`。K70U-F46dx/boot.lab.bin 为 67108864 字节，SHA256 `21eda06921698fb11f4fbd1ffe6b0a6d76e32eefd97c7ba49894b3f1f164b5ad`。AVB 页脚、签名、哈希与 b17201 父布局通过离线检查。
+
+本轮未刷写。真机仍为 F46dw 的 2 GiB Data。主机模拟 24 小时只验证了进度续期和日志抑制。下一次实测需核对实际容量、首次发布、原生迁移、桌面交互和跨过启动窗口后的存活情况。常驻运行时应从在线通道观察，封存 pmsg 的检查脚本仅适用于有完整 CRC 的复位记录。
