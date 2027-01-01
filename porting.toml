@@ -246,6 +246,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46fe CPU count, 7744 MiB window and verified prior B match the target. The timed shutdown began at 448469 ms.",
   "The opt-in early HID trial runs only on the first dedicated boot, without changing watchdog or 180 s admission.",
   "F46fd 23052cf 8 CPUs, 7744 MiB verified and Android A automatically confirmed 617 s after B.",
   "24B156 report classification distinguishes lightweight 308 IconServices image faults from the 309 Settings breakpoint by signal and top image offset.",
@@ -911,6 +912,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46fe window storage flags clean through the timed interval. F46fg waits only during the startup census with dataMounted and no startupError.",
   "F46fe samples the startup dataMounted and startupError bits without changing the storage or reset policy. A missing mount or earlier BIOERR, VRERR or NOSPACE disallows the gesture.",
   "F46fd XID 10502 after automatic return. Both LS caches contain 52 paths. One TUR 29/02 then ready, zero UFSERR, BIOERR, VRERR and NOSPACE.",
   "The timed resident display test retains first-selection gating and the 360-second shutdown. It uses the existing independent preview and never changes storage selection or watchdog retries.",
@@ -1461,6 +1463,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46fe preview 3 had zero clock samples when census 112 rejected the gesture. Preview 5 had 647. Wait across at most three censuses in F46fg.",
   "NativeMaliMetalV2-v4 preserves surrounding pixels when a padded 5x3 region changes on a 56x56 image with 224-byte host and 256-byte GPU pitch in host tests. Displayed icons remain unverified.",
   "Early three-gesture trial retains the image checks on lock and dock. Resident admission is unchanged.",
   "F46fd stayed on lock preview 6 after HID completion. Earlier physical input in F46ew/ey was within 10 s of the first frame.",
@@ -1912,6 +1915,7 @@ inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Optional --focal-probe --focal-start --focal-hid on N12 36. Only submit after IOHID binding and a valid SPI frame."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
+  "F46fg offers the first eligible bright clock once in the 117..127 interval, with the same physical interrupt and sequence rules. C++ timing tests passed.",
   "F46fe fixed swipe timing uses startup census 112/127/142 with live PIDs from that census and no startup errors. Local Zig C++17 tests passed.",
   "F46fd delivered a 305 ms HID swipe with zero physical reports 94568 ms after the first frame. No response. Both page swipes were gated.",
   "F46fd has three fixed single-contact gestures with a separate test finger and ACM events. Physical touches cancel the test. Diagnostic gestures never increment the physical touch counters.",
@@ -1949,6 +1953,7 @@ next_action = [
   "Verify key registration and one press/release pair per physical key, then check edge gestures.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fe/boot.lab.bin check_lab_swipe.py ACM WATCH", revision = "87279f8d78425ffc8bde95b8b0a3bc8b14fdd3e7", result = "No HID sent. Three code 3 events, first at 200427 ms before bright clock. Verified lock and failed gesture criterion."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "usb_debug.py screen and watch --seconds 1 --health --processes", revision = "d81684ba229bce35d09cf22b3d0e095d7a38dd39", result = "F46eh/boot.lab.bin on 4 GiB Data. Frame 787 responded to physical touch. Reports rose from 0 at 602 s to 2291 at 928.505 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_resident.py WATCH", revision = "6bc4f0952e51a13d1e37f4a888a4ad86de49fc07", result = "K70U-F46ef/boot.lab.bin. Resident 116537 ms, 13016 polls mean 8.953 ms, 84 HID reports, 86 frame increments. No stalled interval."},
   {kind = "host", reference = "docs/linux-build.md", command = "F46ee resident build and strict_fileset.py, llvm-nm, lab_sign.py and verify_image", revision = "1acadbf26289423600335f81cc8bcde349bf4393", result = "K70U-F46ee/boot.lab.bin. NativeHidInput::tick and _rothkoTouchCounts present. No handset measurements yet."},
@@ -1994,6 +1999,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "F46fe v3 worker finished 6/6, maximum 13464 bytes and 12244 us. No guarded submission. Three blocked gestures leave interactive G720 untested.",
   "0010 refreshes IOSurface shadow neighbors before partial replace_region_ex. 0009 failed the external writer test on 56x56 rows. Eight seed/skip/error cases now pass and the 34-unit v4 arm64e plugin links. No device evidence yet for this path.",
   "F46fe moves the same three HID sequences near the physical trials in F46ew and F46ey to measure real UI-triggered G720 work.",
   "F46fd 7/7 live jobs before AUTORET, max 13464 bytes, 11933 us, no ring guard. Both frame and job counts stayed flat after the synthetic gesture.",
@@ -2231,6 +2237,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "F46fe pinned USB SSH confirmed installed=52, placeholders=0, 41 targets and two core entries on two pages. Pin only the new locally signed v4 plugin for subsequent eight-file builds.",
   "F46fc two pinned mobile USB sessions read back the third plugin in the union view and confirmed 52 installed system application paths, zero placeholders and two layout pages.",
   "F46fa pinned mobile USB session confirmed the dormant plugin files, then the v3 transfer. LaunchServices reported 52 installed with no placeholders, 41 targets plus two core icons persisted.",
   "The seven-file USB addon and eight-file variant both passed validation. Supplying a Metal bundle directory now checks the external signature identity and resource files.",
@@ -2396,6 +2403,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Stage the inert LabSwipe.h for focal HID incremental builds even without the optional define. Verified separate v4 digest, six identities and rejection of v3. Three window tests passed.",
   "NativeMaliMetalV2-v4 built using external SDK headers and private 24B156 link stubs. Signed locally and verified all 2021 pages and three special slots. F46fe retains v3.",
   "F46fe keeps --lab-swipe opt-in and retains all four required build options.",
   "F46fd 64 MiB signed boot_b readback matched before and after the timed B trial. Six owner entries matched v3.",
@@ -2866,6 +2874,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "For F46fg accept a single lock swipe at 117, 122 or 127 and page swipes only at 137 and 152. F46fe was rejected with three gate failures.",
   "check_lab_swipe.py distinguishes early and resident time schedules. Four host tests include mixed schedules and stale counters.",
   "F46fd ACM SWIPE and check_lab_swipe.py require complete pairs with GPU and frame movement. Gated sequence rejected. Shutdown VMERR after AUTORET invalidates a full-log residency claim.",
   "SWIPE emits a fixed step and outcome on live ACM. Compare with independently measured device counters, handoff and screenshots. A completed input alone does not verify a displayed page.",

@@ -7,7 +7,8 @@ namespace RothkoSwipe {
 constexpr unsigned width = 610, height = 1356;
 inline unsigned stage(unsigned seconds)
 {
-    return seconds == 112 ? 1 : seconds == 127 ? 2 : seconds == 142 ? 3 : 0;
+    if (seconds == 117 || seconds == 122 || seconds == 127) return 1;
+    return seconds == 137 ? 2 : seconds == 152 ? 3 : 0;
 }
 
 // Only accept the two live UI roles collected during this very census.
@@ -37,6 +38,22 @@ inline bool scene(const uint16_t *rgb, unsigned step)
     }
     return step == 1 ? clock >= 360 && bar >= 40 && !dock : bar < 8 && dock >= 3;
 }
+
+// Wait for the bright clock across at most three censuses. The first
+// accepted lock gesture consumes all later lock opportunities.
+struct Schedule {
+    bool requested = false;
+    unsigned offer(unsigned seconds) const {
+        const unsigned step = stage(seconds);
+        return step == 1 && requested ? 0 : step;
+    }
+    bool finish(unsigned seconds, bool ready) {
+        const unsigned step = offer(seconds);
+        if (!step) return false;
+        if (ready && step == 1) requested = true;
+        return !ready && (step != 1 || seconds == 127);
+    }
+};
 
 struct Player {
     unsigned next = 1, sample = 0;

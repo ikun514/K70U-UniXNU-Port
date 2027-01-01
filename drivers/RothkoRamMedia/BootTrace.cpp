@@ -177,7 +177,9 @@ extern "C" void rothkoSwipeEvent(unsigned step, unsigned result)
 }
 static void scheduleSwipe(unsigned seconds)
 {
-    unsigned step = RothkoSwipe::stage(seconds);
+    // The startup census has one producer.
+    static RothkoSwipe::Schedule schedule{};
+    unsigned step = schedule.offer(seconds);
     if (step) {
         bool permit = false;
         // Exercise the first lock frame while it is fresh. This checks
@@ -193,10 +195,8 @@ static void scheduleSwipe(unsigned seconds)
                      RothkoSwipe::scene(preview, step);
             __atomic_store_n(&previewBusy, 0u, __ATOMIC_RELEASE);
         }
-        if (!permit) {
-            rothkoSwipeEvent(step, 3);
-            step = 0;
-        }
+        if (schedule.finish(seconds, permit)) rothkoSwipeEvent(step, 3);
+        if (!permit) step = 0;
     }
     __atomic_store_n(&swipeRequest, step, __ATOMIC_RELEASE);
 }

@@ -38,8 +38,16 @@ def audit(acm, watch):
         else:
             samples.append((t, int(row["uptime_ms"]), frame, int(row["successful"])))
     results = []
-    # F46fd used the resident census. F46fe uses the startup census.
-    due_times = (112, 127, 142) if events[1][3] - events[0][3] < 150000 else (200, 240, 280)
+    # One complete schedule per capture. Later images can wait up to
+    # two more startup censuses for a bright lock screen.
+    delay = events[1][3] - events[0][3]
+    if delay >= 150000:
+        due_times = (200, 240, 280)
+    elif delay < 115000:
+        due_times = (112, 127, 142)
+    else:
+        first = min((117, 122, 127), key=lambda t: abs(t * 1000 - delay))
+        due_times = (first, 137, 152)
     for step in (1, 2, 3):
         begin, end = (events[i][3] for i in (2 * step - 1, 2 * step))
         due = events[0][3] + 1000 * due_times[step - 1]

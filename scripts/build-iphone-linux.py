@@ -546,8 +546,10 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                 if focal_start:
                     flags.write("#define ROTHKO_FOCAL_START 1\n")
         if focal_hid:
+            # Keep the staged header set stable when switching to a
+            # maintenance image. Only the explicit lab define enables it.
+            shutil.copyfile(ROOT / "kits/rothko/LabSwipe.h", builder.parent / "LabSwipe.h")
             if lab_swipe:
-                shutil.copyfile(ROOT / "kits/rothko/LabSwipe.h", builder.parent / "LabSwipe.h")
                 with (builder.parent / "UfsConfig.h").open("a", encoding="ascii") as flags:
                     flags.write("#define ROTHKO_LAB_SWIPE 1\n")
             for name in ("FocalTechStream.h", "FocalTechReport.h"):

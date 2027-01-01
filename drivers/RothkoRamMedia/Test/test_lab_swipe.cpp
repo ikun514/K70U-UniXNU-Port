@@ -7,16 +7,28 @@
 using namespace RothkoSwipe;
 int main()
 {
-    unsigned spring[] = {112, 30}, backboard[] = {112, 65};
-    assert(current(112, spring, backboard) && !current(117, spring, backboard));
-    assert(stage(112) == 1 && stage(127) == 2 && stage(142) == 3 && !stage(200));
+    unsigned spring[] = {117, 30}, backboard[] = {117, 65};
+    assert(current(117, spring, backboard) && !current(122, spring, backboard));
+    assert(!stage(112) && stage(137) == 2 && stage(152) == 3 && !stage(200));
+    for (unsigned lit : {117u, 122u, 127u, 132u}) {
+        Schedule s;
+        unsigned offered = 0, rejected = 0;
+        for (unsigned t : {117u, 122u, 127u}) {
+            if (!s.offer(t)) continue;
+            assert(s.offer(t) == 1);
+            offered += t >= lit;
+            rejected += s.finish(t, t >= lit);
+        }
+        assert(offered == (lit <= 127) && rejected == (lit > 127));
+        assert(s.offer(137) == 2 && s.offer(152) == 3);
+    }
     for (unsigned pid : {0u, 1u, 30u}) {
         backboard[1] = pid;
-        assert(!current(112, spring, backboard));
+        assert(!current(117, spring, backboard));
     }
     backboard[1] = 65;
     backboard[0] = 107;
-    assert(!current(112, spring, backboard));
+    assert(!current(117, spring, backboard));
     std::vector<uint16_t> pixels(width * height);
     assert(!scene(nullptr, 1) && !scene(pixels.data(), 1));
     for (unsigned y = 116; y < 208; y++)
@@ -76,7 +88,7 @@ int main()
         assert(!starts);
         for (unsigned second = 102; second <= 177; second += 5) {
             for (unsigned frame = 0; frame < 100; ++frame) {
-                bool cut = second == 112 && frame == 12;
+                bool cut = second == 117 && frame == 12;
                 player.tick(cut && fail == 2 ? 0 : stage(second), cut && fail == 1, send, log);
             }
         }
