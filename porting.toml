@@ -240,6 +240,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46ek prelink on 5827b7c reached 264 branches with no missing symbols or stubs. The packager now requires the v3 driver, directory reader and backup GPT check when the persistent kernel omits the in-memory seed.",
   "The dedicated Data profile now expects the final-LBA alternate header and its 16 KiB array. No boot firmware is edited by the verifier.",
   "check_varstore.py now accepts --original-gpt only for Data v3. It reads the primary and tail from LU2, requires the exact projection and verifies the Android block mappings before querying the new Data partition. There is no firmware or partition writer.",
   "The Android tail check reads mapped F2FS segment statistics. F46ej retained Silicium-Rothko 23052cf and the F46ei kernel. Only unixnu.toml changed inside the FAT image. Selecting 0070 combined mode requires the new kernel argument marker, absent in F46ej.",
@@ -885,6 +886,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46ek removes the old generated RamVar.h from the incremental build inputs. The independent sparse APFS volume passed apfsck and seed_pages, with 35 pages and one checkpoint.",
   "The original 93-entry reference still has eight empty tail blocks. For v3 require three empty blocks followed by a matching GPT replica at capacity-5 through capacity-1. The two header CRCs are checked independently. C++17 dedicated_data and both Python verifier suites passed.",
   "After F46ej the 93-entry GPT extract was unchanged. Android A still had 36303 valid 4 KiB blocks in the proposed tail. A private 41-chunk unixnu backup matched the whole partition SHA-256. Extracting 4097 MiB recovered xid 4206, 52 bundle checks and both layout files. There is no verified offline Android encrypted restore or torn-primary recovery.",
   "Host coverage now includes the Data v3 marker at relative block 0, APFS start at 512 and 67108864 blocks on sdc94. Checkpoint tests reject the unchanged 93-entry GPT, bad geometry and reads into the gap or past the volume.",
@@ -2253,6 +2255,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The 256 GiB kernel has no embedded RamVar.h. F46ek's prelink contained the container UUID and VDMIR but no volume UUID. Four app profile tests cover distinct v3 and legacy checks. Validate the external APSB UUID on media.",
   "The Android Data v3 check always requires mirrored GPT and the original 93-entry baseline. Missing or mismatched replicas are rejected before APFS access.",
   "The read-only v3 checker pairs --data-mib 262144 with a private 13-block pre-split GPT extract. Both remain external to boot images. Old profiles still select only the original unixnu extent.",
   "F46ej selects CA sync, the sealed OS view and ls-v1 without staging. Seven view probes gate the one-shot move. 0070 adds an explicit combined publication argument for persistent 4 and 256 GiB and forbids simultaneous LS mutation. A 0069-only kernel cannot select the combined mode.",
@@ -2695,6 +2698,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "The v3 packager rejects mixed profiles, wrong container, absent mirror and foreign v3 identifiers. The former embedded volume check remains mandatory for v1 and v2.",
   "Use dual_boot_budget.py --compare-tables ORIGINAL CURRENT --mirrored for a provisioned alternate GPT. The legacy offline projection still requires the original empty tail.",
   "test_varstore.py passed 18 tests, including mocked Android A v3 geometry and checkpoint reads. The 256 GiB profile reuses the full app list. No dedicated volume has been provisioned on device.",
   "The 4 GiB verifier counts 52 staged identifiers and known paths in active, system and retained stores. Tests cover both retained generations, combined trace order and reopened 256 GiB. F46ej had 41 target identifiers in two pages including folders and Dock, plus Phone and Settings. Calculator opened.",

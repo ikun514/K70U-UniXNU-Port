@@ -3,7 +3,8 @@
 from types import SimpleNamespace
 import unittest
 
-from fileset_volume import app_arguments
+from uuid import UUID
+from fileset_volume import app_arguments, check_data_kernel
 
 LEGACY = b"K70U-VAR-1/17409/2048/24B156\0"
 LARGE = b"K70U-VAR-2/16384/4096/24B156\0"
@@ -25,6 +26,22 @@ def args(layout, *modes, markers=MARKERS, **changes):
 
 
 class ProfileTests(unittest.TestCase):
+    def test_kernel_data_identity(self):
+        reader = b"rothko-var\0RAMDIR2\0"
+        volume = UUID("11d026ae-d2ce-41fb-bdc3-61ad7a156e55").bytes
+        container = UUID("7ad6bd15-57cf-4a67-8800-8386fe888123").bytes
+        mirror = b"K70U-F44:VDMIR!\n"
+        v3 = DEDICATED + reader + container + mirror
+        check_data_kernel("F44", reader + LARGE + volume)
+        check_data_kernel("F44", v3)
+        for bad in (v3 + LARGE, v3 + LEGACY, v3.replace(container, volume),
+                    v3.replace(mirror, b""), v3.replace(reader, b""), LARGE + reader,
+                    reader + b"K70U-VAR-3/foreign" + volume):
+            with self.assertRaises(ValueError):
+                check_data_kernel("F44", bad)
+        with self.assertRaises(ValueError):
+            check_data_kernel("F43", v3)
+
     def test_existing_kernels(self):
         self.assertEqual(args(LARGE, "ca_sync", "full_apps"), ["rothko-ca-sync=1", "rothko-apps=2"])
         self.assertEqual(args(LARGE, "ca_sync", "app_view", "ls_rebuild"),

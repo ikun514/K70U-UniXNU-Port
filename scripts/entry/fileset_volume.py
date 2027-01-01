@@ -250,10 +250,27 @@ def pack(images, shim, fd, disk, *, tag="F01", span=False, window_mib=SPAN_MIB):
     return body
 
 
+DEDICATED_MARKER = b"K70U-VAR-3/unixnu_data/512/262144/24B156\0"
+
+
+def check_data_kernel(tag, kernel):
+    """Legacy kernels carry a seed. The dedicated driver only reopens external APFS."""
+    require(tag == "F44" and b"rothko-var\0" in kernel, "expected F44 Data directory reader")
+    if DEDICATED_MARKER in kernel:
+        require(uuid.UUID("7ad6bd15-57cf-4a67-8800-8386fe888123").bytes in kernel and
+                b"VDMIR!" in kernel and b"RAMDIR2\0" in kernel and
+                b"K70U-VAR-1/" not in kernel and b"K70U-VAR-2/" not in kernel,
+                "expected dedicated Data container and GPT mirror guards")
+    else:
+        require(b"K70U-VAR-3/" not in kernel and
+                uuid.UUID("11d026ae-d2ce-41fb-bdc3-61ad7a156e55").bytes in kernel,
+                "expected embedded RAM Data seed")
+
+
 def app_arguments(args, kernel, tag, cores):
     """Select the sealed OS view independently of Data's one-time copy."""
     smp = ""
-    dedicated = b"K70U-VAR-3/unixnu_data/512/262144/24B156\0" in kernel
+    dedicated = DEDICATED_MARKER in kernel
     persistent4 = b"K70U-VAR-2/16384/4096/24B156\0" in kernel
     coupled = args.lab_full_apps and args.lab_app_view
     if dedicated or coupled:
@@ -441,9 +458,7 @@ def main():
     if args.window_mib is not None:
         require(tag == "F44" and args.ram_var, "--window-mib requires --f44 --ram-var")
     if args.ram_var:
-        require(tag == "F44" and b"rothko-var\0" in kernel
-                and uuid.UUID("11d026ae-d2ce-41fb-bdc3-61ad7a156e55").bytes in kernel,
-                "expected RAM Data kernel")
+        check_data_kernel(tag, kernel)
         adt = add_ram_layout(adt, args.ram_var, args.window_mib)
         if args.lab_dram_12g:
             adt = lab_dram_12g(adt, args.window_mib)
