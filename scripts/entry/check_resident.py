@@ -4,12 +4,37 @@ import argparse
 from pathlib import Path
 
 
+def scan_report(samples):
+    """Only compare status snapshots taken after both resident clocks advanced."""
+    if len(samples) < 2:
+        return "no continuous post-window digitizer samples"
+    polls = reports = frames = stalled = 0
+    # All three counters are unsigned 32-bit. A reset is not a plausible
+    # rollover unless the modular delta fits within the sampling interval.
+    for prior, cur in zip(samples, samples[1:]):
+        ms = cur[0] - prior[0]
+        dp, dr, df = ((b-a) & 0xffffffff for a, b in zip(prior[1:], cur[1:]))
+        if ms <= 0 or dp > ms + 1 or df > ms + 1 or dr > dp:
+            raise ValueError("inconsistent digitizer or frame counter")
+        polls += dp
+        reports += dr
+        frames += df
+        stalled += int(dp == 0)
+    if not polls:
+        return "no poll advancement (legacy FTSCAN limit or inactive input)"
+    span = samples[-1][0] - samples[0][0]
+    return (f"resident interval {span} ms, polls={polls}, mean_ms={span/polls:.3f}, "
+            f"zero_poll_intervals={stalled}, HID_reports={reports}, frame_delta={frames}")
+
+
 def check(lines):
     required = {"boot", "data", "progress", "ioerrors", "spring", "backboard"}
     previous = start = identity = None
     cycles = elapsed = 0
     progress_at = [None, None]
     initial = latest = None
+    scans = []
+    missing_counts = False
     row = {}
     for line in [*lines, "status"]:
         fields = line.split()
@@ -50,6 +75,17 @@ def check(lines):
                             progress_at[i] = last
                         elif first - progress_at[i] > 20000:
                             raise ValueError("stale UI process sample")
+                    # sample_s=180 can still be the startup snapshot. Wait until
+                    # both roles have advanced and never bridge a missing count.
+                    if min(phases) > 180:
+                        status = row["status"]
+                        if {"polls", "reports", "frame"} <= status.keys():
+                            digits = tuple(int(status[k]) for k in ("polls", "reports", "frame"))
+                            if any(n < 0 or n > 0xffffffff for n in digits):
+                                raise ValueError("counter out of range")
+                            scans.append((first, *digits))
+                        else:
+                            missing_counts = True
                     latest = phases
                     cycles += 1
                     elapsed = first - start
@@ -73,7 +109,8 @@ def check(lines):
     advanced = min(b-a for a, b in zip(initial, latest))
     if advanced < 80:
         raise ValueError("need recurring SpringBoard and backboardd samples")
-    return f"USB live {elapsed} ms, UI sampling advanced {advanced} s, {cycles} cycles, VST={identity[0]}"
+    summary = f"USB live {elapsed} ms, UI sampling advanced {advanced} s, {cycles} cycles, VST={identity[0]}"
+    return summary + "\n" + scan_report([] if missing_counts else scans)
 
 
 if __name__ == "__main__":

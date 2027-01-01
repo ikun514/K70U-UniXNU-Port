@@ -45,6 +45,27 @@ class Resident(unittest.TestCase):
         lines[26] = lines[26].replace("sample_s=190", "sample_s=180")
         self.assertIn("UI sampling advanced 90 s", check(lines))
 
+    def test_input_after_transition(self):
+        def rows(polls, reports, frames):
+            result = []
+            for i, line in enumerate(capture()):
+                if line.startswith("status "):
+                    j = i // 7
+                    line += f" polls={polls(j)} reports={reports(j)} frame={frames(j)}"
+                result.append(line)
+            return result
+
+        active = rows(lambda j: (0xfffff000 + 500*j) & 0xffffffff, lambda j: j, lambda j: 4*j)
+        self.assertIn("polls=10500, mean_ms=8.000, zero_poll_intervals=0, HID_reports=21, frame_delta=84",
+                      check(active))
+        self.assertIn("no poll advancement", check(rows(lambda j: 10000, lambda j: 5, lambda j: 6)))
+        self.assertIn("no continuous", check(capture()))
+        for bad in (rows(lambda j: 10000-j, lambda j: 1, lambda j: 1),
+                    rows(lambda j: j, lambda j: 2*j, lambda j: 1),
+                    rows(lambda j: 1, lambda j: 1, lambda j: -1)):
+            with self.assertRaises(ValueError):
+                check(bad)
+
     def test_fallback(self):
         for field in ("wdt_ready=1", "armed=5", "sample_s=180", "pid=30", "vst=1",
                       "bioerr=0", "nospace=0", "mismatches=0"):
