@@ -79,6 +79,9 @@ static char *hex(char *p, Word word)
 extern "C" unsigned rothkoWindow()
 {
 #if defined(ROTHKO_GRAPHICS_SECONDS) && defined(ROTHKO_FAST_RESET)
+#if defined(ROTHKO_RESIDENT)
+    if (residentActive()) return 0;
+#endif
     return frozen() ? 0 : ROTHKO_GRAPHICS_SECONDS;
 #else
     return 0;
@@ -116,12 +119,39 @@ extern "C" uint64_t rothkoTouchDown()
 // Share the sampling decision so dropped records cost no full RGB pass.
 extern "C" bool rothkoSampleCommit(unsigned sequence)
 {
+#if defined(ROTHKO_RESIDENT)
+    if (residentActive()) return false;
+#endif
     return sequence && (sequence <= 48 || (!(sequence % 128) && sequence <= 16384));
 }
 
 extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 {
     unsigned ticket = 0;
+#if defined(ROTHKO_RESIDENT)
+    if (residentActive()) {
+        // PID 1 event returns still need a nonzero call ticket. Drop hot
+        // trace records without touching the rolling pmsg slot or USB FIFO.
+        if (same(kind, "CALL")) return next(calls);
+        if (!same(kind, "CLEAN") && !same(kind, "KSTATE") && !same(kind, "APPTRAP") &&
+            !same(kind, "VMERR") && !same(kind, "UFSERR") && !same(kind, "BIOERR") &&
+            !same(kind, "VRERR") && !same(kind, "NOSPACE")) return 0;
+    } else {
+        unsigned bit = 0;
+        if (same(kind, "WINDOW") && a == ROTHKO_GRAPHICS_SECONDS && b == 4096 && !c) bit = windowStarted;
+        if (same(kind, "RAMVAR") && a == 8 && !b && c == 197) bit = dataMounted;
+        if (same(kind, "MCOMMIT") && a >= 2 && b && c == 3) bit = framePresented;
+        if (same(kind, "FTHID") && a == 4 && b) bit = touchBound;
+        if (same(kind, "LIVE") && (a >> 8) == ROTHKO_GRAPHICS_SECONDS && b > 1) {
+            if ((a & 255) == 1) bit = springBoardLive;
+            if ((a & 255) == 2) bit = backboardLive;
+        }
+        if ((same(kind, "FTHID") && (a == 5 || (a == 4 && !b && c))) ||
+            same(kind, "BIOERR") || same(kind, "VRERR") || same(kind, "NOSPACE") ||
+            (same(kind, "APPSEED") && b)) bit = startupError;
+        if (bit) __atomic_fetch_or(&residentEvidence, bit, __ATOMIC_RELEASE);
+    }
+#endif
 #if defined(ROTHKO_LAB_ECM)
     using S = Rothko::LabSamples;
     if (kind[0] == 'K' && same(kind, "KSTATE")) labSamples.error(S::kstate);
@@ -629,6 +659,12 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     {
         rothkoPmsgStage(kind, line);
     }
+#if defined(ROTHKO_RESIDENT)
+    if (same(kind, "WINDOW") && c == 1 && a == ROTHKO_GRAPHICS_SECONDS && b > 4096 && enterResident()) {
+        ROTHKO_MARK("RESIDE");
+        return ticket;
+    }
+#endif
 #if defined(ROTHKO_LIVE_ACM)
     // No raw pmsg, pointer fields, names or data supplied by applications.
 #if defined(ROTHKO_USB_SERVER)

@@ -1273,3 +1273,9 @@ attempts 表示最后一轮重试中调用 vn_rename 的次数。零次且返回
 python scripts/entry/check_staged_apps.py PMSG --full
 python scripts/entry/check_varstore.py --data-mib 4096 --space
 ~~~
+
+## 常驻启动配置
+
+在 F46dw 的低日志参数上加 `--resident`，保留 `--graphics-seconds 180`。默认构建仍在采样结束后复位。常驻配置只允许首次 B 试启动，不确认 B 槽，不改硬件看门狗超时。Data 挂载、触控绑定、非黑帧与面板脉冲、末次 SpringBoard 和 backboardd 枚举以及最近 20 秒内的 launchd 续期必须全部通过。触控停止、暂存错误、校验失败、块 I/O 错误或空间耗尽会阻止切换。
+
+通过检查后写入 RESIDE，关闭采样窗口与高频系统调用日志，保留 USB、背光和触控工作线程。之后仅有 PID 1 成功派生进程或有效事件返回才能每隔至少 10 秒续看门狗，磁盘活动不能续期。PID 1 退出与 panic 仍走原复位路径。健康运行期间不会生成定时复位的 CRC 尾部。触控失效或桌面进程在切换后卡死但 PID 1 仍活跃时，可能需要人工重启。尚未验证长期温控、休眠、充电或真实待机。

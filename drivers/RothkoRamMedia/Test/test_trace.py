@@ -1015,6 +1015,68 @@ int main() {
 """)
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         subprocess.run([exe], check=True)
+        source.write_text("#define ROTHKO_FAST_RESET 1\n#define ROTHKO_RESIDENT 1\n"
+                          "#define ROTHKO_MOBILE_DISPLAY 1\n#define ROTHKO_CPU_COMPOSITOR 1\n"
+                          "#define ROTHKO_GRAPHICS_SECONDS 180\n" + HOST + log + r"""
+int main(int argc, char **) {
+    regs[0] = 125; regs[1] = 51200; cacheWdt = regs;
+    rothkoMapLabLog();
+    ROTHKO_MARK("UFSIN!");
+    armedTries = observedTries = 5;
+    finalHeader = now / 1000;
+    rothkoTrace35("RAMVAR", 8, 0, 197);
+    rothkoTrace35("WINDOW", 180, 4096, 0);
+    rothkoTrace35("FTHID", 4, 15, 0);
+    rothkoTrace35("MCOMMIT", 2, 100, 3);
+    for (unsigned i=1; i<=18; ++i) {
+        now += 10000000000ULL;
+        rothkoEventReturn(4096+i, 1);
+        assert(regs[2] == 0x1971);
+        regs[2] = 0;
+    }
+    rothkoTrace35("LIVE", (180 << 8) | 1, 30, 0);
+    assert(!enterResident());
+    rothkoTrace35("LIVE", (180 << 8) | 2, 65, 0);
+    armedTries = 4;
+    assert(!enterResident());
+    armedTries = 5;
+    now += 21000000000ULL;
+    assert(!enterResident());
+    now -= 21000000000ULL;
+    if (argc > 1) rothkoTrace35("FTHID", 5, 8, 1);
+    rothkoTrace35("WINDOW", 180, 9000, 1);
+    if (argc > 1) {
+        assert(requests == 1 && frozen() && !residentActive());
+        return 0;
+    }
+    assert(residentActive() && !requests && !rothkoWindow() && !rothkoSampleCommit(3));
+    const auto size = page[1];
+    for (unsigned i=0; i<8640; ++i) {
+        now += 10000000000ULL;
+        auto call = rothkoTrace35("CALL", 375, 0, 0);
+        assert(call);
+        rothkoEventProgress(call, 81920);
+        rothkoEventReturn(call, 0);
+        assert(!regs[2]);
+        rothkoEventReturn(call, 1);
+        assert(regs[2] == 0x1971);
+        regs[2] = 0;
+        rothkoTrace35("RETURN", call, 375, 0);
+        assert(page[1] == size && !requests);
+    }
+    now += 10000000000ULL;
+    regs[0] = 127;
+    rothkoEventReturn(9001, 1);
+    assert(!regs[2]);
+    regs[0] = 125;
+    rothkoTrace35("CLEAN", 0, 0, 1);
+    assert(requests == 1 && frozen());
+}
+""")
+        subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
+        subprocess.run([exe, "touch-failure"], check=True)
+        subprocess.run([exe], check=True)
+        print("Resident admission, fallback, 24h simulated event progress and PID 1 exit passed")
         for seconds in (55, 80, 110, 210, 300, 301, 420):
             cpu = "#define ROTHKO_CPU_COMPOSITOR 1\n" if seconds >= 80 else ""
             if seconds == 210:

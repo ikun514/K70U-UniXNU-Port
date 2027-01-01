@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Opt-in --resident transitions on the first healthy B trial at 180 s with recent launchd progress, Data, touch, nonblack presentation and final UI census. Keep ECM and the watchdog alive only on qualifying events. Simulated 24h replay, failed touch admission and PID 1 exit passed. Physical uptime unverified.",
   "0065 reuses the upstream walker for all 52 directories ending in .app on 24B156, distinct from the 50 missing cache entries. Require 14692 directories, 6016 regular files and 1243458174 bytes before exclusive publication. 76 entry tests and bounded sync progress watchdog replay passed. No cache rebuild. Pending first boot.",
   "Added opt-in 4096 MiB persistent seed and read-only selector. Both CDB profiles passed exhaustive host start and length bounds tests. 14 APFS verifier tests passed. The new marker at 16383 MiB and Data at 16384..20480 overlap legacy Data. No in-place conversion. Pending device provisioning.",
   "F46dt. The --require-io option checks for the successful type-zero Mali service open before the first submit when interpreting MSURFIO. 66 host tests passed. Mali IOOPEN succeeded. IOSurfaceRoot type 0 returned kIOReturnNotPermitted (0xe00002e2) in the mobile SSH diagnostic. No IOSurface method was recorded.",
@@ -849,6 +850,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Opt-in --resident transitions on the first healthy B trial at 180 s with recent launchd progress, Data, touch, nonblack presentation and final UI census. Keep ECM and the watchdog alive only on qualifying events. Simulated 24h replay, failed touch admission and PID 1 exit passed. Physical uptime unverified.",
   "0065 reuses the upstream walker for all 52 directories ending in .app on 24B156, distinct from the 50 missing cache entries. Require 14692 directories, 6016 regular files and 1243458174 bytes before exclusive publication. 76 entry tests and bounded sync progress watchdog replay passed. No cache rebuild. Pending first boot.",
   "Added opt-in 4096 MiB persistent seed and read-only selector. Both CDB profiles passed exhaustive host start and length bounds tests. 14 APFS verifier tests passed. The new marker at 16383 MiB and Data at 16384..20480 overlap legacy Data. No in-place conversion. Pending device provisioning.",
   "Read validated checkpoint space manager with --space. F46dw has only 583.92 MiB free for 1185.85 MiB staged apps. 13 host checks passed. Test a larger Data before any further LS experiments.",
@@ -1330,6 +1332,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Opt-in --resident transitions on the first healthy B trial at 180 s with recent launchd progress, Data, touch, nonblack presentation and final UI census. Keep ECM and the watchdog alive only on qualifying events. Simulated 24h replay, failed touch admission and PID 1 exit passed. Physical uptime unverified.",
   "The F46dw synthetic DeviceGray control distinguishes a monochrome source from an alpha mask and requires an 89x89 converted result. Independent exit 4 remains a failure in normal verification. 75 entry tests passed.",
   "NativeMaliMetal scoped import sync defaults on. Accept 0x400 as a runtime flag without passing it to KMD. Patch 0005 checks arena clean and scoped BO upload/readback. Five patches applied to 7445c697, both affected TUs compiled for arm64 iOS and x86_64 Linux. Host loopback rejected chains and blocked work on sync failure. Full runtime device validation pending.",
   "Pinned the 112864-byte arm64e probe from 2dff935 with --regions and DeviceGray conversion control. Six existing entries unchanged, two mutations and unsigned client rejected. Mesa 44945d7 v12.xml confirms RUN_COMPUTE increment bits 0-13, axis 14-15 and EP limit 16-23. EP limit remains 4.",
@@ -1962,6 +1965,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "Opt-in --resident transitions on the first healthy B trial at 180 s with recent launchd progress, Data, touch, nonblack presentation and final UI census. Keep ECM and the watchdog alive only on qualifying events. Simulated 24h replay, failed touch admission and PID 1 exit passed. Physical uptime unverified.",
   "Pinned the 112864-byte arm64e probe from 2dff935 with --regions and DeviceGray conversion control. Six existing entries unchanged, two mutations and unsigned client rejected. Mesa 44945d7 v12.xml confirms RUN_COMPUTE increment bits 0-13, axis 14-15 and EP limit 16-23. EP limit remains 4.",
   "Pinned the 112432-byte arm64e probe from 57f79a5 for the owned backend, written aliases and separate --icon mode. All six original addon entries matched. Two mutations and the unsigned executable were rejected. The earlier C diagnostic remains mutually exclusive.",
   "55f704e linked an 83880-byte versioned arm64e compute probe on Linux. rcodesign 0.29.0 produced a 90032-byte ad-hoc executable. Its verify subcommand reported an empty CMS. The owner verifier independently checked the pinned SHA-256, all 21 code pages, special slots, ad-hoc flags and empty 8-byte CMS wrapper. The existing six entries remained identical. Signed byte mutations and unsigned input were rejected. Device launch pending.",
@@ -2096,6 +2100,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Opt-in --resident transitions on the first healthy B trial at 180 s with recent launchd progress, Data, touch, nonblack presentation and final UI census. Keep ECM and the watchdog alive only on qualifying events. Simulated 24h replay, failed touch admission and PID 1 exit passed. Physical uptime unverified.",
   "0065 reuses the upstream walker for all 52 directories ending in .app on 24B156, distinct from the 50 missing cache entries. Require 14692 directories, 6016 regular files and 1243458174 bytes before exclusive publication. 76 entry tests and bounded sync progress watchdog replay passed. No cache rebuild. Pending first boot.",
   "Added opt-in 4096 MiB persistent seed and read-only selector. Both CDB profiles passed exhaustive host start and length bounds tests. 14 APFS verifier tests passed. The new marker at 16383 MiB and Data at 16384..20480 overlap legacy Data. No in-place conversion. Pending device provisioning.",
   "Read validated checkpoint space manager with --space. F46dw has only 583.92 MiB free for 1185.85 MiB staged apps. 13 host checks passed. Test a larger Data before any further LS experiments.",
@@ -2504,6 +2509,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Opt-in --resident transitions on the first healthy B trial at 180 s with recent launchd progress, Data, touch, nonblack presentation and final UI census. Keep ECM and the watchdog alive only on qualifying events. Simulated 24h replay, failed touch admission and PID 1 exit passed. Physical uptime unverified.",
   "0065 reuses the upstream walker for all 52 directories ending in .app on 24B156, distinct from the 50 missing cache entries. Require 14692 directories, 6016 regular files and 1243458174 bytes before exclusive publication. 76 entry tests and bounded sync progress watchdog replay passed. No cache rebuild. Pending first boot.",
   "Added opt-in 4096 MiB persistent seed and read-only selector. Both CDB profiles passed exhaustive host start and length bounds tests. 14 APFS verifier tests passed. The new marker at 16383 MiB and Data at 16384..20480 overlap legacy Data. No in-place conversion. Pending device provisioning.",
   "Read validated checkpoint space manager with --space. F46dw has only 583.92 MiB free for 1185.85 MiB staged apps. 13 host checks passed. Test a larger Data before any further LS experiments.",

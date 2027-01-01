@@ -2419,6 +2419,33 @@ static void finishSample()
 #endif
 static uint64_t finalHeader;
 static unsigned watchdogBusy;
+#if defined(ROTHKO_RESIDENT)
+// Boot admission is one-way. Keep the timer and hardware recovery path
+// unchanged until the last census proves both UI services are still alive.
+enum ResidentEvidence : unsigned {
+    windowStarted = 1, dataMounted = 2, framePresented = 4, touchBound = 8,
+    springBoardLive = 16, backboardLive = 32, startupError = 64,
+    readyMask = windowStarted | dataMounted | framePresented | touchBound | springBoardLive | backboardLive
+};
+static unsigned residentMode, residentEvidence;
+static uint64_t lastLaunchdReload;
+static bool residentActive()
+{
+    return __atomic_load_n(&residentMode, __ATOMIC_ACQUIRE) != 0;
+}
+
+static bool enterResident()
+{
+    if (__atomic_exchange_n(&watchdogBusy, 1u, __ATOMIC_ACQUIRE)) return false;
+    const uint64_t now = rothkoTraceUsec();
+    const bool ok = armedTries == 5 && observedTries == 5 && timedPilot() &&
+        __atomic_load_n(&residentEvidence, __ATOMIC_ACQUIRE) == readyMask &&
+        lastLaunchdReload && now - lastLaunchdReload <= 20000000ULL;
+    if (ok) __atomic_store_n(&residentMode, 1u, __ATOMIC_RELEASE);
+    __atomic_store_n(&watchdogBusy, 0u, __ATOMIC_RELEASE);
+    return ok;
+}
+#endif
 static void serviceCacheWatchdog(unsigned part)
 {
 #if defined(ROTHKO_FAST_RESET)
@@ -2485,15 +2512,25 @@ static void rothkoEventProgress(unsigned call, unsigned sysRequests = 0)
     const unsigned cap = 3;
 #endif
     const bool progress = !sysRequests || (cap > 3 && now - finalHeader <= 60000000ULL);
-    if (progress && cacheWdt && finalHeader && now - finalHeader <= (cap * 10000000ULL + 15000000ULL) && reloads < cap &&
-        now - (last ? last : finalHeader) >= 10000000) {
+    bool eligible = progress && now - finalHeader <= (cap * 10000000ULL + 15000000ULL) && reloads < cap;
+#if defined(ROTHKO_RESIDENT)
+    const bool resident = residentActive();
+    if (resident) eligible = !sysRequests && call && armedTries == 5 && timedPilot();
+#endif
+    if (eligible && cacheWdt && finalHeader && now - (last ? last : finalHeader) >= 10000000) {
         const uint32_t mode = cacheWdt[0], length = cacheWdt[1];
         if ((mode & 1) && mode != 0xffffffffU && (length & 0xffe0) && length != 0xffffffffU) {
             cacheWdt[2] = 0x1971;
             __asm__ volatile("dsb sy" ::: "memory");
             last = now;
-            rothkoTrace35("ACTIVE", ++reloads, call, now);
-            if (sysRequests) rothkoTrace35("IOFEED", reloads, sysRequests, now);
+#if defined(ROTHKO_RESIDENT)
+            if (!sysRequests && call) lastLaunchdReload = now;
+            if (!resident)
+#endif
+            {
+                rothkoTrace35("ACTIVE", ++reloads, call, now);
+                if (sysRequests) rothkoTrace35("IOFEED", reloads, sysRequests, now);
+            }
         }
     }
     __atomic_store_n(&watchdogBusy, 0u, __ATOMIC_RELEASE);
