@@ -149,9 +149,22 @@ public:
         err = "Rothko render submission is not connected";
         return false;
     }
-    bool import_host_bo(void *, uint64_t, bool, NmGpuAllocation &out) override {
+    // The caller owns the backing pages through free_bo(). Do an initial
+    // full clean before exposing the GPU VA. Later edits still require sync.
+    bool import_host_bo(void *ptr, uint64_t bytes, bool read_only, NmGpuAllocation &out) override {
+        std::lock_guard<std::mutex> guard(mutex_);
         out = {};
-        return false;
+        if (!ready_ || failed_ || !(tr_.device_info().flags & ROTHKO_MALI_DEV_FLAG_HOST_IMPORT) ||
+            bytes > tr_.device_info().max_bo_bytes || bytes > UINTPTR_MAX - reinterpret_cast<uintptr_t>(ptr))
+            return false;
+        Bo bo{};
+        if (!tr_.import_bo(ptr, bytes, read_only, bo)) return false;
+        if (!tr_.bo_cpu_sync(bo.handle, 0, bo.bytes, ROTHKO_MALI_SYNC_TO_DEVICE)) {
+            tr_.free_bo(bo.handle);
+            return false;
+        }
+        out = {bo.handle, bo.gpu_va, bo.cpu_ptr, bo.bytes, false, false, true};
+        return true;
     }
     bool sync_written_aliases(const uint64_t *, uint32_t count) override { return !count; }
     bool sync_dirty_aliases(const uint64_t *, uint32_t count) override { return !count; }

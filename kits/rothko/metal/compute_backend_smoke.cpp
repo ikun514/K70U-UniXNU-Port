@@ -5,7 +5,11 @@
 
 using namespace nm::mali::rt;
 
-int main() {
+int main(int argc, char **argv) {
+    const bool imported = argc == 2 && std::strcmp(argv[1], "--import") == 0;
+    if (argc != 1 && !imported) return 64;
+    // Whole private page with process lifetime, including on failed waits.
+    alignas(4096) static uint8_t host_page[4096];
     rothko::mali::RothkoIoKitTransport io;
     const char *why = nullptr;
     if (!io.open_service(0, &why)) {
@@ -16,7 +20,11 @@ int main() {
     if (!backend.open()) return 2;
     INmMaliBackend &be = backend;
     NmGpuAllocation shader{}, data{};
-    if (!be.alloc_bo(4096, 64, true, shader) || !be.alloc_bo(4096, 64, false, data)) return 3;
+    if (!be.alloc_bo(4096, 64, true, shader)) return 3;
+    if (imported) {
+        if (!be.import_host_bo(host_page, sizeof(host_page), false, data) ||
+            !data.host_imported || data.cpu_ptr != host_page) return 9;
+    } else if (!be.alloc_bo(4096, 64, false, data)) return 3;
     std::memset(shader.cpu_ptr, 0, 4096);
     std::memset(data.cpu_ptr, 0, 4096);
     constexpr uint64_t marker = 0x4b37305543534631ULL;
@@ -40,6 +48,7 @@ int main() {
     if (result[0] != marker || result[1] != 1) return 8;
     be.free_bo(data);
     be.free_bo(shader);
-    std::puts("PASS RothkoComputeBackend offscreen marker and sync");
+    std::puts(imported ? "PASS RothkoComputeBackend imported marker and sync" :
+                         "PASS RothkoComputeBackend offscreen marker and sync");
     return 0;
 }

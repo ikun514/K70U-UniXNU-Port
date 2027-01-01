@@ -11,11 +11,14 @@ using namespace rothko::mali;
 struct Worker final : ITransport {
     RothkoMaliClient &kmd;
     LoopbackTransport loop;
+    bool reject_sync = false;
     uint32_t fault = 0;
     uint32_t packets = 0;
     uint64_t offsets[2]{};
     explicit Worker(RothkoMaliClient &c, RothkoMaliAllocOps &a) : kmd(c), loop(&c, &a) {}
     TransportResult call(uint32_t method, const void *in, size_t len, void *out, size_t cap) override {
+        if (reject_sync && method == ROTHKO_MALI_METHOD_BO_CPU_SYNC)
+            return {ROTHKO_MALI_ERR_NOMEM, 0};
         auto r = loop.call(method, in, len, out, cap);
         if (r.rc == ROTHKO_MALI_OK && method == ROTHKO_MALI_METHOD_GROUP_SUBMIT) {
             auto &s = *static_cast<const RothkoMaliAbiGroupSubmit *>(in);
@@ -48,7 +51,7 @@ int main() {
     RothkoLpaeTableMeta meta[64];
     RothkoMaliClient kmd{};
     assert(rothko_mali_init(&kmd, &hops, &lops, meta, 64U, ROTHKO_MALI_DEV_FLAG_HW_LIVE |
-                            ROTHKO_MALI_DEV_FLAG_MCU_READY) == ROTHKO_MALI_OK);
+                            ROTHKO_MALI_DEV_FLAG_MCU_READY | ROTHKO_MALI_DEV_FLAG_HOST_IMPORT) == ROTHKO_MALI_OK);
     RothkoMaliAllocOps aops{ &hw, hw_alloc, hw_import };
     Worker worker(kmd, aops);
     {
@@ -88,7 +91,30 @@ int main() {
         assert(hw.sync_to == 3 && hw.sync_from == 1);
         assert(!be.scanout_write_begin(1, nullptr, 0));
         NmGpuAllocation imp{};
-        assert(!be.import_host_bo(data.cpu_ptr, data.size_bytes, false, imp));
+        alignas(4096) static uint8_t plane[8192];
+        assert(!be.import_host_bo(plane + 1, 4096, false, imp));
+        assert(!be.import_host_bo(plane, sizeof(plane) - 1, false, imp));
+        assert(!be.import_host_bo(plane, UINT64_MAX, false, imp));
+        const auto releases = hw.releases;
+        worker.reject_sync = true;
+        assert(!be.import_host_bo(plane, sizeof(plane), false, imp));
+        assert(!imp.handle && hw.releases == releases + 1);
+        worker.reject_sync = false;
+        for (bool ro : {true, false}) {
+            assert(be.import_host_bo(plane, sizeof(plane), ro, imp));
+            assert(imp.host_imported && imp.cpu_ptr == plane && imp.size_bytes == sizeof(plane));
+            unsigned mapped = 0;
+            for (const auto &v : kmd.vmas) {
+                if (!v.in_use || v.bo_handle != imp.handle) continue;
+                assert((v.flags & ROTHKO_MALI_VM_FLAG_READ) && !(v.flags & ROTHKO_MALI_VM_FLAG_EXEC));
+                assert(bool(v.flags & ROTHKO_MALI_VM_FLAG_WRITE) == !ro);
+                ++mapped;
+            }
+            assert(mapped == 1 && be.sync_cpu_to_gpu(imp, 64, 64));
+            if (!ro) assert(be.sync_gpu_to_cpu(imp, 0, sizeof(plane)));
+            be.free_bo(imp);
+        }
+        assert(hw.sync_to == 7 && hw.sync_from == 2 && hw.releases == releases + 3);
         b.cs_gpu_va = a.gpu_va_base + 384;
         assert(!be.submit_batch(a, b, err));
         b.cs_gpu_va = a.gpu_va_base;
