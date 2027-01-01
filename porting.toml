@@ -230,6 +230,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Add check_scanout_copy --maps for F46dy. Require all 48 ordered commits, cold first map, valid pulse and extent plus per-stage timings. Three host test cases passed and F46du replay remained unchanged. Await mapping evidence.",
   "Measure IOSurface mapping lifetime in the gated N12 consumer. Frames 13 through 36 hold up to three read-only mapping references while calling IOKit map on every swap. Measure map, copy and release separately. Host panel geometry, pulse, mapping ownership and differential copy tests passed. Pending device comparison.",
   "Check USB uptime and complete startup snapshots for at least 90 s past the final 180 s UI census. Reject incomplete cycles, fallback, time regressions and stale short samples. 78 entry tests passed, F46da short log rejected. This does not measure UI responsiveness.",
   "Read 52 distinct application identifiers and all 245450736 executable bytes from the pinned 24B156 OS. Extend --staged-apps to require the full set for 4096 MiB and split APFS extents above 16 MiB per ADB read. All 16 verifier tests passed. Bundle placement alone does not prove SpringBoard registration.",
@@ -1340,6 +1341,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Add check_scanout_copy --maps for F46dy. Require all 48 ordered commits, cold first map, valid pulse and extent plus per-stage timings. Three host test cases passed and F46du replay remained unchanged. Await mapping evidence.",
   "Measure IOSurface mapping lifetime in the gated N12 consumer. Frames 13 through 36 hold up to three read-only mapping references while calling IOKit map on every swap. Measure map, copy and release separately. Host panel geometry, pulse, mapping ownership and differential copy tests passed. Pending device comparison.",
   "Opt-in --resident transitions on the first healthy B trial at 180 s with recent launchd progress, Data, touch, nonblack presentation and final UI census. Keep ECM and the watchdog alive only on qualifying events. Simulated 24h replay, failed touch admission and PID 1 exit passed. Physical uptime unverified.",
   "The F46dw synthetic DeviceGray control distinguishes a monochrome source from an alpha mask and requires an 89x89 converted result. Independent exit 4 remains a failure in normal verification. 75 entry tests passed.",
@@ -2112,6 +2114,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Add check_scanout_copy --maps for F46dy. Require all 48 ordered commits, cold first map, valid pulse and extent plus per-stage timings. Three host test cases passed and F46du replay remained unchanged. Await mapping evidence.",
   "Measure IOSurface mapping lifetime in the gated N12 consumer. Frames 13 through 36 hold up to three read-only mapping references while calling IOKit map on every swap. Measure map, copy and release separately. Host panel geometry, pulse, mapping ownership and differential copy tests passed. Pending device comparison.",
   "Check USB uptime and complete startup snapshots for at least 90 s past the final 180 s UI census. Reject incomplete cycles, fallback, time regressions and stale short samples. 78 entry tests passed, F46da short log rejected. This does not measure UI responsiveness.",
   "Read 52 distinct application identifiers and all 245450736 executable bytes from the pinned 24B156 OS. Extend --staged-apps to require the full set for 4096 MiB and split APFS extents above 16 MiB per ADB read. All 16 verifier tests passed. Bundle placement alone does not prove SpringBoard registration.",
@@ -2525,6 +2528,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Add check_scanout_copy --maps for F46dy. Require all 48 ordered commits, cold first map, valid pulse and extent plus per-stage timings. Three host test cases passed and F46du replay remained unchanged. Await mapping evidence.",
   "Measure IOSurface mapping lifetime in the gated N12 consumer. Frames 13 through 36 hold up to three read-only mapping references while calling IOKit map on every swap. Measure map, copy and release separately. Host panel geometry, pulse, mapping ownership and differential copy tests passed. Pending device comparison.",
   "Check USB uptime and complete startup snapshots for at least 90 s past the final 180 s UI census. Reject incomplete cycles, fallback, time regressions and stale short samples. 78 entry tests passed, F46da short log rejected. This does not measure UI responsiveness.",
   "Read 52 distinct application identifiers and all 245450736 executable bytes from the pinned 24B156 OS. Extend --staged-apps to require the full set for 4096 MiB and split APFS extents above 16 MiB per ADB read. All 16 verifier tests passed. Bundle placement alone does not prove SpringBoard registration.",

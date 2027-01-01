@@ -2,7 +2,7 @@
 import unittest
 import zlib
 
-from check_scanout_copy import compare, report
+from check_scanout_copy import compare, report, measure_maps, map_report
 
 
 def fixture():
@@ -21,6 +21,27 @@ def sealed(events):
 
 
 class CopyTest(unittest.TestCase):
+    def test_mapping(self):
+        rows = []
+        for seq in range(1, 49):
+            mode = 0 if not 13 <= seq <= 36 else (1 if seq <= 15 else 2)
+            rows.extend([("MDIRTY", 0, seq, 64 if seq > 1 else 13234560, 350 if mode == 2 else 1200),
+                         ("MCOMMIT", (0xfffff010 + seq*3000) & 0xffffffff, seq, 45, 3),
+                         ("MMAPIO", 0, seq, mode, (100 << 32) | 20)])
+        lines = list(map_report(measure_maps(sealed(rows))))
+        self.assertIn("keep n=24", lines[1])
+        self.assertIn("reused n=21 map_us=100 copy_us=350 release_us=20 sum_us=470", lines[3])
+        for i, pos, value in [(2, 3, 1), (38, 3, 2), (41, 3, 0), (43, 4, 1),
+                              (42, 4, 3001), (80, 2, 28), (98, 4, 1 << 63)]:
+            bad = list(rows)
+            event = list(bad[i])
+            event[pos] = value
+            bad[i] = tuple(event)
+            with self.assertRaises(ValueError):
+                measure_maps(sealed(bad))
+        with self.assertRaises(ValueError):
+            measure_maps(sealed(rows[:-1]))
+
     def test_blocks(self):
         rows = list(fixture())
         result = report(compare(sealed(rows+[("MCOMMIT", 222, 128, 40, 3)])))
