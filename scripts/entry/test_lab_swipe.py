@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+import unittest
+
+from check_lab_swipe import audit
+from test_metal_live import sample
+
+
+def acm():
+    lines = ["1.5 K70U WINDOW 0000000000 0000000000 0000088000"]
+    for step, start in enumerate((288000, 328000, 368000), 1):
+        for code, t in enumerate((start, start + 280), 1):
+            lines.append(f"12.345 K70U SWIPE {step:010} {code:010} {t:010}")
+    return lines
+
+
+def live(*, stale_jobs=False, stale_frames=False):
+    lines = []
+    for i, t in enumerate((287000, 291000, 327000, 331000, 367000, 371000)):
+        rows = sample(t, 1 + (0 if stale_jobs else i), 1 + (0 if stale_frames else i))
+        rows[0] += " reports=0"
+        lines.extend(rows)
+    return lines
+
+
+class TestLabSwipe(unittest.TestCase):
+    def test_progress(self):
+        results = audit(acm(), live())
+        self.assertEqual(len(results), 3)
+        self.assertIn("duration_ms=280", results[0])
+        self.assertIn("frames=1 successful=1", results[2])
+
+    def test_bad_events(self):
+        e = acm()
+        for lines in (e[1:], e[:-1], e + e, e[:2] + e[3:4] + e[2:3] + e[4:],
+                      e[:-1]+[e[-1].replace("0000000002", "0000000004")],
+                      e[:-1]+[e[-1][:-1]], [e[0].replace("88000", "48000")] + e[1:],
+                      e[:-1]+[e[-1].replace("368280", "368005")]):
+            with self.subTest(lines=lines), self.assertRaises(ValueError):
+                audit(lines, live())
+
+    def test_no_qualifying_samples(self):
+        for lines in (live(stale_jobs=True), live(stale_frames=True), live()[:-6],
+                      [r.replace("reports=0", "reports=1") for r in live()],
+                      [r.replace("failed=0", "failed=1") for r in live()],
+                      [r.replace("28700", "28800") for r in live()]):
+            with self.subTest(lines=lines), self.assertRaises(ValueError):
+                audit(acm(), lines)
+
+
+if __name__ == "__main__":
+    unittest.main()
