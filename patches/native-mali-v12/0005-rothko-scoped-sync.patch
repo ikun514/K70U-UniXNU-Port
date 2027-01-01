@@ -1,0 +1,97 @@
+diff --git a/runtime/src/nm_mali_cmdbuf.cpp b/runtime/src/nm_mali_cmdbuf.cpp
+--- a/runtime/src/nm_mali_cmdbuf.cpp
++++ b/runtime/src/nm_mali_cmdbuf.cpp
+@@ -741,6 +741,8 @@
+                             static_cast<size_t>(dirty_len));
+             }
+-            (void)be.sync_cpu_to_gpu(arena_bo, dirty_off, dirty_len);
+-        }
++            if (!be.sync_cpu_to_gpu(arena_bo, dirty_off, dirty_len) && kRequireAliasSync)
++                return false;
++        }
++        return true;
+     };
+ 
+@@ -2580,5 +2582,8 @@
+                 return;
+             }
+-            flush_arena_to_gpu();
++            if (!flush_arena_to_gpu()) {
++                finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "CSF arena sync failed");
++                return;
++            }
+             const bool try_async_scanout = !is_pre_scanout_seg && can_defer_scanout_begin &&
+                                            !scanout_aliases.empty() && !scanout_and_sched_started &&
+@@ -2744,5 +2749,8 @@
+                 for (const auto &e : seg_import_bos) {
+                     if (e.buf && e.buf->length() > 0u) {
+-                        (void)e.buf->sync_cpu_to_gpu(0u, e.buf->length());
++                        if (!e.buf->sync_cpu_to_gpu(0u, e.buf->length()) && kRequireAliasSync) {
++                            finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "scoped import upload failed");
++                            return;
++                        }
+                     }
+                 }
+@@ -3015,5 +3023,8 @@
+                     for (const auto &e : seg_import_bos) {
+                         if (e.may_write && e.buf && e.buf->length() > 0u) {
+-                            (void)e.buf->sync_gpu_to_cpu(0u, e.buf->length());
++                            if (!e.buf->sync_gpu_to_cpu(0u, e.buf->length()) && kRequireAliasSync) {
++                                finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "scoped import readback failed");
++                                return;
++                            }
+                         }
+                     }
+@@ -3127,5 +3138,8 @@
+                     return false;
+                 }
+-                flush_arena_to_gpu();
++                if (!flush_arena_to_gpu()) {
++                    run_err = "CSF arena sync failed";
++                    return false;
++                }
+                 if (!be.submit_compute(arena, rout, run_err)) return false;
+                 dev_->note_rotated_gpu_blit();
+@@ -3186,5 +3200,8 @@
+                     return;
+                 }
+-                flush_arena_to_gpu();
++                if (!flush_arena_to_gpu()) {
++                    finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "CSF arena sync failed");
++                    return;
++                }
+                 if (!be.submit_compute(arena, cs_out, run_err)) {
+                     finish_cb_after_pre_drain(NmCommandBufferStatus::Error, run_err);
+@@ -3304,5 +3321,8 @@
+                         return false;
+                     }
+-                    flush_arena_to_gpu();
++                    if (!flush_arena_to_gpu()) {
++                        run_err = "CSF arena sync failed";
++                        return false;
++                    }
+                     if (!be.submit_compute(arena, yf_out, run_err)) {
+                         return false;
+@@ -3342,5 +3362,8 @@
+                     return;
+                 }
+-                flush_arena_to_gpu();
++                if (!flush_arena_to_gpu()) {
++                    finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "CSF arena sync failed");
++                    return;
++                }
+                 if (!be.submit_render(arena, rp_out, run_err)) {
+                     finish_cb_after_pre_drain(NmCommandBufferStatus::Error, run_err);
+diff --git a/runtime/src/nm_mali_device.cpp b/runtime/src/nm_mali_device.cpp
+--- a/runtime/src/nm_mali_device.cpp
++++ b/runtime/src/nm_mali_device.cpp
+@@ -311,5 +311,8 @@
+                 for (const auto &b : item.scoped_import_out_bufs) {
+                     if (b && b->is_host_imported() && !b->is_staged_read_only() && b->length() > 0u) {
+-                        (void)b->sync_gpu_to_cpu(0u, b->length());
++                        if (!b->sync_gpu_to_cpu(0u, b->length()) && kRequireAliasSync) {
++                            ok = false;
++                            wait_err = "scoped import readback failed";
++                        }
+                     }
+                 }

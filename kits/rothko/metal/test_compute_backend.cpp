@@ -149,6 +149,14 @@ int main() {
         assert(be.import_host_bo(plane, sizeof(plane), false, full));
         assert(be.sync_written_aliases(aliases, 1) && hw.sync_from == 4);
         assert(worker.last_sync.handle == full.handle && worker.last_sync.size == sizeof(plane));
+        const uint32_t scoped = INmMaliBackend::kBatchFlagScopedImportSync;
+        assert(!be.submit_batch_flags(a, b, scoped | INmMaliBackend::kBatchFlagChainContinuation, err));
+        assert(!be.submit_batch_flags(a, b, scoped | 0x80000000u, err));
+        assert(be.sync_cpu_to_gpu(full, 0, full.size_bytes));
+        assert(be.submit_batch_flags_on(0, a, b, scoped, err));
+        assert(be.sync_gpu_to_cpu(full, 0, full.size_bytes));
+        assert(be.submit_batch_flags_on(1, a, b, scoped | INmMaliBackend::kBatchFlagGpuPrivate, err));
+        assert(worker.packets == 4);
         be.free_bo(full);
         assert(be.sync_written_aliases(aliases, 1) && worker.last_sync.handle == small.handle);
         be.free_bo(small);
@@ -176,13 +184,39 @@ int main() {
         b.cs_gpu_va = a.gpu_va_base;
         a.used = a.capacity;
         b.cs_bytes = 4104;
-        assert(!be.submit_batch(a, b, err) && worker.packets == 2);
+        assert(!be.submit_batch(a, b, err) && worker.packets == 4);
         be.free_bo(scratch);
         worker.fault = ROTHKO_MALI_GROUP_STATE_FATAL_FAULT;
         assert(!be.submit_compute(a, cs, err));
-        assert(!be.submit_compute(a, cs, err) && worker.packets == 3);
+        assert(!be.submit_compute(a, cs, err) && worker.packets == 5);
     }
     worker.fault = 0;
+    for (bool upload : {true, false}) {
+        Worker io(kmd, aops);
+        RothkoComputeBackend be(io, mapper);
+        assert(be.open());
+        alignas(4096) static uint8_t host[4096];
+        NmGpuAllocation imp{}, buf{};
+        assert(be.import_host_bo(host, sizeof(host), false, imp));
+        assert(be.alloc_bo(4096, 64, false, buf));
+        NmMaliGpuArena a{buf.cpu_ptr, buf.gpu_va, buf.size_bytes, 168, 0, 168};
+        NmMaliCsfBatchOut batch{};
+        batch.cs_gpu_va = buf.gpu_va;
+        batch.cs_bytes = 168;
+        batch.compute_op_count = 1;
+        const auto flag = INmMaliBackend::kBatchFlagScopedImportSync;
+        std::string error;
+        io.reject_sync = upload;
+        assert(be.sync_cpu_to_gpu(imp, 0, imp.size_bytes) == !upload);
+        if (!upload) {
+            assert(be.submit_batch_flags(a, batch, flag, error));
+            io.reject_sync = true;
+            assert(!be.sync_gpu_to_cpu(imp, 0, imp.size_bytes));
+        }
+        io.reject_sync = false;
+        assert(!be.submit_batch_flags_on(io.packets, a, batch, flag, error));
+        assert(io.packets == (upload ? 0u : 1u));
+    }
     {
         RothkoComputeBackend retry(worker, mapper);
         assert(retry.open());

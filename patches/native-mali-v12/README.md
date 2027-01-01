@@ -49,3 +49,23 @@ Git index. The affected runtime objects compiled for x86_64 Linux and arm64
 iOS with Zig 0.14.1 and Darwin headers. Isolated callback branches passed
 success and failure replay under v12 and v13. The full Mesa simulator test,
 arm64e bundle link and device execution of this patch remain unverified.
+
+### Command arena and scoped buffer synchronization
+
+Apply 0005 after 0004. NativeMaliMetal enables scoped import synchronization
+by default. Eligible compute batches can set bit 10 even when the import
+list is empty. Rothko accepts that flag alongside the GPU-private hint and
+rejects chain continuation. No additional KMD flags or selectors are needed.
+
+For the v12 24B156 build, stop before submitting a command arena whose
+dirty range failed to flush. A scoped import upload failure also stops
+submission. A failed scoped readback marks the command buffer in error
+on synchronous completion or asynchronous retirement. This patch covers
+the arena and the scoped buffer list. Staged, indirect and shadow resource
+paths still need separate checks.
+
+All five patches applied in order to 7445c697. The two affected C++20
+runtime objects compiled with Zig 0.14.1 for aarch64-ios and x86_64-linux-gnu.
+The backend loopback separately checks both flag combinations, rejection
+of unknown flags and chains, and failure in each sync direction. It cannot
+establish execution of the patched command buffer on the phone.

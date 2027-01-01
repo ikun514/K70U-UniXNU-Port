@@ -168,7 +168,9 @@ public:
     bool submit_batch_flags_on(uint32_t q, const NmMaliGpuArena &a, const NmMaliCsfBatchOut &b,
                                uint32_t flags, std::string &err) override {
         if (b.render_pass_count || b.total_draw_count || !b.compute_op_count ||
-            (flags & ~kBatchFlagGpuPrivate)) {
+            // Scoped sync is performed by the patched runtime before submission
+            // and after the synchronous wait. It is not a KMD packet flag.
+            (flags & ~(kBatchFlagGpuPrivate | kBatchFlagScopedImportSync))) {
             err = "Rothko requires an independent offscreen compute batch";
             return false;
         }

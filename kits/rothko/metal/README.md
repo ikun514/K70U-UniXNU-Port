@@ -485,6 +485,12 @@ client predates them and uses explicit handles. Apply [patch 0004](../../../patc
 to propagate alias callback errors to the v12 command buffer. Scanout
 ownership is unsupported.
 
+Apply [patch 0005](../../../patches/native-mali-v12/0005-rothko-scoped-sync.patch)
+before using scoped imports. The runtime performs cache maintenance for
+the selected imported buffers. The backend accepts the scoped flag on
+independent compute batches. It still waits for completion and does not
+forward the flag to the kernel.
+
 ### Reproduce the G720 blend shaders
 
 The two embedded streams use 32 registers and preload mask 0x3000000000000000.
@@ -509,7 +515,7 @@ The binaries and compiler executables live in a temporary directory.
 
 ### Runtime device lifetime
 
-Include RothkoComputeDevice.hpp after applying the four v12 patches.
+Include RothkoComputeDevice.hpp after applying the five v12 patches.
 A standalone client can call open_rothko_backend(error). When linking
 the v12 runtime, open_rothko_compute_device(cache_dir, error) constructs
 NmMaliDevice with an owned connection to RothkoMaliCsfService. An empty
