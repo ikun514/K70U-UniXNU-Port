@@ -10,22 +10,34 @@ PASSES = ((1, FULL), (4, FULL), (4, FULL), (1, FULL),
           (4, "0,71,1220,128"), (4, "1098,2587,122,125"))
 
 
+CACHE_ORDER = ("nc", "wb", "wb", "nc", "wb", "wb")
+
+
+def profile(backing):
+    for i, (inc, rect) in enumerate(PASSES):
+        if backing == "cache":
+            yield 4, rect, CACHE_ORDER[i]
+        else:
+            yield inc, rect, backing
+
+
 def verify(raw, text, backing):
-    times = check_session(raw, (0, 0) + (1,)*6, (2, 9, 2))
+    times = check_session(raw, (0, 0) + (1,)*6, (0, 0, 0) if backing == "cache" else (2, 9, 2))
     stages = list(latency(raw, times, entry=True, count=8))
-    surface_io(raw)
+    io = surface_io(raw)
+    require(backing != "cache" or not io, "unexpected IOSurface activity")
     rows = [line.strip() for line in text.splitlines() if line.strip().startswith(
         ("BEGIN ", "INFO ", "PASS ", "FAIL", "SURFACE ", "REGION ", "MALI_RC="))]
-    require(len(rows) >= 19 and rows[-1] == "MALI_RC=0", "incomplete region session")
+    require(len(rows) >= 17 and rows[-1] == "MALI_RC=0", "incomplete region session")
     prefix = rows[:-13]
     require(not any(r.startswith("REGION ") for r in prefix), "extra region")
     waits = []
-    for index, (inc, rect) in enumerate(PASSES):
+    for index, (inc, rect, mode) in enumerate(profile(backing)):
         fence = index + 3
         start = len(prefix) + 2*index
         require(rows[start] == f"REGION fence={fence} inc={inc} rect={rect}",
                 f"wrong region or increment at fence {fence}")
-        wait = client("\n".join(prefix + [rows[start+1], rows[-1]]), backing)
+        wait = client("\n".join(prefix + [rows[start+1], rows[-1]]), mode)
         require(wait >= sum(stages[fence-1]), f"short wait at fence {fence}")
         waits.append(wait)
     return times, stages, waits
@@ -35,13 +47,13 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("pmsg", type=Path)
     p.add_argument("log", type=Path)
-    p.add_argument("--backing", choices=("mmap", "iosurface"), required=True)
+    p.add_argument("--backing", choices=("mmap", "iosurface", "cache"), required=True)
     args = p.parse_args()
     try:
         times, stages, waits = verify(args.pmsg.read_bytes(), read_client_log(args.log), args.backing)
     except (ValueError, OSError) as exc:
         p.error(str(exc))
-    for fence, (inc, rect) in enumerate(PASSES, 3):
-        print(f"fence={fence} inc={inc} rect={rect} execute_us={times[fence-1]} "
+    for fence, (inc, rect, mode) in enumerate(profile(args.backing), 3):
+        print(f"fence={fence} backing={mode} inc={inc} rect={rect} execute_us={times[fence-1]} "
               f"kernel_us={sum(stages[fence-1])} wait_us={waits[fence-3]}")
     print("PASS two markers and six full-plane checks")

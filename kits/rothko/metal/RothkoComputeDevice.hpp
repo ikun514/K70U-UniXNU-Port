@@ -8,7 +8,7 @@ namespace nm::mali::rt {
 // Queues, cached imports and retirement workers can retain the backend
 // beyond the caller's scope. Keep both transport roles alive until all BOs
 // have been unmapped and the group and heap have been destroyed.
-inline std::shared_ptr<INmMaliBackend> make_rothko_backend(
+inline std::shared_ptr<RothkoComputeBackend> make_rothko_backend(
     std::shared_ptr<rothko::mali::ITransport> io,
     std::shared_ptr<rothko::mali::IMemoryMapper> mapper,
     std::string &error) {
@@ -30,13 +30,13 @@ inline std::shared_ptr<INmMaliBackend> make_rothko_backend(
         if (error.empty()) error = "incompatible G720 capabilities or queue setup failed";
         return {};
     }
-    return std::shared_ptr<INmMaliBackend>(owner, &owner->backend);
+    return std::shared_ptr<RothkoComputeBackend>(owner, &owner->backend);
 }
 
 #if defined(__APPLE__)
 // Discover only the dedicated compute service. Never pass an unrelated
 // accelerator port to the Rothko selector table.
-inline std::shared_ptr<INmMaliBackend> open_rothko_backend(std::string &error) {
+inline std::shared_ptr<RothkoComputeBackend> open_rothko_backend(std::string &error) {
     auto io = std::make_shared<rothko::mali::RothkoIoKitTransport>();
     const char *reason = nullptr;
     if (!io->open_service(0, &reason)) {

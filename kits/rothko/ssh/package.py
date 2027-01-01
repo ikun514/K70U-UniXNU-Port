@@ -88,7 +88,7 @@ def sign_cache(data):
 
 def verify(data, detached=None, *, compute=False):
     if compute:
-        check(detached is None and sha256(data).hexdigest() == COMPUTE_SHA256, "expected pinned compute executable")
+        check(detached is None and sha256(data).hexdigest() in COMPUTE_DIGESTS, "expected pinned compute executable")
     if detached is None:
         magic, cpu, subtype, kind, count, span, flags = struct.unpack_from("<7I", data)
         check((magic, cpu, subtype, kind) == (0xfeedfacf, 0x100000c, 0x80000002 if compute else 0, 2) and flags & 0x200000,
@@ -166,10 +166,15 @@ MALI_SMOKE_SHA256 = "8752c51a1ff1574312c42438617660e5b7924645fd1e5b43c2647a45f71
 COMPUTE_SHA256 = "0db3330125fc4f8489d26495e23b0d145c0d09b95390744bbe5a2975cbb17512"
 
 
+# Same signed owner probe with the explicit NC/WB data-plane comparison.
+COMPUTE_CACHE_SHA256 = "d404b1598acde215a57d339a110fad9d9d97ae73bdc5114dc353352887a1bb1b"
+COMPUTE_DIGESTS = (COMPUTE_SHA256, COMPUTE_CACHE_SHA256)
+
+
 def verify_mali(binary):
     digest = sha256(binary).hexdigest()
-    check(digest in (MALI_SMOKE_SHA256, COMPUTE_SHA256), "unexpected Mali client")
-    return verify(binary, compute=digest == COMPUTE_SHA256)
+    check(digest in (MALI_SMOKE_SHA256, *COMPUTE_DIGESTS), "unexpected Mali client")
+    return verify(binary, compute=digest in COMPUTE_DIGESTS)
 
 
 def add_over(blob, binary):

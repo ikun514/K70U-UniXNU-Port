@@ -17,16 +17,19 @@ def client(text, backing):
         "PASS RothkoComputeBackend offscreen marker and sync",
         "PASS RothkoComputeBackend imported marker and sync",
     ], "missing backend capabilities or marker results")
-    require(len(lines) >= 8 and lines[-1] == "MALI_RC=0", "missing client exit status")
+    require(len(lines) >= 6 and lines[-1] == "MALI_RC=0", "missing client exit status")
     surface = lines[4:-2]
-    if backing == "mmap":
+    if backing in ("nc", "wb"):
+        require(not surface, "driver allocations must not try IOSurface")
+        stride = 4928
+    elif backing == "mmap":
         require(surface[:2] == ["SURFACE keys=4 created=0", "SURFACE keys=6 created=0"]
                 and len(surface) == 3
                 and re.fullmatch(r"SURFACE max_width=\d+ backing=mmap", surface[-1]),
                 "missing mmap fallback")
         stride = 4928
     else:
-        require(backing == "iosurface" and surface[:-1] in (
+        require(backing == "iosurface" and surface and surface[:-1] in (
             ["SURFACE keys=4 created=1"],
             ["SURFACE keys=4 created=0", "SURFACE keys=6 created=1"]),
             "missing IOSurface allocation")

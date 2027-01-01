@@ -122,37 +122,59 @@ uint32_t foreground(unsigned x, unsigned y) {
     return premul_px(255-(x&255), (11*y+37)&255, (5*x+3*y)&255, (x+4*y)&255);
 }
 
-int linear(INmMaliBackend &be, Plane &dst, Plane &fg, bool regions) {
-    if (!dst.destination() || !fg.map()) return 20;
+int linear(RothkoComputeBackend &be, Plane &dst, Plane &fg, bool regions, bool cache) {
+    // Allocate distinct pages once per policy. Never alias a page across NC and WB.
+    NmGpuAllocation outputs[2]{}, inputs[2]{};
+    if (cache) {
+        if (!be.alloc_bo(plane_size,64,false,outputs[0]) || !be.alloc_bo(plane_size,64,false,inputs[0]) ||
+            !be.alloc_cached_data(plane_size,outputs[1]) || !be.alloc_cached_data(plane_size,inputs[1]))
+            return 32;
+    } else if (!dst.destination() || !fg.map()) return 20;
     std::vector<uint32_t> expected(width*height);
-    for (unsigned y = 0; y < height; ++y) {
-        auto *d = reinterpret_cast<uint32_t *>(dst.ptr + y*dst.stride);
-        auto *f = reinterpret_cast<uint32_t *>(fg.ptr + y*pitch);
-        for (unsigned x = 0; x < width; ++x) {
-            d[x] = background(x,y);
-            f[x] = foreground(x,y);
-            expected[y*width+x] = over_ref(d[x], f[x]);
+    auto initialize = [&](uint8_t *dest, uint8_t *front) {
+        for (unsigned y = 0; y < height; ++y) {
+            auto *d = reinterpret_cast<uint32_t *>(dest + y*dst.stride);
+            auto *f = reinterpret_cast<uint32_t *>(front + y*pitch);
+            for (unsigned x = 0; x < width; ++x) {
+                d[x] = background(x,y);
+                f[x] = foreground(x,y);
+                expected[y*width+x] = over_ref(d[x], f[x]);
+            }
+            std::memset(d+width, 0xa5, dst.stride-width*4);
         }
-        std::memset(d+width, 0xa5, dst.stride-width*4);
+    };
+    if (cache) {
+        for (unsigned i = 0; i < 2; ++i) {
+            initialize(outputs[i].cpu_ptr, inputs[i].cpu_ptr);
+            if (!be.sync_cpu_to_gpu(outputs[i],0,plane_size) ||
+                !be.sync_cpu_to_gpu(inputs[i],0,plane_size)) return 33;
+        }
+    } else {
+        initialize(dst.ptr,fg.ptr);
+        if (!dst.unlock()) return 21;
     }
-    if (!dst.unlock()) return 21;
-    NmGpuAllocation shader{}, data{}, out{}, in{};
+    NmGpuAllocation shader{}, data{};
     if (!be.alloc_bo(4096,64,true,shader) || !be.alloc_bo(4096,64,false,data)) return 22;
-    if (!be.import_host_bo(dst.ptr,dst.bytes,false,out)) return 23;
-    if (!be.import_host_bo(fg.ptr,fg.bytes,true,in)) return 24;
+    if (!cache && !be.import_host_bo(dst.ptr,dst.bytes,false,outputs[0])) return 23;
+    if (!cache && !be.import_host_bo(fg.ptr,fg.bytes,true,inputs[0])) return 24;
     constexpr RothkoBlendRect full{0,0,width,height};
     constexpr RothkoBlendRect rects[] = {full,full,full,full,{0,71,width,128},{1098,2587,122,125}};
     constexpr uint8_t increments[] = {1,4,4,1,4,4};
     const uint64_t output_alias = reinterpret_cast<uintptr_t>(dst.ptr);
     for (unsigned pass = 0; pass < (regions ? 6u : 1u); ++pass) {
         const auto r = rects[pass];
+        const bool wb = cache && pass != 0 && pass != 3;
+        const auto &out = outputs[wb], &in = inputs[wb];
+        uint8_t *dest = cache ? out.cpu_ptr : dst.ptr;
+        const uint8_t inc = cache ? 4 : increments[pass];
         if (pass && pass < 4) {
             if (!dst.lock()) return 28;
             for (unsigned y = 0; y < height; ++y) {
-                auto *d = reinterpret_cast<uint32_t *>(dst.ptr + y*dst.stride);
+                auto *d = reinterpret_cast<uint32_t *>(dest + y*dst.stride);
                 for (unsigned x = 0; x < width; ++x) d[x] = background(x,y);
             }
-            if (!dst.unlock() || !be.sync_dirty_aliases(&output_alias,1)) return 31;
+            if (!dst.unlock() || !(cache ? be.sync_cpu_to_gpu(out,0,plane_size)
+                                         : be.sync_dirty_aliases(&output_alias,1))) return 31;
         } else if (pass >= 4) {
             // Reuse the previous GPU frame in place. No CPU rewrite or upload.
             for (unsigned y = r.y; y < r.y+r.height; ++y)
@@ -166,7 +188,7 @@ int linear(INmMaliBackend &be, Plane &dst, Plane &fg, bool regions) {
         auto *words = reinterpret_cast<uint64_t *>(data.cpu_ptr+64);
         size_t n = rothko_compute_region(reinterpret_cast<uint64_t *>(shader.cpu_ptr), words,
             shader.gpu_va,out.gpu_va,in.gpu_va,data.gpu_va,dst.stride,pitch,dst.bytes,fg.bytes,
-            r,increments[pass]);
+            r,inc);
         if (n != 21 || !be.sync_cpu_to_gpu(shader,0,4096) || !be.sync_cpu_to_gpu(data,0,4096)) return 25;
         NmMaliGpuArena arena{data.cpu_ptr,data.gpu_va,data.size_bytes,64+n*8,0,0};
         NmMaliCsfBatchOut batch{};
@@ -180,30 +202,34 @@ int linear(INmMaliBackend &be, Plane &dst, Plane &fg, bool regions) {
             return 26;
         }
         uint64_t wait = now_us()-t0;
-        if (!be.sync_written_aliases(&output_alias,1) || !be.sync_gpu_to_cpu(data,0,64)) return 27;
+        if (!(cache ? be.sync_gpu_to_cpu(out,0,plane_size) : be.sync_written_aliases(&output_alias,1)) ||
+            !be.sync_gpu_to_cpu(data,0,64)) return 27;
         uint64_t sync;
         std::memcpy(&sync,data.cpu_ptr+8,sizeof(sync));
         if (!dst.lock()) return 28;
         unsigned bad = 0, padding = 0;
         for (unsigned y = 0; y < height; ++y) {
-            const auto *d = reinterpret_cast<const uint32_t *>(dst.ptr + y*dst.stride);
+            const auto *d = reinterpret_cast<const uint32_t *>(dest + y*dst.stride);
             for (unsigned x = 0; x < width; ++x)
                 bad += d[x] != expected[y*width+x];
             for (unsigned x = width*4; x < dst.stride; ++x)
-                padding += dst.ptr[y*dst.stride+x] != 0xa5;
+                padding += dest[y*dst.stride+x] != 0xa5;
         }
         if (!dst.unlock()) return 29;
         const bool ok = !bad && !padding && sync == 1;
         if (regions)
             std::printf("REGION fence=%u inc=%u rect=%u,%u,%u,%u\n",pass+3,
-                        unsigned(increments[pass]),r.x,r.y,r.width,r.height);
+                        unsigned(inc),r.x,r.y,r.width,r.height);
         std::printf("%s linear backing=%s bpr=%u pixels=%u bad=%u padding=%u corrupt=%u sync=%llu wait_us=%llu\n",
-            ok ? "PASS" : "FAIL",dst.surface ? "iosurface" : "mmap",dst.stride,width*height,
+            ok ? "PASS" : "FAIL",cache ? (wb ? "wb" : "nc") : (dst.surface ? "iosurface" : "mmap"),
+            dst.stride,width*height,
             bad,(dst.stride-width*4)*height,padding,(unsigned long long)sync,(unsigned long long)wait);
         if (!ok) return 30;
     }
-    be.free_bo(in);
-    be.free_bo(out);
+    for (unsigned i = 0; i < (cache ? 2u : 1u); ++i) {
+        be.free_bo(inputs[i]);
+        be.free_bo(outputs[i]);
+    }
     be.free_bo(data);
     be.free_bo(shader);
     return 0;
@@ -258,7 +284,8 @@ int main(int argc, char **argv) {
         return rothko_icon_context();
 #endif
     const bool imported = argc == 2 && std::strcmp(argv[1], "--import") == 0;
-    const bool regions = argc == 2 && std::strcmp(argv[1], "--regions") == 0;
+    const bool cache = argc == 2 && std::strcmp(argv[1], "--cache") == 0;
+    const bool regions = cache || (argc == 2 && std::strcmp(argv[1], "--regions") == 0);
     const bool full = regions || (argc == 2 && std::strcmp(argv[1], "--submit") == 0);
     if (argc != 1 && !imported && !full) return 64;
     std::setvbuf(stdout,nullptr,_IONBF,0);
@@ -276,7 +303,7 @@ int main(int argc, char **argv) {
                 hw.gpu_id,hw.core_count,hw.core_id_range,hw.cs_reg_count);
     int rc = marker_test(backend, imported);
     if (!rc && full) rc = marker_test(backend,true);
-    if (!rc && full) rc = linear(backend,dst,fg,regions);
+    if (!rc && full) rc = linear(backend,dst,fg,regions,cache);
     if (rc) std::fprintf(stderr,"FAIL backend rc=%d %s\n",rc,backend.last_alloc_error().c_str());
     return rc;
 }

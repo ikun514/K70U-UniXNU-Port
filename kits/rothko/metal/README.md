@@ -549,3 +549,16 @@ uses the standalone compute transport and has no display ownership.
 cc -std=c11 -UNDEBUG kits/rothko/metal/test_compute_region.c -o /tmp/region-test
 /tmp/region-test
 ~~~
+
+### Owned data cache comparison
+
+The signed arm64e probe with digest starting `d404b159` adds `--cache`.
+Use `python scripts/entry/check_compute_regions.py PMSG CLIENT_LOG --backing cache`.
+The first two markers stay on queue 0. Queue 1 uses two distinct pairs of
+driver allocations, one pair per policy. Fences 3–6 compare NC, WB, WB, NC
+with X increment 4. Fences 7 and 8 update rectangles on the result from
+fence 5 with no subsequent CPU upload to that pair. Both policies keep
+the same 4928-byte stride, explicit CPU cache maintenance, sync word,
+pixel checks and row guards. This path never requests an IOSurface.
+Compare the hardware execution interval separately from the client wait.
+The signed client used in F46ea and F46eb predates this mode.

@@ -20,6 +20,20 @@ def fixture():
 
 
 class RegionTests(unittest.TestCase):
+    def test_cache_pairs(self):
+        rows, log = fixture()
+        rows = [("MSYNCMAP", 0, 0, 0) if r[0] == "MSYNCMAP" else r for r in rows]
+        policies = iter(("nc", "wb", "wb", "nc", "wb", "wb"))
+        lines = [r.replace("inc=1", "inc=4") for r in log.splitlines() if not r.startswith("SURFACE ")]
+        log = "\n".join(r.replace("backing=mmap", "backing="+next(policies))
+                         if r.startswith("PASS linear") else r for r in lines)
+        self.assertEqual(verify(sealed(rows), log, "cache")[0], list(range(800, 808)))
+        for a, b in (("backing=nc", "backing=wb"), ("inc=4", "inc=1"), ("sync=1", "sync=0")):
+            with self.assertRaises(ValueError):
+                verify(sealed(rows), log.replace(a, b, 1), "cache")
+        with self.assertRaises(ValueError):
+            verify(sealed(rows+[("MSURFIO", 1, 3, 0)]), log, "cache")
+
     def test_passes(self):
         rows, log = fixture()
         raw = sealed(rows)
