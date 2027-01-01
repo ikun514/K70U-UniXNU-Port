@@ -3678,3 +3678,35 @@ USB 152 首次在本机观测到 ready=1、ua_count=1、ua1=29/02。
 [T10 ASC/ASCQ 定义](https://www.t10.org/lists/asc-num.htm)中该值对应
 SCSI 总线复位。TEST UNIT READY 先收到一次 UNIT ATTENTION 再就绪。
 这一轮没有 LBA 1 读错。无法回填历史 0x60102 的具体 ASC/ASCQ。
+
+### F46em2 首次实测 52 个应用代理与两页布局
+
+F46em2 在同一第 94 项上启动。ACM 首次 MCOMMIT 的设备时标为
+193.284 秒。通过已固定主机密钥的 mobile 会话运行签名客户端
+`--app-state`，再由 `kits/rothko/metal/check_app_state.py` 严格回放。
+52/52 返回代理、正确的包标识和预期 /Applications 路径，
+isInstalled=1、isPlaceholder=0、isRemovedSystemApp=0，退出 0。
+仅 News 的 isRestricted=1。isHidden 和 isLaunchProhibited 未获得
+结果，均保留未知。只读 bindfs 未设 nobrowse，目标目录 52/52。
+
+IconState 为 2245 字节，两页含 41 个目标及电话、设置，
+DesiredIconState 为 2959 字节，含 43 个目标及电话、设置。
+第 314 帧已进入 Safari 起始页。未截获两页桌面或计算器，本轮不据布局
+推算实际渲染个数。未更改系统地区、能力、偏好、布局或应用清单。
+
+| 未进入实际布局的应用 | 本轮能证明的情况 |
+| --- | --- |
+| Camera、Bridge | 都已安装且未受 LS 限制。各自 SBAppTags 指定的 still-camera、watch-companion 经 MobileGestalt 查询均为 0 |
+| News | 已安装，唯一返回 isRestricted 的目标。系统地区不在支持清单中 |
+| TVRemote | 已安装，期望布局明确列入 ignored |
+| AegirProxyApp 及六个 Poster | 都已安装，未列入期望布局，LS 未报受限。是否有独立桌面入口仍需其他证据 |
+
+同次 `--metal-triangle` 定位到 RothkoCPUDisplay，连接类型 0x4147，
+IOServiceOpen 返回 0xe00002e2，退出 66。失败发生在打开服务期间。
+此前直接 CSF 三角形成功，不能代替这一条路径。未放宽全局访问权限。
+
+USB 最后完整采样 262.877 秒，SpringBoard 30、backboardd 65、
+lsd 116、Setup 0。帧号 361，触控报告 336，轮询 6635 次。
+TUR 仍为一次 29/02，UFSERR、VRERR、BIOERR、NOSPACE、APPFAULT、
+APPTRAP 和 VMERR 均为零。未进入常驻。下一项核实保留缓存和第二次启动，
+区分开机重建成功与跨重启保持。
