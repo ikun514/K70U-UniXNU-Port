@@ -892,6 +892,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46ev APFS xid 8489 retained v2 and both LS backups. Dedicated resident startup still requires stage=8 error=0 dirs=197 and rejects NOSPACE or failed app seeding before admission.",
   "F46en xid 6057 verifies both 52-path stores and the original and rolling backups. A later reboot regressed to one user path at xid 6153. F46ev reached frame 43 on dedicated Data with no storage errors sampled through 265.549s.",
   "F46en first selected boot ran beyond 728s with zero UFSERR, VRERR, BIOERR or NOSPACE in the captured samples. Two resident windows are not a cold restart.",
   "F46en selects ls=3 with the 256 GiB layout. xID 5158 before selection had only MobileSMS in both 10158080-byte user stores and no rolling destination. First F46en startup reached VST=2, 197 directories, TUR UA 29/02 once then ready and zero I/O error counters through 276s. Verify original and rolling digests separately on return to A.",
