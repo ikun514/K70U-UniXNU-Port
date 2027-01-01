@@ -3022,3 +3022,24 @@ python scripts/entry/check_compute_regions.py PMSG CLIENT_LOG --backing mmap
 python scripts/entry/window_summary.py PMSG
 python scripts/entry/check_varstore.py --space --after 21666
 ~~~
+
+## F46eb 全量暂存真机验证
+
+源码 `46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f`，校验脚本 `86a0677`。K70U B 槽 `K70U-F46eb/boot.lab.bin`（SHA-256 `6a6e8bf4a32dfe4214aa0de663c12de9bfa2a6f62e969104ee6843cc28fd392b`）。8 核，7744 MiB 窗口，`--ram-var-mib 4096 --lab-full-apps --graphics-seconds 180`，未启用持久化及常驻。用空的稀疏内存盘检查首启，不改写原卷。
+
+| 检查 | 结果 |
+| --- | --- |
+| 内存 Data | RAM4G!，197 个初始目录，挂载成功。峰值驻留 501008 页（1957.06 MiB），无 NOSPACE |
+| 完整暂存树 | APPSEED stage=2 error=0，14692 个目录，6016 个文件，1243458174 字节，failed=0，匹配 24B156 的 52 包清单 |
+| 后续处理 | installd PID 162 与 lsd PID 122 查找 app-root 均成功。没有逐包枚举记录，不能由此推算安装、注册或可见图标数量 |
+| 画面 | 53 个送显采样，前 4 个为黑，第 5 帧在窗口第 130.292 秒出现非黑像素。49 个非黑样本 pulse=3，末个样本为第 640 帧。USB 第 4 帧全黑与日志一致 |
+| 进程 | 窗口约第 171 秒，SpringBoard 30 与 Setup 371 相隔约 73 ms 收到信号 9，均为 namespace=10、reason32=0x5bc1ea44。lsd 122 正常退出。末次采样 SpringBoard 489、Setup 544、lsd 490、backboardd 65。退出触发原因待查 |
+| 回到 A 槽 | 420 秒 ADB 返回，433 秒 Android 就绪，Enforcing，boot_b 整体回读匹配。原 Data 含标记区共 2049 MiB 的 SHA-256 前后一致，13 个有效检查点，xid 21870，余 628.47 MiB |
+
+单条 F44 109681 字节，CRC 正确无尾部，窗口 180.055287 秒。早期 LBA 1 一次 UFSERR 0x60102。新卷的 SSH 主机密钥与持久卷不同，严格校验拒绝连接，保留原信任记录。本轮没有用户态 GPU 测试。内存盘驻留页数与持久 APFS 剩余空间不是同一指标，不能据此断定 2 GiB 新卷够用。现有持久卷的剩余空间小于整批文件总量，尚不能将图标缺失归因于空间。
+
+~~~sh
+python scripts/entry/check_staged_apps.py PMSG --full --volatile --services
+python scripts/entry/window_summary.py PMSG
+python scripts/entry/check_varstore.py --space
+~~~

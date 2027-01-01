@@ -151,6 +151,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_staged_apps.py PMSG --full --volatile", revision = "46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f", result = "K70U-F46eb/boot.lab.bin. 4 GiB RAM, 197 initial directories, no persistent writes or resident mode."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/build-iphone-linux.py [F46dw flags] --ram-var-mib 4096 --resident followed by fileset_volume.py --lab-full-apps", revision = "328e2a894ced12b2140bea6e6bc9b806edbf5366", result = "F46dx 4 GiB resident build. Strict prelink 0 missing and 0 stubbed, 264 branches matched. Local AVB and parent layout verified. No device boot or Data change."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "546f4e602f68042563594bf09748f262739ac106", result = "K70U-F46bm/boot.lab.bin. Low-log boot reached Setup with 87944 retained bytes. N12 scanout, 2 GiB persistent Data, CSF 3.6 store and sync passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/resolve-iphone.py DEPS", revision = "ea0193d1d465975408bb4cbdbe0db929357a5e72", result = "131 patches applied. Host handoff and trace tests passed. Secondary execution not yet verified."},
@@ -468,6 +469,7 @@ next_action = [
   "Validate new firmware regions against the live device tree, GCD and final EFI map before changing the two published ranges.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f", result = "K70U-F46eb/boot.lab.bin. Returned to Android A after B, Enforcing at 433s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "52699fd698801651d7472868042e8bb2a62008e9", result = "K70U-F46dz/boot.lab.bin. 399 s to ADB, 411 s Android A ready and enforcing. boot_b readback matches."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "0895b9fe36025c5278116291439d6ccef87060c4", result = "K70U-F46dy/boot.lab.bin. 180.057 s, F44 CRC valid, Android A ready 411 s, B readback matched."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/build-iphone-linux.py [F46dw flags] --ram-var-mib 4096 --resident followed by fileset_volume.py --lab-full-apps", revision = "328e2a894ced12b2140bea6e6bc9b806edbf5366", result = "F46dx 4 GiB resident build. Strict prelink 0 missing and 0 stubbed, 264 branches matched. Local AVB and parent layout verified. No device boot or Data change."},
@@ -1116,6 +1118,7 @@ next_action = [
   "Characterize LBA 1 error 0x60102. Verify 4096-byte logical sectors and tail data preservation in an offline scratch environment, then encrypted recovery and rollback before changing the dual-boot layout.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_staged_apps.py PMSG --full --volatile --services", revision = "46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f", result = "K70U-F46eb/boot.lab.bin. Full 52-bundle RAM tree, 6016 files, 1243458174 bytes, zero failures. Old 2 GiB and marker identical at xid 21870. Registration unverified."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --space --after 21666", revision = "52699fd698801651d7472868042e8bb2a62008e9", result = "K70U-F46dz/boot.lab.bin. 2 GiB xid 21870 with 160889 free blocks. One early UFSERR 0x60102 at LBA 1."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --space --after 21491", revision = "0895b9fe36025c5278116291439d6ccef87060c4", result = "K70U-F46dy/boot.lab.bin. Legacy Data reopened, xid 21666 and 165287 free blocks. One early UFSERR on LBA 1."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/build-iphone-linux.py [F46dw flags] --ram-var-mib 4096 --resident followed by fileset_volume.py --lab-full-apps", revision = "328e2a894ced12b2140bea6e6bc9b806edbf5366", result = "F46dx 4 GiB resident build. Strict prelink 0 missing and 0 stubbed, 264 branches matched. Local AVB and parent layout verified. No device boot or Data change."},
@@ -1567,6 +1570,7 @@ next_action = [
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f", result = "K70U-F46eb/boot.lab.bin. 49 of 53 samples nonblack with pulse, frames 5 to 640. SpringBoard and Setup restarted near 171s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_scanout_copy.py PMSG --steady", revision = "52699fd698801651d7472868042e8bb2a62008e9", result = "K70U-F46dz/boot.lab.bin. 49 nonblack pulse=3 samples. Frames 2-48 median copy 2923 us vs 19285 us on F46dw. Median gap 17854 us, max 217449 us. No touch sample."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_scanout_copy.py PMSG --maps", revision = "0895b9fe36025c5278116291439d6ccef87060c4", result = "K70U-F46dy/boot.lab.bin. 22 of 24 retained frames reused a mapping. Copy median 2910 us on hits versus 21407 us for 23 baseline frames after initial fill. All 48 nonblack pulses passed."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/build-iphone-linux.py [F46dw flags] --ram-var-mib 4096 --resident followed by fileset_volume.py --lab-full-apps", revision = "328e2a894ced12b2140bea6e6bc9b806edbf5366", result = "F46dx 4 GiB resident build. Strict prelink 0 missing and 0 stubbed, 264 branches matched. Local AVB and parent layout verified. No device boot or Data change."},
@@ -2050,6 +2054,7 @@ findings = [
   "WinUSB ipcheck sends ARP and ICMP with 32, 900 and 1472 byte payloads to kue0. Console is a local diagnostic client.",
   "Use the BSD kpi_interface compile record for the new kue0 XNU Ethernet path. It multiplexes ARP and IPv4 alongside the private screenshot and status frames.","No radio service selected.", "F46al enables XNU IPv4 separately from private Ethernet diagnostics. F46al had no shell."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f", result = "K70U-F46eb/boot.lab.bin. ECM RX 61 TX 69 zero drops. Fresh host key rejected, no SSH client test."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py watch --processes --health", revision = "52699fd698801651d7472868042e8bb2a62008e9", result = "K70U-F46dz/boot.lab.bin. Complete 1654320-byte preview at frame 47, 10817 nonzero pixels, later frame 215."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py watch --processes --health", revision = "0895b9fe36025c5278116291439d6ccef87060c4", result = "K70U-F46dy/boot.lab.bin. ECM reported 109 frames and both UI services through the 172 second sample."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/build-iphone-linux.py [F46dw flags] --ram-var-mib 4096 --resident followed by fileset_volume.py --lab-full-apps", revision = "328e2a894ced12b2140bea6e6bc9b806edbf5366", result = "F46dx 4 GiB resident build. Strict prelink 0 missing and 0 stubbed, 264 branches matched. Local AVB and parent layout verified. No device boot or Data change."},
@@ -2407,6 +2412,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f", result = "K70U-F46eb/boot.lab.bin. Signed boot_b full readback matched 6a6e8bf4a32dfe4214aa0de663c12de9bfa2a6f62e969104ee6843cc28fd392b."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "52699fd698801651d7472868042e8bb2a62008e9", result = "K70U-F46dz/boot.lab.bin. Timed 2 GiB Data with display reuse and incremental USB previews. No resident test."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "0895b9fe36025c5278116291439d6ccef87060c4", result = "K70U-F46dy/boot.lab.bin. Signed boot_b verified and tested. No new Data provisioning."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/build-iphone-linux.py [F46dw flags] --ram-var-mib 4096 --resident followed by fileset_volume.py --lab-full-apps", revision = "328e2a894ced12b2140bea6e6bc9b806edbf5366", result = "F46dx 4 GiB resident build. Strict prelink 0 missing and 0 stubbed, 264 branches matched. Local AVB and parent layout verified. No device boot or Data change."},
@@ -2848,6 +2854,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f", result = "K70U-F46eb/boot.lab.bin. Single CRC-valid 109681-byte F44, 180.055287 s. SpringBoard 30 and Setup 371 killed with namespace 10 reason 0x5bc1ea44."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "52699fd698801651d7472868042e8bb2a62008e9", result = "K70U-F46dz/boot.lab.bin. One 105154-byte F44 trace with valid CRC, 180.056557 seconds. PID 30 SpringBoard and 65 backboardd at 180 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_scanout_copy.py PMSG --maps", revision = "0895b9fe36025c5278116291439d6ccef87060c4", result = "K70U-F46dy/boot.lab.bin. 48 complete map and commit records. No touch input captured."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/build-iphone-linux.py [F46dw flags] --ram-var-mib 4096 --resident followed by fileset_volume.py --lab-full-apps", revision = "328e2a894ced12b2140bea6e6bc9b806edbf5366", result = "F46dx 4 GiB resident build. Strict prelink 0 missing and 0 stubbed, 264 branches matched. Local AVB and parent layout verified. No device boot or Data change."},
