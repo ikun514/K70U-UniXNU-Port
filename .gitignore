@@ -10,3 +10,5 @@ build.local.toml
 *.dmg
 *.bin
 .reference-iphone.toml
+__pycache__/
+*.pyc
