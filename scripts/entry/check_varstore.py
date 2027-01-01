@@ -294,7 +294,12 @@ def system_apps(volume):
 
 
 def icon_entries(node, apps=None):
-    """Report only known identifiers in the dock and page lists, including folders."""
+    """Count known identifiers in the dock and pages, including folders."""
+    return icon_layout(node, apps)[0]
+
+
+def icon_layout(node, apps=None):
+    """Keep explicit SpringBoard exclusions separate from absent page entries."""
     if not 0 < node.size <= 2 << 20:
         raise ValueError("unexpected icon state size")
     data = node.contents()
@@ -310,11 +315,17 @@ def icon_entries(node, apps=None):
     if apps is None:
         apps = SYSTEM_APPS
     known.update({spec[0]: name for name, spec in apps.items()})
+    excluded = root.get("ignored", [])
+    if (isinstance(excluded, list) and len(excluded) <= 16384 and
+            all(isinstance(item, str) for item in excluded)):
+        ignored = sorted({known[item] for item in excluded if item in known})
+    else:
+        ignored = "unverified"
     counts = dict.fromkeys(known.values(), 0)
     stack = [root["iconLists"], root.get("buttonBar", [])]
     for _ in range(16384):
         if not stack:
-            return counts
+            return counts, ignored
         item = stack.pop()
         if isinstance(item, list):
             if len(stack) + len(item) > 16384:
@@ -362,9 +373,9 @@ def migration_state(volume, app_paths=False):
         if app_paths and key in ("icons", "desired"):
             # A newer SpringBoard layout must not hide independent LS evidence.
             try:
-                result[key + "_entries"] = icon_entries(node, apps)
+                result[key + "_entries"], result[key + "_ignored"] = icon_layout(node, apps)
             except ValueError:
-                result[key + "_entries"] = "unverified"
+                result[key + "_entries"] = result[key + "_ignored"] = "unverified"
         if key in ("ls_saved", "ls_saved_v2"):
             expected = 10108928 if key == "ls_saved" else 10158080
             if node.size != expected or item[0] in saved_stores:

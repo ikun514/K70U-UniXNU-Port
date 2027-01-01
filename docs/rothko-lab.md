@@ -3498,3 +3498,28 @@ BootTrace 原来只在稀疏 RAM Data 构建中允许 SystemOS 成功读取触�
 PID 1 进度门槛、初期 60 秒、最小间隔 10 秒、共用次数和常驻准入。
 不改看门狗硬件超时。主机 test_trace.py 用 180 秒独立卷和 300 秒
 稀疏卷各验证一次 IOFEED、同周期去重及超时拒绝，常驻模拟也通过。
+
+### F46ek 自动回 A 及 F46el 镜像
+
+F46ek 限时引导后自动回到 Android A。ADB、root、Enforcing、桌面进程、
+用户解锁、两份 GPT 和 boot_b 回读正常。未留 pmsg。第 94 项现在有
+140 个有效检查点，最新 xid 153，剩余 260522.29 MiB。完整复制标记存在，
+无临时目录。逐项读回 52 个包的 Info.plist、标识、可执行文件大小及
+SHA-256，全部符合。此时没有用户或系统 csstore，没有桌面布局和 Setup 偏好。
+
+新卷上的 AegirProxyApp 和此前列出的六个 Poster 包逐个查到
+`com.apple.posterkit.provider` 扩展，五个不含 CFBundleIcons。
+这七个是壁纸提供方，不能因对应路径存在而计为独立桌面图标。
+check_varstore 的 app-paths 报告把两份布局里的 ignored 单独列出，
+只输出已知标识。F46ej 两份原布局回放均只检出 TVRemote，
+43 和 45 的总数未变。test_varstore.py 的 19 项通过。
+
+F46el 使用 `39f7e7d`。原生内核 25326896 字节，严格预链接
+95961088 字节，0 缺失、0 存根、264 个分支。内核确认包含独立卷、
+0070、TURUA 和 IOFEED。签名和引导链校验通过，64 MiB boot_b 已全长回读。
+云端两份临时输入、生成头文件、离线镜像和六个包含私有载荷的编译产物均清理。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| F46el.offline.bin | `4519f9cf3f076437d1695e63b4146e700acccdf0cef1233b7d0c9da32f6f33ee` |
+| K70U-F46el/boot.lab.bin | `0f755b4472a1201ecd46f1f7357c332ebaf644b4780b2e47f1ca5edf5da6364b` |

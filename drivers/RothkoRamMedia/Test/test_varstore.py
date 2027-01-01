@@ -257,6 +257,18 @@ class CheckpointTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "icon state"):
                 vs.icon_entries(SimpleNamespace(size=len(data), contents=lambda: data))
 
+    def test_icon_exclusions(self):
+        tv = vs.FULL_SYSTEM_APPS["TVRemote"][0]
+        for raw, expected in (([tv, "private.app", tv], ["TVRemote"]), ([], []),
+                              ([{}], "unverified"), (tv, "unverified")):
+            data = plistlib.dumps({"iconLists": [["com.apple.calculator"]], "ignored": raw})
+            node = SimpleNamespace(size=len(data), contents=lambda: data)
+            entries, ignored = vs.icon_layout(node, vs.FULL_SYSTEM_APPS)
+            self.assertEqual(ignored, expected)
+            self.assertEqual(entries["TVRemote"], 0)
+            self.assertEqual(entries["Calculator"], 1)
+            self.assertNotIn("private", repr((entries, ignored)))
+
     def test_paired_launchservices(self):
         user = "com.apple.LaunchServices-private"
         system = "SystemDataOnly-" + user
@@ -294,6 +306,7 @@ class CheckpointTests(unittest.TestCase):
         self.assertEqual(result["app_path_hits"]["Image Playground"], 1)
         self.assertEqual(result["saved_path_hits_v2"]["Weather"], 1)
         self.assertEqual(result["icons_entries"]["Weather"], 1)
+        self.assertEqual(result["icons_ignored"], [])
         self.assertFalse(result["ls_identical_v2"])
         self.assertEqual(len(result["icons_entries"]), 54)
         files[3] = files[3][:-1]

@@ -886,6 +886,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Android A returned automatically after F46ek, xid 1 to 153, 260522.29 MiB free. Completion marker present, all 52 staged app identifiers and binary hashes matched. No csstore or IconState yet. check_varstore reports allowlisted ignored entries independently of icon counts.",
   "F46ek first boot on v3 reached SpringBoard and backboardd with 197 directories, gear 4 and zero observed UFSERR/VRERR/BIOERR/NOSPACE through 145 s. USB disappeared before a measured frame. The old SYSIO progress gate compiled only with sparse RAM Data. F46el also includes dedicated Data under the same bounded CPU display rules.",
   "K70U Android A completed a live F2FS shrink to 53834752 blocks and rebooted with the new 94-entry mirrored GPT. Data at 56798464, reservation 512 blocks, APFS size 67108864 blocks. Existing 93 checkpoint 4206 preserved. User data retained, no Android image backup.",
   "F46ek removes the old generated RamVar.h from the incremental build inputs. The independent sparse APFS volume passed apfsck and seed_pages, with 35 pages and one checkpoint.",
@@ -1150,6 +1151,7 @@ next_action = [
   "Check v3 checkpoint advancement and app persistence across slot changes, and correlate TURUA with LBA 1 errors in multiple cold starts.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "F46ek boot_b and mirrored GPT readback followed by check_varstore.system_apps on 256 GiB Data", revision = "8b15d928a9f8efc191e53a0214f6e9466be499d7", result = "140 valid checkpoints at xid 153, 52/52 in staged_system_apps, seven of eleven absent F46ej icons have PosterKit provider extensions. No new user/system LS database yet."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46ek v3 seed readback, boot_b SHA-256, usb_debug.py watch and live ACM", revision = "8b15d928a9f8efc191e53a0214f6e9466be499d7", result = "Fresh xid 1 with 67074692 free blocks. WINDOW, ACTIVE 1 then successful SYSIO 147456 without another observed feed. Ring 2, armed 0, no observed resident entry."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "Android A F2FS_IOC_RESIZE_FS, dual_boot_budget.check_projection mirrored, check_varstore.check_dedicated", revision = "5827b7c0fc2f65f33f8555ab100fc37a2d37f4f1", result = "After Android reboot the physical GPT matched both copies exactly, mapper size 220507144192 and sdc94 size 274880004096 bytes. Original unixnu still at xid 4206."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "dual_boot_budget.py --segments and check_varstore.py read-only probes on Android A after F46ej", revision = "9df55ef5b6145b86c45f30b2c853f3a9ccb86ed2", result = "K70U-F46ej/boot.lab.bin returned to Android A with the same 93-entry GPT. Both LS caches held 52 OS paths, the retained v1 cache matched F46ei. Whole unixnu backup verified independently. No partition writes."},
@@ -2704,6 +2706,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "check_varstore returns separate ignored app names for each SpringBoard layout using only the selected bundle allowlist, without inflating the page or dock counts. Invalid ignored fields are reported independently.",
   "Android A after the split reached the foreground launcher with root, ADB, CE storage and SELinux Enforcing. GPT primary, backup and mapped F2FS size confirmed after reboot.",
   "The v3 packager rejects mixed profiles, wrong container, absent mirror and foreign v3 identifiers. The former embedded volume check remains mandatory for v1 and v2.",
   "Use dual_boot_budget.py --compare-tables ORIGINAL CURRENT --mirrored for a provisioned alternate GPT. The legacy offline projection still requires the original empty tail.",
@@ -2985,6 +2988,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/rothko-lab.md", command = "python -B drivers/RothkoRamMedia/Test/test_varstore.py and F46ej icon_layout replay", revision = "39f7e7d98d331b9e51f2e9d6e43980c923de9100", result = "19 tests passed. TVRemote explicitly ignored on both layouts, 43 actual and 45 desired entries including Preferences and Phone."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python drivers/RothkoRamMedia/Test/test_varstore.py", revision = "6a13996f61e45d9a1879fa76bae4dc773e629317", result = "18 tests passed, including Data v3 marker, 2 MiB reservation, last block, alternate table and stale sysfs checks."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "check_varstore.select_layout(262144, original) on Android A after F46ej", revision = "6a13996f61e45d9a1879fa76bae4dc773e629317", result = "The pre-split 93-entry lab GPT was rejected before any sdc94 read. Offline projection passed with mocked sysfs. No dedicated partition on device."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_resident.py WATCH --layer-log LAYER --cache-log CACHE and USB snapshots", revision = "6bc4f0952e51a13d1e37f4a888a4ad86de49fc07", result = "K70U-F46ef/boot.lab.bin. Five matching Preferences SIGTRAP reports. First resident iconsize sample 28x28 pt. Format and scale still unknown."},
