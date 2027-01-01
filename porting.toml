@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Copy the fixed gesture header for both HID startup configurations so the incremental file set is stable. The timed lab flag alone enables synthetic input with its four build prerequisites.",
   "--lab-swipe is off by default. Removing timed return, live ACM, focal HID or lab Metal individually caused the intended preflight rejection.",
   "Append iOS 27 patch 0074 to the series and resolver. It applies to the separate load_init_program SystemOS path in 0007. The upstream rootvnode patch only covers native_owner_cache_prepare.",
   "--lab-timed-return opts a dedicated, low-log resident USB SSH debug image into a normal shutdown request at UI census 360. It leaves --resident by itself unchanged and adds no USB control command.",
