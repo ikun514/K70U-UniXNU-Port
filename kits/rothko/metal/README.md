@@ -465,3 +465,25 @@ The host loopback exercises these callbacks. The signed F46ds and F46dt
 client predates them and uses explicit handles. Apply [patch 0004](../../../patches/native-mali-v12/0004-rothko-alias-errors.patch)
 to propagate alias callback errors to the v12 command buffer. Scanout
 ownership is unsupported.
+
+### Reproduce the G720 blend shaders
+
+The two embedded streams use 32 registers and preload mask 0x3000000000000000.
+The checked Linux build uses Mesa 44945d704522ab12da29e6ab039c437337e2ee10
+with Panfrost and the static libraries listed in shaders/verify.sh.
+The lab directory name mesa-61a4146 does not identify its checkout.
+The Git revision and generated src/git_sha1.h both identify 44945d7.
+This records reproducibility, without assuming the original compiler revision.
+
+~~~sh
+bash kits/rothko/metal/shaders/verify.sh "$MESA" "$MESA/build-v12"
+~~~
+
+The script builds both NIR programs with PAN_ARCH=12, serializes each
+embedded 64-word array in little-endian order, then compares all 512 bytes.
+The binaries and compiler executables live in a temporary directory.
+
+| Program | SHA-256 |
+| --- | --- |
+| over_linear | 011ba7e86f9c49d9bd721a1198d6dd6373d36c2f6ef5807603d73a50228f9074 |
+| over_bo | 827c7331059d39c312cf87ddfbef5e8f005435570ce3cdd21ec3b641d4ce86d6 |

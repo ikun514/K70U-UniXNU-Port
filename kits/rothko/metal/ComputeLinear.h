@@ -2,7 +2,7 @@
 #pragma once
 #include "../../../drivers/RothkoMaliCsf/RothkoMaliCsfDispatch.h"
 
-/* Compiled by Mesa 61a4146 pan_shader_compile for G720 (0xc8700008, v12, 32 regs,
+/* Reproduced with Mesa 44945d7 pan_shader_compile for G720 (0xc8700008, v12, 32 regs,
  * preload 0x3000000000000000, 32-byte FAU: dst_va, fg_va, w_pairs, h, dst_bpr, fg_bpr). */
 static const uint64_t kOverLinearV12[64] = {
     0x00f0c00480c0853dULL, 0x00f0c0048140843cULL, 0x501fc03000003740ULL, 0x00b4c0011dc0c87cULL,

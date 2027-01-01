@@ -34,7 +34,7 @@ static int check_rejected(
 static const uint64_t kMarkerExpected = 0x4b37305543534631ULL;
 static const uint64_t kTileGuard = 0x5a96c33c6996a55aULL;
 
-/* Compiled by Mesa 61a4146 pan_shader_compile for G720 (0xc8700008, v12, 32 regs,
+/* Reproduced with Mesa 44945d7 pan_shader_compile for G720 (0xc8700008, v12, 32 regs,
  * preload 0x3000000000000000 = global_invocation_id.{x,y}, dynamic tile base in u0:u1). */
 static const uint64_t kOverBoV12[64] = {
     0x00f0c00490c0cb3dULL, 0x00f0c0049140cc3cULL, 0x501fc03000003440ULL, 0x00a0c000180acc7dULL,
