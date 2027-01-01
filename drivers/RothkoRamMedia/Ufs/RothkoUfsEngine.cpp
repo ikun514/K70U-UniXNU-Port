@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // MT6989 K70U UFS 4.0 transport. OS and policy windows remain read-only.
 // - Only EL3 SMC: MTK_SIP_UFS_CONTROL DEVICE_RESET (0xC2000276, bit 1, 0->1)
-// - Only the explicit lab varstore can issue WRITE(10) within its fixed sdc93 extent.
+// - Only the explicit lab varstore can issue WRITE(10) within its preselected GPT extent.
 #include <IOKit/IOLib.h>
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOBufferMemoryDescriptor.h>
@@ -27,7 +27,9 @@ extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned lon
 #if defined(ROTHKO_VARSTORE)
 #include "VarStore.h"
 using Rothko::VarStore;
+#if !defined(ROTHKO_DEDICATED_DATA)
 static_assert(Rothko::policyOffset + Rothko::policyBlocks <= VarStore::record, "policy bounds");
+#endif
 static_assert(ROTHKO_VAR_BYTES / 4096 == VarStore::count, "APFS extent");
 #endif
 Rothko::VerifiedPair rothkoMediaPolicy;
@@ -663,6 +665,16 @@ struct Engine {
             }
         }
         if (!found) { ROTHKO_MARK("UNXMIS"); return false; }
+#if defined(ROTHKO_DEDICATED_DATA)
+        if (!VarStore::layout(gpt, ents, capBlocks)) { ROTHKO_MARK("VDGPT!"); return false; }
+        discovery = {capBlocks-8, 8};
+        for (unsigned i = 0; i < 8; ++i) {
+            if (!readRawLocked(capBlocks-8+i, 1, gpt) || !VarStore::blank(gpt, sizeof(gpt))) {
+                ROTHKO_MARK("VDEND!"); return false;
+            }
+        }
+        discovery = {};
+#endif
         ROTHKO_MARK("GPTOK!");
 #if defined(ROTHKO_FAST_RESET)
         // One READ(10) after the primary GPT and entry array pass CRC.
@@ -1044,7 +1056,9 @@ static bool fetchPolicyPage(uint32_t page, uint8_t *dst)
 #endif
 
 #if defined(ROTHKO_VARSTORE)
+#if !defined(ROTHKO_DEDICATED_DATA)
 #include "RamVar.h"
+#endif
 static bool storeMounted, storeFailed;
 static unsigned storeReads, storeWrites;
 
@@ -1064,6 +1078,12 @@ bool rothkoStoreOpen(unsigned char *scratch)
     if (storeMounted || !gEngine.lock || !gEngine.layoutValid || !scratch) return false;
     const auto &signature = VarStore::signature;
     if (!transferStore(false, true, 0, 1, scratch)) return false;
+#if defined(ROTHKO_DEDICATED_DATA)
+    // Never auto-seed an independent partition or fall back to sdc93.
+    if (memcmp(signature, scratch, 4096)) return false;
+    if (!transferStore(false, false, 0, 1, scratch) || !VarStore::container(scratch)) return false;
+    constexpr bool fresh = false;
+#else
     const bool fresh = VarStore::blank(scratch, 4096);
     if (fresh) {
         // Refuse a foreign volume or interrupted provisioning.
@@ -1084,6 +1104,7 @@ bool rothkoStoreOpen(unsigned char *scratch)
         if (!transferStore(true, true, 0, 1, scratch) ||
             !transferStore(false, true, 0, 1, scratch) || memcmp(signature, scratch, 4096)) return false;
     }
+#endif
     storeMounted = true;
     rothkoHex32("VST", fresh ? 1 : 2);
     return true;

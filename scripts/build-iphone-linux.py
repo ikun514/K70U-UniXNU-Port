@@ -290,9 +290,12 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
         require(lab_ecm, "--lab-ip requires --lab-ecm")
     require(ram_var_mib != 4096 or lab_varstore or ram_full,
             "4096 MiB needs --lab-varstore or the 180 s sparse RAM owner profile")
+    dedicated = ram_var_mib == 262144
+    require(not dedicated or (lab_varstore and fast_reset),
+            "--lab-dedicated-data requires --lab-varstore and --fast-reset")
     if lab_varstore:
-        require(ram_var and live_acm and lab_g4_x2 and ram_var_mib in (2048, 4096),
-                "--lab-varstore requires G4 lab, live ACM and a 2048 or 4096 MiB Data seed")
+        require(ram_var and live_acm and lab_g4_x2 and ram_var_mib in (2048, 4096, 262144),
+                "--lab-varstore requires G4 lab, live ACM and a supported Data layout")
     if lab_ecm:
         require(live_acm and cpu_compositor and boot_frame,
                 "--lab-ecm requires live ACM and the CPU display path")
@@ -377,7 +380,7 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
     patch_tools(core, deps / "diting", revision)
     if appos_media or trace:
         builder = trace_builder(work, anchor, g1, probe_io, matching) if trace else ROOT / "drivers/RothkoRamMedia/build.py"
-        if ram_var:
+        if ram_var and not dedicated:
             MEDIA["ram_var"](builder.parent, ram_var_mib)
         if fast_reset:
             with (builder.parent / "UfsConfig.h").open("a", encoding="ascii") as flags:
@@ -408,6 +411,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                     flags.write("#define ROTHKO_LIVE_ACM 1\n")
                 if lab_varstore:
                     flags.write("#define ROTHKO_VARSTORE 1\n")
+                    if dedicated:
+                        flags.write("#define ROTHKO_DEDICATED_DATA 1\n#define ROTHKO_VAR_BYTES 274877906944ULL\n")
                     shutil.copyfile(ROOT / "drivers/RothkoRamMedia/Ufs/VarStore.h", builder.parent / "VarStore.h")
                 if lab_meters:
                     flags.write("#define ROTHKO_LAB_METERS 1\n")
@@ -734,7 +739,11 @@ if __name__ == "__main__":
                         help="F44 only, snapshot MT6989 USB0 and UFS capabilities then request early CRC reset")
     parser.add_argument("--fast-reset", action="store_true",
                         help="F44 lab only, guarded MT6989 reset on panic, PID 1 exit or 8192 calls")
-    parser.add_argument("--ram-var-mib", type=int, choices=MEDIA["RAM_VAR_MIB"], default=128,
+    data_layout = parser.add_mutually_exclusive_group()
+    data_layout.add_argument("--lab-dedicated-data", action="store_const", dest="ram_var_mib",
+                             const=262144, default=128,
+                             help="reopen a preprovisioned 256 GiB unixnu_data only, never create or seed it")
+    data_layout.add_argument("--ram-var-mib", type=int, choices=MEDIA["RAM_VAR_MIB"], default=128,
                         help="Data seed in MiB (4096 requires --lab-varstore and overlaps the legacy 2048 layout)")
     parser.add_argument("--ram-var", action="store_true", help="build an empty volatile APFS volume with mkapfs and apfsck")
     parser.add_argument("--audit-crypto", choices=("source", "prelinked"), default="source")

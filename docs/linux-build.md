@@ -1330,3 +1330,18 @@ python -B scripts/entry/check_resident.py WATCH.log
 0067 从进程退出路径检查 Preferences、SpringBoard 和 backboardd。仅在成功切换常驻且尚未冻结时，信号原因的 SIGTRAP 增加 USB apptrap，SIGBUS 或 SIGSEGV 增加 appfault。它不抓取栈、地址或进程号，不写入 pmsg，也不续看门狗。启动检查阶段沿用原有异常计数。USB watch 加 --health，check_resident.py 分别报告首末值。计数为三个进程的合计，不能据此识别进程或故障点。F46ee 及更早版本须另查设备的系统报告。
 
 主机用补丁中的 C 代码重放进程名、启动状态、OS_REASON_SIGNAL 和信号选择，再验证计数仅在常驻期间更新。没有用这个测试证明真机异常已修复。
+
+### 256 GiB 独立 Data 的驱动入口
+
+--lab-dedicated-data 和 --ram-var-mib 互斥。此选项配合 --ram-var、
+--lab-varstore 和打包时的 --lab-full-apps 使用。它只重开已准备好的独立卷。
+构建过程不创建 256 GiB 内存盘，不生成 RamVar.h。XNU 不修改 GPT、
+不调整 Android 文件系统，也不自动格式化或回退到 sdc93。
+
+只接受与 dual_boot_budget.py 一致的 K70U 规划边界。第 94 项从 4 KiB
+LBA 56798464 开始，前 512 块保留。第一块的标记为
+K70U-VAR-3/unixnu_data/512/262144/24B156，后补零至 4096 字节。
+APFS 范围为 [56798976,123907840)，必须有预期的 NXSB 容量、UUID 和校验和。
+实际手机仍为原始 93 项。没有经过离线加密卷迁移和恢复验证之前，此构建
+不能在当前分区表上挂载 Data。主机验证可用 C++17 编译和运行
+drivers/RothkoRamMedia/Test/dedicated_data.cpp，另运行 test_vario.py。

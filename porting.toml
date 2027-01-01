@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "--lab-dedicated-data selects 262144 MiB only with persistent fast-reset profiles and excludes --ram-var-mib. No APFS seed or RAM allocation is generated.",
   "0068 samples a bounded Preferences icon redraw size on a matching resident trap. USB op 151 returns the latest point dimensions only. Host XNU replay, exception filter, resident and ECM loopback passed. Device sample pending.",
   "Patch 0067 follows 0066 in the 24B156 resolver. It filters terminal signal exits from Preferences, backboardd and SpringBoard after startup. No boot argument added.",
   "Allow a 4 GiB sparse RAM first-boot rehearsal with the same full staging and signed owner package. Require the 180 s timed profile without persistent Data. Packer rejects a mixed RAM4G and persistent signature. Host test_vario passed sparse 2 and 4 GiB last block, bounds and allocation failure tests. Not a persistence test.",
@@ -238,6 +239,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The fileset builder recognizes the version 3 independent Data marker for full staging. This changes no LU2 partition table or device firmware.",
   "check_resident.py accepts a separate --layer-log from a single offscreen run. Host tests reject incorrect G720 identity, geometry, pixel and guard results, zero wait, duplicate or partial logs and nonzero exit status.",
   "0068 samples a bounded Preferences icon redraw size on a matching resident trap. USB op 151 returns the latest point dimensions only. Host XNU replay, exception filter, resident and ECM loopback passed. Device sample pending.",
   "check_resident.py reports apptrap and appfault separately from continued UI process sampling. The first-trial gate and watchdog are unchanged.",
@@ -879,6 +881,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "An opt-in 256 GiB backend checks the projected GPT, empty tail, immutable marker and NXSB before allowing requests. C++17 UBSan covered rejection, overlap and last-LBA cases. test_vario.py passed at 2, 4 and 256 GiB. Android A still has 93 entries. No on-device partition conversion.",
   "RamMedia initializes the typed accelerator client with the same live bridge as its sibling. This provider change leaves the boot media and Data paths untouched.",
   "The CSF live worker now selects fragment and tiler endpoints only for synchronous render requests with a live heap. Heap context and descriptor are separate. Host UBSan tested the transport with combined and split streams. Hardware rasterization and display handoff pending.",
   "0068 samples a bounded Preferences icon redraw size on a matching resident trap. USB op 151 returns the latest point dimensions only. Host XNU replay, exception filter, resident and ECM loopback passed. Device sample pending.",
@@ -2218,6 +2221,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The independent 256 GiB marker requires --lab-full-apps. Mixed legacy markers, app view and partial staging are rejected. Test builds F46eg and F46eh do not select this backend.",
   "The seven NativeMaliMetal patches replay in sequence at 7445c697. 0007 requires the device Metal and CSF include directories. The plugin itself is not bundled with the CPU display image.",
   "check_resident.py accepts a separate --layer-log from a single offscreen run. Host tests reject incorrect G720 identity, geometry, pixel and guard results, zero wait, duplicate or partial logs and nonzero exit status.",
   "0068 samples a bounded Preferences icon redraw size on a matching resident trap. USB op 151 returns the latest point dimensions only. Host XNU replay, exception filter, resident and ECM loopback passed. Device sample pending.",
@@ -2651,6 +2655,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Dedicated Data shares APPS progress handling with the 4 GiB path. VDGPT! and VDEND! identify a rejected projected layout or nonempty tail. Synthetic tests cover the geometry, not the live boot.",
   "check_resident.py accepts a separate --layer-log from a single offscreen run. Host tests reject incorrect G720 identity, geometry, pixel and guard results, zero wait, duplicate or partial logs and nonzero exit status.",
   "0068 samples a bounded Preferences icon redraw size on a matching resident trap. USB op 151 returns the latest point dimensions only. Host XNU replay, exception filter, resident and ECM loopback passed. Device sample pending.",
   "F46ed missed five Preferences SIGTRAPs after admission. Patch 0067 adds USB-only terminal exit counters, tested with the C filter and resident replay. No individual attribution or post-admission stacks.",
