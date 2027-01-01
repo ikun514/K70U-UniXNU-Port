@@ -523,3 +523,20 @@ The new probe source uses the same connection factory and requests output
 readback by host page address. The signed diagnostic used through F46du
 was built from 55f704e and retains the original handle-based readback.
 The F46dv client incorporates the factory and alias callback.
+
+### Persistent offscreen regions
+
+Run `--regions` instead of `--submit` for two markers, four full blends and
+two partial blends. Full passes reset the background before each run.
+The X task increment order is 1,4,4,1. Four groups of 8×4 threads follow
+the v12 runtime calculation for 2048 threads per core and 16 tasks.
+Both partial passes retain the last result and sample the matching
+foreground rectangle. They issue no further CPU plane uploads. Readback
+still checks the entire frame and every padding byte after each wait.
+Coordinates and widths must cover whole BGRA pairs in X. This mode
+uses the standalone compute transport and has no display ownership.
+
+~~~sh
+cc -std=c11 -UNDEBUG kits/rothko/metal/test_compute_region.c -o /tmp/region-test
+/tmp/region-test
+~~~

@@ -40,9 +40,10 @@ static uint32_t over_ref(uint32_t bg, uint32_t fg) {
 }
 
 // Caller supplies a cleared shader page and space for 21 words.
-static inline size_t rothko_compute_linear(uint64_t *code, uint64_t *stream, uint64_t kShaderVa,
+static inline size_t rothko_compute_linear_x(uint64_t *code, uint64_t *stream, uint64_t kShaderVa,
                                            uint64_t kDstVa, uint64_t kFgVa, uint64_t kSyncVa,
-                                           uint32_t kW, uint32_t kH, uint32_t dst_bpr, uint32_t kBpr) {
+                                           uint32_t kW, uint32_t kH, uint32_t dst_bpr, uint32_t kBpr,
+                                           uint8_t increment) {
     for (size_t i = 0U; i < 64U; ++i) code[0x200U / 8U + i] = kOverLinearV12[i];
     code[0x120U / 8U] = ((1ULL << 48U) | 0x80000018U) | (0x3000ULL << 32U);
     code[0x128U / 8U] = kShaderVa + 0x200ULL;
@@ -68,11 +69,39 @@ static inline size_t rothko_compute_linear(uint64_t *code, uint64_t *stream, uin
     stream[n++] = rothko_csf_v12_move32(37U, ((kW / 2U) + 7U) / 8U); /* 77 -> 616 >= 610 */
     stream[n++] = rothko_csf_v12_move32(38U, (kH + 3U) / 4U);        /* 678 -> 2712 */
     stream[n++] = rothko_csf_v12_move32(39U, 1U);
-    stream[n++] = rothko_csf_v12_run_compute(4U, 1U);
+    stream[n++] = rothko_csf_v12_run_compute(4U, increment);
     stream[n++] = rothko_csf_v12_wait_sb(8U);
     stream[n++] = rothko_csf_v12_set_sb_entry(3U, 2U);
     stream[n++] = rothko_csf_v12_move64(0U, kSyncVa + 8ULL);
     stream[n++] = rothko_csf_v12_move64(2U, 1ULL);
     stream[n++] = rothko_csf_v12_sync_add32(2U);
     return n;
+}
+
+static inline size_t rothko_compute_linear(uint64_t *code, uint64_t *stream, uint64_t shader,
+                                           uint64_t dst, uint64_t fg, uint64_t sync,
+                                           uint32_t w, uint32_t h, uint32_t dbpr, uint32_t fbpr) {
+    return rothko_compute_linear_x(code, stream, shader, dst, fg, sync, w, h, dbpr, fbpr, 1);
+}
+
+typedef struct RothkoBlendRect {
+    uint32_t x, y, width, height;
+} RothkoBlendRect;
+
+// Matched 1220x2712 BGRA planes. Each invocation updates exactly two pixels.
+// Keep the pitch of each parent plane and reject partial pairs at either edge.
+static inline size_t rothko_compute_region(uint64_t *code, uint64_t *stream, uint64_t shader,
+                                          uint64_t dst, uint64_t fg, uint64_t sync,
+                                          uint32_t dbpr, uint32_t fbpr, uint64_t dlen, uint64_t flen,
+                                          RothkoBlendRect r, uint8_t increment) {
+    if (!code || !stream || !dst || !fg || ((dst | fg | dbpr | fbpr) & 7) ||
+        !r.width || !r.height || ((r.x | r.width) & 1) ||
+        r.x >= 1220 || r.width > 1220 - r.x || r.y >= 2712 || r.height > 2712 - r.y ||
+        dbpr < 4880 || fbpr < 4880 || dbpr > 16384 || fbpr > 16384 ||
+        dlen < 2712ULL * dbpr || flen < 2712ULL * fbpr ||
+        dst > UINT64_MAX - dlen || fg > UINT64_MAX - flen ||
+        (increment != 1 && increment != 4)) return 0;
+    return rothko_compute_linear_x(code, stream, shader, dst + r.y*dbpr + r.x*4,
+                                    fg + r.y*fbpr + r.x*4, sync, r.width, r.height,
+                                    dbpr, fbpr, increment);
 }
