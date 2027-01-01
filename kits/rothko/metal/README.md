@@ -451,3 +451,17 @@ The binary carries an empty eight-byte CMS wrapper. package.py checks the
 exact executable digest, architecture, ad-hoc CodeDirectory, page hashes,
 special slots and absence of entitlement slots for this build. It rejects
 a different build. This does not establish an Apple certificate chain.
+
+### Imported page synchronization
+
+The v12 runtime passes the page base used for import as host_alias_va.
+The backend validates the full list against live imports before cache
+maintenance. Within a call each page base gets one sync of the largest
+eligible span. Only writable views are eligible for GPU-to-CPU sync.
+Freeing a handle removes its span. A failed cache operation stops further
+submissions on this backend.
+
+The host loopback exercises these callbacks. The signed F46ds and F46dt
+client predates them and uses explicit handles. Some upstream command
+buffer paths ignore callback errors. They still need error propagation
+before using this path for presentation. Scanout ownership is unsupported.

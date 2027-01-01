@@ -18,6 +18,13 @@ class RothkoComputeBackend final : public INmMaliBackend {
     NmMaliCsfHwProps hw_{};
     Bo ring_{};
     std::mutex mutex_;
+    // NativeMaliMetal passes the host page base, not a BO handle. A texture
+    // view can share that base with another import of a different extent.
+    struct Import {
+        uint64_t base, handle, bytes;
+        bool read_only;
+    };
+    std::vector<Import> imports_;
     bool ready_ = false;
     bool failed_ = false;
 
@@ -41,6 +48,33 @@ class RothkoComputeBackend final : public INmMaliBackend {
         if (tr_.bo_cpu_sync(bo.handle, off, bytes, dir)) return true;
         failed_ = true;
         return false;
+    }
+
+    bool sync_aliases(const uint64_t *aliases, uint32_t count, uint32_t direction) {
+        if (!count) return true;
+        std::lock_guard<std::mutex> guard(mutex_);
+        if (!ready_ || failed_ || !aliases) return false;
+        // Validate the entire request before starting any cache maintenance.
+        // One full sync of the largest matching span covers smaller views.
+        std::vector<const Import *> pending;
+        for (uint32_t i = 0; i < count; ++i) {
+            const Import *match = nullptr;
+            for (const auto &bo : imports_) {
+                if (bo.base != aliases[i] ||
+                    (direction == ROTHKO_MALI_SYNC_FROM_DEVICE && bo.read_only)) continue;
+                if (!match || match->bytes < bo.bytes) match = &bo;
+            }
+            if (!match) return false;
+            if (std::find(pending.begin(), pending.end(), match) == pending.end())
+                pending.push_back(match);
+        }
+        for (const auto *bo : pending) {
+            if (!tr_.bo_cpu_sync(bo->handle, 0, bo->bytes, direction)) {
+                failed_ = true;
+                return false;
+            }
+        }
+        return true;
     }
 
     // Upstream allocates streams at 64-byte alignment within a shared arena.
@@ -114,8 +148,12 @@ public:
     }
     void free_bo(const NmGpuAllocation &bo) override {
         std::lock_guard<std::mutex> guard(mutex_);
-        if (ready_ && !failed_ && bo.handle && !bo.external && bo.handle != ring_.handle)
-            tr_.free_bo(bo.handle);
+        if (!ready_ || failed_ || !bo.handle || bo.external || bo.handle == ring_.handle) return;
+        if (tr_.free_bo(bo.handle)) {
+            auto it = std::find_if(imports_.begin(), imports_.end(),
+                                   [&](const Import &imp) { return imp.handle == bo.handle; });
+            if (it != imports_.end()) imports_.erase(it);
+        }
     }
     bool sync_cpu_to_gpu(const NmGpuAllocation &bo, uint64_t off, uint64_t n) override {
         return sync(bo, off, n, ROTHKO_MALI_SYNC_TO_DEVICE);
@@ -163,11 +201,16 @@ public:
             tr_.free_bo(bo.handle);
             return false;
         }
+        imports_.push_back({reinterpret_cast<uintptr_t>(ptr), bo.handle, bo.bytes, read_only});
         out = {bo.handle, bo.gpu_va, bo.cpu_ptr, bo.bytes, false, false, true};
         return true;
     }
-    bool sync_written_aliases(const uint64_t *, uint32_t count) override { return !count; }
-    bool sync_dirty_aliases(const uint64_t *, uint32_t count) override { return !count; }
+    bool sync_written_aliases(const uint64_t *aliases, uint32_t count) override {
+        return sync_aliases(aliases, count, ROTHKO_MALI_SYNC_FROM_DEVICE);
+    }
+    bool sync_dirty_aliases(const uint64_t *aliases, uint32_t count) override {
+        return sync_aliases(aliases, count, ROTHKO_MALI_SYNC_TO_DEVICE);
+    }
     bool scanout_write_begin(uint64_t, const uint64_t *, uint32_t) override { return false; }
     bool scanout_write_end(uint64_t, bool) override { return false; }
 };

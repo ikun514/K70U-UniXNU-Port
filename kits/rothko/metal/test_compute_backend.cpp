@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
+#ifdef NDEBUG
+#error "Backend checks require assertions"
+#endif
 #include "RothkoComputeBackend.hpp"
 #include "TransportFixture.hpp"
 #include "ComputeMarker.h"
@@ -13,11 +16,14 @@ struct Worker final : ITransport {
     RothkoMaliClient &kmd;
     LoopbackTransport loop;
     bool reject_sync = false;
+    RothkoMaliAbiBoCpuSync last_sync{};
     uint32_t fault = 0;
     uint32_t packets = 0;
     uint64_t offsets[2]{};
     explicit Worker(RothkoMaliClient &c, RothkoMaliAllocOps &a) : kmd(c), loop(&c, &a) {}
     TransportResult call(uint32_t method, const void *in, size_t len, void *out, size_t cap) override {
+        if (method == ROTHKO_MALI_METHOD_BO_CPU_SYNC)
+            last_sync = *static_cast<const RothkoMaliAbiBoCpuSync *>(in);
         if (reject_sync && method == ROTHKO_MALI_METHOD_BO_CPU_SYNC)
             return {ROTHKO_MALI_ERR_NOMEM, 0};
         auto r = loop.call(method, in, len, out, cap);
@@ -126,6 +132,35 @@ int main() {
             be.free_bo(imp);
         }
         assert(hw.sync_to == 7 && hw.sync_from == 2 && hw.releases == releases + 3);
+        const auto base = reinterpret_cast<uintptr_t>(plane);
+        const uint64_t aliases[] = {base, base, base + 4096};
+        assert(be.sync_dirty_aliases(nullptr, 0) && be.sync_written_aliases(nullptr, 0));
+        assert(!be.sync_dirty_aliases(nullptr, 1) && !be.sync_written_aliases(aliases, 1));
+        NmGpuAllocation ro{}, small{}, full{};
+        assert(be.import_host_bo_ex(plane, sizeof(plane), true, true, ro));
+        assert(!be.sync_written_aliases(aliases, 1));
+        assert(be.import_host_bo(plane, 4096, false, small));
+        auto before = hw.sync_to;
+        assert(!be.sync_dirty_aliases(aliases, 3) && hw.sync_to == before);
+        assert(be.sync_dirty_aliases(aliases, 2) && hw.sync_to == before + 1);
+        assert(worker.last_sync.handle == ro.handle && worker.last_sync.size == sizeof(plane));
+        assert(be.sync_written_aliases(aliases, 2) && hw.sync_from == 3);
+        assert(worker.last_sync.handle == small.handle && worker.last_sync.size == 4096);
+        assert(be.import_host_bo(plane, sizeof(plane), false, full));
+        assert(be.sync_written_aliases(aliases, 1) && hw.sync_from == 4);
+        assert(worker.last_sync.handle == full.handle && worker.last_sync.size == sizeof(plane));
+        be.free_bo(full);
+        assert(be.sync_written_aliases(aliases, 1) && worker.last_sync.handle == small.handle);
+        be.free_bo(small);
+        assert(!be.sync_written_aliases(aliases, 1) && be.sync_dirty_aliases(aliases, 1));
+        NmGpuAllocation second{};
+        assert(be.import_host_bo(plane + 4096, 4096, true, second));
+        before = hw.sync_to;
+        assert(be.sync_dirty_aliases(aliases, 3) && hw.sync_to == before + 2);
+        assert(worker.last_sync.handle == second.handle && worker.last_sync.offset == 0);
+        be.free_bo(second);
+        be.free_bo(ro);
+        assert(!be.sync_dirty_aliases(aliases, 1));
         NmGpuAllocation shader{};
         assert(be.alloc_bo(4096, 64, true, shader));
         bool found = false;
@@ -146,6 +181,19 @@ int main() {
         worker.fault = ROTHKO_MALI_GROUP_STATE_FATAL_FAULT;
         assert(!be.submit_compute(a, cs, err));
         assert(!be.submit_compute(a, cs, err) && worker.packets == 3);
+    }
+    worker.fault = 0;
+    {
+        RothkoComputeBackend retry(worker, mapper);
+        assert(retry.open());
+        alignas(4096) static uint8_t page[4096];
+        NmGpuAllocation buffer{};
+        assert(retry.import_host_bo(page, sizeof(page), false, buffer));
+        const uint64_t alias = reinterpret_cast<uintptr_t>(page);
+        worker.reject_sync = true;
+        assert(!retry.sync_written_aliases(&alias, 1));
+        worker.reject_sync = false;
+        assert(!retry.sync_dirty_aliases(&alias, 1) && !retry.open());
     }
     assert(mapper.maps.empty() && mapper.map_calls == mapper.unmap_calls);
     assert(rothko_mali_client_close(&kmd) == ROTHKO_MALI_OK);
