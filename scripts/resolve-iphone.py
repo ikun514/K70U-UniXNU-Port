@@ -85,6 +85,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0068-rothko-icon-size.patch",
     "patches/xnu/ios27/0069-rothko-ca-sync.patch",
     "patches/xnu/ios27/0070-rothko-full-view.patch",
+    "patches/xnu/ios27/0071-rothko-ls-refresh.patch",
 )
 
 

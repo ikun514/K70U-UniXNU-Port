@@ -68,6 +68,22 @@ class ProfileTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 args(LARGE + BOTH, "app_view", "full_apps", **{flag: False})
 
+    def test_dedicated_refresh(self):
+        layout = DEDICATED + BOTH + b"/private/var/db/.rothko-24B156-ls-last\0"
+        modes = ("ca_sync", "app_view", "ls_refresh")
+        self.assertEqual(args(layout, *modes), ["rothko-ca-sync=1", "rothko-view=1", "rothko-ls=3"])
+        for bad in (DEDICATED + BOTH, layout.replace(DEDICATED, LARGE), layout.replace(BOTH, b"")):
+            with self.assertRaises(ValueError):
+                args(bad, *modes)
+        for conflict in ("full_apps", "ls_v2", "ls_rebuild", "app_migration", "staged_apps"):
+            with self.assertRaises(ValueError):
+                args(layout, *modes, conflict)
+        for key in ("lab_ssh", "lab_ca_sync", "lab_app_view"):
+            with self.assertRaises(ValueError):
+                args(layout, *modes, **{key: False})
+        with self.assertRaises(ValueError):
+            args(layout, *modes, markers=MARKERS.replace(b"ls-v2", b"other"))
+
     def test_no_accidental_rebuild(self):
         for layout, modes in ((DEDICATED + BOTH, []), (DEDICATED, ["full_apps"]),
                               (LARGE, ["ls_rebuild"]), (LARGE, ["full_apps", "ls_v2"]),

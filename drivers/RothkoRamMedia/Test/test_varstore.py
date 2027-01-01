@@ -337,6 +337,15 @@ class CheckpointTests(unittest.TestCase):
         self.assertEqual(result["icons_ignored"], [])
         self.assertFalse(result["ls_identical_v2"])
         self.assertEqual(len(result["icons_entries"]), 54)
+        paths["/db/.rothko-24B156-ls-last"] = (3, 8)
+        with self.assertRaisesRegex(ValueError, "alias"):
+            vs.migration_state(vol, True)
+        paths["/db/.rothko-24B156-ls-last"] = (5, 8)
+        files[5] = b"/Applications/MobileSMS.app".ljust(10158080)
+        result = vs.migration_state(vol, True)
+        self.assertFalse(result["ls_identical_last"])
+        self.assertEqual(result["saved_path_hits_last"]["MobileSMS"], 1)
+        self.assertEqual(result["saved_path_hits_v2"]["MobileSMS"], 0)
         files[3] = files[3][:-1]
         with self.assertRaisesRegex(ValueError, "retained"):
             vs.migration_state(vol, True)

@@ -291,14 +291,18 @@ def app_arguments(args, kernel, tag, cores):
         require(all(s in kernel for s in (b"rothko-view\0", b"APPVIEW\0", b"APPLIVE\0")),
                 "missing the 24B156 read-only app view or probes")
         smp += " rothko-view=1"
-    if args.lab_ls_rebuild or args.lab_ls_v2:
-        require(not (args.lab_ls_rebuild and args.lab_ls_v2), "choose one LaunchServices cache generation")
+    repeat = getattr(args, "lab_ls_refresh", False)
+    if args.lab_ls_rebuild or args.lab_ls_v2 or repeat:
+        require(sum((args.lab_ls_rebuild, args.lab_ls_v2, repeat)) == 1, "choose one LaunchServices cache generation")
         require(args.lab_app_view and not args.lab_full_apps and b"rothko-ls\0" in kernel and b"APPLS\0" in kernel,
                 "cache rebuild needs a separate app-view boot without staging")
-        saved = b"ls-v2" if args.lab_ls_v2 else b"ls-v1"
+        if repeat:
+            require(dedicated and args.lab_ca_sync and b"/private/var/db/.rothko-24B156-ls-last\0" in kernel,
+                    "repeat recovery needs 0071 on dedicated Data with CA sync")
+        saved = b"ls-v2" if args.lab_ls_v2 or repeat else b"ls-v1"
         require(b"/private/var/db/.rothko-24B156-" + saved + b"\0" in kernel,
                 "missing retained LaunchServices cache path for selected generation")
-        smp += " rothko-ls=2" if args.lab_ls_v2 else " rothko-ls=1"
+        smp += " rothko-ls=3" if repeat else " rothko-ls=2" if args.lab_ls_v2 else " rothko-ls=1"
     ram_full = b"K70U-F44:RAM4G!\n" in kernel
     if ram_full:
         require(args.lab_full_apps and b"K70U-VAR-" not in kernel and b"K70U-F44:RESIDE" not in kernel,
@@ -336,6 +340,8 @@ def main():
                      help="stage the five selected 24B156 system apps on persistent lab Data")
     cli.add_argument("--lab-ls-rebuild", action="store_true",
                      help="retain the 10108928 B lab LaunchServices cache as ls-v1 and request one rebuild")
+    cli.add_argument("--lab-ls-refresh", action="store_true",
+                     help="on first selected 256 GiB B boot, rotate one known degraded user cache after v2 recovery")
     cli.add_argument("--lab-ls-v2", action="store_true",
                      help="retain the 10158080 B lab LaunchServices cache as ls-v2 and request one rebuild without /Applications nobrowse")
     cli.add_argument("--lab-app-view", action="store_true",

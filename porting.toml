@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "XNU series and iPhone resolver append 0071 after the 0070 view policy. Optional rothko-ls=3 selects owner-only recovery of the recurring 24B156 placeholder state on dedicated Data.",
   "0070 is listed in both patch sequences and applied to the F46ei XNU preimage on Linux. Host C policy tests exercised 2, 4 and 256 GiB plus invalid sizes. The new combined mode has not been built into a device image.",
   "--lab-dedicated-data selects 262144 MiB only with persistent fast-reset profiles and excludes --ram-var-mib. No APFS seed or RAM allocation is generated.",
   "0068 samples a bounded Preferences icon redraw size on a matching resident trap. USB op 151 returns the latest point dimensions only. Host XNU replay, exception filter, resident and ECM loopback passed. Device sample pending.",
@@ -240,6 +241,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "0071 follows 0070. The optional view-only refresh is gated by the dedicated, selected first B trial. No slot writes or change to retry handling.",
   "F46em2 at xid 4351 retained Setup preferences and both live layouts. Boot image and dual GPT replicas match after automatic return.",
   "The F46em trace decoder distinguishes legacy ambiguous TUR words from transport, status and UNIT ATTENTION. F46el has the old three-byte transport record only.",
   "F46ek prelink on 5827b7c reached 264 branches with no missing symbols or stubs. The packager now requires the v3 driver, directory reader and backup GPT check when the persistent kernel omits the in-memory seed.",
@@ -888,6 +890,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "0071 permits one bounded ls-last rotation for the exact 10158080-byte v2 user store with the original backup retained. No SystemDataOnly change. Host GCC/UBSan actual function tests passed, device trial pending.",
   "F46em2 post-fallback v3 xid 4351 has distinct active and saved v2 caches, both with only the MobileSMS target path. System cache 52/52, layout still 41/52. Observe proxies again on the unmodified boot.",
   "F46el xid 3399 user LaunchServices fell from 52 to 1 target path (MobileSMS only), matched the exact 10158080-byte 0063 generation. SystemDataOnly retained 52. F46em2 first LU2 TEST UNIT READY observation 29/02 once before success, zero UFSERR and NOSPACE at 22.7 s.",
   "F46el resident reboot still exposes the 52 read-only /Applications directories. The 3576-byte persisted layout does not predict live visibility. No NOSPACE through 1486 s.",
@@ -1418,6 +1421,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46em2 on a fresh A to B selection regressed from 52 installed proxies to 52 placeholders despite a readable bind mount and retained layout. Need a second successful boot after guarded rotation.",
   "F46em2 confirmed all 52 installed proxies after the v2 LS rebuild. Live layout contains 41 targets and two base icons, Safari launched. Camera and Bridge tags query false, News alone is restricted. Cold retention remains to be measured.",
   "F46el v3 now has a Preferences report at _IconServices_SwiftUI+0x5eec, 186 frames and the null context signature. 28x28 pt sample, input color space still unknown.",
   "F46el unlocked frame 264 shows only Settings and Phone despite the persisted 41/52 layout. Live user SpringBoard and lsd restarts leave the same two icons. Inspect current LS proxies and compare both caches after restart.",
@@ -1643,6 +1647,7 @@ next_action = [
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "F46em2 unchanged boot.lab.bin cold restart, --app-state twice, live mobile layouts and USB", revision = "6526439029b2ca9081ca30d220324fabd90fd1b3", result = "All 52 identifiers matched, installed=0 and placeholder=1 on both samples. Desired 43/52 and current 41/52 persisted. No unlock observed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46em2 boot.lab.bin --app-state, check_app_state.py and mobile IconState + USB screen", revision = "6526439029b2ca9081ca30d220324fabd90fd1b3", result = "52 installed and non-placeholder proxies at exact OS paths. News restricted, still-camera=0, watch-companion=0. Two-page file, 41/52 targets. Frame 314 shows Safari."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46el boot.lab.bin USB screen and mobile process checks after unlock and two resprings", revision = "39f7e7d98d331b9e51f2e9d6e43980c923de9100", result = "Frames 264, 409, 535 each show only two icons. SpringBoard 30 then 1083 then 1150, user lsd 115 then 1137. APPTRAP=1 at 1486 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46el usb_debug and check_resident.py second-post.log", revision = "39f7e7d98d331b9e51f2e9d6e43980c923de9100", result = "94189 ms, 25 cycles, UI clocks advanced 100 s, SpringBoard 515 and backboardd 65 stable within this interval, no apptrap, appfault, UFSERR or NOSPACE. Frame 1287 is Setup, not the home screen."},
@@ -2285,6 +2290,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "--lab-ls-refresh requires dedicated Data, CA sync, app view, v2 and 0071 markers, excludes publication and v1/v2 requests. Five argument tests passed.",
   "Only the seven target hosts absent from the desired layout without an explicit ignore contain PosterKit providers, ten extensions in all. Keep the 52-app staging set intact.",
   "F46em diagnostics require a matching kernel and usb_debug.py tur operation. A TURUA string alone in the image cannot prove the first LU2 status or ASC.",
   "F46ek prelink used 5827b7c and the packager used fce9be5. The 64 MiB boot image passed local AVB verification. F46ej has no TURUA marker. The new binary carries TURUA, 0070 and VDMIR.",
@@ -2732,6 +2738,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Cold F46em2 twice reported 52 LS placeholders, 0 installed at OS paths, while the layout still had 41 targets. APPLS and LSRENAME can now report via ACM on bounded boots.",
   "Combined staged-apps and app-paths audit counts PosterKit extension points per verified bundle, with no private names. test_varstore.py 20 passed.",
   "rothkoHex32 retains three tag bytes. Legacy TUR is ambiguous. Decode TUC, TUF, TUA separately and use TURUA on successful completion for the exact preceding UNIT ATTENTION count. Never infer ASC from the first GPT read alone.",
   "check_varstore returns separate ignored app names for each SpringBoard layout using only the selected bundle allowlist, without inflating the page or dock counts. Invalid ignored fields are reported independently.",

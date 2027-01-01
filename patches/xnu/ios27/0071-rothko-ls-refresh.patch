@@ -1,0 +1,127 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9856,10 +9856,54 @@
+ }
+
+ static int
++rothko_ls_check_store(const char *path, mount_t mp, uint64_t expect_bytes)
++{
++	vnode_t vp = NULLVP;
++	int rc = rothko_ls_node(path, mp, VREG, &vp);
++	if (rc) return rc;
++	struct vnode_attr va;
++	VATTR_INIT(&va);
++	VATTR_WANTED(&va, va_uid);
++	VATTR_WANTED(&va, va_gid);
++	VATTR_WANTED(&va, va_mode);
++	VATTR_WANTED(&va, va_nlink);
++	VATTR_WANTED(&va, va_data_size);
++	rc = vnode_getattr(vp, &va, vfs_context_current());
++	vnode_put(vp);
++	if (rc) return rc;
++	if (!VATTR_IS_SUPPORTED(&va, va_uid) || !VATTR_IS_SUPPORTED(&va, va_gid) ||
++	    !VATTR_IS_SUPPORTED(&va, va_mode) || !VATTR_IS_SUPPORTED(&va, va_nlink) ||
++	    !VATTR_IS_SUPPORTED(&va, va_data_size) || va.va_uid != 501 || va.va_gid != 501 ||
++	    (va.va_mode & 07777) != 0660 || va.va_nlink != 1 || va.va_data_size != expect_bytes) return EINVAL;
++	return 0;
++}
++
++/* Early boot on dedicated Data, before the first user daemon runs.
++ * Preserve both original one-shot backups. Only the validated, fixed
++ * rolling destination may be replaced, in a single same-mount rename. */
++static int
++rothko_ls_rotate(proc_t p, user_addr_t scratch, mount_t mp, const char *source)
++{
++	static const char last[] = "/private/var/db/.rothko-24B156-ls-last";
++	int error = rothko_ls_check_store(last, mp, 10158080ULL);
++	if (error == ENOENT) return rothko_app_move(p, scratch, source, last);
++	if (error) return error;
++	struct renameatx_np_args req = {.fromfd = AT_FDCWD, .tofd = AT_FDCWD,
++	    .from = scratch + 0xa00, .to = scratch + 0xb00, .flags = 0};
++	int32_t result = 0;
++	size_t n = strlen(source) + 1;
++	if (n > 256 || sizeof(last) > 256) return ENAMETOOLONG;
++	error = copyout(source, req.from, n);
++	if (!error) error = copyout(last, req.to, sizeof(last));
++	return error ?: renameatx_np(p, &req, &result);
++}
++
++static int
+ rothko_ls_rebuild(proc_t p, user_addr_t scratch, mount_t mp, unsigned *phase, int gen)
+ {
+-	const char *saved = gen == 2 ? "/private/var/db/.rothko-24B156-ls-v2" : "/private/var/db/.rothko-24B156-ls-v1";
+-	const uint64_t expect_bytes = gen == 2 ? 10158080ULL : 10108928ULL;
++	static const char original[] = "/private/var/db/.rothko-24B156-ls-v2";
++	const char *saved = gen == 1 ? "/private/var/db/.rothko-24B156-ls-v1" : original;
++	const uint64_t expect_bytes = gen == 1 ? 10108928ULL : 10158080ULL;
+ 	static const char base[] = "/private/var/mobile/Containers/Data/InternalDaemon";
+ 	static const char *const parents[] = {"/private/var/db", "/private/var/mobile",
+ 	    "/private/var/mobile/Containers", "/private/var/mobile/Containers/Data"};
+@@ -9868,14 +9912,23 @@
+ 		int e = rothko_ls_node(parents[i], mp, VDIR, NULL);
+ 		if (e) return e;
+ 	}
+-	int rc = rothko_ls_node(saved, mp, VREG, NULL);
+-	if (!rc) { *phase = 3; return 0; }
+-	if (rc != ENOENT) return rc;
++	int rc;
++	if (gen == 3) {
++		extern int rothkoLsPilot(void);
++		if (rothkoVarSeed(NULL, 0) != (256ULL << 30) || !rothkoLsPilot()) return EINVAL;
++		rc = rothko_ls_node("/private/var/db/.rothko-24B156-apps-full", mp, VREG, NULL);
++		if (!rc) rc = rothko_ls_check_store(original, mp, expect_bytes);
++		if (rc) return rc;
++	} else {
++		rc = rothko_ls_node(saved, mp, VREG, NULL);
++		if (!rc) { *phase = 3; return 0; }
++		if (rc != ENOENT) return rc;
++	}
+ 	*phase = 4;
+ 	char (*ids)[48] = kalloc_data(64 * 48, Z_WAITOK);
+ 	if (!ids) return ENOMEM;
+ 	unsigned n = 0;
+ 	rc = rothko_ls_list(base, mp, true, ids, 64, &n);
+-	char source[192] = {};
++	char source[224] = {};
+ 	for (unsigned i = 0; !rc && i < n; ++i) {
+ 		char dir[160], leaf[1][48];
+@@ -9897,25 +9950,12 @@
+ 	kfree_data(ids, 64 * 48);
+ 	if (rc || !source[0]) return rc ?: ENOENT;
+ 	*phase = 5;
+-	vnode_t vp = NULLVP;
+-	rc = rothko_ls_node(source, mp, VREG, &vp);
++	if (gen == 3 && (strlen(source) < 11 || strcmp(source + strlen(source) - 11, "-v2.csstore"))) return EINVAL;
++	rc = rothko_ls_check_store(source, mp, expect_bytes);
+ 	if (rc) return rc;
+-	struct vnode_attr va;
+-	VATTR_INIT(&va);
+-	VATTR_WANTED(&va, va_uid);
+-	VATTR_WANTED(&va, va_gid);
+-	VATTR_WANTED(&va, va_mode);
+-	VATTR_WANTED(&va, va_nlink);
+-	VATTR_WANTED(&va, va_data_size);
+-	rc = vnode_getattr(vp, &va, vfs_context_current());
+-	vnode_put(vp);
+-	if (rc) return rc;
+-	if (!VATTR_IS_SUPPORTED(&va, va_uid) || !VATTR_IS_SUPPORTED(&va, va_gid) ||
+-	    !VATTR_IS_SUPPORTED(&va, va_mode) || !VATTR_IS_SUPPORTED(&va, va_nlink) ||
+-	    !VATTR_IS_SUPPORTED(&va, va_data_size) || va.va_uid != 501 || va.va_gid != 501 ||
+-	    (va.va_mode & 07777) != 0660 || va.va_nlink != 1 || va.va_data_size != expect_bytes) return EINVAL;
+ 	*phase = 6;
+-	rc = rothko_app_move(p, scratch, source, saved);
++	rc = gen == 3 ? rothko_ls_rotate(p, scratch, mp, source) :
++	    rothko_app_move(p, scratch, source, saved);
+ 	if (!rc) *phase = 2;
+ 	return rc;
+ }
+@@ -10072,7 +10112,7 @@
+ 	    &selected, sizeof(selected));
+ 	bool refresh = PE_parse_boot_argn("rothko-ls", &rebuild, sizeof(rebuild));
+ 	bool valid = !err && (!app_view || rothko_app_view_check());
+-	if (!err && app_view && refresh && (rebuild == 1 || rebuild == 2)) {
++	if (!err && app_view && refresh && (rebuild == 1 || rebuild == 2 || rebuild == 3)) {
+ 		unsigned phase = 0;
+ 		int result_ls = valid && !publish ? rothko_ls_rebuild(p, scratch, mp, &phase, rebuild) : EINVAL;
+ 		rothkoTrace35("APPLS", phase, (unsigned)result_ls, 0);

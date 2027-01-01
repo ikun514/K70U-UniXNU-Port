@@ -399,6 +399,7 @@ def migration_state(volume, app_paths=False):
     for key, path in (
         ("ls_saved", "/db/.rothko-24B156-ls-v1"),
         ("ls_saved_v2", "/db/.rothko-24B156-ls-v2"),
+        ("ls_last", "/db/.rothko-24B156-ls-last"),
         ("saved", "/db/.rothko-24B156-migration-v1.plist"),
         ("current", "/mobile/Library/Preferences/com.apple.migration.plist"),
         ("trigger", "/datamigrator/migrate"),
@@ -418,11 +419,12 @@ def migration_state(volume, app_paths=False):
                 result[key + "_entries"], result[key + "_ignored"] = icon_layout(node, apps)
             except ValueError:
                 result[key + "_entries"] = result[key + "_ignored"] = "unverified"
-        if key in ("ls_saved", "ls_saved_v2"):
+        if key in ("ls_saved", "ls_saved_v2", "ls_last"):
             expected = 10108928 if key == "ls_saved" else 10158080
             if node.size != expected or item[0] in saved_stores:
                 raise ValueError("unexpected size or alias of retained LaunchServices cache")
-            saved_stores[item[0]] = ("_v2" if key == "ls_saved_v2" else "", expected)
+            suffix = {"ls_saved": "", "ls_saved_v2": "_v2", "ls_last": "_last"}[key]
+            saved_stores[item[0]] = (suffix, expected)
         if key == "trigger" and node.size:
             raise ValueError("expected an empty migration trigger")
         if key in ("saved", "current"):

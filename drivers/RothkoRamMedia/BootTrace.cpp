@@ -88,6 +88,16 @@ extern "C" unsigned rothkoWindow()
 #endif
 }
 
+// A missing retained log must not promote an automatic retry to a fresh A/B selection.
+extern "C" int rothkoLsPilot(void)
+{
+#if defined(ROTHKO_LAB_ECM) && defined(ROTHKO_DEDICATED_DATA) && defined(ROTHKO_RESIDENT)
+    return rothkoUsbPilot();
+#else
+    return 0;
+#endif
+}
+
 extern "C" unsigned rothkoResidentPolling()
 {
 #if defined(ROTHKO_RESIDENT) && defined(ROTHKO_LAB_ECM)
@@ -732,7 +742,8 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 #endif
     if (same(kind, "RELOAD") || same(kind, "ACTIVE") || sendCpus ||
         same(kind, "MCOMMIT") || same(kind, "FTHID") || same(kind, "FTSEND") ||
-        same(kind, "SYSIO") || same(kind, "VARPAGES"))
+        same(kind, "SYSIO") || same(kind, "VARPAGES") ||
+        same(kind, "APPLS") || same(kind, "LSRENAME"))
         liveEvent(kind, unsigned(a), unsigned(b));
     if (same(kind, "MREAD") || same(kind, "FTSCAN"))
         liveEvent(kind, unsigned(a), unsigned(c));
