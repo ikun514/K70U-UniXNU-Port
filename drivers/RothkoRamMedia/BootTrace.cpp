@@ -84,6 +84,15 @@ extern "C" unsigned rothkoWindow()
     return 0;
 #endif
 }
+
+extern "C" unsigned rothkoMaliWindow()
+{
+#if defined(ROTHKO_LAB_MALI_LIVE)
+    return rothkoWindow();
+#else
+    return 0;
+#endif
+}
 #endif
 
 #if defined(ROTHKO_MOBILE_DISPLAY)

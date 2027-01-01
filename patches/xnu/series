@@ -61,3 +61,4 @@ ios27/0060-rothko-app-lookups.patch
 ios27/0061-rothko-mali-smoke-constraint.patch
 ios27/0062-rothko-apps-bindfs-browsable.patch
 ios27/0063-rothko-ls-v2.patch
+ios27/0064-rothko-mali-surface-trace.patch

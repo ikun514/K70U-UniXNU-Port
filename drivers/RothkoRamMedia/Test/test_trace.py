@@ -511,6 +511,7 @@ int main() {
     boot(4);
 #ifdef ROTHKO_GRAPHICS_SECONDS
     assert(rothkoWindow() == 20);
+    assert(rothkoMaliWindow() == 0);
     rothkoTrace35("WINDOW", 20, 4096, 0);
     rothkoTrace35("RETURN", 8192, 375, 0);
     assert(!requests);
@@ -532,6 +533,11 @@ LONG_WINDOW = r"""
 int main() {
     regs[0] = 125; regs[1] = 51200; cacheWdt = regs;
     assert(rothkoWindow() == ROTHKO_GRAPHICS_SECONDS);
+#ifdef ROTHKO_LAB_MALI_LIVE
+    assert(rothkoMaliWindow() == ROTHKO_GRAPHICS_SECONDS);
+#else
+    assert(rothkoMaliWindow() == 0);
+#endif
 #if ROTHKO_GRAPHICS_SECONDS > 300
     static_assert(denseCalls == 512);
 #endif
@@ -728,6 +734,7 @@ def run(compiler):
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
         spawn_test(compiler, d)
+        compiler = [*compiler, "-I", ROOT / "drivers/RothkoMaliCsf"]
         key = d / "fixture"
         key.write_bytes(b"VROOTKEY" + bytes(384) + b"\x01\x00\x01")
         media = STAGE(d / "media", key, True, True, "trust").parent
@@ -980,6 +987,8 @@ int main() {
         assert subprocess.check_output([exe]).replace(b"\r\n", b"\n") == pilot
         for seconds in (55, 80, 110, 210, 300, 301, 420):
             cpu = "#define ROTHKO_CPU_COMPOSITOR 1\n" if seconds >= 80 else ""
+            if seconds == 210:
+                cpu += "#define ROTHKO_LAB_MALI_LIVE 1\n"
             if seconds == 300:
                 cpu += "#define ROTHKO_SPARSE_VAR 1\n"
             source.write_text(cpu + f"#define ROTHKO_FAST_RESET 1\n#define ROTHKO_GRAPHICS_SECONDS {seconds}\n"

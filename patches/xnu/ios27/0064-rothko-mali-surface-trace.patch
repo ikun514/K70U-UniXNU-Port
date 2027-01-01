@@ -1,0 +1,87 @@
+diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
+--- a/iokit/Kernel/IOUserClient.cpp
++++ b/iokit/Kernel/IOUserClient.cpp
+@@ -2729,5 +2729,10 @@
+ }
+ 
+-#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++// The owner USB build normally omits cache and full display tracing.
++#if DEVELOPMENT && defined(ROTHKO_24B156) && defined(ROTHKO_BOOT_TRACE) && defined(ROTHKO_SSH_ADDON) && !defined(ROTHKO_CACHE_TRACE)
++#define ROTHKO_MALI_IO_TRACE 1
++extern "C" unsigned rothkoMaliWindow(void);
++#endif
++#if DEVELOPMENT && (defined(ROTHKO_CACHE_TRACE) || defined(ROTHKO_MALI_IO_TRACE))
+ extern "C" unsigned rothkoWindow(void);
+ extern "C" void rothko_display_wait(unsigned);
+@@ -2740,7 +2745,14 @@
+     unsigned argument, unsigned result)
+ {
++#if defined(ROTHKO_MALI_IO_TRACE)
++	if (!rothkoMaliWindow()) return;
++#else
+ 	if (!rothkoWindow()) return;
++#endif
+ 	char actor[32] = {};
+ 	proc_selfname(actor, sizeof(actor));
++#if defined(ROTHKO_MALI_IO_TRACE)
++	if (strcmp(actor, "rothko-mali-smok") && strcmp(actor, "rothko-mali-smoke")) return;
++#endif
+ 	const char *name = nullptr;
+ 	if (dict) {
+@@ -2752,4 +2764,5 @@
+ 	}
+ 	rothkoIORequest(actor, op, name, argument, result);
++#if defined(ROTHKO_CACHE_TRACE)
+ 	if (name && !strcmp(actor, "backboardd") && !strcmp(op, "IOMETHOD") &&
+ 	    !strcmp(name, "IOMobileFramebufferUserClient") && argument < 128) {
+@@ -2762,4 +2775,5 @@
+ 		rothko_display_wait(1200 + argument);
+ 	}
++#endif
+ }
+ #endif
+@@ -2786,5 +2800,5 @@
+ 		IOTaskRegistryCompatibilityMatching(current_task(), dict);
+ 		*existing = IOUserIterator::withIterator(IOService::getMatchingServices( dict ));
+-#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#if DEVELOPMENT && (defined(ROTHKO_CACHE_TRACE) || defined(ROTHKO_MALI_IO_TRACE))
+ 		rothko_io_result("IOITER", dict, nullptr, 0, *existing != nullptr);
+ #endif
+@@ -2873,5 +2887,5 @@
+ 		*service = IOService::copyMatchingService( dict );
+ 		kr = *service ? kIOReturnSuccess : kIOReturnNotFound;
+-#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#if DEVELOPMENT && (defined(ROTHKO_CACHE_TRACE) || defined(ROTHKO_MALI_IO_TRACE))
+ 		rothko_io_result("IOFIND", dict, nullptr, 0, kr);
+ #endif
+@@ -4710,5 +4724,5 @@
+ 	*connection = client;
+ 	*result = res;
+-#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#if DEVELOPMENT && (defined(ROTHKO_CACHE_TRACE) || defined(ROTHKO_MALI_IO_TRACE))
+ 	rothko_io_result("IOOPEN", nullptr, service, connect_type, res);
+ #endif
+@@ -5204,5 +5218,5 @@
+ 		ret = client->callExternalMethod(selector, &args);
+ 	}
+-#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#if DEVELOPMENT && (defined(ROTHKO_CACHE_TRACE) || defined(ROTHKO_MALI_IO_TRACE))
+ 	rothko_io_result("IOMETHOD", nullptr, client, selector, ret);
+ #endif
+@@ -5328,6 +5342,8 @@
+ 		ret = client->callExternalMethod( selector, &args );
+ 	}
++#if DEVELOPMENT && (defined(ROTHKO_CACHE_TRACE) || defined(ROTHKO_MALI_IO_TRACE))
++	rothko_io_result("IOMETHOD", nullptr, client, selector, ret);
++#endif
+ #if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
+-	rothko_io_result("IOMETHOD", nullptr, client, selector, ret);
+ 	if (selector == 6 && scalar_inputCnt == 3 && rothkoWindow() &&
+ 	    !strcmp(client->getMetaClass()->getClassName(), "IOMobileFramebufferUserClient")) {
+@@ -5475,5 +5491,5 @@
+ 		ret = client->callExternalMethod( selector, &args );
+ 	}
+-#if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
++#if DEVELOPMENT && (defined(ROTHKO_CACHE_TRACE) || defined(ROTHKO_MALI_IO_TRACE))
+ 	rothko_io_result("IOMETHOD", nullptr, client, selector, ret);
+ #endif

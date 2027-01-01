@@ -78,6 +78,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0061-rothko-mali-smoke-constraint.patch",
     "patches/xnu/ios27/0062-rothko-apps-bindfs-browsable.patch",
     "patches/xnu/ios27/0063-rothko-ls-v2.patch",
+    "patches/xnu/ios27/0064-rothko-mali-surface-trace.patch",
 )
 
 
