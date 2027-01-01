@@ -901,6 +901,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46ez observed TUR UA 29/02 once then ready, no storage errors. After autonomous return to A the primary and backup GPT matched, APFS checkpoint advanced from 9556 to 9776 with about 257137 MiB free.",
   "F46ey cold boot mounted 197 directories on VST=2. TUR reported 29/02 once then ready, no UFSERR, BIOERR, VRERR or NOSPACE. LS rename events at 175428/175639 ms. A timed return must not fast-reset on PID 1 exit during normal unmount.",
   "Returning from F46ex, checkpoint 9267 had both 52-path stores, 41+2 layout and all Setup bits. TUR UA 29/02 once then ready with no UFS, Data or space error observed.",
   "After F46ew returned to Android A via hardware fastboot, xid 8997 had a 11489280 byte user LS store and 11461864 byte system store, both with 52 target paths. Persisted layout remained at 41 targets and two core icons.",
@@ -1442,6 +1443,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46ez lock screen sample covered 6 frames and 7/7 GPU submissions with v2. No touch reports. The skewed calendar from F46ey still needs a comparable capture with v3.",
   "F46ey frame 62 contained gray icons, frame 300 lacked some icons, and frame 1178 had diagonal streaks on Calendar while worker errors stayed at zero. Both pinned LS queries confirmed all 52, saved layout 41 targets plus two core apps.",
   "Updated the VT/FRAG host contract and notes for both near-tail samples. CPU scanout and the existing synchronous surface policy are unchanged.",
   "F46ex user-visible stall despite continuing frame numbers and PID 30/65 samples. Capture interrupted across the failure, no online app-state result for this boot.",
@@ -1962,6 +1964,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "NativeMaliMetalV2 patch 0009 validates both shadow row ranges, propagates failed transfers through all command buffer paths and invalidates stale seeds. UBSan extracted-method tests and a 34-unit arm64e build passed. Third binary 88ecc085955e100cfd3a45ec6d01e1a43de0bb999330b3812ead3a7a62f9363e has no device result yet.",
   "F46ey reached 2977/2977 submitted jobs without a worker error. Both segments had zero guarded increments, so the earlier CS_FATAL remains unresolved. Maximum 32096 bytes and 27189 us. Compare the G925 client-row refresh with the existing G720 64-byte shadow path.",
   "Host C++20 replay now explicitly submits the 8168-byte F46ex and 16328-byte F46ew lengths through both queues with the trial span policy. All twelve render packets and fault-stop checks passed.",
   "F46ex job 146 failed at phase 6 with CS ACK bit 30, 8168 bytes and 250 us. F46ew and ex ended within the last 64 bytes of different rings. F46ey increases only these multipage spans below 64 KiB and measures hits.",
@@ -2190,6 +2193,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "F46ez pinned USB SSH confirmed 52/52 applications and a two-page IconState with 41 target identifiers plus Settings and Phone. ADB and root came back after the timer.",
   "F46ey pinned USB mobile SSH confirmed all 52 applications before and after the 400 s trap. The service has no root login. No executable reboot, shutdown or launchctl found on standard paths. The opt-in timer works independently of SSH.",
   "Live-only ECM 156 and 157 report boundary cases and first CS exception. USB host loopback passed all five live commands.",
   "F46ew first sustained live ECM run with counters after foreground-only repair. F46ex adds csffail and csftime commands for bounded worker execution diagnostics.",
@@ -2351,6 +2355,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46ez boot.lab.bin 58774cb7907afd062bf4e7e036e14c3840e518938676abd5a9a5f57e3834f501 read back in full. Separately the v3 Metal bundle linked with the external iPhoneOS 27.2 SDK and 24B156 stubs. 2021 signed pages and 3 special slots checked.",
   "K70U-F46ey/boot.lab.bin signed 64 MiB SHA256 5dd20963faf1701bc212f0d373f146e48622314af02d04eeb62ccb49030ecaff, verified by whole boot_b readback. F46ez adds a build-only timed return flag to the dedicated lab configuration.",
   "The guard evidence check is a host-only CLI option. It consumes F46ey csfedge plus csflive and csfexcept without repacking or changing any image. The default remains compatible with F46ew/ex.",
   "The F46ey audit reader checks both ring-boundary packets together, validates the reported doubled span and rejects either a hardware exception or a guarded count mismatch.",
@@ -2810,6 +2815,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "F46ez timed resident mode reached AUTORET(360,1) at 448125 ms. Android A returned at 617 s without host intervention. Reset source and full unmount sequence are unobserved. No guarantee on a wedged kernel. Default daily mode stays resident.",
   "F46ey prior and post-SSH captures have independent continuous UI intervals of 98144 and 482354 ms. At 400264 ms apptrap increased to 1 with a sampled 28 pt extent. AUTORET is an outbound numeric diagnostic for the timed lab only.",
   "F46ey guard evidence now separates boot totals from work observed during a capture. The optional --require-guard also requires the next USB completion snapshot, so a last-row increment alone cannot certify recovery.",
   "Five worker parser tests passed, including malformed tail spans, mixed packet layouts and a synthetic fatal word. Only observed guarded jobs establish that the trial ran.",
@@ -3105,6 +3111,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46ez/boot.lab.bin check_resident.py --dedicated-no-log, AUTORET and passive ADB observation", revision = "95f853dacb0b24966a31e9c6a052e070b9b7303c", result = "PASS 101238 ms resident sample and timed B to A in 617 s. Android launcher, root and enforcing SELinux verified. Final reset mechanism unknown."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python3 -B drivers/RothkoRamMedia/Test/test_trace.py clang -lstdc++ with F46ez changes", revision = "8bfb03c8285cd9a59a73fd1c9ed87d808e380a10", result = "Simulated dedicated resident with and without writable log, 24-hour resident and timed-return branches passed, including stale prior log, failed thread allocation, PID 1 cleanup and lower retries. No device claim."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46ev boot.lab.bin reselect, ACM, ECM and read-only app-state", revision = "cfc2dc06f16fb2ae4b190bc45b828d0ec5da8eff", result = "52 confirmed and zero placeholders, 41 targets plus two core icons in saved layout. Ring 2 armed 0, UI 177 s at 266.293 s then USB disconnected. No input, lock frame 6 only."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "test_ufs_ready.py, test_trace.py and test_usb_debug.py with Zig C++", revision = "23019e969e1facecf7d5c3a1374e3252e5d384b8", result = "15 simulated UPIU paths including consecutive distinct UNIT ATTENTION pairs, legacy and new pmsg decode, boot sample retained into resident mode, ECM loopback and malformed tuples passed."},

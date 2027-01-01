@@ -658,7 +658,7 @@ a composed frame can establish system acceleration.
 ### NativeMaliMetalV2 for 24B156
 
 Use build_metal_bundle.py with an existing NativeMaliMetal Git repository.
-It reads 7445c697 into a temporary tree and applies patches 0001 through 0008
+It reads 7445c697 into a temporary tree and applies patches 0001 through 0009
 without changing the source checkout. The upstream build_bundle_ios27.py in
 that revision expects old monolithic source files and v13 libraries.
 
@@ -670,7 +670,18 @@ python3 -B kits/rothko/metal/build_metal_bundle.py --nm "$NM" \
     --cc "$CLANG" --cxx "$CLANGXX" --nm-tool "$LLVM_NM"
 ~~~
 
-The first command checks source selection, principal class, CPU target flags
+Run the linear texture regression with a host C++ compiler.
+
+~~~sh
+python3 -B kits/rothko/metal/test_shadow_sync.py "$NM" g++ -fsanitize=undefined -fno-sanitize-recover=all
+~~~
+
+It exercises the staged shadow upload and readback methods with guarded
+source and destination rows and a simulated backend. It checks the effect of
+failed cache maintenance on the dirty seed, output bytes and retry behavior.
+Device tests still need a signed bundle and live IOSurface measurements.
+
+The source check verifies source selection, principal class, CPU target flags
 and v12 macros. It does not run the compiler. The second requires a complete
 iPhoneOS SDK with framework headers, a Darwin-capable toolchain, the non-DRM
 and non-Freedreno header shims described in patches/native-mali-v12/README.md

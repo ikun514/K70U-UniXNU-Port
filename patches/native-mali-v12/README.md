@@ -30,7 +30,7 @@ Note: `/opt/unixnu-linux` provides XNU kernel headers and `MacOSX.sdk` stubs onl
 - **Additional `v12` fix (`0003-rothko-v12-core-range.patch`)**: `csf-mali/src/csf_v13_formats_desc.c:36,1556,1572` initialized and fell back to `core_range = 27` (G925 `0x5770677`) instead of G720's `util_last_bit64(0x7700bb) = 23` for WLS and TLS sizing. `0003` guards all three sites to `23` under `PAN_ARCH == 12` (`patch -p1 --dry-run` verified clean on `~/nmm-v12`).
 - **Transport adapter**: `drivers/RothkoMaliCsf/RothkoMaliCsfTransport.hpp` bridges the `NativeMaliMetal` transport contract (`open_service`, `make_hw_props` with `core_id_range = 23`, `alloc_bo`, chunked `alloc_bo_gpu_only`, `import_bo`, mandatory `bo_cpu_sync`, `create_group`, `submit`, `wait`) to `RothkoMaliCsfABI.h` v1 (`test_transport_loopback.cpp` verified under `-Wall -Wextra -Werror`).
 
-- Not yet completed: linking `NativeMaliMetalV2.bundle` against a real `iPhoneOS27.2.sdk`, ABI v2 tiler heap/scanout handoff, and `MTLEvent` GPU-side lowering.
+- The later F46eo build used iPhoneOS 27.2 framework headers and 24B156 import stubs. See docs/rothko-lab.md for the linked bundle, remaining scanout work and device evidence.
 
 ## IOSurface cache errors
 

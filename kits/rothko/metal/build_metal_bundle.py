@@ -53,7 +53,7 @@ def stage(repo, root):
                        check=True, input=data, env=env)
     git("read-tree", REV)
     patches = sorted((DEVICE / "patches/native-mali-v12").glob("*.patch"))
-    require([int(p.name[:4]) for p in patches] == list(range(1, 9)), "unexpected v12 patch series")
+    require([int(p.name[:4]) for p in patches] == list(range(1, 10)), "unexpected v12 patch series")
     for patch in patches:
         git("apply", "--cached", "--whitespace=nowarn", "-", data=patch.read_bytes().replace(b"\r\n", b"\n"))
     git("checkout-index", "--all")
@@ -196,7 +196,7 @@ def main():
                 flags = compile_args(root, root, root, root, root, src)
                 require(TARGET in flags and "-DPAN_ARCH=12" in flags and "-DNM_TARGET_IOS_24B156=1" in flags and
                         ("-fobjc-arc" in flags) == (src.suffix == ".mm"), "target flags")
-            print("Source check only. Eight patches, 30 native and four Objective-C++ units, G720 v12.")
+            print("Source check only. Nine patches, 30 native and four Objective-C++ units, G720 v12.")
             return
         build_bundle(args, root, files)
 

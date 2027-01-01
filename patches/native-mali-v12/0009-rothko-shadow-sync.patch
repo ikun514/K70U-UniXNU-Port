@@ -1,0 +1,340 @@
+diff --git a/runtime/include/nm_mali_runtime.hpp b/runtime/include/nm_mali_runtime.hpp
+--- a/runtime/include/nm_mali_runtime.hpp
++++ b/runtime/include/nm_mali_runtime.hpp
+@@ -791,6 +791,6 @@
+
+     /* Sync unaligned backing buffer / IOSurface <-> 64B-aligned shadow GPU BO (bounds-safe & rotation-aware) */
+-    void sync_shadow_in();
+-    void sync_shadow_out();
++    bool sync_shadow_in();
++    bool sync_shadow_out();
+
+     uint32_t bindless_slot() const { return bindless_slot_.load(std::memory_order_acquire); }
+diff --git a/runtime/src/nm_mali_resources.cpp b/runtime/src/nm_mali_resources.cpp
+--- a/runtime/src/nm_mali_resources.cpp
++++ b/runtime/src/nm_mali_resources.cpp
+@@ -558,5 +558,8 @@
+         shared_from_this(), byte_offset, bytes_per_row, true /* is_shadow */,
+         NM_MALI_CSF_TILING_LINEAR, false);
+-    tex->sync_shadow_in();
++    if (!tex->sync_shadow_in()) {
++        err = "initial texture shadow upload failed";
++        return nullptr;
++    }
+     return tex;
+ }
+@@ -1386,6 +1389,7 @@
+ }
+
+-void NmMaliTexture::sync_shadow_in() {
+-    if (!is_shadow_alias_ || !alloc_.cpu_ptr || primary_offset_ >= alloc_.size_bytes) return;
++bool NmMaliTexture::sync_shadow_in() {
++    if (!is_shadow_alias_) return true;
++    if (!alloc_.cpu_ptr || primary_offset_ >= alloc_.size_bytes) return !kRequireAliasSync;
+     const uint8_t *src = nullptr;
+     uint32_t src_bpr = 0u;
+@@ -1394,5 +1398,5 @@
+     uint32_t cur_seed = 0u;
+     if (backing_buf_ && backing_buf_->contents()) {
+-        if (backing_buf_offset_ >= backing_buf_->length()) return;
++        if (backing_buf_offset_ >= backing_buf_->length()) return !kRequireAliasSync;
+         src = backing_buf_->contents() + backing_buf_offset_;
+         src_bpr = backing_buf_row_stride_;
+@@ -1407,13 +1411,23 @@
+             if (shadow_synced_once_ && cur_seed != 0u && cur_seed == shadow_synced_seed_ &&
+                 env_shadow_seed_skip_enabled()) {
+-                return;
++                return true;
+             }
+         }
+     } else {
+-        return;
++        return !kRequireAliasSync;
+     }
+     const uint32_t bpp = primary_plane_bpp(desc_.format);
+-    if (bpp == 0u || src_bpr == 0u || host_avail == 0u || row_stride_bytes_ == 0u) return;
++    if (bpp == 0u || src_bpr == 0u || host_avail == 0u || row_stride_bytes_ == 0u) return !kRequireAliasSync;
+     const uint64_t bo_avail = alloc_.size_bytes - primary_offset_;
++    // Validate both row spans before publishing a partial texture or seed.
++    if (kRequireAliasSync) {
++        const bool transpose = desc_.rotation == 1u || desc_.rotation == 3u;
++        const uint64_t host_w = transpose ? desc_.height : desc_.width;
++        const uint64_t host_h = transpose ? desc_.width : desc_.height;
++        const uint64_t row = uint64_t(desc_.width) * bpp;
++        if (!host_w || !host_h || host_w * bpp > src_bpr || row > row_stride_bytes_ ||
++            (host_h - 1u) * src_bpr + host_w * bpp > host_avail ||
++            uint64_t(desc_.height - 1u) * row_stride_bytes_ + row > bo_avail) return false;
++    }
+     uint8_t *dst = alloc_.cpu_ptr + primary_offset_;
+
+@@ -1423,9 +1437,8 @@
+                                  dst, row_stride_bytes_, bo_avail,
+                                  const_cast<uint8_t *>(src), src_bpr, host_avail);
+-        if (rot_phys_state_) rot_phys_state_->needs_in.store(false, std::memory_order_release);
+     } else {
+         const uint64_t row_bytes64 = std::min<uint64_t>(uint64_t(desc_.width) * bpp, uint64_t(src_bpr));
+         const uint64_t copy_bytes64 = std::min<uint64_t>(row_bytes64, uint64_t(row_stride_bytes_));
+-        if (copy_bytes64 == 0u) return;
++        if (copy_bytes64 == 0u) return !kRequireAliasSync;
+         const size_t row_bytes = static_cast<size_t>(copy_bytes64);
+         for (uint32_t y = 0u; y < desc_.height; ++y) {
+@@ -1441,15 +1454,21 @@
+     const uint64_t sync_bytes = std::min<uint64_t>(uint64_t(row_stride_bytes_) * desc_.height, bo_avail);
+     if (sync_bytes > 0u) {
+-        (void)dev_->backend().sync_cpu_to_gpu(alloc_, primary_offset_, sync_bytes);
++        if (!dev_->backend().sync_cpu_to_gpu(alloc_, primary_offset_, sync_bytes) && kRequireAliasSync) {
++            shadow_synced_once_ = false;
++            return false;
++        }
+         dev_->bump_cpu_wc_write_gen();
+     }
++    if (desc_.rotation != 0u && rot_phys_state_) rot_phys_state_->needs_in.store(false, std::memory_order_release);
+     if (track_iosurf_seed) {
+         shadow_synced_seed_ = cur_seed;
+         shadow_synced_once_ = true;
+     }
+-}
+-
+-void NmMaliTexture::sync_shadow_out() {
+-    if (!is_shadow_alias_ || !alloc_.cpu_ptr || primary_offset_ >= alloc_.size_bytes) return;
++    return true;
++}
++
++bool NmMaliTexture::sync_shadow_out() {
++    if (!is_shadow_alias_) return true;
++    if (!alloc_.cpu_ptr || primary_offset_ >= alloc_.size_bytes) return !kRequireAliasSync;
+     uint8_t *dst = nullptr;
+     uint32_t dst_bpr = 0u;
+@@ -1457,5 +1476,5 @@
+     bool is_host_iosurf = false;
+     if (backing_buf_ && backing_buf_->contents()) {
+-        if (backing_buf_offset_ >= backing_buf_->length()) return;
++        if (backing_buf_offset_ >= backing_buf_->length()) return !kRequireAliasSync;
+         dst = backing_buf_->contents() + backing_buf_offset_;
+         dst_bpr = backing_buf_row_stride_;
+@@ -1467,12 +1486,25 @@
+         is_host_iosurf = true;
+     } else {
+-        return;
++        return !kRequireAliasSync;
+     }
+     const uint32_t bpp = primary_plane_bpp(desc_.format);
+-    if (bpp == 0u || dst_bpr == 0u || host_avail == 0u || row_stride_bytes_ == 0u) return;
++    if (bpp == 0u || dst_bpr == 0u || host_avail == 0u || row_stride_bytes_ == 0u) return !kRequireAliasSync;
+     const uint64_t bo_avail = alloc_.size_bytes - primary_offset_;
++    // Validate both row spans before publishing a partial texture or seed.
++    if (kRequireAliasSync) {
++        const bool transpose = desc_.rotation == 1u || desc_.rotation == 3u;
++        const uint64_t host_w = transpose ? desc_.height : desc_.width;
++        const uint64_t host_h = transpose ? desc_.width : desc_.height;
++        const uint64_t row = uint64_t(desc_.width) * bpp;
++        if (!host_w || !host_h || host_w * bpp > dst_bpr || row > row_stride_bytes_ ||
++            (host_h - 1u) * dst_bpr + host_w * bpp > host_avail ||
++            uint64_t(desc_.height - 1u) * row_stride_bytes_ + row > bo_avail) return false;
++    }
+     const uint64_t sync_bytes = std::min<uint64_t>(uint64_t(row_stride_bytes_) * desc_.height, bo_avail);
+     if (sync_bytes > 0u) {
+-        (void)dev_->backend().sync_gpu_to_cpu(alloc_, primary_offset_, sync_bytes);
++        if (!dev_->backend().sync_gpu_to_cpu(alloc_, primary_offset_, sync_bytes) && kRequireAliasSync) {
++            shadow_synced_once_ = false;
++            return false;
++        }
+     }
+     uint8_t *src = alloc_.cpu_ptr + primary_offset_;
+@@ -1494,5 +1526,5 @@
+         const uint64_t row_bytes64 = std::min<uint64_t>(uint64_t(desc_.width) * bpp, uint64_t(dst_bpr));
+         const uint64_t copy_bytes64 = std::min<uint64_t>(row_bytes64, uint64_t(row_stride_bytes_));
+-        if (copy_bytes64 == 0u) return;
++        if (copy_bytes64 == 0u) return !kRequireAliasSync;
+         const size_t row_bytes = static_cast<size_t>(copy_bytes64);
+         for (uint32_t y = 0u; y < desc_.height; ++y) {
+@@ -1520,4 +1552,5 @@
+         shadow_synced_once_ = true;
+     }
++    return true;
+ }
+
+@@ -1570,5 +1603,5 @@
+     if (is_shadow_alias_ && !rot_phys_state_ && shadow_host_ptr_ && !shadow_synced_once_ &&
+         level == 0u && slice == 0u && z == 0u && !(x == 0u && y == 0u && w == mip_w && h == mip_h)) {
+-        sync_shadow_in();
++        if (!sync_shadow_in()) return false;
+     }
+     const uint8_t *sp_base = static_cast<const uint8_t *>(src);
+@@ -1603,11 +1636,11 @@
+                                                      alloc_.size_bytes - sync_start);
+         if (backing_buf_ && !is_shadow_alias_ && backing_buf_->is_slab_suballocated()) {
+-            (void)backing_buf_->sync_cpu_to_gpu(sync_start, sync_len);
++            if (!backing_buf_->sync_cpu_to_gpu(sync_start, sync_len) && kRequireAliasSync) return false;
+         } else {
+-            (void)dev_->backend().sync_cpu_to_gpu(alloc_, sync_start, sync_len);
++            if (!dev_->backend().sync_cpu_to_gpu(alloc_, sync_start, sync_len) && kRequireAliasSync) return false;
+         }
+     }
+     if (dev_) dev_->bump_cpu_wc_write_gen();
+-    if (is_shadow_alias_ && level == 0u && slice == 0u && z == 0u) sync_shadow_out();
++    if (is_shadow_alias_ && level == 0u && slice == 0u && z == 0u && !sync_shadow_out()) return false;
+     return true;
+ }
+@@ -1655,7 +1688,7 @@
+     if (is_shadow_alias_ && level == 0u && slice == 0u && z == 0u) {
+         if (rot_phys_state_ && rot_phys_state_->needs_in.load(std::memory_order_acquire)) {
+-            sync_shadow_in();
++            if (!sync_shadow_in()) return false;
+         } else if (!rot_phys_state_ && shadow_host_ptr_) {
+-            sync_shadow_in();
++            if (!sync_shadow_in()) return false;
+         }
+     }
+@@ -1671,7 +1704,7 @@
+                                                      alloc_.size_bytes - sync_start);
+         if (backing_buf_ && !is_shadow_alias_ && backing_buf_->is_slab_suballocated()) {
+-            (void)backing_buf_->sync_gpu_to_cpu(sync_start, sync_len);
++            if (!backing_buf_->sync_gpu_to_cpu(sync_start, sync_len) && kRequireAliasSync) return false;
+         } else {
+-            (void)dev_->backend().sync_gpu_to_cpu(alloc_, sync_start, sync_len);
++            if (!dev_->backend().sync_gpu_to_cpu(alloc_, sync_start, sync_len) && kRequireAliasSync) return false;
+         }
+         const uint8_t *sp = alloc_.cpu_ptr + src_off;
+diff --git a/runtime/src/nm_mali_cmdbuf.cpp b/runtime/src/nm_mali_cmdbuf.cpp
+--- a/runtime/src/nm_mali_cmdbuf.cpp
++++ b/runtime/src/nm_mali_cmdbuf.cpp
+@@ -1530,11 +1530,15 @@
+                     if (!t) continue;
+                     if (!t->has_gpu_rot_backing() && cb_shadow_synced_in.insert(t.get())) {
+-                        t->sync_shadow_in();
+-                    }
+-                }
++                        if (!t->sync_shadow_in()) return false;
++                    }
++                }
++                return true;
+             };
+             if (op.kind == RecordedOp::Kind::Compute) {
+                 stage_buf_list(op.compute.keep_bufs);
+-                sync_sh_reads(op.compute.shadow_reads);
++                if (!sync_sh_reads(op.compute.shadow_reads)) {
++                    finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "texture shadow upload failed");
++                    return;
++                }
+                 sync_io_reads(op.compute.iosurface_reads);
+                 sync_io_writes_reg(op.compute.iosurface_writes);
+@@ -1542,10 +1546,16 @@
+                 auto &r = op.render_pass;
+                 stage_buf_list(r.keep_bufs);
+-                sync_sh_reads(r.shadow_reads);
++                if (!sync_sh_reads(r.shadow_reads)) {
++                    finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "texture shadow upload failed");
++                    return;
++                }
+                 sync_io_reads(r.iosurface_reads);
+                 for (auto &ca : r.pass.colors) {
+                     if (ca.load_existing && ca.texture && !ca.texture->has_gpu_rot_backing()) {
+                         if (ca.texture->is_shadow_alias() && cb_shadow_synced_in.insert(ca.texture.get())) {
+-                            ca.texture->sync_shadow_in();
++                            if (!ca.texture->sync_shadow_in()) {
++                                finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "texture shadow upload failed");
++                                return;
++                            }
+                         }
+                         if (ca.texture->is_iosurface()) {
+@@ -1779,5 +1789,8 @@
+                             }
+                         } else if (cb_shadow_synced_in.insert(t.get())) {
+-                            t->sync_shadow_in();
++                            if (!t->sync_shadow_in()) {
++                                finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "texture shadow upload failed");
++                                return;
++                            }
+                             seg_did_shadow_in = true;
+                         }
+@@ -2112,5 +2125,8 @@
+                             }
+                         } else if (cb_shadow_synced_in.insert(t.get())) {
+-                            t->sync_shadow_in();
++                            if (!t->sync_shadow_in()) {
++                                finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "texture shadow upload failed");
++                                return;
++                            }
+                             seg_did_shadow_in = true;
+                         }
+@@ -2145,5 +2161,8 @@
+                             } else {
+                                 if (ca.texture->is_shadow_alias() && cb_shadow_synced_in.insert(ca.texture.get())) {
+-                                    ca.texture->sync_shadow_in();
++                                    if (!ca.texture->sync_shadow_in()) {
++                                        finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "texture shadow upload failed");
++                                        return;
++                                    }
+                                     seg_did_shadow_in = true;
+                                 }
+@@ -3040,5 +3059,8 @@
+                 if (op.kind == RecordedOp::Kind::Compute) {
+                     for (auto &t : op.compute.shadow_writes) {
+-                        if (t && !t->has_gpu_rot_backing()) t->sync_shadow_out();
++                        if (t && !t->has_gpu_rot_backing() && !t->sync_shadow_out()) {
++                            finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "texture shadow readback failed");
++                            return;
++                        }
+                     }
+                     if (!pre_async_inflight) stage_out_list(op.compute.staged_buf_writes);
+@@ -3054,5 +3076,8 @@
+                     const bool skip_sc_sync = scanout_async_en && scanout_is_real_display;
+                     for (auto &t : op.render_pass.shadow_writes) {
+-                        if (t && !t->has_gpu_rot_backing()) t->sync_shadow_out();
++                        if (t && !t->has_gpu_rot_backing() && !t->sync_shadow_out()) {
++                            finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "texture shadow readback failed");
++                            return;
++                        }
+                     }
+                     for (auto &t : op.render_pass.iosurface_writes) {
+@@ -3156,5 +3181,8 @@
+                         }
+                     } else {
+-                        t->sync_shadow_in();
++                        if (!t->sync_shadow_in()) {
++                            finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "texture shadow upload failed");
++                            return;
++                        }
+                     }
+                 }
+@@ -3212,5 +3240,8 @@
+                         }
+                     } else {
+-                        t->sync_shadow_out();
++                        if (!t->sync_shadow_out()) {
++                            finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "texture shadow readback failed");
++                            return;
++                        }
+                     }
+                 }
+@@ -3254,5 +3285,8 @@
+                         }
+                     } else {
+-                        t->sync_shadow_in();
++                        if (!t->sync_shadow_in()) {
++                            finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "texture shadow upload failed");
++                            return;
++                        }
+                     }
+                 }
+@@ -3272,5 +3306,8 @@
+                         } else {
+                             if (ca.texture->is_shadow_alias()) {
+-                                ca.texture->sync_shadow_in();
++                                if (!ca.texture->sync_shadow_in()) {
++                                    finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "texture shadow upload failed");
++                                    return;
++                                }
+                             }
+                             if (ca.texture->is_iosurface() && ca.texture->sync_iosurface_if_dirty()) {
+@@ -3409,5 +3446,8 @@
+                         }
+                     } else {
+-                        t->sync_shadow_out();
++                        if (!t->sync_shadow_out()) {
++                            finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "texture shadow readback failed");
++                            return;
++                        }
+                     }
+                 }
