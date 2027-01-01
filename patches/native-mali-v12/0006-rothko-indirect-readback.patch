@@ -1,0 +1,103 @@
+diff --git a/runtime/src/nm_mali_cmdbuf.cpp b/runtime/src/nm_mali_cmdbuf.cpp
+--- a/runtime/src/nm_mali_cmdbuf.cpp
++++ b/runtime/src/nm_mali_cmdbuf.cpp
+@@ -3,4 +3,5 @@
+ // (Lifecycle, queue submission, and Y-flip/rot2d blit builders live in nm_mali_cmdbuf_batch.cpp.)
+ #include "nm_mali_runtime_internal.h"
++#include "nm_mali_indirect.hpp"
+ 
+ namespace nm::mali::rt {
+@@ -112,5 +113,5 @@
+         return c.is_indirect && !c.has_icb_range &&
+                c.indirect_buf && c.indirect_buf->gpu_va() != 0u &&
+-               c.indirect_offset + 12u <= c.indirect_buf->length() &&
++               indirect_fits(c.indirect_buf->length(), c.indirect_offset, 12u) &&
+                c.pso && c.pso->cs &&
+                c.pso->cs->desc.wls_size_bytes == 0u && c.dynamic_wls_bytes == 0u &&
+@@ -856,13 +857,11 @@
+         out_skipped = false;
+         if (c.has_icb_range) {
+-            if (!c.icb_range_buf || !c.icb_range_buf->contents() ||
+-                c.icb_range_offset + 8u > c.icb_range_buf->length()) {
+-                err_out = "compute: invalid ICB range indirect buffer";
++            uint32_t rng[2] = {};
++            if (!c.icb_range_buf ||
++                !read_indirect<kRequireAliasSync>(*c.icb_range_buf, c.icb_range_offset, rng)) {
++                err_out = "compute: ICB range readback failed";
+                 return false;
+             }
+-            (void)c.icb_range_buf->sync_gpu_to_cpu(c.icb_range_offset, 8u);
+-            uint32_t rng[2] = {0u, 0u};
+-            std::memcpy(rng, c.icb_range_buf->contents() + c.icb_range_offset, sizeof(rng));
+-            if (c.icb_cmd_index < rng[0] || c.icb_cmd_index >= rng[0] + rng[1]) {
++            if (c.icb_cmd_index < rng[0] || c.icb_cmd_index - rng[0] >= rng[1]) {
+                 out_skipped = true;
+                 return true;
+@@ -872,5 +871,5 @@
+         uint64_t eff_indirect_gpu_va = 0u;
+         if (c.is_indirect) {
+-            if (!c.indirect_buf || c.indirect_offset + 12u > c.indirect_buf->length()) {
++            if (!c.indirect_buf || !indirect_fits(c.indirect_buf->length(), c.indirect_offset, 12u)) {
+                 err_out = "compute: invalid indirect dispatch buffer";
+                 return false;
+@@ -883,11 +882,9 @@
+                 eff_gx = 1u; eff_gy = 1u; eff_gz = 1u;
+             } else {
+-                if (!c.indirect_buf->contents()) {
+-                    err_out = "compute: invalid indirect dispatch buffer";
++                uint32_t args[3] = {};
++                if (!read_indirect<kRequireAliasSync>(*c.indirect_buf, c.indirect_offset, args)) {
++                    err_out = "compute: indirect dispatch readback failed";
+                     return false;
+                 }
+-                (void)c.indirect_buf->sync_gpu_to_cpu(c.indirect_offset, 12u);
+-                uint32_t args[3] = {0u, 0u, 0u};
+-                std::memcpy(args, c.indirect_buf->contents() + c.indirect_offset, sizeof(args));
+                 dev_->note_indirect_dispatch();
+                 if (args[0] == 0u || args[1] == 0u || args[2] == 0u) {
+@@ -1149,12 +1146,10 @@
+                 const bool indexed = (d.index_type != NM_MALI_CSF_INDEX_NONE);
+                 const uint64_t need = indexed ? 20u : 16u;
+-                if (!d.indirect_buf || !d.indirect_buf->contents() ||
+-                    d.indirect_offset + need > d.indirect_buf->length()) {
+-                    err_out = "render: invalid indirect draw buffer";
++                uint32_t args[5] = {};
++                if (!d.indirect_buf ||
++                    !read_indirect<kRequireAliasSync>(*d.indirect_buf, d.indirect_offset, args, need)) {
++                    err_out = "render: indirect draw readback failed";
+                     return false;
+                 }
+-                (void)d.indirect_buf->sync_gpu_to_cpu(d.indirect_offset, need);
+-                uint32_t args[5] = {0u, 0u, 0u, 0u, 0u};
+-                std::memcpy(args, d.indirect_buf->contents() + d.indirect_offset, static_cast<size_t>(need));
+                 dev_->note_indirect_draw();
+                 if (indexed) {
+diff --git a/runtime/src/nm_mali_indirect.hpp b/runtime/src/nm_mali_indirect.hpp
+new file mode 100644
+--- /dev/null
++++ b/runtime/src/nm_mali_indirect.hpp
+@@ -0,0 +1,24 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++#include <cstdint>
++#include <cstring>
++
++namespace nm::mali::rt {
++
++inline bool indirect_fits(uint64_t length, uint64_t offset, uint64_t bytes) {
++    return bytes && offset <= length && bytes <= length - offset;
++}
++
++// Read a complete argument block after the backend has transferred ownership.
++// A failed required readback must not change the caller's argument array.
++template<bool Required, class Buffer, size_t N>
++bool read_indirect(Buffer &buffer, uint64_t offset, uint32_t (&out)[N],
++                   uint64_t bytes = N * sizeof(uint32_t)) {
++    if (bytes > sizeof(out) || !indirect_fits(buffer.length(), offset, bytes)) return false;
++    const auto *base = buffer.contents();
++    if (!base || (!buffer.sync_gpu_to_cpu(offset, bytes) && Required)) return false;
++    std::memcpy(out, base + offset, bytes);
++    return true;
++}
++
++} // namespace nm::mali::rt

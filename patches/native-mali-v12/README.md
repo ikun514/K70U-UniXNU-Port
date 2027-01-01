@@ -69,3 +69,29 @@ runtime objects compiled with Zig 0.14.1 for aarch64-ios and x86_64-linux-gnu.
 The backend loopback separately checks both flag combinations, rejection
 of unknown flags and chains, and failure in each sync direction. It cannot
 establish execution of the patched command buffer on the phone.
+
+### CPU reads of indirect arguments
+
+Apply 0006 after 0005 to NativeMaliMetal 7445c697. The v12 24B156 runtime
+now rejects a failed GPU-to-CPU transfer before it decodes an indirect
+command range (8 bytes), dispatch dimensions (12), or draw arguments
+(16 or 20). The CPU-visible span must contain the complete argument block.
+Other targets keep their best-effort sync contract. The GPU-only indirect
+dispatch path still uses the GPU address without reading it on the CPU.
+
+With NM pointing to that patched tree, run the mock against the same helper
+used by the command buffer.
+
+~~~sh
+zig c++ -std=c++20 -Wall -Wextra -Werror -UNDEBUG -fsanitize=undefined \
+  -fno-sanitize-recover=undefined -I"$NM/runtime/src" \
+  kits/rothko/metal/test_compute_indirect.cpp -o test-indirect
+./test-indirect
+~~~
+
+All four sizes passed, including a failed required sync with an unchanged
+output, a successful sync publishing new data, an unmapped buffer, and
+partial or invalid ranges. Zig 0.14.1 compiled the patched command buffer
+as C++20 with PAN_ARCH=12 and NM_TARGET_IOS_24B156 for aarch64-ios and
+x86_64-linux-gnu. These were object builds. Device linking, actual indirect
+commands and the separate staged and shadow paths remain unverified.
