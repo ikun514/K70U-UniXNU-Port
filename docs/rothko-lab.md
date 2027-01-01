@@ -3116,3 +3116,5 @@ python scripts/entry/check_resident.py WATCH.log --cache-log CLIENT_LOG
 通过固定主机密钥的 USB SSH 只读检查移动用户的 Preferences 系统报告。以 bootSessionUUID 分组，结合 launchd 的启动时间、报告进程时间与 uptime 区分同名旧报告。近期同组五个进程 PID 887、942、945、948、950，启动后分别约 1.755、1.314、1.220、1.218、1.280 秒出现 SIGTRAP。五份均为 159 帧，头三帧均为 _IconServices_SwiftUI +0x5eec、+0x553c、+0x240c。磁盘上其他启动的报告不能按文件名时间合并。保留摘要，不提交原始报告。
 
 常驻后 USB faults 中 apptrap=0。原有异常钩子经过 rothkoWindow() 判断，常驻模式返回 0。系统退出报告证明这个读数会漏报，不能据此判断应用稳定性。现有报告未给出原图的像素格式。
+
+同次启动超过 35 分钟后，USB 仍有应答。设备计时 2113 秒时 SpringBoard 30 与 backboardd 65 均采到 sample_s=2020，帧号 423。通过固定密钥的 SSH 在 mobile 下执行已签名的 `rothko-mali-smoke --regions`。四键和六键 IOSurfaceCreate 均为空，max_width=0。实际使用 mmap。两项标记通过，四次全屏和两次局部更新各检查 3308640 像素和 130176 字节行尾，差异均为 0，sync 均为 1。客户端等待 36227、35333、34990、35403、2419、952 µs，MALI_RC=0。结束后设备计时 2148 秒，帧号仍为 423。只用 check_compute_regions.verify_client 复核该输出。没有内核时间线，也未向屏幕提交帧。
