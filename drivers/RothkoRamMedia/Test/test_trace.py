@@ -151,8 +151,13 @@ int main() {
 #endif
     rothkoHex32("UOC", 15);
     rothkoHex32("SEL", 0x487d9);
+    rothkoHex32("TUR", 0x2900);
+    rothkoHex32("TUC", 0xf);
+    rothkoHex32("TUF", 0x102);
+    rothkoHex32("TUA", 0x2900);
     rothkoTrace35("UTPEND", 0, 0, 800);
     rothkoTrace35("UTPREG", 1, 15, 1);
+    rothkoTrace35("TURUA", 1, 0x2900, 0);
     rothkoTrace35("UFSERR", 1234, 0x487d9, (1ULL<<56) | (2ULL<<32) | 5);
     rothkoTrace35("VRERR", 1234, 0x487da, (1ULL<<56) | (9ULL<<32) | 5);
     rothkoTrace35("BIOERR", 1234, 0x487d9, (1ULL<<56) | (4ULL<<32) | 0xe00002bc);
@@ -957,6 +962,10 @@ def run(compiler):
         assert "FTGRID sample=3 peak=1109 index=285" in lines
         assert "FTSEND event=2 result=0 presented=81" in lines
         assert "UFSHEX ocs=0xf" in lines
+        assert [x for x in lines if x.startswith("UFSHEX tur_")] == [
+            "UFSHEX tur_legacy_ambiguous=0x2900", "UFSHEX tur_ocs=0xf",
+            "UFSHEX tur_status=0x102", "UFSHEX tur_ua=0x2900"]
+        assert "TURUA ua_count=1 first_asc_ascq=10496 second_asc_ascq=0" in lines
         assert lines.index("UFSHEX SystemOS_block=0x487d9") < next(i for i,v in enumerate(lines) if v.startswith("UFSERR "))
         for key, suffix in [("UTPEND", "doorbell=0 ocs=0 late_us=800"), ("UTPREG", "is=1 hcs=15 run=1"),
                             ("UFSERR", "pid=0 available_pages=1234 volume=SystemOS block=0x487d9 stage=2 error=0x5"),
@@ -1153,6 +1162,9 @@ int main(int argc, char **) {
     regs[0] = 125; regs[1] = 51200; cacheWdt = regs;
     rothkoMapLabLog();
     ROTHKO_MARK("UFSIN!");
+    unsigned v[4];
+    assert(labSamples.read(152, v) && !v[0]);
+    rothkoTrace35("TURUA", 1, 0x2900, 0);
     armedTries = observedTries = 5;
     finalHeader = now / 1000;
     rothkoTrace35("RAMVAR", 8, 0, 197);
@@ -1183,8 +1195,8 @@ int main(int argc, char **) {
     assert(residentActive() && !requests && !rothkoWindow() && !rothkoSampleCommit(3));
     const auto size = page[1];
     assert(rothkoResidentPolling());
-    unsigned v[4];
     assert(labSamples.read(22, v) && !v[1] && !v[2]);
+    assert(labSamples.read(152, v) && v[0] == 1 && v[1] == 1 && v[2] == 0x2900 && !v[3]);
     assert(labSamples.read(151, v) && !v[0]);
     rothkoIconSize(0x403d800000000000ULL, 0x403e000000000000ULL);
     assert(labSamples.read(151, v) && v[0] && v[1] == 7552 && v[2] == 7680 && !v[3]);

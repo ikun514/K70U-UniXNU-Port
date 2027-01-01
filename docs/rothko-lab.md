@@ -3550,3 +3550,24 @@ F46el 使用 `39f7e7d`。原生内核 25326896 字节，严格预链接
   两份均命中 52 个目标路径。未出现旧缓存备份。0070 联合视图生效，
   没有需要迁移的旧 csstore，未强行触发 0062 或 0063。
   此轮没有保留 pmsg，缺少 TURUA 的 ASC/ASCQ 及 IOFEED 逐次轨迹。
+
+### F46el 免刷冷启动与 F46em 的 TUR 观测
+
+用同一份 F46el 再次从 Android A 切到 B，未刷新镜像，未清卷。
+22.93 秒即见 ring=0、armed=5、VST=2、stage=8、197 目录、
+gear=4、error=0。第 195 帧为中文锁屏，Setup PID 0。
+新卷首启和返回后的两次 F46el 采样均未见早期 UFSERR。
+仅凭这个结果不能确定早期 0x60102 对应的附加状态码。
+
+发现 rothkoHex32 只写三个标签字节。历史 TURUA、TURC 和 TURF 都变成
+TUR，历史记录只能标为歧义。F46em 改用 TUA、TUC 和 TUF 分别保留
+每次 UNIT ATTENTION、传输失败和状态异常。未改变 CDB、重试或 GPT 读取。
+成功时单独发布 TURUA，记录成功前的次数及两组有序 ASC/ASCQ。
+通过 `python scripts/entry/usb_debug.py tur` 读取只读操作 152。
+pending 不能计为零次，ready=1 且 ua_count=0 才是直接就绪。
+另看 firstio 和 ioerrors，不能以就绪状态取代错误计数。
+
+主机 test_ufs_ready.py、test_trace.py、test_usb_debug.py 均通过。
+15 条合成 UPIU 路径包含连续两次不同的附加状态，验证旧日志歧义、
+启动时发布、进入常驻后保留、USB 回环及无效输入拒绝。
+模拟给出的 29/00 与 2a/01 不作为本机实测。

@@ -56,6 +56,7 @@ int main() {
             stats.core((15ULL << 32) | (8 << 24) | (i << 16) | (3 << 8), 100+i, 200+i);
         stats.error(LabSamples::noSpace);
         stats.error(LabSamples::noSpace);
+        stats.tur.save(1, 2, 0x2900, 0x2a01);
         stats.mode = 2;
         stats.data(8, 0, 197);
         if (stats.points256(0) != 0 || stats.points256(0x4080000000000000ULL) != 131072 ||
@@ -223,11 +224,22 @@ def main():
             assert debug.command(link, op) == (56, 1234, row)
         for name, row in (("faults", (0, 1, 0, 0)), ("ioerrors", (2, 0, 0, 2)),
                           ("firstio", (1, 1, 0x60102, 0xff000005)),
+                          ("tur", (1, 2, 0x2900, 0x2a01)),
                           ("progress", (4, 1, 5, 0))):
             assert debug.command(link, debug.OPS[name]) == (56, 1234, row)
         for i in range(8):
             row = (15, (8 << 24) | (i << 16) | (3 << 8), 100+i, 200+i)
             assert debug.command(link, debug.OPS[f"core{i}"]) == (56, 1234, row)
+        assert debug.tur_detail((0,0,0,0)) == " pending"
+        assert debug.tur_detail((1,0,0,0)) == " ready=1 ua_count=0"
+        assert debug.tur_detail((1,1,0x2900,0)) == " ready=1 ua_count=1 ua1=29/00"
+        assert debug.tur_detail((1,2,0x2900,0x2a01)).endswith("ua1=29/00 ua2=2a/01")
+        for bad in ((0,1,1,0), (1,0,1,0), (1,1,0,2), (1,3,0,0), (1,1,65536,0)):
+            try:
+                debug.tur_detail(bad)
+            except ValueError:
+                continue
+            raise AssertionError("bad TUR sample accepted")
         for op in (debug.OPS["backlight"], *debug.LIGHT_PRESETS.values()):
             assert debug.command(link, op) == (56, 1234, (op, 0, 0, 0))
         print("ECM frames, PNG, boot health, first UFS error, eight core snapshots and brightness commands OK")

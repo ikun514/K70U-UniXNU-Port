@@ -231,6 +231,7 @@ FIELDS = {
     "FCNTL": "call command us", "SIGREAD": "call bytes us", "SIGADD": "call bytes us",
     "SIGDONE": "call error us", "WDT": "mode length us", "RELOAD": "part mode us",
     "EXEC": "pid job error", "SPAWN": "pid job error", "CHILD": "pid status cause",
+    "TURUA": "ua_count first_asc_ascq second_asc_ascq",
     "IOFEED": "reload requests us",
     "KEVENT": "call count us", "ACTIVE": "reload call us",
     "KLOCK": "cpu owner_cpu current_ticket", "KVNODE": "cpu tag type",
@@ -327,11 +328,13 @@ def decode(log):
     responses = {"RETURN": "CALL", "RESULT": "FAULT"}
     # Preserve ordering with the older transport hex markers. In particular,
     # the F46p terminal OCS was a sentinel, not a SCSI response.
-    legacy = iter(re.finditer(rb"F44:(UFT|UOC|UDB|SEL|OEL)([0-9a-f]{8})\n", log))
+    legacy = iter(re.finditer(rb"F44:(UFT|UOC|UDB|SEL|OEL|TUC|TUF|TUA|TUR)([0-9a-f]{8})\n", log))
     marker = next(legacy, None)
     def media_hex(m):
         field = {b"UFT": "fatal", b"UOC": "ocs", b"UDB": "doorbell",
-                 b"SEL": "SystemOS_block", b"OEL": "OS_block"}[m[1]]
+                 b"SEL": "SystemOS_block", b"OEL": "OS_block",
+                 b"TUC": "tur_ocs", b"TUF": "tur_status", b"TUA": "tur_ua",
+                 b"TUR": "tur_legacy_ambiguous"}[m[1]]
         return f"UFSHEX {field}={int(m[2],16):#x}"
     for record in EVENT.finditer(log):
         while marker and marker.start() < record.start():

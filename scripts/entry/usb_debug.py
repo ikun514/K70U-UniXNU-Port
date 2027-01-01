@@ -25,6 +25,7 @@ OPS = {**LIGHT_PRESETS, "backlight": 146, "ping": 1, "status": 2, "screen": 3, "
        "faults": 22, "ioerrors": 23, "progress": 24, "gpueb": 25, "firstio": 26, "gpustatus": 35, "gpuclock": 36,
        "gpupower": 37, "gpuid": 38, "gpuisolation": 39, "gpuactive": 40, "gpupeak": 41,
        "gpupresent": 42, "gpummu": 43, "gpuas0": 44, "gpusmmu": 45, "csfstage": 46, "as0trial": 47, "csfmcu": 48, "csfpower": 49, "gpucheck": 150, "iconsize": 151,
+       "tur": 152,
        **{f"core{i}": 27+i for i in range(8)}}
 P, U, B = ct.c_void_p, ct.c_uint32, ct.c_ubyte
 
@@ -312,6 +313,18 @@ def present(link, first=1):
     return max(first, min(end, 48) + 1)
 
 
+def tur_detail(payload):
+    ready, count, first, second = payload
+    if not any(payload):
+        return " pending"
+    if (ready != 1 or count not in (0, 1, 2) or
+            any(not 0 <= v <= 0xffff for v in (first, second)) or
+            (count == 0 and first) or (count < 2 and second)):
+        raise ValueError("invalid TEST UNIT READY sample")
+    return f" ready=1 ua_count={count}" + "".join(
+        f" ua{i+1}={n >> 8:02x}/{n & 255:02x}" for i, n in enumerate((first, second)[:count]))
+
+
 def execute(link, name, output=None, cal=None):
     start = time.perf_counter()
     seq, ms, payload = command(link, OPS[name])
@@ -348,6 +361,8 @@ def execute(link, name, output=None, cal=None):
         detail = " ufserr={} vrerr={} bioerr={} nospace={}".format(*payload)
     if name == "progress":
         detail = " gear={} timed={} mread={} mismatches={}".format(*payload)
+    if name == "tur":
+        detail = tur_detail(payload)
     if name == "firstio":
         lo, hi, error, meta = payload
         detail = (f" volume={meta >> 24} block={(hi << 32) | lo:#x}"

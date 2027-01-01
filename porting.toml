@@ -240,6 +240,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The F46em trace decoder distinguishes legacy ambiguous TUR words from transport, status and UNIT ATTENTION. F46el has the old three-byte transport record only.",
   "F46ek prelink on 5827b7c reached 264 branches with no missing symbols or stubs. The packager now requires the v3 driver, directory reader and backup GPT check when the persistent kernel omits the in-memory seed.",
   "The dedicated Data profile now expects the final-LBA alternate header and its 16 KiB array. No boot firmware is edited by the verifier.",
   "check_varstore.py now accepts --original-gpt only for Data v3. It reads the primary and tail from LU2, requires the exact projection and verifies the Android block mappings before querying the new Data partition. There is no firmware or partition writer.",
@@ -886,6 +887,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46el switched A to B without reflashing at v3 xid 2211. USB at 22.93 s had ring 0, armed 5, VST 2, stage 8, gear 4. Lock screen reached with zero UFS errors. F46em separates truncated TUR tags and publishes confirmed LU2 readiness with up to two preceding ASC/ASCQ pairs.",
   "F46el mounted v3 at xid 153, re-entered Android A with launcher, CE, root, SELinux enforcing, verified B and unchanged mirrored GPT. 140 checkpoints at xid 2211, 259610.35 MiB free. No retained pmsg. Both LS caches contain 52/52 expected paths with no request to rebuild an old cache.",
   "Android A returned automatically after F46ek, xid 1 to 153, 260522.29 MiB free. Completion marker present, all 52 staged app identifiers and binary hashes matched. No csstore or IconState yet. check_varstore reports allowlisted ignored entries independently of icon counts.",
   "F46ek first boot on v3 reached SpringBoard and backboardd with 197 directories, gear 4 and zero observed UFSERR/VRERR/BIOERR/NOSPACE through 145 s. USB disappeared before a measured frame. The old SYSIO progress gate compiled only with sparse RAM Data. F46el also includes dedicated Data under the same bounded CPU display rules.",
@@ -2113,6 +2115,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "Read-only USB tur op 152 reports pending or a completed TEST UNIT READY with zero to two ASC/ASCQ pairs. The first I/O error sample and its counters remain separate.",
   "The opt-in USB owner package pins triangle client 61948e40 as a seventh file. Its signature has no entitlement slot and the six preceding files are unchanged.",
   "The CSF live worker now selects fragment and tiler endpoints only for synchronous render requests with a live heap. Heap context and descriptor are separate. Host UBSan tested the transport with combined and split streams. Hardware rasterization and display handoff pending.",
   "The 24B156 arm64e offscreen client built from 00671bd with --layer is pinned by its SHA-256 f0e1059353fdd429924dab73c01d40580a1185591d288638f76d6868cdadd042. The seven-file lab package passed signature, page and restored job checks. No device result for this client yet.",
@@ -2265,6 +2268,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46em diagnostics require a matching kernel and usb_debug.py tur operation. A TURUA string alone in the image cannot prove the first LU2 status or ASC.",
   "F46ek prelink used 5827b7c and the packager used fce9be5. The 64 MiB boot image passed local AVB verification. F46ej has no TURUA marker. The new binary carries TURUA, 0070 and VDMIR.",
   "The 256 GiB kernel has no embedded RamVar.h. F46ek's prelink contained the container UUID and VDMIR but no volume UUID. Four app profile tests cover distinct v3 and legacy checks. Validate the external APSB UUID on media.",
   "The Android Data v3 check always requires mirrored GPT and the original 93-entry baseline. Missing or mismatched replicas are rejected before APFS access.",
@@ -2710,6 +2714,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "rothkoHex32 retains three tag bytes. Legacy TUR is ambiguous. Decode TUC, TUF, TUA separately and use TURUA on successful completion for the exact preceding UNIT ATTENTION count. Never infer ASC from the first GPT read alone.",
   "check_varstore returns separate ignored app names for each SpringBoard layout using only the selected bundle allowlist, without inflating the page or dock counts. Invalid ignored fields are reported independently.",
   "Android A after the split reached the foreground launcher with root, ADB, CE storage and SELinux Enforcing. GPT primary, backup and mapped F2FS size confirmed after reboot.",
   "The v3 packager rejects mixed profiles, wrong container, absent mirror and foreign v3 identifiers. The former embedded volume check remains mandatory for v1 and v2.",
@@ -2992,6 +2997,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/rothko-lab.md", command = "test_ufs_ready.py, test_trace.py and test_usb_debug.py with Zig C++", revision = "23019e969e1facecf7d5c3a1374e3252e5d384b8", result = "15 simulated UPIU paths including consecutive distinct UNIT ATTENTION pairs, legacy and new pmsg decode, boot sample retained into resident mode, ECM loopback and malformed tuples passed."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python -B drivers/RothkoRamMedia/Test/test_varstore.py and F46ej icon_layout replay", revision = "39f7e7d98d331b9e51f2e9d6e43980c923de9100", result = "19 tests passed. TVRemote explicitly ignored on both layouts, 43 actual and 45 desired entries including Preferences and Phone."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python drivers/RothkoRamMedia/Test/test_varstore.py", revision = "6a13996f61e45d9a1879fa76bae4dc773e629317", result = "18 tests passed, including Data v3 marker, 2 MiB reservation, last block, alternate table and stale sysfs checks."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "check_varstore.select_layout(262144, original) on Android A after F46ej", revision = "6a13996f61e45d9a1879fa76bae4dc773e629317", result = "The pre-split 93-entry lab GPT was rejected before any sdc94 read. Offline projection passed with mocked sysfs. No dedicated partition on device."},

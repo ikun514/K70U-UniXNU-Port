@@ -25,7 +25,7 @@ struct LabSamples {
             access(v, true);
         }
     };
-    Row rows[6], cores[8];
+    Row rows[6], cores[8], tur;
 #if defined(ROTHKO_DISPLAY_AB)
     // Two immutable packets per successful commit. Publish the key last.
     struct Timing { unsigned copy[4], tail[3], key; };
@@ -129,6 +129,7 @@ struct LabSamples {
 #if defined(ROTHKO_RESIDENT)
         if (op == 151) return icon.access(values, false);
 #endif
+        if (op == 152) return tur.access(values, false);
         if (op == 26) {
             if (__atomic_load_n(&ioReady, __ATOMIC_ACQUIRE))
                 __builtin_memcpy(values, firstIo, sizeof(firstIo));
@@ -149,6 +150,7 @@ struct LabSamples {
 // supplies a cookie, never a pointer, size, filename or register address.
 struct Ecm {
     static bool supported(unsigned op) {
+        if (op == 152) return true;
 #if defined(ROTHKO_RESIDENT)
         if (op == 151) return true;
 #endif
