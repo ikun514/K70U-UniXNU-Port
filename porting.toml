@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "--lab-swipe is off by default. Removing timed return, live ACM, focal HID or lab Metal individually caused the intended preflight rejection.",
   "Append iOS 27 patch 0074 to the series and resolver. It applies to the separate load_init_program SystemOS path in 0007. The upstream rootvnode patch only covers native_owner_cache_prepare.",
   "--lab-timed-return opts a dedicated, low-log resident USB SSH debug image into a normal shutdown request at UI census 360. It leaves --resident by itself unchanged and adds no USB control command.",
   "The 64 KiB live ring constant is now shared between the KMD, backend, transport and offline triangle producer. Device images still take the same external SDK and private inputs.",
@@ -908,6 +909,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The timed resident display test retains first-selection gating and the 360-second shutdown. It uses the existing independent preview and never changes storage selection or watchdog retries.",
   "Read-only --icon-faults inspects bounded regular mobile IPS files on the selected APFS checkpoint. At XID 10296 it counted 246 candidates and skipped one. 52 application identities, sizes and executable hashes matched.",
   "F46fc reached K70ROOT balanced, K70VFS final pass returned, K70BUF idle with no panic or fast-reset CRC trailer. Android A ready after 624 s, mirrored GPT matched, APFS 10053 to 10296. Three KERN_MEMORY_ERROR reports at shutdown in PID 112 and PID 1, different virtual pages, no storage errors. Individual unmount results and hardware reset source still unknown.",
   "0074 takes the missing original root use reference before checkdirs disposes the cwd and global root references. The extracted C test models copyout, iocount, use reference and mount failures separately.",
@@ -1455,6 +1457,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Test swipe admission uses a bright lock clock plus gesture bar, then at least three lit Dock regions with no bar. Six previous previews separated lock from both desk pages including skewed icons.",
   "Placeholder image generation failed in com.apple.iconservices on retained reports. A GPU row defect remains a separate hypothesis for skew. The actual input format at the Settings context creation failure is unobserved.",
   "F46fc reached the seventh lock frame. check_resident.py passed a separate 99443 ms sample within the 228873 ms GPU capture. No touch reports or redraws during the steady part. No direct scanout evidence.",
   "F46fa with no Metal publication reached six lock frames and zero live jobs. The 8348544-byte v3 program was copied while the overlay was absent and read back byte for byte.",
@@ -1902,6 +1905,7 @@ inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Optional --focal-probe --focal-start --focal-hid on N12 36. Only submit after IOHID binding and a valid SPI frame."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
+  "F46fd has three fixed single-contact gestures with a separate test finger and ACM events. Physical touches cancel the test. Diagnostic gestures never increment the physical touch counters.",
   "F46eh real touch reached language selection, appearance and the privacy sheet. 2291 HID reports at 928.505 s are cumulative, not a count of gestures.",
   "The resident checker estimates mean poll spacing after both UI samples pass 180 s. It reports separate HID and display deltas without claiming a causal match.",
   "F46ed sampled FTSCAN only through poll 10000. Later sources publish a single atomic pair of polls and successful HID reports to USB independently of pmsg and arm the 8 ms timer from poll entry. After eight consecutive transport failures, asserted IRQ reads back off to 250 ms instead of permanently stopping.",
@@ -2378,6 +2382,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46fd stages LabSwipe.h only with the timed Metal test switch. Normal resident builds have no scheduling or replay hooks.",
   "check_varstore.py --icon-faults uses the existing pinned APFS reader. Synthetic tests cover prefixed file names, wrong frames and missing identities. 49 regression tests passed.",
   "Compare each decoded 24-byte entry against the expected identity, SHA-256 type and zero flags. F46fc passed. Truncation, tails, duplicate identities, wrong hash type or flags, missing addon and missing publication marker are rejected.",
   "F46fc 50823168-byte offline image passed decoded FAT verification including the six identities. Pinned USB SSH read the exact third bundle from the system extension view. Only boot_b was updated and read back.",
@@ -2844,6 +2849,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "SWIPE emits a fixed step and outcome on live ACM. Compare with independently measured device counters, handoff and screenshots. A completed input alone does not verify a displayed page.",
   "Across retained boots 89 placeholder image faults included 16 SpringBoard and 15 Preferences. Three distinct Settings processes had five each. Only two matched a +0x5eec trap. Capture deltas spanned -61.419 to -60.567 s and -147.6 to +645.3 ms. Neither process exit nor LS placeholder state follows from a 308 report.",
   "F46fc AUTORET(360,1) at 447790 ms, GPU shutdown steps 0x3f at 449533 ms, three VMERR events by 453068 ms and both UI PIDs zero by 458395 ms. All 221 storage samples across three independent windows were clean. 42 regression tests passed.",
   "F46fc trace decoding accepts only the explicit root and unmount milestones and idle or busy buffer outcomes. Multiple boots are separated using the existing latest-start rule.",

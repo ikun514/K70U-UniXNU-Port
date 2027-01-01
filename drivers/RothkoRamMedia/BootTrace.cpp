@@ -160,6 +160,41 @@ static void requestLabReturn(unsigned seconds)
 }
 #endif
 
+#if defined(ROTHKO_LAB_SWIPE)
+#if !defined(ROTHKO_LAB_TIMED_RETURN) || !defined(ROTHKO_LAB_MALI_METAL) || !defined(ROTHKO_FOCAL_HID)
+#error "swipe test needs timed Metal and touch"
+#endif
+#include "LabSwipe.h"
+static_assert(Ecm::width == RothkoSwipe::width && Ecm::height == RothkoSwipe::height);
+static unsigned swipeRequest;
+extern "C" unsigned rothkoSwipeRequest()
+{
+    return __atomic_load_n(&swipeRequest, __ATOMIC_ACQUIRE);
+}
+extern "C" void rothkoSwipeEvent(unsigned step, unsigned result)
+{
+    liveEvent("SWIPE", step, result);
+}
+static void scheduleSwipe(unsigned seconds, unsigned spring, unsigned backboard)
+{
+    unsigned step = RothkoSwipe::stage(seconds);
+    if (step) {
+        bool permit = false;
+        if (spring && backboard && residentPilot() &&
+            !__atomic_exchange_n(&previewBusy, 1u, __ATOMIC_ACQUIRE)) {
+            permit = __atomic_load_n(&previewSeq, __ATOMIC_RELAXED) &&
+                     RothkoSwipe::scene(preview, step);
+            __atomic_store_n(&previewBusy, 0u, __ATOMIC_RELEASE);
+        }
+        if (!permit) {
+            rothkoSwipeEvent(step, 3);
+            step = 0;
+        }
+    }
+    __atomic_store_n(&swipeRequest, step, __ATOMIC_RELEASE);
+}
+#endif
+
 extern "C" void rothkoResidentSample(unsigned seconds, unsigned spring, unsigned backboard)
 {
 #if defined(ROTHKO_RESIDENT) && defined(ROTHKO_LAB_ECM)
@@ -169,6 +204,9 @@ extern "C" void rothkoResidentSample(unsigned seconds, unsigned spring, unsigned
     labSamples.census(stamp | 1, spring, UINT64_MAX);
     labSamples.census(stamp | 2, backboard, UINT64_MAX);
 #if defined(ROTHKO_LAB_TIMED_RETURN)
+#if defined(ROTHKO_LAB_SWIPE)
+    scheduleSwipe(seconds, spring, backboard);
+#endif
     requestLabReturn(seconds);
 #endif
 #else

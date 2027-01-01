@@ -180,11 +180,14 @@ def refresh_inputs(staged, work):
     os.environ["ROTHKO_MEDIA_BUILDER"] = str(work / "trace-media" / "build.py")
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False, lab_transport_probe=False, lab_acm=False, live_acm=False, lab_g3=False, small_reads=False, ram_var_mib=128, lab_g4_x2=False, lab_ecm=False, lab_ip=False, lab_varstore=False, lab_meters=False, lab_gpueb=False, lab_gpu_id=False, lab_csf=None, lab_as0=False, lab_mcu=False, lab_compute=False, lab_gpu_hold=False, lab_display_ab=False, lab_ssh=None, lab_keys=False, lab_backlight=False, lab_low_log=False, lab_core_sample=False, lab_offscreen=False, lab_cpu_step=False, lab_ram_sweep=False, lab_gpu_tile=False, lab_gpu_air=False, lab_cpu_all=False, lab_gpu_release=False, lab_cpu_mid_900=False, lab_gpu_pair=False, lab_gpu_blend=False, lab_gpu_surface=False, lab_gpu_stream=False, lab_damage=False, lab_gpu_over=False, lab_gpu_client=False, lab_gpu_band=False, lab_gpu_all_cores=False, lab_gpu_recycle=False, lab_mali_csf=False, lab_mali_live=False, lab_mali_metal=False, resident=False, lab_timed_return=False):
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False, lab_transport_probe=False, lab_acm=False, live_acm=False, lab_g3=False, small_reads=False, ram_var_mib=128, lab_g4_x2=False, lab_ecm=False, lab_ip=False, lab_varstore=False, lab_meters=False, lab_gpueb=False, lab_gpu_id=False, lab_csf=None, lab_as0=False, lab_mcu=False, lab_compute=False, lab_gpu_hold=False, lab_display_ab=False, lab_ssh=None, lab_keys=False, lab_backlight=False, lab_low_log=False, lab_core_sample=False, lab_offscreen=False, lab_cpu_step=False, lab_ram_sweep=False, lab_gpu_tile=False, lab_gpu_air=False, lab_cpu_all=False, lab_gpu_release=False, lab_cpu_mid_900=False, lab_gpu_pair=False, lab_gpu_blend=False, lab_gpu_surface=False, lab_gpu_stream=False, lab_damage=False, lab_gpu_over=False, lab_gpu_client=False, lab_gpu_band=False, lab_gpu_all_cores=False, lab_gpu_recycle=False, lab_mali_csf=False, lab_mali_live=False, lab_mali_metal=False, resident=False, lab_timed_return=False, lab_swipe=False):
     # Rehearse the full first boot in sparse RAM with no UFS write backend.
     ram_full = (ram_var_mib == 4096 and not lab_varstore and ram_var and live_acm and
                 lab_g4_x2 and lab_ssh and lab_low_log and lab_ip and fast_reset and
                 graphics_seconds == 180 and not resident)
+    if lab_swipe:
+        require(lab_timed_return and lab_mali_metal and focal_hid and live_acm,
+                "--lab-swipe needs timed return, Metal, focal HID and live ACM")
     if lab_timed_return:
         require(resident and ram_var_mib == 262144 and lab_ssh and lab_ecm and fast_reset,
                 "--lab-timed-return needs --resident, dedicated Data, USB SSH/ECM and --fast-reset")
@@ -543,6 +546,10 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                 if focal_start:
                     flags.write("#define ROTHKO_FOCAL_START 1\n")
         if focal_hid:
+            if lab_swipe:
+                shutil.copyfile(ROOT / "kits/rothko/LabSwipe.h", builder.parent / "LabSwipe.h")
+                with (builder.parent / "UfsConfig.h").open("a", encoding="ascii") as flags:
+                    flags.write("#define ROTHKO_LAB_SWIPE 1\n")
             for name in ("FocalTechStream.h", "FocalTechReport.h"):
                 shutil.copyfile(ROOT / "kits/rothko" / name, builder.parent / name)
             shutil.copyfile(ROOT / "drivers/RothkoRamMedia/RothkoTouch.cpp", builder.parent / "RothkoTouch.cpp")
@@ -681,6 +688,8 @@ if __name__ == "__main__":
     parser.add_argument("--small-reads", action="store_true",
                         help="F44 G3 live lab, 64 MiB untrusted SystemOS small-read transport cache")
     parser.add_argument("--lab-backlight", action="store_true", help="N12 DCS brightness presets via USB")
+    parser.add_argument("--lab-swipe", action="store_true",
+                        help="timed Metal lab only: fixed upward swipe then two page swipes on matching previews")
     parser.add_argument("--lab-timed-return", action="store_true",
                         help="debug only: request normal shutdown at UI census 360, let the bootloader fall back to A")
     parser.add_argument("--resident", action="store_true",
@@ -800,4 +809,4 @@ if __name__ == "__main__":
     probe = args.probe_media or args.sync_os or args.sample_os or args.trace_wake or args.audit_media or args.trust_media
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
           args.appos_media, args.trace_boot, args.verified_media or args.g1_media or probe,
-          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe, args.focal_start, args.focal_hid, args.lab_transport_probe, args.lab_acm, args.live_acm, args.lab_g3, args.small_reads, args.ram_var_mib, args.lab_g4_x2, args.lab_ecm, args.lab_ip, args.lab_varstore, args.lab_meters, args.lab_gpueb, args.lab_gpu_id, args.lab_csf, args.lab_as0, args.lab_mcu, args.lab_compute, args.lab_gpu_hold, args.lab_display_ab, args.lab_ssh, args.lab_keys, args.lab_backlight, args.lab_low_log, args.lab_core_sample, args.lab_offscreen, args.lab_cpu_step, args.lab_ram_sweep, args.lab_gpu_tile, args.lab_gpu_air, args.lab_cpu_all, args.lab_gpu_release, args.lab_cpu_mid_900, args.lab_gpu_pair, args.lab_gpu_blend, args.lab_gpu_surface, args.lab_gpu_stream, args.lab_damage, args.lab_gpu_over, args.lab_gpu_client, args.lab_gpu_band, args.lab_gpu_all_cores, args.lab_gpu_recycle, args.lab_mali_csf, args.lab_mali_live, args.lab_mali_metal, args.resident, args.lab_timed_return)
+          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe, args.focal_start, args.focal_hid, args.lab_transport_probe, args.lab_acm, args.live_acm, args.lab_g3, args.small_reads, args.ram_var_mib, args.lab_g4_x2, args.lab_ecm, args.lab_ip, args.lab_varstore, args.lab_meters, args.lab_gpueb, args.lab_gpu_id, args.lab_csf, args.lab_as0, args.lab_mcu, args.lab_compute, args.lab_gpu_hold, args.lab_display_ab, args.lab_ssh, args.lab_keys, args.lab_backlight, args.lab_low_log, args.lab_core_sample, args.lab_offscreen, args.lab_cpu_step, args.lab_ram_sweep, args.lab_gpu_tile, args.lab_gpu_air, args.lab_cpu_all, args.lab_gpu_release, args.lab_cpu_mid_900, args.lab_gpu_pair, args.lab_gpu_blend, args.lab_gpu_surface, args.lab_gpu_stream, args.lab_damage, args.lab_gpu_over, args.lab_gpu_client, args.lab_gpu_band, args.lab_gpu_all_cores, args.lab_gpu_recycle, args.lab_mali_csf, args.lab_mali_live, args.lab_mali_metal, args.resident, args.lab_timed_return, args.lab_swipe)

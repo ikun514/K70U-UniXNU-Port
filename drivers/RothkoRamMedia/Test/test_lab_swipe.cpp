@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#include <cassert>
+#include <vector>
+#include "LabSwipe.h"
+#include "FocalTechStream.h"
+
+using namespace RothkoSwipe;
+int main()
+{
+    std::vector<uint16_t> pixels(width * height);
+    assert(!scene(nullptr, 1) && !scene(pixels.data(), 1));
+    for (unsigned y = 116; y < 208; y++)
+        for (unsigned x = 146; x < 464; x++) pixels[y * width + x] = 0xffff;
+    assert(!scene(pixels.data(), 1));
+    for (unsigned x = 208; x < 402; x++) pixels[1345 * width + x] = 0xffff;
+    assert(scene(pixels.data(), 1) && !scene(pixels.data(), 2));
+    for (unsigned y = 1256; y < 1308; y++)
+        for (unsigned x = 0; x < width; x++) pixels[y * width + x] = 0x07e0;
+    assert(!scene(pixels.data(), 1) && !scene(pixels.data(), 2));
+    for (unsigned x = 208; x < 402; x++) pixels[1345 * width + x] = 0;
+    assert(scene(pixels.data(), 2) && scene(pixels.data(), 3) && !scene(pixels.data(), 4));
+
+    for (unsigned fail = 0; fail <= 6; fail++) {
+        Player player{};
+        RothkoFT::Finger hid{};
+        unsigned starts = 0, lifts = 0, moves = 0, last = 0;
+        unsigned oldX = 0, oldY = 0;
+        bool once = false;
+        auto send = [&](unsigned x, unsigned y, unsigned event) {
+            if (!once && ((fail == 3 && event == 0) || (fail == 4 && event == 2) ||
+                          (fail == 5 && event == 1))) {
+                once = true;
+                return false;
+            }
+            if (event == 1) {
+                assert(hid.active == 0);
+                if (fail == 6) return false;
+                hid.active = -1;
+                ++lifts;
+                return true;
+            }
+            assert(x < 1220 && y < 2712);
+            if (event == 0) {
+                assert(hid.active < 0);
+                ++starts;
+            } else {
+                assert(event == 2 && hid.active == 0);
+                if (starts == 1) assert(x == oldX && y < oldY);
+                if (starts == 2) assert(x < oldX && y == oldY);
+                if (starts == 3) assert(x > oldX && y == oldY);
+                ++moves;
+            }
+            RothkoTouch::Frame f{};
+            f.count = 1;
+            f.points[0] = {uint16_t(x * 16), uint16_t(y * 16), 0, uint8_t(event)};
+            assert(hid.update(f) && hid.report[0] == 3 && hid.report[1] == 3);
+            oldX = x;
+            oldY = y;
+            return true;
+        };
+        auto log = [&](unsigned step, unsigned code) {
+            assert(step == player.next);
+            last = code;
+        };
+        player.tick(2, false, send, log);
+        assert(!starts);
+        for (unsigned second = 180; second <= 360; second += 10) {
+            for (unsigned frame = 0; frame < 100; ++frame) {
+                bool cut = second == 200 && frame == 12;
+                player.tick(cut && fail == 2 ? 0 : stage(second), cut && fail == 1, send, log);
+            }
+        }
+        if (fail == 0) {
+            assert(starts == 3 && lifts == 3 && moves == 3 * Player::moves && last == 2);
+        } else {
+            assert(player.stopped && starts <= 1);
+            assert(last == (fail <= 2 ? 4u : fail == 6 ? 6u : 5u));
+        }
+        if (fail != 6) assert(starts == lifts && hid.active < 0);
+    }
+}

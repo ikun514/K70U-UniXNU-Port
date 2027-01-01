@@ -14,6 +14,11 @@
 #include <mach/kmod.h>
 #include "FocalTechStream.h"
 #include "UfsConfig.h"
+#if defined(ROTHKO_LAB_SWIPE)
+#include "LabSwipe.h"
+extern "C" unsigned rothkoSwipeRequest();
+extern "C" void rothkoSwipeEvent(unsigned, unsigned);
+#endif
 #if defined(ROTHKO_LAB_KEYS)
 #include "BoardKeys.h"
 extern "C" vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
@@ -96,6 +101,34 @@ class NativeHidInput : public IOHIDDevice {
     RothkoFT::ScanClock scan{};
     uint64_t period = 0;
     unsigned bindings = 0, samples = 0;
+#if defined(ROTHKO_LAB_SWIPE)
+    RothkoSwipe::Player player{};
+    RothkoFT::Finger testFinger{};
+    void swipe(bool physical)
+    {
+        if (player.stopped || player.next > 3) return;
+        const unsigned request = (bindings & 6) ? rothkoSwipeRequest() : 0;
+        player.tick(request, physical, [this](unsigned x, unsigned y, unsigned event) {
+            auto next = testFinger;
+            if (event == 1) {
+                next.report[1] = 2;
+                next.active = -1;
+            } else {
+                RothkoTouch::Frame frame{};
+                frame.count = 1;
+                frame.points[0] = {uint16_t(x * 16), uint16_t(y * 16), 0, uint8_t(event)};
+                if (!next.update(frame)) return false;
+            }
+            auto *buf = IOBufferMemoryDescriptor::withBytes(next.report, sizeof(next.report), kIODirectionNone);
+            if (!buf) return false;
+            IOReturn rc = handleReport(buf, kIOHIDReportTypeInput, 0);
+            buf->release();
+            if (rc != kIOReturnSuccess) return false;
+            testFinger = next;
+            return true;
+        }, rothkoSwipeEvent);
+    }
+#endif
 #if defined(ROTHKO_LAB_KEYS)
     Bus pmic = {}, keypad = {};
     RothkoKeys::State buttons = {};
@@ -162,7 +195,12 @@ class NativeHidInput : public IOHIDDevice {
             if (polls <= 10000) rothkoTrace35("FTSCAN", polls, reads, reports);
         }
         ++polls;
-        if (gpio.read(0x200) & 16) return;
+        if (gpio.read(0x200) & 16) {
+#if defined(ROTHKO_LAB_SWIPE)
+            swipe(finger.active >= 0);
+#endif
+            return;
+        }
         ++reads;
         RothkoTouch::Frame frame = {};
         bool complete = RothkoFT::readReport(spi, packet);
@@ -178,6 +216,9 @@ class NativeHidInput : public IOHIDDevice {
         if (!complete || status == RothkoTouch::Result::checksum || status == RothkoTouch::Result::status) {
             // Preserve the startup fault signal, but leave a bounded retry
             // path for an already resident system after a transport glitch.
+#if defined(ROTHKO_LAB_SWIPE)
+            if (player.sample) swipe(true);
+#endif
             if (scan.failed()) rothkoTrace35("FTHID", 5, scan.failures, reads);
             return;
         }
@@ -193,6 +234,10 @@ class NativeHidInput : public IOHIDDevice {
             rothkoTrace35("FTHEAD", reads, octets(packet.bytes + 7), octets(packet.bytes + 15));
             if (grid) rothkoTrace35("FTGRID", reads, m.peak, m.index);
         }
+#if defined(ROTHKO_LAB_SWIPE)
+        // Release the test contact before passing through a physical one.
+        swipe(send || finger.active >= 0);
+#endif
         if (!send || !(bindings & 6)) return;
         auto *buf = IOBufferMemoryDescriptor::withBytes(next.report, sizeof(next.report), kIODirectionNone);
         IOReturn rc = buf ? handleReport(buf, kIOHIDReportTypeInput, 0) : kIOReturnNoMemory;
