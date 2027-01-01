@@ -895,6 +895,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "After F46ew returned to Android A via hardware fastboot, xid 8997 had a 11489280 byte user LS store and 11461864 byte system store, both with 52 target paths. Persisted layout remained at 41 targets and two core icons.",
   "Replayed 0071 and 0072 from the F46ew build tree under GCC UBSan, including both LS store sizes, backup ordering, metadata and rename failures. Online LS confirmed 52 with zero placeholders.",
   "F46ev after the second automatic return to Android A, APFS xid 8763: 52 staged paths and 52 system paths, one user-cache target, persisted 41 target icons. Online LS and layout must be measured separately.",
   "F46ev APFS xid 8489 retained v2 and both LS backups. Dedicated resident startup still requires stage=8 error=0 dirs=197 and rejects NOSPACE or failed app seeding before admission.",
@@ -2329,6 +2330,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "check_metal_live.py requires csflive to certify worker completions. The explicit --legacy F46ev reader only reports entry counts. Three parser tests passed, including counter saturation and mismatched samples.",
   "The F46ew trial uses v2 already verified on the dedicated volume. No SDK, signed image, guest data, or raw capture is part of the device sources.",
   "F46eo through F46ev use a thin owner package. The separate versioned NativeMaliMetalV2 bundle is on Data. Match the signed plugin to the selected boot image before device claims.",
   "Full external SDK headers plus classic ld64 and private 24B156 install-name stubs resolve the 34-unit arm64e target. Local ad hoc signature page hashes and 3 special slots verified independently. No SDK, stubs or compiled plugin committed.",
