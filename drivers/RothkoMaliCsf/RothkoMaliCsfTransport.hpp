@@ -99,6 +99,7 @@ class RothkoIoKitTransport final : public ITransport, public IMemoryMapper {
     using io_obj_t = uint32_t;
     void *lib_ = nullptr;
     io_obj_t conn_ = 0;
+    char open_error_[96]{};
     cf_dict_t (*fn_matching_)(const char *) = nullptr;
     io_obj_t (*fn_get_svc_)(mach_port_t, cf_dict_t) = nullptr;
     kern_return_t (*fn_open_)(io_obj_t, mach_port_t, uint32_t, io_obj_t *) = nullptr;
@@ -130,7 +131,9 @@ public:
         if (lib_) dlclose(lib_);
     }
 
+    // Copy the diagnostic before destroying this object or retrying the open.
     bool open_service(io_obj_t existing_service = 0u, const char **out_err = nullptr) {
+        if (out_err) *out_err = nullptr;
         if (conn_) {
             if (out_err) *out_err = "IOKit connection already open";
             return false;
@@ -177,7 +180,13 @@ public:
         if (own_svc) fn_release_(svc);
         if (kr != KERN_SUCCESS || !conn_) {
             conn_ = 0;
-            if (out_err) *out_err = "IOServiceOpen failed";
+            if (out_err) {
+                std::snprintf(open_error_, sizeof(open_error_),
+                              "IOServiceOpen(%s,type=0x%x) kr=0x%08x",
+                              existing_service ? ROTHKO_MALI_ACCELERATOR_NAME : ROTHKO_MALI_SERVICE_NAME,
+                              static_cast<unsigned>(type), static_cast<unsigned>(kr));
+                *out_err = open_error_;
+            }
             return false;
         }
         return true;
