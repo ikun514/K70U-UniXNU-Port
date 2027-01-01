@@ -535,9 +535,6 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "MBAND")) {
         static unsigned bands;
         if (next(bands) > streamSwaps) return 0;
-    } else if (same(kind, "MDCOMP")) {
-        static unsigned comparisons;
-        if (next(comparisons) > 48) return 0;
     } else if (same(kind, "MDIRTY")) {
         static unsigned copies;
         if (next(copies) > 48) return 0;

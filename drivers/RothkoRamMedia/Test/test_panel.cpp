@@ -303,21 +303,6 @@ int main()
     assert(!touch.begin(100,117) && touch.begin(200,201)==1);
     assert(!touch.begin(100,210) && !touch.begin(200,2000200));
     assert(touch.begin(0x100000001ULL,0x100000005ULL)==1);
-    // Every possible single-bit change must invalidate a clean burst.
-    uint8_t unaligned[72];
-    uint64_t previous[8];
-    for (unsigned align = 0; align < 8; ++align) {
-        for (unsigned i = 0; i < sizeof(unaligned); ++i)
-            unaligned[i] = static_cast<uint8_t>(i*17 + align);
-        auto *line = unaligned+align;
-        memcpy(previous, line, 64);
-        assert(sameBurst(line,previous));
-        for (unsigned bit = 0; bit < 512; ++bit) {
-            line[bit/8] ^= 1u << (bit%8);
-            assert(!sameBurst(line,previous));
-            line[bit/8] ^= 1u << (bit%8);
-        }
-    }
     static uint64_t history[secondBytes/8];
     LayerHistory delta{history,0,false};
     auto draw = [&]() {
@@ -364,19 +349,6 @@ int main()
     assert(rememberBand(delta,0,band));
     delta.finish(2,0);
     assert(!delta.valid && draw()==secondBytes);
-    // Alternate the reference and fast implementations on one history.
-    for (unsigned frame = 0; frame < 8; ++frame) {
-        const unsigned y = (frame*739)%height;
-        rows[1 + pitch*y + 64*(frame+1) + 7] ^= 1;
-        rows[1 + pitch*y + packed - 15] ^= 2;
-        assert((copyLayers<true,true,false>(p,q,rows+1,bytes,pitch,ink,&delta)));
-        assert(delta.written == 80 && ink == sourceInk(rows+1,pitch));
-        delta.finish(3,0);
-        assert(draw()==0);
-        rows[1 + pitch*y + 64*(frame+1) + 7] ^= 1;
-        rows[1 + pitch*y + packed - 15] ^= 2;
-        assert(draw()==80);
-    }
     rows[1+packed]^=1; // padding
     assert(draw()==0);
     rows[1+3]^=128; // alpha only

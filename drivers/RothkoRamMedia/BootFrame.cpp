@@ -370,18 +370,9 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
 #else
         const bool track = delta != nullptr;
 #endif
-        const bool eligible = track && delta->valid && delta->counted;
-        // Four warm-up frames, then 11 ABBA blocks. Keep the scalar
-        // clean-block shortcut on for all subsequent desktop updates.
-        const bool quick = sequence >= 48 || (sequence >= 4 &&
-                           ((sequence & 3) == 1 || (sequence & 3) == 2));
         if (track) {
-            if (!sample)
-                copied = copyLayers<false,true>(primaryPixels,packedPixels,source,length,stride,ink,delta);
-            else if (quick)
-                copied = copyLayers<true,true>(primaryPixels,packedPixels,source,length,stride,ink,delta);
-            else
-                copied = copyLayers<true,true,false>(primaryPixels,packedPixels,source,length,stride,ink,delta);
+            copied = sample ? copyLayers<true,true>(primaryPixels,packedPixels,source,length,stride,ink,delta)
+                            : copyLayers<false,true>(primaryPixels,packedPixels,source,length,stride,ink,delta);
         } else
 #endif
         {
@@ -393,10 +384,8 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
         }
         if (copied) live.barrier();
 #if defined(ROTHKO_LAB_DAMAGE)
-        if (sample && sequence < 48) {
+        if (sample && sequence < 48)
             rothkoTrace35("MDIRTY",sequence+1,delta ? delta->written : UINT32_MAX,rothkoLaunchdTime()-started);
-            if (track) rothkoTrace35("MDCOMP",sequence+1,quick,eligible);
-        }
 #endif
     }
 #endif

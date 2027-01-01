@@ -247,31 +247,6 @@ inline bool rememberBand(LayerHistory &history, unsigned top, const uint64_t *pi
     return true;
 }
 
-// Avoid materializing a temporary 64-byte array on the common clean path.
-// Loads use memcpy for unaligned and byte-backed IOSurface mappings. Fold
-// independent pairs so scalar arm64 builds can issue paired loads. Compare
-// all bits, including alpha. Only scan normal memory, never device layers.
-__attribute__((always_inline)) inline uint64_t loadPair(const uint8_t *src)
-{
-    uint64_t value;
-    __builtin_memcpy(&value, src, sizeof(value));
-    return value;
-}
-
-__attribute__((always_inline)) inline bool sameBurst(const uint8_t *s, const uint64_t *h)
-{
-    uint64_t a = (loadPair(s) ^ h[0]) | (loadPair(s+8) ^ h[1]);
-    uint64_t b = (loadPair(s+16) ^ h[2]) | (loadPair(s+24) ^ h[3]);
-    uint64_t c = (loadPair(s+32) ^ h[4]) | (loadPair(s+40) ^ h[5]);
-    uint64_t d = (loadPair(s+48) ^ h[6]) | (loadPair(s+56) ^ h[7]);
-#if defined(__aarch64__) && defined(__clang__)
-    // Preserve the parallel reductions. Clang -Os otherwise turns each
-    // pair into a separate load, compare and conditional branch.
-    __asm__("" : "+r"(a), "+r"(b), "+r"(c), "+r"(d));
-#endif
-    return ((a | b) | (c | d)) == 0;
-}
-
 // Use a fixed width for both the main loop and short tail. For adjacent
 // sampled frames the cached count covers the old pixels in unchanged blocks.
 template<unsigned n, bool sample, bool differential>
@@ -305,7 +280,7 @@ __attribute__((always_inline)) inline void copyBurst(volatile uint64_t *p, volat
     for (unsigned i = 0; i < n; ++i) q[i] = words[i];
 }
 
-template<bool sample, bool differential = false, bool quick = true>
+template<bool sample, bool differential = false>
 inline bool copyLayers(volatile uint32_t *primary, volatile uint32_t *secondary,
                        const void *source, uint64_t length, uint64_t stride, unsigned &ink,
                        LayerHistory *history = nullptr)
@@ -343,13 +318,9 @@ inline bool copyLayers(volatile uint32_t *primary, volatile uint32_t *secondary,
         constexpr unsigned tail = packed / 8 % 8;
         static_assert(tail == 2, "N12 visible row has a 16-byte tail");
         constexpr unsigned end = packed / 8 - tail;
-        for (unsigned x = 0; x < end; x += 8) {
-            const unsigned offset = y*(packed/8)+x;
-            if (quick && differential && compare && (!sample || reuse) &&
-                sameBurst(line+8*x, history->words+offset)) continue;
+        for (unsigned x = 0; x < end; x += 8)
             copyBurst<8,sample,differential>(p+x,q+x,line+8*x,history,
-                                             offset,compare,reuse,total);
-        }
+                                             y*(packed/8)+x,compare,reuse,total);
         copyBurst<tail,sample,differential>(p+end,q+end,line+8*end,history,
                                             y*(packed/8)+end,compare,reuse,total);
     }
