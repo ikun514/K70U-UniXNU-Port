@@ -34,6 +34,7 @@ def check(lines):
     progress_at = [None, None]
     initial = latest = None
     scans = []
+    ui_signals = []
     missing_counts = False
     row = {}
     for line in [*lines, "status"]:
@@ -75,6 +76,13 @@ def check(lines):
                             progress_at[i] = last
                         elif first - progress_at[i] > 20000:
                             raise ValueError("stale UI process sample")
+                    if "faults" in row:
+                        counts = tuple(int(row["faults"][k]) for k in ("apptrap", "appfault"))
+                        if any(n < 0 or n > 0xffffffff for n in counts):
+                            raise ValueError("invalid application fault counts")
+                        if ui_signals and any(a > b for a, b in zip(ui_signals[-1], counts)):
+                            raise ValueError("application fault count regressed")
+                        ui_signals.append(counts)
                     # sample_s=180 can still be the startup snapshot. Wait until
                     # both roles have advanced and never bridge a missing count.
                     if min(phases) > 180:
@@ -94,7 +102,7 @@ def check(lines):
             elif start is not None:
                 raise ValueError("incomplete resident cycle")
             row = {}
-        if name not in required | {"status"} or len(fields) == 1:
+        if name not in required | {"status", "faults"} or len(fields) == 1:
             continue
         if name in row or (name != "status" and "status" not in row):
             raise ValueError("repeated or ungrouped USB sample")
@@ -110,6 +118,12 @@ def check(lines):
     if advanced < 80:
         raise ValueError("need recurring SpringBoard and backboardd samples")
     summary = f"USB live {elapsed} ms, UI sampling advanced {advanced} s, {cycles} cycles, VST={identity[0]}"
+    if len(ui_signals) == cycles:
+        (t0, f0), (t1, f1) = ui_signals[0], ui_signals[-1]
+        summary += (f"\nUSB apptrap={t0}->{t1} appfault={f0}->{f1}"
+                    " (resident exit counts require patch 0067)")
+    else:
+        summary += "\napplication fault counters incomplete"
     return summary + "\n" + scan_report([] if missing_counts else scans)
 
 

@@ -64,3 +64,4 @@ ios27/0063-rothko-ls-v2.patch
 ios27/0064-rothko-mali-surface-trace.patch
 ios27/0065-rothko-full-staged-apps.patch
 ios27/0066-rothko-resident-ui.patch
+ios27/0067-rothko-resident-exits.patch

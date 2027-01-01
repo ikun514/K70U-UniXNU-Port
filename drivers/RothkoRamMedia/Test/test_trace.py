@@ -730,6 +730,57 @@ int main(void) {
     subprocess.run([exe], check=True)
 
 
+def exit_test(compiler, folder):
+    # Replay the actual signal/name filter from kern_exit with the startup
+    # window both open and closed. The consumer is tested in resident_log.
+    patch = ROOT / "patches/xnu/ios27/0067-rothko-resident-exits.patch"
+    hook = "\n".join(line[1:] for line in patch.read_text().splitlines()
+                     if line.startswith("+") and not line.startswith("+++"))
+    source = folder / "exits.c"
+    source.write_text(r"""
+#include <assert.h>
+#include <string.h>
+enum { SIGTRAP=5, SIGBUS=10, SIGSEGV=11, OS_REASON_SIGNAL=2 };
+static unsigned window, calls, last;
+unsigned rothkoWindow(void) { return window; }
+void rothkoResidentExit(unsigned kind) { ++calls; last = kind; }
+struct reason { unsigned osr_namespace, osr_code; };
+static void observe(const char *name, const struct reason *exit_reason) {
+    struct proc { char p_comm[17]; } process = {{0}}, *p = &process;
+    assert(strlen(name) < sizeof(p->p_comm));
+    strcpy(p->p_comm, name);
+""" + hook + r"""
+}
+int main(void) {
+    struct reason signal = {OS_REASON_SIGNAL, SIGTRAP};
+    window = 180;
+    observe("Preferences", &signal);
+    window = 0;
+    observe("Preferences", 0);
+    observe("PreferencesApp", &signal);
+    observe("lsd", &signal);
+    signal.osr_namespace = 10;
+    observe("SpringBoard", &signal);
+    signal.osr_namespace = OS_REASON_SIGNAL;
+    signal.osr_code = 9;
+    observe("backboardd", &signal);
+    assert(!calls);
+    signal.osr_code = SIGTRAP;
+    observe("Preferences", &signal);
+    assert(calls == 1 && last == 1);
+    signal.osr_code = SIGBUS;
+    observe("SpringBoard", &signal);
+    assert(calls == 2 && last == 2);
+    signal.osr_code = SIGSEGV;
+    observe("backboardd", &signal);
+    assert(calls == 3 && last == 2);
+}
+""")
+    exe = folder / "exits.exe"
+    subprocess.run([*compiler, "-std=c11", source, "-o", exe], check=True)
+    subprocess.run([exe], check=True)
+
+
 def run(compiler):
     # The build resolver independently pins the device patch order.
     resolver = runpy.run_path(str(ROOT / "scripts/resolve-iphone.py"))
@@ -740,6 +791,7 @@ def run(compiler):
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
         spawn_test(compiler, d)
+        exit_test(compiler, d)
         compiler = [*compiler, "-I", ROOT / "drivers/RothkoMaliCsf", "-I", ROOT / "drivers/RothkoRamMedia/Ufs"]
         key = d / "fixture"
         key.write_bytes(b"VROOTKEY" + bytes(384) + b"\x01\x00\x01")
@@ -1033,6 +1085,8 @@ static Rothko::LabSamples labSamples{};
                           "#define ROTHKO_GRAPHICS_SECONDS 180\n" + HOST + resident_log + r"""
 int main(int argc, char **) {
     assert(!rothkoResidentPolling());
+    rothkoResidentExit(1);
+    rothkoResidentExit(2);
     regs[0] = 125; regs[1] = 51200; cacheWdt = regs;
     rothkoMapLabLog();
     ROTHKO_MARK("UFSIN!");
@@ -1067,6 +1121,14 @@ int main(int argc, char **) {
     const auto size = page[1];
     assert(rothkoResidentPolling());
     unsigned v[4];
+    assert(labSamples.read(22, v) && !v[1] && !v[2]);
+    rothkoResidentExit(0);
+    rothkoResidentExit(1);
+    rothkoResidentExit(2);
+    rothkoResidentExit(1);
+    rothkoResidentExit(3);
+    assert(labSamples.read(22, v) && v[1] == 1 && v[2] == 2);
+    assert(!v[0] && !v[3] && page[1] == size && !requests && !regs[2]);
     rothkoResidentSample(180, 0, 0);
     assert(labSamples.read(4, v) && v[0] == 180 && v[1] == 30);
     rothkoResidentSample(190, 0, 65);
@@ -1094,6 +1156,8 @@ int main(int argc, char **) {
     regs[0] = 125;
     rothkoTrace35("CLEAN", 0, 0, 1);
     assert(requests == 1 && frozen() && !rothkoResidentPolling());
+    rothkoResidentExit(1);
+    assert(labSamples.read(22, v) && v[1] == 1 && v[2] == 2);
 }
 """)
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)

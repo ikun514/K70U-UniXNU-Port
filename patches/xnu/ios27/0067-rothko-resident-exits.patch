@@ -1,0 +1,19 @@
+diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -1660,5 +1660,15 @@
+ 		extern unsigned rothkoWindow(void);
++		/* The startup EL0 hooks stop at admission. Count terminal signals
++		 * without capturing a stack or logging a process identifier. */
++		extern void rothkoResidentExit(unsigned);
++		if (exit_reason && exit_reason->osr_namespace == OS_REASON_SIGNAL &&
++		    (exit_reason->osr_code == SIGTRAP || exit_reason->osr_code == SIGBUS ||
++		    exit_reason->osr_code == SIGSEGV) && !rothkoWindow() &&
++		    (!strncmp(p->p_comm, "SpringBoard", sizeof(p->p_comm)) ||
++		    !strncmp(p->p_comm, "Preferences", sizeof(p->p_comm)) ||
++		    !strncmp(p->p_comm, "backboardd", sizeof(p->p_comm))))
++			rothkoResidentExit(exit_reason->osr_code == SIGTRAP ? 1U : 2U);
+ 		if (p == current_proc() && exit_reason && exit_reason->osr_namespace == OS_REASON_SIGNAL &&
+ 		    (exit_reason->osr_code == SIGTRAP || exit_reason->osr_code == SIGBUS ||
+ 		    exit_reason->osr_code == SIGSEGV) && rothkoWindow() &&
+ 		    (!strncmp(p->p_comm, "SpringBoard", sizeof(p->p_comm)) ||

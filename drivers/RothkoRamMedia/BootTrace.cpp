@@ -97,6 +97,17 @@ extern "C" unsigned rothkoResidentPolling()
 #endif
 }
 
+extern "C" void rothkoResidentExit(unsigned kind)
+{
+#if defined(ROTHKO_RESIDENT) && defined(ROTHKO_LAB_ECM)
+    if (!rothkoResidentPolling()) return;
+    if (kind == 1) labSamples.error(Rothko::LabSamples::appTrap);
+    if (kind == 2) labSamples.error(Rothko::LabSamples::appFault);
+#else
+    (void)kind;
+#endif
+}
+
 extern "C" void rothkoResidentSample(unsigned seconds, unsigned spring, unsigned backboard)
 {
 #if defined(ROTHKO_RESIDENT) && defined(ROTHKO_LAB_ECM)

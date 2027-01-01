@@ -1324,3 +1324,9 @@ python -B scripts/entry/check_resident.py WATCH.log
 严格预链接 0 缺失、0 存根，214 + 50 个分支匹配。在 native kernel 中检查到 NativeHidInput::tick 和 _rothkoTouchCounts。F46ee.offline.bin 共 50794496 字节，SHA-256 `5bf2cb32c57beda79164d3b8bf58fbf61210121fdc555b50293876f98956380a`。本地签名 K70U-F46ee/boot.lab.bin 共 67108864 字节，SHA-256 `810284b4ae34f4afd6146fa8aafc30f6aca388b932107ec4ef9466ef281d7050`，AVB 和 b17201 父布局离线通过。未刷入。未包含后续的常驻退出计数或 NativeMaliMetal 0006。
 
 沿用 F46ed 的 watch 与 check_resident.py。两个界面进程的采样时间都超过 180 秒才统计触控节拍。分别报告平均轮询间隔、未推进的区间、成功 HID 报告数与帧号增量。不可从累计增量推算单次触摸响应延迟。
+
+## 常驻应用异常计数
+
+0067 从进程退出路径检查 Preferences、SpringBoard 和 backboardd。仅在成功切换常驻且尚未冻结时，信号原因的 SIGTRAP 增加 USB apptrap，SIGBUS 或 SIGSEGV 增加 appfault。它不抓取栈、地址或进程号，不写入 pmsg，也不续看门狗。启动检查阶段沿用原有异常计数。USB watch 加 --health，check_resident.py 分别报告首末值。计数为三个进程的合计，不能据此识别进程或故障点。F46ee 及更早版本须另查设备的系统报告。
+
+主机用补丁中的 C 代码重放进程名、启动状态、OS_REASON_SIGNAL 和信号选择，再验证计数仅在常驻期间更新。没有用这个测试证明真机异常已修复。

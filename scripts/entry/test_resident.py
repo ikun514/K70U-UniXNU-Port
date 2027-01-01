@@ -66,6 +66,19 @@ class Resident(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check(bad)
 
+    def test_exit_counts(self):
+        rows = []
+        for line in capture():
+            if line.startswith("spring "):
+                ms = int(line.split()[1].split("=")[1])
+                rows.append(f"faults uptime_ms={ms} apptrap={int(ms > 300000)} appfault=2")
+            rows.append(line)
+        self.assertIn("apptrap=0->1 appfault=2->2", check(rows))
+        self.assertIn("fault counters incomplete", check(capture()))
+        for value in (-1, 3, 1 << 32):
+            with self.assertRaises(ValueError):
+                check([r.replace("apptrap=0", f"apptrap={value}") for r in rows])
+
     def test_fallback(self):
         for field in ("wdt_ready=1", "armed=5", "sample_s=180", "pid=30", "vst=1",
                       "bioerr=0", "nospace=0", "mismatches=0"):
