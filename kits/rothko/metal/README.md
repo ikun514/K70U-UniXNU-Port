@@ -640,3 +640,28 @@ Use --metal-triangle for the typed IOAcceleratorES port. If acquisition fails,
 to a different provider, compute, IOSurface or software rasterization. Both
 commands test a render target in a GPU buffer. Only an actual plugin load and
 a composed frame can establish system acceleration.
+
+### NativeMaliMetalV2 for 24B156
+
+Use build_metal_bundle.py with an existing NativeMaliMetal Git repository.
+It reads 7445c697 into a temporary tree and applies patches 0001 through 0007
+without changing the source checkout. The upstream build_bundle_ios27.py in
+that revision expects old monolithic source files and v13 libraries.
+
+~~~sh
+python3 -B kits/rothko/metal/build_metal_bundle.py --nm "$NM" --check-sources
+python3 -B kits/rothko/metal/build_metal_bundle.py --nm "$NM" \
+    --sdk "$IPHONEOS_SDK" --mesa "$MESA" --mesa-ios "$MESA_IOS" \
+    --shims "$DARWIN_SHIMS" --output "$OUT/NativeMaliMetalV2.bundle" \
+    --cc "$CLANG" --cxx "$CLANGXX" --nm-tool "$LLVM_NM"
+~~~
+
+The first command checks source selection, principal class, CPU target flags
+and v12 macros. It does not run the compiler. The second requires a complete
+iPhoneOS SDK with framework headers, a Darwin-capable toolchain, the non-DRM
+and non-Freedreno header shims described in patches/native-mali-v12/README.md
+and arm64e iOS Mesa archives for 44945d7. MESA_IOS is the cross build directory
+with generated headers and libraries under src. Linux host archives cannot
+be linked into this bundle. The resulting MH_BUNDLE and its device export are
+checked before copying the result. Signing and installation are separate.
+Keep discovery disabled until a loadable matching bundle is installed.
