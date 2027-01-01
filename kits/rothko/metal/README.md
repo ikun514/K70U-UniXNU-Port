@@ -462,6 +462,6 @@ Freeing a handle removes its span. A failed cache operation stops further
 submissions on this backend.
 
 The host loopback exercises these callbacks. The signed F46ds and F46dt
-client predates them and uses explicit handles. Some upstream command
-buffer paths ignore callback errors. They still need error propagation
-before using this path for presentation. Scanout ownership is unsupported.
+client predates them and uses explicit handles. Apply [patch 0004](../../../patches/native-mali-v12/0004-rothko-alias-errors.patch)
+to propagate alias callback errors to the v12 command buffer. Scanout
+ownership is unsupported.

@@ -1,0 +1,163 @@
+diff --git a/runtime/src/nm_mali_runtime_internal.h b/runtime/src/nm_mali_runtime_internal.h
+--- a/runtime/src/nm_mali_runtime_internal.h
++++ b/runtime/src/nm_mali_runtime_internal.h
+@@ -20,4 +20,12 @@
+ 
+ namespace nm::mali::rt {
++
++/* G720 imports require explicit maintenance in both directions. Other
++ * backends retain their existing best-effort callback contract. */
++#if PAN_ARCH == 12 && defined(NM_TARGET_IOS_24B156)
++inline constexpr bool kRequireAliasSync = true;
++#else
++inline constexpr bool kRequireAliasSync = false;
++#endif
+ 
+ 
+diff --git a/runtime/src/nm_mali_cmdbuf.cpp b/runtime/src/nm_mali_cmdbuf.cpp
+--- a/runtime/src/nm_mali_cmdbuf.cpp
++++ b/runtime/src/nm_mali_cmdbuf.cpp
+@@ -1565,5 +1565,9 @@
+         if (!upfront_dirty.empty()) {
+             const uint64_t ts0 = now_us_steady();
+-            (void)be.sync_dirty_aliases(upfront_dirty.data(), static_cast<uint32_t>(upfront_dirty.size()));
++            if (!be.sync_dirty_aliases(upfront_dirty.data(), static_cast<uint32_t>(upfront_dirty.size())) && kRequireAliasSync) {
++                finish_cb_after_pre_drain(NmCommandBufferStatus::Error,
++                                          "IOSurface CPU to GPU sync failed");
++                return;
++            }
+             cb_backend_sub_us += (now_us_steady() - ts0);
+         }
+@@ -2553,5 +2557,9 @@
+             if (!dirty_aliases.empty()) {
+                 const uint64_t ts0 = now_us_steady();
+-                (void)be.sync_dirty_aliases(dirty_aliases.data(), static_cast<uint32_t>(dirty_aliases.size()));
++                if (!be.sync_dirty_aliases(dirty_aliases.data(), static_cast<uint32_t>(dirty_aliases.size())) && kRequireAliasSync) {
++                    finish_cb_after_pre_drain(NmCommandBufferStatus::Error,
++                                              "IOSurface CPU to GPU sync failed");
++                    return;
++                }
+                 cb_backend_sub_us += (now_us_steady() - ts0);
+             }
+@@ -3073,5 +3081,9 @@
+                 if (!written_aliases.empty()) {
+                     const uint64_t ts0 = now_us_steady();
+-                    (void)be.sync_written_aliases(written_aliases.data(), static_cast<uint32_t>(written_aliases.size()));
++                    if (!be.sync_written_aliases(written_aliases.data(), static_cast<uint32_t>(written_aliases.size())) && kRequireAliasSync) {
++                        finish_cb_after_pre_drain(NmCommandBufferStatus::Error,
++                                                  "IOSurface GPU to CPU sync failed");
++                        return;
++                    }
+                     cb_backend_sub_us += (now_us_steady() - ts0);
+                 }
+@@ -3144,5 +3156,9 @@
+                 }
+                 if (!dirty_aliases.empty()) {
+-                    (void)be.sync_dirty_aliases(dirty_aliases.data(), static_cast<uint32_t>(dirty_aliases.size()));
++                    if (!be.sync_dirty_aliases(dirty_aliases.data(), static_cast<uint32_t>(dirty_aliases.size())) && kRequireAliasSync) {
++                        finish_cb_after_pre_drain(NmCommandBufferStatus::Error,
++                                                  "IOSurface CPU to GPU sync failed");
++                        return;
++                    }
+                 }
+                 for (auto &t : legacy_rot_in) {
+@@ -3196,5 +3212,9 @@
+                 }
+                 if (!written_aliases.empty()) {
+-                    (void)be.sync_written_aliases(written_aliases.data(), static_cast<uint32_t>(written_aliases.size()));
++                    if (!be.sync_written_aliases(written_aliases.data(), static_cast<uint32_t>(written_aliases.size())) && kRequireAliasSync) {
++                        finish_cb_after_pre_drain(NmCommandBufferStatus::Error,
++                                                  "IOSurface GPU to CPU sync failed");
++                        return;
++                    }
+                 }
+                 dev_->note_submit_compute(c.is_blit, c.is_ds_single_plane_blit);
+@@ -3249,5 +3269,9 @@
+                 }
+                 if (!dirty_aliases.empty()) {
+-                    (void)be.sync_dirty_aliases(dirty_aliases.data(), static_cast<uint32_t>(dirty_aliases.size()));
++                    if (!be.sync_dirty_aliases(dirty_aliases.data(), static_cast<uint32_t>(dirty_aliases.size())) && kRequireAliasSync) {
++                        finish_cb_after_pre_drain(NmCommandBufferStatus::Error,
++                                                  "IOSurface CPU to GPU sync failed");
++                        return;
++                    }
+                 }
+                 for (auto &t : legacy_rot_in) {
+@@ -3379,5 +3403,9 @@
+                 }
+                 if (!written_aliases.empty()) {
+-                    (void)be.sync_written_aliases(written_aliases.data(), static_cast<uint32_t>(written_aliases.size()));
++                    if (!be.sync_written_aliases(written_aliases.data(), static_cast<uint32_t>(written_aliases.size())) && kRequireAliasSync) {
++                        finish_cb_after_pre_drain(NmCommandBufferStatus::Error,
++                                                  "IOSurface GPU to CPU sync failed");
++                        return;
++                    }
+                 }
+                 for (const auto &b : r.staged_buf_writes) { if (b && b->is_wc_staged()) b->stage_wc_to_host(); }
+diff --git a/runtime/src/nm_mali_device.cpp b/runtime/src/nm_mali_device.cpp
+--- a/runtime/src/nm_mali_device.cpp
++++ b/runtime/src/nm_mali_device.cpp
+@@ -321,6 +321,10 @@
+                 }
+                 if (!item.written_aliases.empty()) {
+-                    (void)be.sync_written_aliases(item.written_aliases.data(),
+-                                                  static_cast<uint32_t>(item.written_aliases.size()));
++                    if (!be.sync_written_aliases(item.written_aliases.data(),
++                                                 static_cast<uint32_t>(item.written_aliases.size())) &&
++                        kRequireAliasSync) {
++                        ok = false;
++                        wait_err = "IOSurface GPU to CPU sync failed";
++                    }
+                 }
+                 uint32_t hsr_left = item.hsr_pass_count;
+diff --git a/runtime/tests/test_nm_mali_runtime.cpp b/runtime/tests/test_nm_mali_runtime.cpp
+--- a/runtime/tests/test_nm_mali_runtime.cpp
++++ b/runtime/tests/test_nm_mali_runtime.cpp
+@@ -47,4 +47,5 @@
+ class SimPandecodeBackend final : public INmMaliBackend {
+ public:
++    std::atomic<bool> reject_next_dirty{false}, reject_next_written{false};
+     SimPandecodeBackend() {
+         nm_mali_csf_hw_props_violin_g925(&hw_);
+@@ -139,4 +140,5 @@
+             sync_written_calls_++;
+             last_written_aliases_.assign(aliases, aliases + count);
++            if (reject_next_written.exchange(false)) return false;
+         }
+         return true;
+@@ -148,4 +150,5 @@
+             sync_dirty_calls_++;
+             last_dirty_aliases_.assign(aliases, aliases + count);
++            if (reject_next_dirty.exchange(false)) return false;
+         }
+         return true;
+@@ -1206,4 +1209,29 @@
+               "Frame 2 via TextureView MUST share device-level seed (1 flush, 1 skip, 0 extra selector-26 calls)!");
+ 
++#if PAN_ARCH == 12 && defined(NM_TARGET_IOS_24B156)
++        for (bool dirty : {true, false}) {
++            ++src_seed;
++            be->reject_next_dirty = dirty;
++            be->reject_next_written = !dirty;
++            const auto submitted = be->batch_submits();
++            NmRenderPassDescriptor rp{};
++            rp.colors.push_back({iso_wr, true, {0, 0, 0, 1}, true});
++            auto cb = queue->new_command_buffer();
++            auto enc = cb->new_render_encoder(rp);
++            enc->set_pipeline(tex_pso);
++            enc->set_vertex_buffer(vb0, 0u, 0u);
++            enc->set_vertex_buffer(vb1, 0u, 1u);
++            enc->set_fragment_texture(iso_src, 0u);
++            enc->set_fragment_sampler(smp, 0u);
++            enc->draw_primitives(NM_MALI_CSF_PRIM_TRIANGLES, 0u, 3u);
++            enc->end_encoding();
++            std::string alias_err;
++            CHECK(!cb->commit_and_wait(alias_err) && cb->status() == NmCommandBufferStatus::Error,
++                  "missing IOSurface sync error");
++            CHECK(!be->reject_next_dirty && !be->reject_next_written, "sync callback was skipped");
++            CHECK(be->batch_submits() == submitted + (dirty ? 0u : 1u),
++                  "unexpected submission count after sync failure");
++        }
++#endif
+         iso_src_view.reset();
+         iso_src.reset();

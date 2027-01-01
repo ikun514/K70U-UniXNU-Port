@@ -31,3 +31,21 @@ Note: `/opt/unixnu-linux` provides XNU kernel headers and `MacOSX.sdk` stubs onl
 - **Transport adapter**: `drivers/RothkoMaliCsf/RothkoMaliCsfTransport.hpp` bridges the `NativeMaliMetal` transport contract (`open_service`, `make_hw_props` with `core_id_range = 23`, `alloc_bo`, chunked `alloc_bo_gpu_only`, `import_bo`, mandatory `bo_cpu_sync`, `create_group`, `submit`, `wait`) to `RothkoMaliCsfABI.h` v1 (`test_transport_loopback.cpp` verified under `-Wall -Wextra -Werror`).
 
 - Not yet completed: linking `NativeMaliMetalV2.bundle` against a real `iPhoneOS27.2.sdk`, ABI v2 tiler heap/scanout handoff, and `MTLEvent` GPU-side lowering.
+
+## IOSurface cache errors
+
+Apply 0001 through 0004 in numeric order against 7445c697. Use LF patch
+input with Git. Patch 0004 handles the return values from sync_dirty_aliases
+and sync_written_aliases. On the 24B156 v12 target a failed sync before
+submission aborts the affected batch. A failed readback after the fence
+reports an error through the command buffer, including asynchronous
+retirement. Other targets keep their existing handling of false returns.
+This covers the alias callbacks only. Direct BO calls and display ownership
+still need separate checks.
+
+The runtime test injects each failure on a non-scanout texture pair and
+checks status and submission counts. The four patches applied in a temporary
+Git index. The affected runtime objects compiled for x86_64 Linux and arm64
+iOS with Zig 0.14.1 and Darwin headers. Isolated callback branches passed
+success and failure replay under v12 and v13. The full Mesa simulator test,
+arm64e bundle link and device execution of this patch remain unverified.
