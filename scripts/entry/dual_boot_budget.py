@@ -145,7 +145,31 @@ def estimate(superblocks, available, gib):
     return before-needed, end-needed, end-gib*GIB, end
 
 
-def probe(gib):
+def tail_usage(report, total_main, kept_main):
+    """Count live F2FS blocks beyond the proposed end from a live procfs sample."""
+    require(0 < kept_main < total_main, "unexpected main area")
+    lines = report.splitlines()
+    require(len(lines) >= 3 and lines[0].split() == [b"format:", b"segment_type|valid_blocks"]
+            and lines[1].startswith(b"segment_type("), "unsupported segment_info format")
+    index = busy = blocks = 0
+    for line in lines[2:]:
+        fields = line.split()
+        if not fields:
+            continue
+        require(len(fields) > 1 and fields[0] == str(index).encode(), "non-contiguous segment_info")
+        for field in fields[1:]:
+            require(re.fullmatch(rb"[0-5]\|[0-9]{1,3}", field), "invalid F2FS segment")
+            count = int(field[2:])
+            require(count <= SEGMENT and index < total_main, "invalid F2FS valid block count")
+            if index >= kept_main and count:
+                busy += 1
+                blocks += count
+            index += 1
+    require(index == total_main, "incomplete F2FS segment sample")
+    return busy, blocks
+
+
+def probe(gib, segments=False):
     for name, value in (("ro.product.device", "rothko"), ("ro.product.model", "2407FRK8EC"),
                         ("ro.boot.slot_suffix", "_a"), ("sys.boot_completed", "1")):
         require(adb("shell", "getprop", name).strip() == value.encode(), "expected K70U Android A")
@@ -165,17 +189,25 @@ def probe(gib):
     node = device.split("/")[-1]
     require(root(f"ls /sys/class/block/{node}/slaves").split() == [b"sdc91"] and
             root("ls /sys/class/block/sdc91/holders").split() == [node.encode()] and
+            root(f"blockdev --getss {device}").strip() == b"4096" and
             int(root(f"blockdev --getsize64 {device}")) == (FIXED[91][2]-FIXED[91][1])*BLOCK,
             "unexpected mapper")
     size, free = map(int, root("stat -f -c '%S %a' /data").split())
     require(size == BLOCK, "unexpected statfs block size")
     sb = root(f"dd if={device} bs=4096 count=2 2>/dev/null")
     left, marker, first, end = estimate(sb, free, gib)
-    check_initial(sb[1024:BLOCK], FIXED[91][2]-FIXED[91][1])
+    before = FIXED[91][2]-FIXED[91][1]
+    _, main = check_initial(sb[1024:BLOCK], before)
     print("READ ONLY. Primary GPT and array CRC OK, disk GUID zero, backup area zero, misc at LBA 8.")
     print(f"Android A F2FS available={free/GIB:.3f} GiB projected partition={left/GIB:.6f} GiB")
     print(f"Projected 4 KiB LBA ranges: reserve [{marker},{first}) Data [{first},{end}) {gib} GiB")
-    print("Existing unixnu, legacy 2 GiB Data and flashinfo retained in projection.")
+    print("Existing unixnu (including its current Data area) and flashinfo retained in projection.")
+    if segments:
+        kept = main - (before-left)//SEGMENT
+        busy, blocks = tail_usage(root(f"cat /proc/fs/f2fs/{node}/segment_info"), main, kept)
+        print(f"Live sample of main segments [{kept},{main}): {busy} occupied, "
+              f"{blocks} valid blocks ({blocks/256:.2f} MiB).")
+        print("A live sample cannot authorize a shrink or partition edit, even when empty.")
     print("Upstream split inapplicable. Recovery resize support and data migration unverified.")
 
 
@@ -191,6 +223,7 @@ def extracts(names, size):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-gib", type=int, default=256)
+    parser.add_argument("--segments", action="store_true", help="also sample live F2FS tail occupancy")
     offline = parser.add_mutually_exclusive_group()
     offline.add_argument("--check-roundtrip", nargs=3, metavar=("ORIGINAL", "REDUCED", "RESTORED"),
                          help="offline only, first 8192 bytes of each F2FS image")
@@ -200,6 +233,8 @@ if __name__ == "__main__":
                          help="offline only, two 13-block LU2 extracts, no ADB")
     try:
         args = parser.parse_args()
+        if args.segments and (args.check_roundtrip or args.compare_tables):
+            parser.error("--segments is only for live Android probes")
         if args.check_roundtrip:
             require(args.sector_bytes is not None, "specify --sector-bytes independently")
             images = extracts(args.check_roundtrip, 2*BLOCK)
@@ -215,6 +250,6 @@ if __name__ == "__main__":
             print(f"Offline GPT delta OK, marker {marker}, Data [{first},{end}).")
             print("Filesystem shrink, APFS migration and rollback remain unverified.")
         else:
-            probe(args.data_gib)
+            probe(args.data_gib, args.segments)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

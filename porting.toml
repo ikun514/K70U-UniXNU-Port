@@ -881,6 +881,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46ei to Android A at 25fbe51. Primary and array CRCs passed, 93 entries, zero tail, mapped 4096-byte F2FS with 457.297 GiB available. In the projected 256 GiB tail 73 segments still held 35828 valid blocks. Offline DedicatedData rejected the original and accepted the projected table. No resize, partition edit or recovery test.",
   "F46eh replaced legacy iOS Data after xid 22779. The persistent 4 GiB APFS v2 mounted fresh with stage 8, error 0 and 197 dirs. The completion marker and all 52 staged directory names matched on the device. No GPT or Android layout change.",
   "After controller setup and before LBA 1, issue a no-data TEST UNIT READY on LU2. Retry only fixed current UNIT ATTENTION, expose ASC/ASCQ as TURUA and retain the GPT read retry. Fourteen synthetic UPIU paths passed under UBSan. F46eh predates this change. Its early 0x60102 cannot establish the additional sense code.",
   "An opt-in 256 GiB backend checks the projected GPT, empty tail, immutable marker and NXSB before allowing requests. C++17 UBSan covered rejection, overlap and last-LBA cases. test_vario.py passed at 2, 4 and 256 GiB. Android A still has 93 entries. No on-device partition conversion.",
@@ -2240,6 +2241,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "dual_boot_budget.py --segments checks the mapped sector size and live F2FS valid block counts. The offline candidate changes only the header and array sectors at LBA 1 and 4. Never replay that candidate without a new recovery assessment.",
   "0069 is now listed in scripts/resolve-iphone.py alongside patches/xnu/series; F46ei verified strict prelink (0 missing, 0 stubbed, 264 branches) and _rothkoTrace35 in kern_exec.o.",
   "--lab-ca-sync requires a resident 4 GiB F44 lab kernel with the 0069 policy, full staging and the owner package. It sets rothko-ca-sync=1 without changing the default.",
   "The signed d81684b F46eh boot_b image with full staging and the G720 triangle client booted the lab K70U. Image digest and captured outputs are in docs/rothko-lab.md under F46eh.",
@@ -2677,6 +2679,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "F46ei live Android A segment_info repeated with the new reader: 73 occupied segments and 35812 valid blocks in the projected tail. Six budget tests passed. A live count is transient and cannot certify the filesystem for a split.",
   "Dedicated Data shares APPS progress handling with the 4 GiB path. VDGPT! and VDEND! identify a rejected projected layout or nonempty tail. Synthetic tests cover the geometry, not the live boot.",
   "check_resident.py accepts a separate --layer-log from a single offscreen run. Host tests reject incorrect G720 identity, geometry, pixel and guard results, zero wait, duplicate or partial logs and nonzero exit status.",
   "0068 samples a bounded Preferences icon redraw size on a matching resident trap. USB op 151 returns the latest point dimensions only. Host XNU replay, exception filter, resident and ECM loopback passed. Device sample pending.",

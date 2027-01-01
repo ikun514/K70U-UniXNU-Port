@@ -35,6 +35,17 @@ def f2fs():
 
 
 class Budget(unittest.TestCase):
+    def test_tail_usage(self):
+        head = b"format: segment_type|valid_blocks\nsegment_type(0:HD, 1:WD)\n"
+        rows = b"0    0|512 1|10 2|42\n3    3|512 4|0 5|3  \n"
+        self.assertEqual(budget.tail_usage(head+rows, 6, 2), (3, 557))
+        self.assertEqual(budget.tail_usage(head+rows, 6, 5), (1, 3))
+        self.assertEqual(budget.tail_usage(head+rows.replace(b"5|3", b"5|0"), 6, 4), (0, 0))
+        for bad in (b"", rows.splitlines()[0], rows.replace(b"3    ", b"4    "),
+                    rows.replace(b"512", b"513"), rows+b"6 0|0", rows.replace(b"5|3", b"5:-1")):
+            with self.assertRaises(ValueError):
+                budget.tail_usage(head+bad, 6, 2)
+
     def test_lab(self):
         budget.lab_layout(primary(), bytes(32768))
         self.assertEqual(budget.estimate(f2fs(), 100000000, 256),
