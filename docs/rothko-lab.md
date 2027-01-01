@@ -3523,3 +3523,30 @@ F46el 使用 `39f7e7d`。原生内核 25326896 字节，严格预链接
 | --- | --- |
 | F46el.offline.bin | `4519f9cf3f076437d1695e63b4146e700acccdf0cef1233b7d0c9da32f6f33ee` |
 | K70U-F46el/boot.lab.bin | `0f755b4472a1201ecd46f1f7357c332ebaf644b4780b2e47f1ca5edf5da6364b` |
+
+### F46el 独立卷常驻和返回 A
+
+- 本轮未重新初始化第 94 项。起点 xid 153。硬件 fastboot 读回 B，
+  第一次 USB 观测为 tries=5、ring=0、armed=5。约 27 秒见 VST=2、
+  stage=8、error=0、197 目录，gear=4。189 秒 ACTIVE 已到 11。
+- 经 USB SSH 检查，只读 bindfs 挂载 /Applications，没有 nobrowse。
+  52 个目标均可枚举。初始采样 SpringBoard 30、lsd 116，后续为
+  SpringBoard 515、lsd 509。第 1287 帧为中文 Setup 年龄段页面。
+  常驻阶段 backboardd 65，check_resident.py 检查 94189 ms、25 轮，
+  UI 采样推进 100 秒，10146 次触控轮询、66 条报告、帧号增加 2。
+  该段 APPTRAP、APPFAULT、UFSERR、VRERR、BIOERR 和 NOSPACE 均为零。
+  没有连续记录启动中段，不能排除早期进程重启。
+- 在 mobile 下保留既有键，按 F46ei 合并 Setup 偏好。两份原文件
+  115、596 字节，新文件 254、804 字节，分别读回一致。
+  机主按键回到硬件 fastboot 后，复核设备、目标和 A 状态，选 A，
+  重新进 bootloader 核实再启动。Android A 前台桌面、ADB、root、
+  Enforcing、用户解锁、boot_b、GPT 镜像和映射长度均通过。
+- 第 94 项 140 个有效检查点，最新 xid 2211，空闲 259610.35 MiB。
+  两份偏好 6/6、7/7 键落盘。两份布局与在线读数逐字节一致。
+  IconState 3576 字节，DesiredIconState 2959 字节，已知条目
+  分别是 41 和 43 个目标加上设置和电话，名单与 F46ej 一致。
+  两边均显式忽略 TVRemote。系统地区存在，未匹配 News 支持列表。
+- 新卷直接生成 11489280 字节用户缓存与 11461864 字节系统缓存，
+  两份均命中 52 个目标路径。未出现旧缓存备份。0070 联合视图生效，
+  没有需要迁移的旧 csstore，未强行触发 0062 或 0063。
+  此轮没有保留 pmsg，缺少 TURUA 的 ASC/ASCQ 及 IOFEED 逐次轨迹。
