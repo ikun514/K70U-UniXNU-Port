@@ -403,7 +403,7 @@ The standalone Darwin entry point is compute_backend_smoke.cpp. Use the same
 include paths and definitions with an iOS toolchain and libc++. It opens
 RothkoMaliCsfService and checks a marker and a sync word. The probe uses a
 hand-encoded v12 shader and preserves FAU address bits above 4 GiB. The
-hash-pinned C client remains unchanged. Testing this entry point does not
+original signed C client remains pinned. Testing this entry point does not
 exercise AIR translation or the Objective-C Metal bundle. Page-aligned host
 buffers are supported with an initial clean and explicit range synchronization.
 The caller keeps the allocation alive until free_bo. Render, chained batches,
@@ -422,9 +422,18 @@ python kits/rothko/metal/build_compute_probe.py \
 ```
 
 The initial Linux link produced an 81360-byte PIE before host import support.
-The current probe accepts `--import` to put both the result and the input
+The marker-only mode accepts `--import` to put both the result and the input
 stream on an aligned process-owned page. It fails if import is unavailable.
 With no arguments it uses a driver allocation. The inspector checks
-the arm64e subtype, entry point, iOS 27.2 version and two load paths.
+the arm64e subtype, entry point, iOS 27.2 version and four load paths.
 This output still needs signing and device testing. It cannot be substituted
 for the C client in the existing seven-file owner package.
+
+With `--submit` the C++ client runs both markers and a 1220×2712 batch.
+The destination is a new local IOSurface if creation succeeds. Only a null
+creation allows anonymous memory. Lock, layout, import and readback errors
+fail the test. The probe checks every output pixel, row padding and the
+completion word. This is an offscreen test, with no display handoff.
+Both clients share ComputeLinear.h. The C++ shader VA starts at 4 GiB,
+so the upper FAU address bits must be preserved. The C++ executable now
+imports CoreFoundation and IOSurface directly as well as libSystem and libc++.

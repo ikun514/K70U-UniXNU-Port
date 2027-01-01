@@ -2,6 +2,7 @@
 #include "RothkoComputeBackend.hpp"
 #include "TransportFixture.hpp"
 #include "ComputeMarker.h"
+#include "ComputeLinear.h"
 
 using namespace nm::mali::rt;
 using namespace rothko::mali;
@@ -43,6 +44,16 @@ int main() {
     assert(code[0x180/8] == 0x200001000ULL && code[0x188/8] == 42);
     assert(rothko_compute_marker(code, words, 0x10001000ULL, 0x10002000ULL, 42) == 21);
     assert(words[4] == rothko_csf_v12_move32(9, 0x02000000));
+    assert(rothko_compute_linear(code, words, 0x100000000ULL, 0x200001000ULL,
+                                 0x210000000ULL, 0x220000000ULL, 1220, 2712, 4992, 4928) == 21);
+    assert(words[4] == rothko_csf_v12_move32(9, 0x04000001));
+    assert(code[0x180/8] == 0x200001000ULL && code[0x188/8] == 0x210000000ULL);
+    assert(code[0x190/8] == ((2712ULL << 32) | 610));
+    assert(code[0x198/8] == ((4928ULL << 32) | 4992));
+    assert(words[12] == rothko_csf_v12_move32(37, 77));
+    assert(words[13] == rothko_csf_v12_move32(38, 678));
+    assert(words[18] == rothko_csf_v12_move64(0, 0x220000008ULL));
+    assert(over_ref(0xff004000, premul_px(255, 0, 0, 128)) == 0xff002080);
     Pool pool{};
     HwState hw{};
     FakeMapper mapper{};
@@ -115,6 +126,16 @@ int main() {
             be.free_bo(imp);
         }
         assert(hw.sync_to == 7 && hw.sync_from == 2 && hw.releases == releases + 3);
+        NmGpuAllocation shader{};
+        assert(be.alloc_bo(4096, 64, true, shader));
+        bool found = false;
+        for (const auto &v : kmd.vmas) {
+            if (!v.in_use || v.bo_handle != shader.handle) continue;
+            assert((v.flags & ROTHKO_MALI_VM_FLAG_EXEC) && !(v.flags & ROTHKO_MALI_VM_FLAG_WRITE));
+            found = true;
+        }
+        assert(found);
+        be.free_bo(shader);
         b.cs_gpu_va = a.gpu_va_base + 384;
         assert(!be.submit_batch(a, b, err));
         b.cs_gpu_va = a.gpu_va_base;

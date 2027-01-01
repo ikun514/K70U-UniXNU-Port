@@ -41,7 +41,9 @@ def inspect_compute(data):
         at += n
     require(at==32+span and versions==[(2,VERSION,VERSION)], "expected iOS 27.2")
     require(len(entries)==1 and at<=entries[0]<len(data), "invalid entry point")
-    require(sorted(libs)==["/usr/lib/libSystem.B.dylib","/usr/lib/libc++.1.dylib"],
+    require(sorted(libs)==["/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
+                           "/System/Library/Frameworks/IOSurface.framework/IOSurface",
+                           "/usr/lib/libSystem.B.dylib","/usr/lib/libc++.1.dylib"],
             "unexpected probe dependencies")
 
 
@@ -68,12 +70,14 @@ def build(args):
         target = [args.ld,"-arch","arm64e","-platform_version","ios","27.2","27.2"]
         import_root(args.stubs,args.clang,target,root)
         subprocess.run([*target,"-syslibroot",root,"-L"+str(root/"usr/lib"),
-                        "-undefined","error","-pie","-o",exe,obj,"-lSystem","-lc++"],check=True)
+                        "-F"+str(root/"System/Library/Frameworks"),"-undefined","error","-pie",
+                        "-o",exe,obj,"-lSystem","-lc++","-framework","CoreFoundation",
+                        "-framework","IOSurface"],check=True)
         data = exe.read_bytes()
         inspect_compute(data)
         with args.output.open("xb") as f:
             f.write(data)
-        print(f"Unsigned arm64e iOS 27.2 probe, {len(data)} bytes, two expected dependencies")
+        print(f"Unsigned arm64e iOS 27.2 probe, {len(data)} bytes, four expected dependencies")
 
 
 if __name__=="__main__":

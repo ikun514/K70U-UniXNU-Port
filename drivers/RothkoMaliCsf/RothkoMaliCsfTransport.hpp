@@ -462,8 +462,8 @@ public:
         const uint64_t gpu_va = alloc_va(rep.bytes, exec);
         RothkoMaliAbiVmMap vm{
             rep.handle, gpu_va, rep.bytes, 0ULL,
-            ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_WRITE |
-                (exec ? static_cast<uint32_t>(ROTHKO_MALI_VM_FLAG_EXEC) : 0U) | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE,
+            ROTHKO_MALI_VM_FLAG_READ | static_cast<uint32_t>(exec ? ROTHKO_MALI_VM_FLAG_EXEC : ROTHKO_MALI_VM_FLAG_WRITE) |
+                ROTHKO_MALI_VM_FLAG_NON_CACHEABLE,
             0U
         };
         RothkoMaliAbiVmMapReply vr{};

@@ -5,20 +5,184 @@
 
 using namespace nm::mali::rt;
 
-int main(int argc, char **argv) {
-    const bool imported = argc == 2 && std::strcmp(argv[1], "--import") == 0;
-    if (argc != 1 && !imported) return 64;
+#include "ComputeLinear.h"
+#include <sys/mman.h>
+#include <time.h>
+
+// Public C entry points used by the probe, linked to the 24B156 frameworks.
+// The Linux toolchain has Darwin libc headers only.
+extern "C" {
+extern const void *const kIOSurfaceWidth, *const kIOSurfaceHeight, *const kIOSurfaceBytesPerElement;
+extern const void *const kIOSurfacePixelFormat, *const kIOSurfaceBytesPerRow, *const kIOSurfaceAllocSize;
+extern const unsigned char kCFTypeDictionaryKeyCallBacks[], kCFTypeDictionaryValueCallBacks[];
+void *CFDictionaryCreateMutable(const void *, long, const void *, const void *);
+void CFDictionarySetValue(void *, const void *, const void *);
+const void *CFNumberCreate(const void *, long, const void *);
+void CFRelease(const void *);
+void *IOSurfaceCreate(const void *);
+int IOSurfaceLock(void *, uint32_t, uint32_t *);
+int IOSurfaceUnlock(void *, uint32_t, uint32_t *);
+void *IOSurfaceGetBaseAddress(void *);
+size_t IOSurfaceGetAllocSize(void *);
+size_t IOSurfaceGetBytesPerRow(void *);
+size_t IOSurfaceGetPropertyMaximum(const void *);
+}
+
+namespace {
+constexpr uint32_t width = 1220, height = 2712, pitch = 4928;
+constexpr size_t plane_size = (pitch*height + 4095u) & ~4095u;
+
+struct Plane {
+    void *surface = nullptr;
+    uint8_t *ptr = nullptr;
+    size_t bytes = plane_size;
+    uint32_t stride = pitch;
+    bool locked = false;
+
+    Plane() = default;
+    Plane(const Plane &) = delete;
+    Plane &operator=(const Plane &) = delete;
+    ~Plane() {
+        if (surface) {
+            if (locked) IOSurfaceUnlock(surface, 0, nullptr);
+            CFRelease(surface);
+        } else if (ptr) {
+            munmap(ptr, bytes);
+        }
+    }
+    bool map() {
+        void *p = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
+        if (p == MAP_FAILED) return false;
+        ptr = static_cast<uint8_t *>(p);
+        return true;
+    }
+    bool lock() {
+        if (!surface) return true;
+        if (locked || IOSurfaceLock(surface, 0, nullptr)) return false;
+        locked = true;
+        auto *base = static_cast<uint8_t *>(IOSurfaceGetBaseAddress(surface));
+        if (!base || (ptr && ptr != base)) return false;
+        ptr = base;
+        return true;
+    }
+    bool unlock() {
+        if (!surface) return true;
+        if (!locked || IOSurfaceUnlock(surface, 0, nullptr)) return false;
+        locked = false;
+        return true;
+    }
+    bool destination() {
+        void *dict = CFDictionaryCreateMutable(nullptr, 0, kCFTypeDictionaryKeyCallBacks,
+                                                kCFTypeDictionaryValueCallBacks);
+        if (!dict) return false;
+        const void *keys[] = {kIOSurfaceWidth, kIOSurfaceHeight, kIOSurfaceBytesPerElement,
+                              kIOSurfacePixelFormat, kIOSurfaceBytesPerRow, kIOSurfaceAllocSize};
+        const int32_t values[] = {width, height, 4, 0x42475241, pitch, plane_size};
+        for (unsigned i = 0; i < 6 && !surface; ++i) {
+            const void *value = CFNumberCreate(nullptr, 3, &values[i]);
+            if (!value || !keys[i]) {
+                if (value) CFRelease(value);
+                CFRelease(dict);
+                return false;
+            }
+            CFDictionarySetValue(dict, keys[i], value);
+            CFRelease(value);
+            if (i == 3 || i == 5) {
+                surface = IOSurfaceCreate(dict);
+                std::printf("SURFACE keys=%u created=%u\n", i+1, unsigned(surface != nullptr));
+            }
+        }
+        CFRelease(dict);
+        if (!surface) {
+            std::printf("SURFACE max_width=%zu backing=mmap\n", IOSurfaceGetPropertyMaximum(kIOSurfaceWidth));
+            return map();
+        }
+        if (!lock()) return false;
+        bytes = IOSurfaceGetAllocSize(surface);
+        size_t bpr = IOSurfaceGetBytesPerRow(surface);
+        std::printf("SURFACE bytes=%zu bpr=%zu aligned=%u\n", bytes, bpr,
+                    unsigned((uintptr_t(ptr) & 4095) == 0));
+        if (bpr < width*4 || (bpr & 7) || bpr > 16384 || bytes < height*bpr ||
+            bytes > 64*1024*1024 || ((uintptr_t(ptr) | bytes) & 4095)) return false;
+        stride = static_cast<uint32_t>(bpr);
+        return true;
+    }
+};
+
+uint64_t now_us() {
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return uint64_t(ts.tv_sec)*1000000 + ts.tv_nsec/1000;
+}
+
+uint32_t background(unsigned x, unsigned y) {
+    return premul_px((3*x+5*y)&255, (7*x+13)&255, (19*y+x)&255, 255);
+}
+uint32_t foreground(unsigned x, unsigned y) {
+    return premul_px(255-(x&255), (11*y+37)&255, (5*x+3*y)&255, (x+4*y)&255);
+}
+
+int linear(INmMaliBackend &be, Plane &dst, Plane &fg) {
+    if (!dst.destination() || !fg.map()) return 20;
+    for (unsigned y = 0; y < height; ++y) {
+        auto *d = reinterpret_cast<uint32_t *>(dst.ptr + y*dst.stride);
+        auto *f = reinterpret_cast<uint32_t *>(fg.ptr + y*pitch);
+        for (unsigned x = 0; x < width; ++x) {
+            d[x] = background(x,y);
+            f[x] = foreground(x,y);
+        }
+        std::memset(d+width, 0xa5, dst.stride-width*4);
+    }
+    if (!dst.unlock()) return 21;
+    NmGpuAllocation shader{}, data{}, out{}, in{};
+    if (!be.alloc_bo(4096,64,true,shader) || !be.alloc_bo(4096,64,false,data)) return 22;
+    if (!be.import_host_bo(dst.ptr,dst.bytes,false,out)) return 23;
+    if (!be.import_host_bo(fg.ptr,fg.bytes,true,in)) return 24;
+    std::memset(shader.cpu_ptr,0,4096);
+    std::memset(data.cpu_ptr,0,4096);
+    auto *words = reinterpret_cast<uint64_t *>(data.cpu_ptr+64);
+    size_t n = rothko_compute_linear(reinterpret_cast<uint64_t *>(shader.cpu_ptr), words,
+        shader.gpu_va,out.gpu_va,in.gpu_va,data.gpu_va,width,height,dst.stride,pitch);
+    if (n != 21 || !be.sync_cpu_to_gpu(shader,0,4096) || !be.sync_cpu_to_gpu(data,0,4096)) return 25;
+    NmMaliGpuArena arena{data.cpu_ptr,data.gpu_va,data.size_bytes,64+n*8,0,0};
+    NmMaliCsfBatchOut batch{};
+    batch.cs_gpu_va = data.gpu_va+64;
+    batch.cs_bytes = static_cast<uint32_t>(n*8);
+    batch.compute_op_count = 1;
+    std::string error;
+    uint64_t t0 = now_us();
+    if (!be.submit_batch_flags_on(1,arena,batch,0,error)) {
+        std::fprintf(stderr,"FAIL linear %s\n",error.c_str());
+        return 26;
+    }
+    uint64_t wait = now_us()-t0;
+    if (!be.sync_gpu_to_cpu(out,0,dst.bytes) || !be.sync_gpu_to_cpu(data,0,64)) return 27;
+    uint64_t sync;
+    std::memcpy(&sync,data.cpu_ptr+8,sizeof(sync));
+    be.free_bo(in);
+    be.free_bo(out);
+    be.free_bo(data);
+    be.free_bo(shader);
+    if (!dst.lock()) return 28;
+    unsigned bad = 0, padding = 0;
+    for (unsigned y = 0; y < height; ++y) {
+        const auto *d = reinterpret_cast<const uint32_t *>(dst.ptr + y*dst.stride);
+        for (unsigned x = 0; x < width; ++x)
+            bad += d[x] != over_ref(background(x,y), foreground(x,y));
+        for (unsigned x = width*4; x < dst.stride; ++x)
+            padding += dst.ptr[y*dst.stride+x] != 0xa5;
+    }
+    if (!dst.unlock()) return 29;
+    const bool ok = !bad && !padding && sync == 1;
+    std::printf("%s linear backing=%s bpr=%u pixels=%u bad=%u padding=%u corrupt=%u sync=%llu wait_us=%llu\n",
+        ok ? "PASS" : "FAIL",dst.surface ? "iosurface" : "mmap",dst.stride,width*height,
+        bad,(dst.stride-width*4)*height,padding,(unsigned long long)sync,(unsigned long long)wait);
+    return ok ? 0 : 30;
+}
+
+int marker_test(INmMaliBackend &be, bool imported) {
     // Whole private page with process lifetime, including on failed waits.
     alignas(4096) static uint8_t host_page[4096];
-    rothko::mali::RothkoIoKitTransport io;
-    const char *why = nullptr;
-    if (!io.open_service(0, &why)) {
-        std::fprintf(stderr, "FAIL %s\n", why ? why : "IOKit");
-        return 1;
-    }
-    RothkoComputeBackend backend(io, io);
-    if (!backend.open()) return 2;
-    INmMaliBackend &be = backend;
     NmGpuAllocation shader{}, data{};
     if (!be.alloc_bo(4096, 64, true, shader)) return 3;
     if (imported) {
@@ -51,4 +215,33 @@ int main(int argc, char **argv) {
     std::puts(imported ? "PASS RothkoComputeBackend imported marker and sync" :
                          "PASS RothkoComputeBackend offscreen marker and sync");
     return 0;
+}
+}
+
+int main(int argc, char **argv) {
+    const bool imported = argc == 2 && std::strcmp(argv[1], "--import") == 0;
+    const bool full = argc == 2 && std::strcmp(argv[1], "--submit") == 0;
+    if (argc != 1 && !imported && !full) return 64;
+    std::setvbuf(stdout,nullptr,_IONBF,0);
+    std::puts("BEGIN RothkoComputeBackend 24B156");
+    Plane dst,fg;
+    rothko::mali::RothkoIoKitTransport io;
+    const char *why = nullptr;
+    if (!io.open_service(0, &why)) {
+        std::fprintf(stderr, "FAIL %s\n", why ? why : "IOKit");
+        return 1;
+    }
+    RothkoComputeBackend backend(io,io);
+    if (!backend.open()) {
+        std::fprintf(stderr,"FAIL open %s\n",backend.last_alloc_error().c_str());
+        return 2;
+    }
+    auto &hw = backend.hw_props();
+    std::printf("INFO gpu=0x%x cores=%u range=%u regs=%u\n",
+                hw.gpu_id,hw.core_count,hw.core_id_range,hw.cs_reg_count);
+    int rc = marker_test(backend, imported);
+    if (!rc && full) rc = marker_test(backend,true);
+    if (!rc && full) rc = linear(backend,dst,fg);
+    if (rc) std::fprintf(stderr,"FAIL backend rc=%d %s\n",rc,backend.last_alloc_error().c_str());
+    return rc;
 }
