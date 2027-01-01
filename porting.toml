@@ -1383,6 +1383,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "The 128x128 BGRA8 triangle validator accepts 4608 covered pixels with expected interpolated colors. Host negative cases reject clear-only, a swapped channel and exterior damage. The target is a BO with no dependency on scanout.",
   "RothkoCPUDisplay exposes the 0x4147 G720 user client in live builds. The two Metal discovery properties are opt-in before registration. No bundle is installed on F46ef, which still uses CPU scanout.",
   "The CSF live worker now selects fragment and tiler endpoints only for synchronous render requests with a live heap. Heap context and descriptor are separate. Host UBSan tested the transport with combined and split streams. Hardware rasterization and display handoff pending.",
   "The 24B156 arm64e offscreen client built from 00671bd with --layer is pinned by its SHA-256 f0e1059353fdd429924dab73c01d40580a1185591d288638f76d6868cdadd042. The seven-file lab package passed signature, page and restored job checks. No device result for this client yet.",
@@ -1863,6 +1864,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "The v12 generator on Mesa 44945d7 compiled a 512-byte vertex shader and 128-byte fragment shader. NativeMaliMetal emitted one draw with 376-byte VT and 152-byte FRAG roots. The signed arm64e probe checks heap and BO addresses before submit. No GPU execution is claimed by this host result.",
   "NativeMaliMetal 0007 connects initWithAcceleratorPort to the typed RothkoCPUDisplay IOAcceleratorES client with shared foreground checks. Discovery keys require ROTHKO_LAB_MALI_METAL and a separately installed bundle. Patches 0001-0007 replay on 7445c697. The C++ path builds for arm64 iOS and rejects a compute-only endpoint. Objective-C++ link, IOSurface access and backboardd rendering remain unverified.",
   "The CSF live worker now selects fragment and tiler endpoints only for synchronous render requests with a live heap. Heap context and descriptor are separate. Host UBSan tested the transport with combined and split streams. Hardware rasterization and display handoff pending.",
   "check_resident.py accepts a separate --layer-log from a single offscreen run. Host tests reject incorrect G720 identity, geometry, pixel and guard results, zero wait, duplicate or partial logs and nonzero exit status.",
@@ -2064,6 +2066,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "The opt-in USB owner package pins triangle client 61948e40 as a seventh file. Its signature has no entitlement slot and the six preceding files are unchanged.",
   "The CSF live worker now selects fragment and tiler endpoints only for synchronous render requests with a live heap. Heap context and descriptor are separate. Host UBSan tested the transport with combined and split streams. Hardware rasterization and display handoff pending.",
   "The 24B156 arm64e offscreen client built from 00671bd with --layer is pinned by its SHA-256 f0e1059353fdd429924dab73c01d40580a1185591d288638f76d6868cdadd042. The seven-file lab package passed signature, page and restored job checks. No device result for this client yet.",
   "0068 samples a bounded Preferences icon redraw size on a matching resident trap. USB op 151 returns the latest point dimensions only. Host XNU replay, exception filter, resident and ECM loopback passed. Device sample pending.",

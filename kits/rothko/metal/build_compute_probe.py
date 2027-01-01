@@ -68,6 +68,10 @@ def build(args):
                "-D_LIBCPP_PSTL_CPU_BACKEND_SERIAL=1",
                "-I"+str(HERE.parents[2]/"drivers/RothkoMaliCsf"),
                *["-I"+str(i) for i in includes],"-c",HERE/"compute_backend_smoke.cpp","-o",obj]
+        if args.triangle:
+            require(args.triangle.name == "RothkoTriangle.inc" and args.triangle.is_file(),
+                    "generate RothkoTriangle.inc with the v12 host compiler first")
+            cmd.extend(["-DROTHKO_TRIANGLE", "-I"+str(args.triangle.resolve().parent)])
         subprocess.run(cmd,check=True)
         require(struct.unpack_from("<4I",obj.read_bytes())==(0xfeedfacf,0x100000c,0x80000002,1),
                 "expected a versioned arm64e object")
@@ -90,4 +94,5 @@ if __name__=="__main__":
         p.add_argument("--"+name,type=Path,required=True)
     for name in ("clang","cxx","ld"):
         p.add_argument("--"+name,required=True)
+    p.add_argument("--triangle", type=Path)
     build(p.parse_args())

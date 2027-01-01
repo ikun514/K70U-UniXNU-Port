@@ -4,6 +4,9 @@
 #include "ComputeMarker.h"
 
 #include "RothkoBlend.hpp"
+#ifdef ROTHKO_TRIANGLE
+#include "RothkoTriangle.hpp"
+#endif
 
 using namespace nm::mali::rt;
 #include <sys/mman.h>
@@ -320,6 +323,12 @@ extern "C" int rothko_icon_context(void);
 #endif
 
 int main(int argc, char **argv) {
+#ifdef ROTHKO_TRIANGLE
+    if (argc == 2 && std::strcmp(argv[1],"--triangle") == 0)
+        return rothko::triangle::probe(false);
+    if (argc == 2 && std::strcmp(argv[1],"--metal-triangle") == 0)
+        return rothko::triangle::probe(true);
+#endif
 #ifdef ROTHKO_ICON_EMBEDDED
     // Separate invocation, before any GPU connection or submission.
     if (argc == 2 && std::strcmp(argv[1], "--icon") == 0)

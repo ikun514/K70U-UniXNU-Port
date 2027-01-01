@@ -608,3 +608,35 @@ c++ -std=c++20 -DPAN_ARCH=12 -DNM_TARGET_IOS_24B156 -Idrivers/RothkoMaliCsf \
   -fsanitize=undefined -fno-sanitize-recover=undefined \
   kits/rothko/metal/test_blend_layer.cpp -o /tmp/blend-layer && /tmp/blend-layer
 ~~~
+
+### One v12 render pass
+
+Compile generate_triangle.cpp against the patched NativeMaliMetal host objects
+and Mesa 44945d7. The following invocation uses the Linux host build layout.
+NM contains the patched source, NO contains its individual object files and
+MB is the Mesa build directory. Use an empty temporary output directory OUT.
+
+```bash
+mapfile -t objects < <(find "$NO" -maxdepth 1 -name '*.o' ! -name 'test_*' \
+    ! -name 'nm_mali_*' ! -name 'nm_valhall_cache*')
+mapfile -t libs < <(find "$MB/src" -name '*.a' | grep -E '/lib(pan|nir|compiler|mesa_util|blake3|vtn|glsl)')
+g++ -std=c++20 -DPAN_ARCH=12 -DNM_TARGET_IOS_24B156=1 -DNM_AIR_HAS_MESA=1 \
+    -I"$NM"/{csf-mali,compiler,cache,air-to-nir,runtime}/include \
+    -Idrivers/RothkoMaliCsf kits/rothko/metal/generate_triangle.cpp \
+    "${objects[@]}" -Wl,--start-group "${libs[@]}" -Wl,--end-group \
+    -lz -ldl -lpthread -lm -o "$OUT/gen"
+"$OUT/gen" "$OUT/RothkoTriangle.inc"
+```
+
+Pass --triangle "$OUT/RothkoTriangle.inc" to build_compute_probe.py in addition
+to the usual arguments. The signed probe runs in a fresh process. It refuses a
+different BO layout, tiler heap or missing render capability. The target starts
+poisoned. A pass requires exactly 4608 covered pixels, an opaque black exterior
+and the expected linear BGRA8 barycentric interpolation in the triangle interior.
+Run test_triangle.cpp with assertions to exercise the reference check on a host.
+
+Use --metal-triangle for the typed IOAcceleratorES port. If acquisition fails,
+--triangle independently exercises the CSF provider. Neither command falls back
+to a different provider, compute, IOSurface or software rasterization. Both
+commands test a render target in a GPU buffer. Only an actual plugin load and
+a composed frame can establish system acceleration.
