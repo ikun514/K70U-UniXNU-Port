@@ -14,6 +14,10 @@ from usb_summary import csf_summary, display_intervals, off_samples, summary
 
 SOURCE = r"""
 #define ROTHKO_RESIDENT 1
+#define ROTHKO_LAB_GPUEB 1
+#define ROTHKO_LAB_GPU_ID 1
+#define ROTHKO_LAB_CSF 1
+#define ROTHKO_LAB_MALI_LIVE 1
 #define ROTHKO_LAB_BACKLIGHT 1
 #define ROTHKO_LAB_GPU_RELEASE 1
 #include "Mtu3Ecm.h"
@@ -41,6 +45,11 @@ int main() {
     if (e.command == 2) Ecm::store(e.reply + 44, 123);
     if (e.command >= 146 && e.command <= 149) {
         Ecm::store(e.reply + 44, e.command);
+    } else if (e.command == 154 || e.command == 155) {
+        Ecm::store(e.reply + 44, e.command);
+    } else if (e.command == 153) {
+        const unsigned values[4] = {70001, 70000, 1, 65538};
+        __builtin_memcpy(e.reply + 44, values, sizeof(values));
     } else if (e.command == 24) {
         const unsigned values[4] = {4, 1, 5, 0};
         __builtin_memcpy(e.reply + 44, values, sizeof(values));
@@ -196,6 +205,9 @@ def main():
         subprocess.run([*compiler, "-std=c++17", "-I", ROOT / "drivers/RothkoRamMedia/Ufs",
                         src, "-o", exe], check=True)
         link = Loopback(exe)
+        for name, op in (("csffail", 154), ("csftime", 155)):
+            assert debug.command(link, debug.OPS[name]) == (56, 1234, (op, 0, 0, 0))
+        assert debug.command(link, debug.OPS["csflive"]) == (56, 1234, (70001, 70000, 1, 65538))
         assert debug.command(link, debug.OPS["iconsize"]) == (56, 1234, (1, 7552, 7680, 0))
         for status, error in ((3, BlockingIOError), (5, OSError)):
             try:

@@ -20,6 +20,27 @@ struct LiveStats {
     unsigned packed() const { return (clamp16(failed) << 16) | clamp16(large); }
 };
 
+// Worker-only first-failure snapshot. Captured before reset and teardown.
+struct StreamTiming {
+    unsigned phase = 0, extract = 0, groupAck = 0, streamAck = 0;
+    unsigned slowest = 0, extended = 0, recovered = 0, failureUs = 0;
+    void record(bool ok, bool overPilot, unsigned us, unsigned step,
+                unsigned pos, unsigned group, unsigned stream) {
+        if (us > slowest) slowest = us;
+        if (overPilot && extended != ~0u) {
+            ++extended;
+            if (ok) ++recovered;
+        }
+        if (!ok && !phase) {
+            phase = step;
+            extract = pos;
+            groupAck = group;
+            streamAck = stream;
+            failureUs = us;
+        }
+    }
+};
+
 // CSF 3.6 group input. ALLOW_OTHER bit zero selects the single tiler.
 // The 32-bit EP_REQ fields are compute[7:0], fragment[15:8], tiler[19:16].
 // Keep the firmware request for every existing compute client unchanged.

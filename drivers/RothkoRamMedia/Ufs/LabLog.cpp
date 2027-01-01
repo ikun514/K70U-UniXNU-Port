@@ -123,6 +123,7 @@ static_assert(sizeof(csfBlob) == 303104, "unexpected K70U firmware size");
 unsigned csfResult[4]{};
 #if defined(ROTHKO_LAB_MALI_LIVE)
 RothkoMaliXnu::LiveStats liveStats{};
+RothkoMaliXnu::StreamTiming liveTiming{};
 #endif
 #if defined(ROTHKO_LAB_COMPUTE)
 #if !defined(ROTHKO_LAB_GPU_CLIENT)
@@ -1199,6 +1200,16 @@ static void answer(Ecm &e, uint8_t *image)
             Ecm::store(e.reply+48, liveStats.succeeded);
             Ecm::store(e.reply+52, liveStats.failed);
             Ecm::store(e.reply+56, liveStats.large);
+        } else if (e.command == 154) {
+            Ecm::store(e.reply+44, liveTiming.phase);
+            Ecm::store(e.reply+48, liveTiming.extract);
+            Ecm::store(e.reply+52, liveTiming.groupAck);
+            Ecm::store(e.reply+56, liveTiming.streamAck);
+        } else if (e.command == 155) {
+            Ecm::store(e.reply+44, liveTiming.slowest);
+            Ecm::store(e.reply+48, liveTiming.extended);
+            Ecm::store(e.reply+52, liveTiming.recovered);
+            Ecm::store(e.reply+56, liveTiming.failureUs);
 #else
             __builtin_memcpy(e.reply+44, csfResult, 16);
 #endif
@@ -1320,6 +1331,8 @@ struct LiveMcuBus {
     uint32_t extract = 0;
     uint32_t lastSo = 0;
     uint32_t lastGo = 0;
+    unsigned phase = 1;
+    bool extended = false;
     bool streamOk = false;
     bool terminated = false;
 
@@ -1507,6 +1520,7 @@ struct LiveMcuBus {
             rothkoTrace35("MLIVE", 54, lastGo, lastSo);
             return false;
         }
+        phase = 2;
         if (!flushAs0()) return false;
 
         __builtin_memset(csg0Cpu, 0, 16u * RothkoCsf::pageSize);
@@ -1542,21 +1556,28 @@ struct LiveMcuBus {
         notify(true);
 
         unsigned peakCores = 0u;
-        if (waitSh(go, 0x17u, groupReq & 0x17u) && waitSh(so, 7u, 1u)) {
+        phase = 3;
+        const bool groupReady = waitSh(go, 0x17u, groupReq & 0x17u);
+        if (groupReady) phase = 4;
+        if (groupReady && waitSh(so, 7u, 1u)) {
             putCsg64(0xe000u, streamSize);
             notify(true);
-            for (unsigned i = 0; i < 50000u; ++i) {
+            phase = 5;
+            // Restore the bounded pre-F46eu drain. Count crossings of the
+            // shorter pilot limit separately, never replay a submitted job.
+            for (unsigned i = 0; i < 250000u; ++i) {
+                if (i == 50000u) extended = true;
                 lastSo = load(so);
                 lastGo = load(go);
-                if (status() != 1 || fault() || (lastSo >> 30)) break;
+                if (status() != 1 || fault() || (lastSo >> 30)) { phase = 6; break; }
                 const unsigned rdy = reg(0x140) & present;
                 if (rdy != peakCores && __builtin_popcount(rdy) > __builtin_popcount(peakCores)) {
                     peakCores = rdy;
                 }
                 const uint64_t pos = readCsg64(0xf000u);
-                if (pos < extract || pos > streamSize) break;
+                if (pos < extract || pos > streamSize) { phase = 7; break; }
                 extract = static_cast<uint32_t>(pos);
-                if (extract == streamSize) { streamOk = true; break; }
+                if (extract == streamSize) { streamOk = true; phase = 8; break; }
                 IODelay(2);
             }
             rothkoTrace35("MLIVE", 6, extract | (uint64_t(coreLimit) << 16), peakCores);
@@ -1566,16 +1587,24 @@ struct LiveMcuBus {
                 const bool csStopped = waitSh(so, 7u, 0u);
                 put(gi, load(gi) & ~7u);
                 notify(false);
+                if (streamOk && csStopped) phase = 9;
                 terminated = csStopped && waitSh(go, 7u, 0u);
-                lastGo = load(go);
-                lastSo = load(so);
+                // Preserve the failing CS ACK before STOP changes it.
+                if (streamOk) {
+                    lastGo = load(go);
+                    lastSo = load(so);
+                }
             }
         } else {
             lastSo = load(so);
             lastGo = load(go);
             rothkoTrace35("MLIVE", 55, lastGo, lastSo);
         }
-        return streamOk && terminated && flush() && !fault();
+        if (!streamOk || !terminated) return false;
+        phase = 10;
+        if (!flush()) return false;
+        phase = 11;
+        return !fault();
     }
     bool haltResident() {
         constexpr unsigned in = RothkoCsf::Interface::input;
@@ -1963,6 +1992,8 @@ static uint32_t runMaliLiveJob(const MaliLiveWork &work) {
     const bool ok = mcu.executeStream(work.core_mask, work.render);
     const uint64_t hwEnd = rothkoTraceUsec();
     const uint64_t hwExecUs = hwEnd - tHw0;
+    liveTiming.record(ok, mcu.extended, hwExecUs > 0xffffffffULL ? 0xffffffffU : unsigned(hwExecUs),
+                      mcu.phase, mcu.extract, mcu.lastGo, mcu.lastSo);
     // Log after execution so diagnostic writes do not inflate dispatch time.
     if (work.fence <= 8) {
         rothkoTrace35("MPOST", work.fence, work.postedUs, pickedUs);

@@ -20,6 +20,14 @@ int main() {
     for (unsigned i = 0; i < 70000; ++i) stats.record(8, 3);
     assert(stats.packed() == ~0u && stats.failed == 70001);
     assert(stats.succeeded + stats.failed == stats.entered);
+    RothkoMaliXnu::StreamTiming timing{};
+    timing.record(true, true, 120000, 11, 1234, 0, 0);
+    assert(timing.slowest == 120000 && timing.recovered == 1 && !timing.phase);
+    timing.record(false, true, 560000, 5, 2048, 17, 1);
+    timing.record(false, false, 980, 2, 0, 0, 0);
+    assert(timing.phase == 5 && timing.extract == 2048 && timing.groupAck == 17 && timing.streamAck == 1);
+    assert(timing.slowest == 560000 && timing.failureUs == 560000);
+    assert(timing.extended == 2 && timing.recovered == 1);
     using Ep = RothkoMaliXnu::Endpoints;
     constexpr auto compute = Ep::select(0x7700bb, false);
     static_assert(compute.request == 12 && !compute.fragment && !compute.other);

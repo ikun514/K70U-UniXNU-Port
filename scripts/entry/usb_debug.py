@@ -25,7 +25,7 @@ OPS = {**LIGHT_PRESETS, "backlight": 146, "ping": 1, "status": 2, "screen": 3, "
        "faults": 22, "ioerrors": 23, "progress": 24, "gpueb": 25, "firstio": 26, "gpustatus": 35, "gpuclock": 36,
        "gpupower": 37, "gpuid": 38, "gpuisolation": 39, "gpuactive": 40, "gpupeak": 41,
        "gpupresent": 42, "gpummu": 43, "gpuas0": 44, "gpusmmu": 45, "csfstage": 46, "as0trial": 47, "csfmcu": 48, "csfpower": 49, "gpucheck": 150, "iconsize": 151,
-       "tur": 152, "csflive": 153,
+       "tur": 152, "csflive": 153, "csffail": 154, "csftime": 155,
        **{f"core{i}": 27+i for i in range(8)}}
 P, U, B = ct.c_void_p, ct.c_uint32, ct.c_ubyte
 
@@ -381,6 +381,10 @@ def execute(link, name, output=None, cal=None):
                   f" transcfg={config:#x} faults={faults:#x}")
     if name == "csflive":
         detail = " jobs={} successful={} failed={} large={}".format(*payload)
+    if name == "csffail":
+        detail = " phase={} extract={} group_ack={:#x} stream_ack={:#x}".format(*payload)
+    if name == "csftime":
+        detail = " max_us={} extended={} recovered={} failure_us={}".format(*payload)
     if name == "csfstage":
         detail = " stage={} allocation={} shared_offset={} shared_bytes={}".format(*payload)
     if name == "gpuas0":

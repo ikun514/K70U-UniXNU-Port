@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+import unittest
+
+from check_metal_live import audit
+
+
+def sample(t, n, frame, live=True):
+    return [
+        f"status uptime_ms={t} frame={frame}",
+        f"ioerrors uptime_ms={t+1} vrerr=0 bioerr=0 nospace=0",
+        f"faults uptime_ms={t+2} kstate=0 vmerr=0",
+        f"csfstage uptime_ms={t+3} stage={n} allocation=43808 shared_offset={min(n,65535)} shared_bytes=16821024",
+        *([f"csflive uptime_ms={t+4} jobs={n} successful={n} failed=0 large={n}"] if live else []),
+        f"csfpower uptime_ms={t+5} steps=0x7 mmu_irq=0x0 final_status=0",
+    ]
+
+
+class WorkerAudit(unittest.TestCase):
+    def test_live(self):
+        rows = sample(100, 44, 42) + sample(200, 50, 44)
+        self.assertIn("successful=50 failed=0", audit(rows))
+        rows[4] = sample(100, 45, 42)[4]  # job between two USB reads
+        self.assertIn("frame_delta=2", audit(rows))
+        self.assertIn("large=65537", audit(sample(100, 65535, 41) + sample(200, 65537, 42)))
+
+    def test_no_inference(self):
+        rows = sample(100, 43, 42, False) + sample(200, 44, 43, False)
+        rows[0] = "[2 21:35:53] " + rows[0]
+        with self.assertRaises(ValueError):
+            audit(rows)
+        self.assertIn("completion count unknown", audit(rows, allow_legacy=True))
+
+    def test_reject(self):
+        rows = sample(100, 44, 42) + sample(200, 50, 44)
+        for old, new in (("shared_bytes=16821024", "shared_bytes=50347976"),
+                         ("allocation=43808", "allocation=65544"),
+                         ("failed=0", "failed=1"), ("successful=50", "successful=49"),
+                         ("mmu_irq=0x0", "mmu_irq=1"), ("nospace=0", "nospace=1"),
+                         ("shared_offset=50", "shared_offset=51")):
+            with self.assertRaises(ValueError):
+                audit([r.replace(old, new) for r in rows])
+        for bad in (rows[:-1], rows + rows, rows[:6]+rows[7:],
+                    sample(100, 44, 42) + sample(200, 43, 49),
+                    sample(100, 44, 42) + sample(200, 45, 41)):
+            with self.assertRaises(ValueError):
+                audit(bad)
