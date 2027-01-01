@@ -141,11 +141,15 @@ def verify(data, detached=None, *, compute=False, bundle=False, entitled=False):
           (width, alg, shift) == (32, 2, 12) and limit == len(body) and
           pages == (limit+PAGE-1)//PAGE and offset+pages*32 == len(cd)
           and offset >= 40+special*32, "expected an owner SHA-256/4K CodeDirectory")
-    # Bundle CodeDirectory special slots -1 (Info.plist) and -3 (CodeResources)
-    # hash external bundle files verified by SHA-256 in add_metal_plugin/validate.
-    for i in range(0 if bundle else -special, pages):
+    # The thin USB addon omits the plugin. Check its two external slot
+    # digests against the same pins as the on-disk bundle validator.
+    external = {}
+    if bundle:
+        check(special == 3, "unexpected bundle special slots")
+        external = {-1: bytes.fromhex(METAL_INFO_SHA256), -3: bytes.fromhex(METAL_RES_SHA256)}
+    for i in range(-special, pages):
         chunk = body[i*PAGE:(i+1)*PAGE] if i >= 0 else blobs.get(-i)
-        expected = sha256(chunk).digest() if chunk is not None else bytes(32)
+        expected = external.get(i, sha256(chunk).digest() if chunk is not None else bytes(32))
         check(cd[offset+i*32:offset+(i+1)*32] == expected, f"bad code slot {i}")
     return sha256(cd).hexdigest()[:40]
 
@@ -197,7 +201,8 @@ METAL_PROBE_SHA256 = "6451dd9a17e9af2db5e322cfd8bcd43ce1feca5c85ed05ad052ce124ec
 # F46eq same metal_surface binary signed with platform-application + no-container for IOSurfaceRoot.
 METAL_PROBE_ENT_SHA256 = "0170bc4622bc13b559b6cb79087b785ec60f7cf256ccd223686478b72efe2cec"
 METAL_PROBE_DIGESTS = (METAL_PROBE_SHA256, METAL_PROBE_ENT_SHA256)
-METAL_BUNDLE_SHA256 = "e54b8ee6a1f24fdc326078ecc4b6275767acf1ec6d13deb07d0285c0096ad05a"
+# NativeMaliMetalV2 revision 3, v12 plus 0009. No additional entitlements.
+METAL_BUNDLE_SHA256 = "88ecc085955e100cfd3a45ec6d01e1a43de0bb999330b3812ead3a7a62f9363e"
 METAL_INFO_SHA256 = "fe9a1071368a0f1e0a6b9211ce6b258284db47140ee588c204a58231dd018dcd"
 METAL_RES_SHA256 = "25a766a2ce13c90d40e07aae9195dc52818cea84bd51f3fd623e36916b7a3616"
 COMPUTE_DIGESTS = (COMPUTE_SHA256, COMPUTE_CACHE_SHA256, COMPUTE_LAYER_SHA256, TRIANGLE_SHA256,
@@ -229,11 +234,30 @@ def add_mali(blob, binary):
     return full
 
 
-METAL_BUNDLE_CDHASH = "cd5f21d2467be44fbff76faf6abba6c79a15e81e"
+METAL_BUNDLE_CDHASH = "c305eb013457f674c9216d3629e6d565dbe23ca3"
+
+
+def verify_metal_bundle(bundle_dir):
+    """Verify the external plugin separately from the eight USB files."""
+    directory = Path(bundle_dir)
+    check(directory.is_dir() and not directory.is_symlink(), "expected plugin directory")
+    check(not (directory / "_CodeSignature").is_symlink(), "unexpected signature link")
+    for name, digest in (("Info.plist", METAL_INFO_SHA256),
+                         ("_CodeSignature/CodeResources", METAL_RES_SHA256)):
+        path = directory / name
+        check(path.is_file() and not path.is_symlink() and sha256(path.read_bytes()).hexdigest() == digest,
+              f"unexpected {name}")
+    path = directory / "NativeMaliMetalV2"
+    check(path.is_file() and not path.is_symlink(), "expected plugin executable")
+    identity = verify(path.read_bytes(), bundle=True)
+    check(identity == METAL_BUNDLE_CDHASH, "unexpected plugin CodeDirectory")
+    return identity
 
 
 def add_metal(blob, probe, bundle_dir=None):
     validate(blob, with_mali=True)
+    if bundle_dir is not None:
+        verify_metal_bundle(bundle_dir)
     digest = sha256(probe).hexdigest()
     check(digest in METAL_PROBE_DIGESTS, "unexpected Metal probe")
     verify(probe, compute=True, entitled=digest == METAL_PROBE_ENT_SHA256)

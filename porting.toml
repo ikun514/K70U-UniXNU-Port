@@ -1964,6 +1964,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "F46fb preparation pins v3 for the shadow transfer test. The staging boot deliberately omits Metal publication and leaves v2 recoverable off-device.",
   "NativeMaliMetalV2 patch 0009 validates both shadow row ranges, propagates failed transfers through all command buffer paths and invalidates stale seeds. UBSan extracted-method tests and a 34-unit arm64e build passed. Third binary 88ecc085955e100cfd3a45ec6d01e1a43de0bb999330b3812ead3a7a62f9363e has no device result yet.",
   "F46ey reached 2977/2977 submitted jobs without a worker error. Both segments had zero guarded increments, so the earlier CS_FATAL remains unresolved. Maximum 32096 bytes and 27189 us. Compare the G925 client-row refresh with the existing G720 64-byte shadow path.",
   "Host C++20 replay now explicitly submits the 8168-byte F46ex and 16328-byte F46ew lengths through both queues with the trial span policy. All twelve render packets and fault-stop checks passed.",
@@ -2193,6 +2194,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "The seven-file USB addon and eight-file variant both passed validation. Supplying a Metal bundle directory now checks the external signature identity and resource files.",
   "F46ez pinned USB SSH confirmed 52/52 applications and a two-page IconState with 41 target identifiers plus Settings and Phone. ADB and root came back after the timer.",
   "F46ey pinned USB mobile SSH confirmed all 52 applications before and after the 400 s trap. The service has no root login. No executable reboot, shutdown or launchctl found on standard paths. The opt-in timer works independently of SSH.",
   "Live-only ECM 156 and 157 report boundary cases and first CS exception. USB host loopback passed all five live commands.",
@@ -2355,6 +2357,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46fa seven-file staging payload 6109b852ad058880bc831b2ba7228051a0b683c88247f9a6bb920df4c33cd12b keeps AUTORET without Metal publication. The eight-file package now pins the separately supplied v3 plugin. verify_metal_bundle validated all three files and rejected v2 and independent metadata and executable mutations.",
   "F46ez boot.lab.bin 58774cb7907afd062bf4e7e036e14c3840e518938676abd5a9a5f57e3834f501 read back in full. Separately the v3 Metal bundle linked with the external iPhoneOS 27.2 SDK and 24B156 stubs. 2021 signed pages and 3 special slots checked.",
   "K70U-F46ey/boot.lab.bin signed 64 MiB SHA256 5dd20963faf1701bc212f0d373f146e48622314af02d04eeb62ccb49030ecaff, verified by whole boot_b readback. F46ez adds a build-only timed return flag to the dedicated lab configuration.",
   "The guard evidence check is a host-only CLI option. It consumes F46ey csfedge plus csflive and csfexcept without repacking or changing any image. The default remains compatible with F46ew/ex.",
