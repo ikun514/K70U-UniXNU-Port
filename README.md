@@ -4,6 +4,12 @@
 
 ## 当前进度
 
+**[F46dr 全屏离屏计算](docs/rothko-lab.md#f46dr-常驻队列分段计时)**　独立用户态客户端通过 RothkoMaliCsfService 连续提交 8 次，G720 在同一次上电期间完成两次 1220×2712 全屏混合，像素和行尾填充均通过校验。两次等待分别为 36.024 和 50.144 毫秒。
+
+**桌面仍由 CPU 合成。** 当前全屏测试使用 mmap 导入缓冲。IOSurfaceCreate 返回空，原因待查。[NativeMaliMetal v12 计算后端](kits/rothko/metal/README.md#offscreen-nativemalimetal-compute)已通过主机回环，独立探针完成过 arm64e 链接，应用通过 Metal 送显尚未验证。
+
+### 早期实验记录
+
 **[F46cx 整宽合成](docs/rothko-lab.md#f46cx-首次验证-1220-像素宽的-g720-合成)与 [F46cy 多核测试](docs/rothko-lab.md#f46cy-整宽多核合成与第-27-帧日志缺口)**　G720 在锁屏上连续合成三次 1220×12 区域。F46cx 通过双路校验。F46cy 观察到 12 核同时就绪，三次提交至同步中位数为 250 微秒，第 27 帧日志有缺口，未通过整轮验收。任务由内核发起，桌面主体仍由 CPU 合成。
 
 **[F46cw 独立客户端](docs/rothko-lab.md#f46cw-客户端启动受阻用户缓存改名成功)**　独立程序在激活前返回 EPERM。尚未验证应用通过 Metal 发起 GPU 任务。设置的图标重绘闪退和五个目标应用的用户注册仍未解决。
