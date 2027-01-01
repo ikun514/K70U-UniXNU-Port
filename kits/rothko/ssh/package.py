@@ -162,8 +162,8 @@ OVER_SHA256 = "5e8c2a33a89f83af3eba68084e98f4a60dec32a2ac1d4a59a1d57b21e3cd3b6e"
 MALI_SMOKE_SHA256 = "8752c51a1ff1574312c42438617660e5b7924645fd1e5b43c2647a45f7173ab3"
 
 
-# NativeMaliMetal compute probe built from 57f79a5 with the 24B156 link stubs.
-COMPUTE_SHA256 = "7f658f354161cf607a2b92c1e835c11b3f9b4543d4f63672046fb511303c89c4"
+# NativeMaliMetal compute probe built from 2dff935 with the 24B156 link stubs.
+COMPUTE_SHA256 = "0db3330125fc4f8489d26495e23b0d145c0d09b95390744bbe5a2975cbb17512"
 
 
 def verify_mali(binary):

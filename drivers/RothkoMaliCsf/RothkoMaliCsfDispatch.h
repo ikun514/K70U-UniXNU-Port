@@ -63,8 +63,8 @@ static inline uint64_t rothko_csf_v12_wait_sb(uint32_t sb_mask) {
 }
 
 /* X axis (bits 14..15 zero). The low field is the task increment. */
-static inline uint64_t rothko_csf_v12_run_compute(uint8_t ep_sb, uint8_t task_increment) {
-    return rothko_csf_v12_word(4U, 0U, ((uint64_t)ep_sb << 16U) | (uint64_t)task_increment);
+static inline uint64_t rothko_csf_v12_run_compute(uint8_t ep_limit, uint8_t task_increment) {
+    return rothko_csf_v12_word(4U, 0U, ((uint64_t)ep_limit << 16U) | (uint64_t)task_increment);
 }
 
 static inline uint64_t rothko_csf_v12_set_sb_entry(uint8_t ep_sb, uint8_t wait_sb) {
