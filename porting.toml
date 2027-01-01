@@ -890,6 +890,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46en first selected boot ran beyond 728s with zero UFSERR, VRERR, BIOERR or NOSPACE in the captured samples. Two resident windows are not a cold restart.",
   "F46en selects ls=3 with the 256 GiB layout. xID 5158 before selection had only MobileSMS in both 10158080-byte user stores and no rolling destination. First F46en startup reached VST=2, 197 directories, TUR UA 29/02 once then ready and zero I/O error counters through 276s. Verify original and rolling digests separately on return to A.",
   "0071 permits one bounded ls-last rotation for the exact 10158080-byte v2 user store with the original backup retained. No SystemDataOnly change. Host GCC/UBSan actual function tests passed, device trial pending.",
   "F46em2 post-fallback v3 xid 4351 has distinct active and saved v2 caches, both with only the MobileSMS target path. System cache 52/52, layout still 41/52. Observe proxies again on the unmodified boot.",
@@ -1423,6 +1424,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46en unlocked frames 325 and 3807 show the two populated home pages, with a utilities folder. Settings frame 443 shows missing glyphs. After one 28 pt trap a second live query still matched all 52 and both layout files were unchanged. A new 111-frame Preferences report repeats the 0x5eec / 0x553c / 0x240c prefix, LR 0x5e5c and nil context registers.",
   "F46en live LS 52/52 with zero placeholders after the F46em2 reboot produced 52/52 placeholders. The 2245-byte IconState was identical in all three runs including the failure. Never infer SpringBoard visibility from layout or proxies alone.",
   "Native link coverage ends before all four Objective-C++ units. No plugin discovery or desktop ownership change. Verify the actual class export and surface-backed frame before enabling discovery.",
   "F46em2 on a fresh A to B selection regressed from 52 installed proxies to 52 placeholders despite a readable bind mount and retained layout. Need a second successful boot after guarded rotation.",
@@ -1651,6 +1653,7 @@ next_action = [
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "F46en boot.lab.bin, check_resident.py on two USB intervals and pinned mobile report inspection", revision = "dc5afa48db7b73a8c8b3777fdbb21c8acfcb36ae", result = "212588 ms with UI progress 210 s, APPTRAP 0 to 1 near 404s and 28 pt. New Preferences SIGTRAP report at about 400s. Another 226091 ms, APPTRAP stable at 1. Both home pages captured locally."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46en boot.lab.bin, --app-state and check_app_state.py, icon_layout with FULL_SYSTEM_APPS", revision = "dc5afa48db7b73a8c8b3777fdbb21c8acfcb36ae", result = "52 exact installed proxies at first boot, 0 placeholders, 41 layout targets, 43 desired. Frame 204 lock screen. No claim of 52 visible icons."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46em2 unchanged boot.lab.bin cold restart, --app-state twice, live mobile layouts and USB", revision = "6526439029b2ca9081ca30d220324fabd90fd1b3", result = "All 52 identifiers matched, installed=0 and placeholder=1 on both samples. Desired 43/52 and current 41/52 persisted. No unlock observed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46em2 boot.lab.bin --app-state, check_app_state.py and mobile IconState + USB screen", revision = "6526439029b2ca9081ca30d220324fabd90fd1b3", result = "52 installed and non-placeholder proxies at exact OS paths. News restricted, still-camera=0, watch-companion=0. Two-page file, 41/52 targets. Frame 314 shows Safari."},
