@@ -886,6 +886,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "K70U Android A completed a live F2FS shrink to 53834752 blocks and rebooted with the new 94-entry mirrored GPT. Data at 56798464, reservation 512 blocks, APFS size 67108864 blocks. Existing 93 checkpoint 4206 preserved. User data retained, no Android image backup.",
   "F46ek removes the old generated RamVar.h from the incremental build inputs. The independent sparse APFS volume passed apfsck and seed_pages, with 35 pages and one checkpoint.",
   "The original 93-entry reference still has eight empty tail blocks. For v3 require three empty blocks followed by a matching GPT replica at capacity-5 through capacity-1. The two header CRCs are checked independently. C++17 dedicated_data and both Python verifier suites passed.",
   "After F46ej the 93-entry GPT extract was unchanged. Android A still had 36303 valid 4 KiB blocks in the proposed tail. A private 41-chunk unixnu backup matched the whole partition SHA-256. Extracting 4097 MiB recovered xid 4206, 52 bundle checks and both layout files. There is no verified offline Android encrypted restore or torn-primary recovery.",
@@ -1148,6 +1149,7 @@ next_action = [
   "Characterize LBA 1 error 0x60102. Verify 4096-byte logical sectors and tail data preservation in an offline scratch environment, then encrypted recovery and rollback before changing the dual-boot layout.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "Android A F2FS_IOC_RESIZE_FS, dual_boot_budget.check_projection mirrored, check_varstore.check_dedicated", revision = "5827b7c0fc2f65f33f8555ab100fc37a2d37f4f1", result = "After Android reboot the physical GPT matched both copies exactly, mapper size 220507144192 and sdc94 size 274880004096 bytes. Original unixnu still at xid 4206."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "dual_boot_budget.py --segments and check_varstore.py read-only probes on Android A after F46ej", revision = "9df55ef5b6145b86c45f30b2c853f3a9ccb86ed2", result = "K70U-F46ej/boot.lab.bin returned to Android A with the same 93-entry GPT. Both LS caches held 52 OS paths, the retained v1 cache matched F46ei. Whole unixnu backup verified independently. No partition writes."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "dual_boot_budget.py --check-roundtrip with --sector-bytes 4096 on disposable Linux loop devices", revision = "87f283157d8f806802bac4a56b5c032b82943c7e", result = "120944128 to 53834752 and back. A test file with 1024 blocks in the removed tail passed content comparison after relocation and regrowth. No Android encryption or power loss coverage."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "usb_debug.py screen and watch --seconds 1 --health --processes", revision = "d81684ba229bce35d09cf22b3d0e095d7a38dd39", result = "F46eh/boot.lab.bin. Fresh 4096 MiB v2, 52 staged app names match. At 928.510 s ufserr=1 vrerr=0 bioerr=0 nospace=0."},
@@ -2255,6 +2257,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46ek prelink used 5827b7c and the packager used fce9be5. The 64 MiB boot image passed local AVB verification. F46ej has no TURUA marker. The new binary carries TURUA, 0070 and VDMIR.",
   "The 256 GiB kernel has no embedded RamVar.h. F46ek's prelink contained the container UUID and VDMIR but no volume UUID. Four app profile tests cover distinct v3 and legacy checks. Validate the external APSB UUID on media.",
   "The Android Data v3 check always requires mirrored GPT and the original 93-entry baseline. Missing or mismatched replicas are rejected before APFS access.",
   "The read-only v3 checker pairs --data-mib 262144 with a private 13-block pre-split GPT extract. Both remain external to boot images. Old profiles still select only the original unixnu extent.",
@@ -2522,6 +2525,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/rothko-lab.md", command = "strict_fileset.py, fileset_volume.py with full apps plus view, check_window_image and AVB verify_image", revision = "fce9be5c186e75cdce2c1739160335e4f508e8da", result = "F46ek.offline.bin 50810880 bytes. Same firmware, shim, AppOS and trust as F46ej. Only ADT random seed changed. Kernel 95961088 bytes with the dedicated driver and 0070."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "test_full_view.py zig cc, test_app_arguments.py and test_staged_apps.py", revision = "9df55ef5b6145b86c45f30b2c853f3a9ccb86ed2", result = "The 0070 policy passed 3584 combinations. The packager rejects full plus view on older kernels and requires separate LS mutation. Combined mode awaits a real boot."},
   {kind = "host", reference = "docs/linux-build.md", command = "F46ee resident build and strict_fileset.py, llvm-nm, lab_sign.py and verify_image", revision = "1acadbf26289423600335f81cc8bcde349bf4393", result = "K70U-F46ee/boot.lab.bin. 50794496-byte body, no missing or stubbed symbols, 264 branches, AVB and offline b17201 layout passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_resident.py WATCH.log --cache-log CLIENT_LOG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. Signed boot_b f9d07480c5d5fa9ada60f3b30398fdf0362d2d2fef2510a32d09358fd74f93d6, running. No postboot readback."},
@@ -2698,6 +2702,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Android A after the split reached the foreground launcher with root, ADB, CE storage and SELinux Enforcing. GPT primary, backup and mapped F2FS size confirmed after reboot.",
   "The v3 packager rejects mixed profiles, wrong container, absent mirror and foreign v3 identifiers. The former embedded volume check remains mandatory for v1 and v2.",
   "Use dual_boot_budget.py --compare-tables ORIGINAL CURRENT --mirrored for a provisioned alternate GPT. The legacy offline projection still requires the original empty tail.",
   "test_varstore.py passed 18 tests, including mocked Android A v3 geometry and checkpoint reads. The 256 GiB profile reuses the full app list. No dedicated volume has been provisioned on device.",
