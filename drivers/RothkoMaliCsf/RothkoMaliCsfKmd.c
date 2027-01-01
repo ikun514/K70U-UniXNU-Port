@@ -448,7 +448,7 @@ int rothko_mali_group_create(RothkoMaliClient *c, const RothkoMaliAbiGroupCreate
     if (!c || !req || !rep || req->reserved != 0U) return ROTHKO_MALI_ERR_INVAL;
     if (c->closing) return ROTHKO_MALI_ERR_CLOSING;
     if (req->subqueue_count == 0U || req->subqueue_count > ROTHKO_MALI_GROUP_MAX_SUBQUEUES ||
-        req->priority > 15U) {
+        req->priority > 15U || (req->compute_core_mask & ~ROTHKO_MALI_MAX_CORES_MASK)) {
         return ROTHKO_MALI_ERR_INVAL;
     }
     uint32_t ring = req->ring_bytes ? req->ring_bytes : ROTHKO_MALI_DEFAULT_RING;
@@ -466,8 +466,7 @@ int rothko_mali_group_create(RothkoMaliClient *c, const RothkoMaliAbiGroupCreate
     g->group_id = ++c->next_group_id;
     g->subqueue_count = req->subqueue_count;
     g->priority = req->priority;
-    g->compute_core_mask = req->compute_core_mask ? (req->compute_core_mask & ROTHKO_MALI_MAX_CORES_MASK)
-                                                  : ROTHKO_MALI_MAX_CORES_MASK;
+    g->compute_core_mask = req->compute_core_mask ? req->compute_core_mask : ROTHKO_MALI_MAX_CORES_MASK;
     g->ring_bytes = ring;
     g->refcount = 1U;
     g->csg_slot = ~0U;

@@ -221,6 +221,8 @@ static void test_stream_bounds_and_deferred_retire(void) {
     RothkoMaliAbiGroupCreateReply gcr;
     assert(rothko_mali_group_create(&c, &gc, &gcr) == ROTHKO_MALI_OK);
 
+    assert(c.groups[0].compute_core_mask == ROTHKO_MALI_MAX_CORES_MASK);
+
     /* Reject kernel VA, unmapped VA, overflowing span, and misaligned stream. */
     RothkoMaliAbiGroupSubmit sub = { gcr.group_id, ROTHKO_MALI_KERN_GROUP_VA_BASE, 64U, 0U, 0U, 0U };
     RothkoMaliAbiGroupSubmitReply srep;
@@ -415,8 +417,19 @@ static void test_dispatch_and_v12_encoder(void) {
     /* Destroy while fence 1 is in flight -> deferred until fence 1 completes! */
     RothkoMaliAbiGroupCreate gc = { 1U, 0U, 0ULL, 4096ULL, 0U };
     RothkoMaliAbiGroupCreateReply gcr;
+    /* A nonzero request must never fall back to all cores after masking. */
+    const uint64_t invalid[] = {4ULL, 5ULL, 1ULL << 63, ~0ULL};
+    const uint64_t next = c.next_group_id;
+    for (unsigned i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+        gc.compute_core_mask = invalid[i];
+        assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_GROUP_CREATE,
+                                    &gc, sizeof(gc), &gcr, sizeof(gcr), &wrote) == ROTHKO_MALI_ERR_INVAL);
+        assert(!wrote && c.next_group_id == next && !c.groups[0].in_use);
+    }
+    gc.compute_core_mask = 0x400001ULL;
     assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_GROUP_CREATE,
                                 &gc, sizeof(gc), &gcr, sizeof(gcr), &wrote) == ROTHKO_MALI_OK);
+    assert(c.groups[0].compute_core_mask == 0x400001ULL);
     RothkoMaliAbiGroupSubmit sub = { gcr.group_id, 0x10500000ULL, 64U, 0U, 0U, 0U };
     RothkoMaliAbiGroupSubmitReply srep;
     assert(rothko_mali_dispatch(&c, &aops, ROTHKO_MALI_METHOD_GROUP_SUBMIT,

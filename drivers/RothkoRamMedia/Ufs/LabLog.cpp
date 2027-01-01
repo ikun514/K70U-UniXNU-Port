@@ -1451,6 +1451,7 @@ struct LiveMcuBus {
     bool executeStream(uint64_t allowCores64) {
         constexpr unsigned gi = 0x3000, go = 0x7000, si = 0x3400, so = 0x7200;
         constexpr unsigned present = 0x7700bbu;
+        if (!allowCores64 || (allowCores64 & ~uint64_t(present))) return false;
         if (status() != 1 || fault() || (load(go) & 7u) || (load(so) & 7u)) {
             lastGo = load(go);
             lastSo = load(so);
@@ -1462,8 +1463,7 @@ struct LiveMcuBus {
         __builtin_memset(csg0Cpu, 0, 16u * RothkoCsf::pageSize);
         cleanToPoc(csg0Cpu, 16u * RothkoCsf::pageSize);
 
-        uint32_t allowCores = static_cast<uint32_t>(allowCores64 & present);
-        if (!allowCores) allowCores = present;
+        const uint32_t allowCores = static_cast<uint32_t>(allowCores64);
         const uint32_t coreLimit = static_cast<uint32_t>(__builtin_popcount(allowCores));
 
         auto addr = [&](unsigned off, uint64_t a) {

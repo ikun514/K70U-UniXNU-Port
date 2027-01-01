@@ -246,7 +246,7 @@ typedef struct RothkoMaliAbiStatus {
 typedef struct RothkoMaliAbiGroupCreate {
     uint32_t subqueue_count;
     uint32_t priority;
-    uint64_t compute_core_mask;
+    uint64_t compute_core_mask; /* zero selects all, otherwise a subset of shader_present */
     uint32_t ring_bytes; /* 0 -> default 65536, else 4096..65536 power of 2 */
     uint32_t reserved;
 } RothkoMaliAbiGroupCreate;

@@ -257,12 +257,12 @@ class RothkoMaliUserClient final : public IOUserClient {
                 stream_size == 0U || stream_size > ROTHKO_MALI_PAGE_SIZE) {
                 return ROTHKO_MALI_ERR_RANGE;
             }
-            uint64_t core_mask = ROTHKO_MALI_MAX_CORES_MASK;
             RothkoMaliGroup *g = rothko_mali_group_acquire(self->kmd_, self->live_group_id_);
-            if (g) {
-                if (g->compute_core_mask) core_mask = g->compute_core_mask;
-                rothko_mali_group_release(self->kmd_, g);
-            }
+            if (!g) return ROTHKO_MALI_ERR_INVAL;
+            const uint64_t core_mask = g->compute_core_mask;
+            rothko_mali_group_release(self->kmd_, g);
+            if (!core_mask || (core_mask & ~ROTHKO_MALI_MAX_CORES_MASK))
+                return ROTHKO_MALI_ERR_INVAL;
             self->retain();
             self->live_busy_ = true;
             const int rc = self->bridge_.submit_live(self, self->kmd_->lpae.pgd_pa,
