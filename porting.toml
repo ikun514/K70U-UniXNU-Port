@@ -245,6 +245,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "24B156 report classification distinguishes lightweight 308 IconServices image faults from the 309 Settings breakpoint by signal and top image offset.",
   "F46fc exact 24-byte owner records were verified after the paired 23052cf firmware check. The validator rejects missing kernel markers and a mismatched addon.",
   "F46fc 972ff75 matched 23052cf in the final FAT image. boot_trace now reports the fixed K70ROOT, K70VFS and K70BUF strings without exposing arbitrary pmsg details.",
   "F46fa and F46fb window checks matched independent 23052cf RELEASE FD and the expected two publisher interfaces. The optional Metal fileset check reads the decoded FAT after the firmware checks.",
@@ -907,6 +908,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Read-only --icon-faults inspects bounded regular mobile IPS files on the selected APFS checkpoint. At XID 10296 it counted 246 candidates and skipped one. 52 application identities, sizes and executable hashes matched.",
   "F46fc reached K70ROOT balanced, K70VFS final pass returned, K70BUF idle with no panic or fast-reset CRC trailer. Android A ready after 624 s, mirrored GPT matched, APFS 10053 to 10296. Three KERN_MEMORY_ERROR reports at shutdown in PID 112 and PID 1, different virtual pages, no storage errors. Individual unmount results and hardware reset source still unknown.",
   "0074 takes the missing original root use reference before checkdirs disposes the cwd and global root references. The extracted C test models copyout, iocount, use reference and mount failures separately.",
   "F46fa Android A ready after 597 s, launch, root, both GPT copies, checkpoint 10053 and 52 paths in both databases passed. Retained log shows a negative vnode use count panic after VMERR during shutdown. Hold F46fb pending a fix to root lifetime.",
@@ -1453,6 +1455,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Placeholder image generation failed in com.apple.iconservices on retained reports. A GPU row defect remains a separate hypothesis for skew. The actual input format at the Settings context creation failure is unobserved.",
   "F46fc reached the seventh lock frame. check_resident.py passed a separate 99443 ms sample within the 228873 ms GPU capture. No touch reports or redraws during the steady part. No direct scanout evidence.",
   "F46fa with no Metal publication reached six lock frames and zero live jobs. The 8348544-byte v3 program was copied while the overlay was absent and read back byte for byte.",
   "F46fa stages the external bundle while Metal publication is off. F46fb will pair the read-only extension view with the verified v3 main file and unchanged Info.plist and CodeResources. Visual output needs independent device checks.",
@@ -2375,6 +2378,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "check_varstore.py --icon-faults uses the existing pinned APFS reader. Synthetic tests cover prefixed file names, wrong frames and missing identities. 49 regression tests passed.",
   "Compare each decoded 24-byte entry against the expected identity, SHA-256 type and zero flags. F46fc passed. Truncation, tails, duplicate identities, wrong hash type or flags, missing addon and missing publication marker are rejected.",
   "F46fc 50823168-byte offline image passed decoded FAT verification including the six identities. Pinned USB SSH read the exact third bundle from the system extension view. Only boot_b was updated and read back.",
   "0074 applied cleanly in a dry run against the generated F46fb XNU tree. Check K70ROOT, K70VFS and K70BUF in the final prelink before device testing.",
@@ -2840,6 +2844,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Across retained boots 89 placeholder image faults included 16 SpringBoard and 15 Preferences. Three distinct Settings processes had five each. Only two matched a +0x5eec trap. Capture deltas spanned -61.419 to -60.567 s and -147.6 to +645.3 ms. Neither process exit nor LS placeholder state follows from a 308 report.",
   "F46fc AUTORET(360,1) at 447790 ms, GPU shutdown steps 0x3f at 449533 ms, three VMERR events by 453068 ms and both UI PIDs zero by 458395 ms. All 221 storage samples across three independent windows were clean. 42 regression tests passed.",
   "F46fc trace decoding accepts only the explicit root and unmount milestones and idle or busy buffer outcomes. Multiple boots are separated using the existing latest-start rule.",
   "K70ROOT records success of the balanced union mount. K70VFS and K70BUF mark return from the final unmount pass and the busy buffer outcome. Low-log builds omit 0039. No reset or panic semantics changed.",

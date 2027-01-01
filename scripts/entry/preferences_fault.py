@@ -106,3 +106,90 @@ def correlate(volume, raw):
     if results.keys() != pending.keys():
         raise ValueError("not all Preferences traps matched a report")
     return [f"Preferences pid={pid} SIGTRAP {results[pid]}" for pid in sorted(results)]
+
+
+def _icon_event(report):
+    """Recognize two distinct 24B156 symptoms. Never include a report's free text."""
+    exc = report.get("exception") or {}
+    fault = report.get("os_fault") or {}
+    name = report.get("procName")
+    if (str(report.get("bug_type")) == "308" and report.get("isLightWeightCorpse") == 1
+            and exc.get("type") == "EXC_GUARD" and exc.get("subtype") == "GUARD_TYPE_USER"
+            and fault.get("subsystem") == "com.apple.iconservices"
+            and fault.get("format", "").startswith("Failed to create placeholder image.")):
+        return name if name in ("Preferences", "SpringBoard") else "other"
+    if (name != "Preferences" or str(report.get("bug_type")) != "309"
+            or exc.get("type") != "EXC_BREAKPOINT" or exc.get("signal") != "SIGTRAP"):
+        return None
+    thread = report["faultingThread"]
+    if type(thread) is not int or not 0 <= thread < len(report["threads"]):
+        return None
+    frame = report["threads"][thread]["frames"][0]
+    index = frame["imageIndex"]
+    if type(index) is not int or not 0 <= index < len(report["usedImages"]):
+        return None
+    image = report["usedImages"][index]
+    if (image.get("name") == "_IconServices_SwiftUI" and frame.get("imageOffset") == 0x5eec
+            and type(image.get("size")) is int and image["size"] > 0x5eec):
+        return "trap"
+    return None
+
+
+def icon_fault_summary(volume):
+    """Bounded aggregate only. A 308 placeholder *image* failure is not an LS flag."""
+    from datetime import datetime
+    from uuid import UUID
+
+    folder = volume.lookup("/mobile/Library/Logs/CrashReporter")
+    if not folder or folder[1] != 4:
+        raise ValueError("missing crash report directory")
+    counts = dict(eligible=0, skipped=0, SpringBoard=0, Preferences=0, other=0, trap=0,
+                  ungrouped=0)
+    groups = {}
+    for name, oid, kind in volume.dir_entries(folder[0]):
+        if kind != 8 or not name.endswith((".ips", ".ips.ca.synced")):
+            continue
+        counts["eligible"] += 1
+        node = volume.inode(oid)
+        if not stat.S_ISREG(node.mode) or not 0 < node.size <= 4 * 1024**2:
+            counts["skipped"] += 1
+            continue
+        data = node.contents()
+        if len(data) != node.size:
+            raise ValueError("short crash report read")
+        try:
+            report = json.loads(data.split(b"\n", 1)[1])
+            event = _icon_event(report)
+        except (KeyError, TypeError, ValueError, IndexError, AttributeError, RecursionError):
+            counts["skipped"] += 1
+            continue
+        if not event:
+            continue
+        counts[event] += 1
+        if event not in ("Preferences", "trap"):
+            continue
+        try:
+            boot = UUID(report["bootSessionUUID"])
+            pid, start = report["pid"], report["procStartAbsTime"]
+            if not boot.int or type(pid) is not int or pid <= 0 or type(start) is not int or start <= 0:
+                raise ValueError("missing process identity")
+        except (KeyError, TypeError, ValueError, AttributeError):
+            counts["ungrouped"] += 1
+            continue
+        try:
+            stamp = datetime.strptime(report["captureTime"], "%Y-%m-%d %H:%M:%S.%f %z")
+        except (KeyError, TypeError, ValueError):
+            stamp = None
+        group = groups.setdefault((boot, pid, start), {"Preferences": [], "trap": []})
+        group[event].append(stamp)
+
+    # Do not publish identifiers, timestamps, file names, image details or raw logs.
+    summaries = []
+    for group in groups.values():
+        faults, traps = group["Preferences"], group["trap"]
+        relative = []
+        if len(traps) == 1 and traps[0] is not None:
+            relative = [round((s-traps[0]).total_seconds()*1000, 2) for s in faults if s is not None]
+        summaries.append((len(faults), len(traps), sorted(relative)))
+    counts["processes"] = sorted(summaries)
+    return counts
