@@ -2975,3 +2975,26 @@ python scripts/entry/check_compute_regions.py PMSG CLIENT_LOG --backing mmap
 python scripts/entry/check_icon_context.py CLIENT_LOG --gray-control
 python scripts/entry/window_summary.py PMSG
 ~~~
+
+## F46dy IOSurface 映射复用
+
+源码 0895b9fe36025c5278116291439d6ccef87060c4，沿用 F46dw 的 2 GiB 持久 Data 与 180 秒限时配置。只更新 boot_b。本轮不运行 SSH 图标和 GPU 程序。F46dy.offline.bin 的 SHA256 为 `18b675cda5412e3d09016fe16d11515a39a25619030843e5fb5c8a9dd53678eb`，K70U-F46dy/boot.lab.bin 为 `f821155d7e00c9a66a4203184656c53d45bb16768dded2d96eaaa73ed9e0b9d6`。
+
+每次呈现都在验证请求及单层 BGRA 格式后调用原 IOMemoryDescriptor::map。第 13–36 帧期间额外保留至多 3 个只读映射，每个不超过 16 MiB。仅当 IOKit 返回相同的映射对象时计为命中。旧映射从不直接用作下一帧像素来源。首帧双层全写耗时 45080 µs，另计。
+
+| 帧 | 数量 | 映射 µs | 复制 µs | 释放 µs | 每层写入 B | 提交间隔 µs |
+|---|---:|---:|---:|---:|---:|---:|
+| 2–12 逐帧释放 | 11 | 137 | 20052 | 1113 | 960 | 51176 |
+| 13–36 保留 | 24 | 12 | 2914.5 | 2 | 960 | 22324.5 |
+| 37–48 恢复逐帧释放 | 12 | 135.5 | 24235.5 | 1213 | 10048 | 46699 |
+| 其中复用成功 | 22 | 11.5 | 2910 | 2 | 960 | 22028.5 |
+
+各列为中位数。第 13、14 帧首次取得两个映射，之后 22 帧连续命中。合并第 2–12、37–48 帧的 23 个基线样本，复制中位数 21407 µs。不同帧的内容和调度存在差异。测量覆盖启动时的 CPU 双层送显，没有测量游戏、Metal 渲染或日常操作帧率。48/48 非黑且 pulse=3，USB 最后报告第 109 帧。未观察到触摸输入。
+
+180.056825 秒，单条 F44 共 103224 字节，CRC 正确无尾部。无 K70PAN、APPTRAP、VMERR、VRERR、BIOERR、NOSPACE，仍有一次 LBA 1 UFSERR 0x60102。ADB 于 396 秒重连，Android A 在 411 秒就绪，Enforcing，boot_b 全量回读匹配。旧 Data 从 xid=21491 推进到 21666，165287/524288 块可用。此版本不包含后续的核心掩码校验和增量 USB 预览。
+
+~~~sh
+python scripts/entry/check_scanout_copy.py PMSG --maps
+python scripts/entry/window_summary.py PMSG
+python scripts/entry/check_varstore.py --space --after 21491
+~~~
