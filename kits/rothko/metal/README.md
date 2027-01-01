@@ -411,7 +411,7 @@ c++ -std=c++20 -DPAN_ARCH=12 -DNM_TARGET_IOS_24B156 -Idrivers/RothkoMaliCsf \
 ```
 
 RothkoComputeBackend implements INmMaliBackend for synchronous, independent
-compute and render. It stages a stream of up to 4096 bytes from the 64-byte aligned arena
+compute and render. It stages up to 65536 bytes from the 64-byte aligned arena
 into one page-aligned command buffer. Keep the open connection and mapper alive
 until the backend has been destroyed. Synchronize descriptor and data BOs
 before submission. A failed submit or completion requires a new session.
@@ -567,9 +567,20 @@ The signed client used in F46ea and F46eb predates this mode.
 Render passes require RENDER_EP, a live tiler heap and synchronous completion.
 The combined emitter supplies one stream. For the split emitter the backend
 copies the VT root (including its scoreboard waits and release) followed by
-the fragment root into one 4 KiB ring. A group termination between these
+the fragment root into one 64 KiB ring. A group termination between these
 two stages would lose state. Reject oversized or overlapping roots before
 touching the ring. A failed completion closes admission to subsequent work.
+The device maps a power-of-two span of 4 to 64 KiB for a live stream.
+The client must keep that entire span inside one readable mapping. The
+legacy standalone probes keep the layout of their own compiled backend.
+
+For a live ECM capture include status, ioerrors, faults, csfstage, csflive
+and csfpower. F46ex also exposes csffail and csftime. Run
+`python scripts/entry/check_metal_live.py capture.log` for the worker.
+Use `check_resident.py` independently for a continuous UI sample.
+The host transport replay checks split VT/FRAG sizes 4104, 16328, 43808
+and 65536 bytes and rejects 65544 bytes before dispatch. It cannot check
+GPU output. Compare actual frame content separately from frame counters.
 
 The firmware heap context starts zeroed, separate from the render descriptor
 created by nm_mali_csf_emit_tiler_heap_desc. The first chunk and linked chunks

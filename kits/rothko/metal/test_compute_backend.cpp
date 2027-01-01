@@ -18,7 +18,7 @@ struct Worker final : ITransport {
     bool reject_sync = false;
     RothkoMaliAbiBoCpuSync last_sync{};
     uint32_t fault = 0;
-    uint32_t packets = 0;
+    uint32_t packets = 0, expectedBytes = 168;
     bool render = false;
     uint64_t offsets[2]{};
     explicit Worker(RothkoMaliClient &c, RothkoMaliAllocOps &a) : kmd(c), loop(&c, &a) {}
@@ -35,7 +35,7 @@ struct Worker final : ITransport {
                                   (render ? uint32_t(ROTHKO_MALI_SUBMIT_FLAG_RENDER) : 0u);
             assert(s.flags == want);
             assert(s.subqueue_idx == (packets % 2));
-            assert(s.stream_addr == kRothkoDefaultDataVaBase && s.stream_size == 168);
+            assert(s.stream_addr == kRothkoDefaultDataVaBase && s.stream_size == expectedBytes);
             offsets[s.subqueue_idx] += ROTHKO_MALI_SUBMIT_PKT_BYTES;
             assert(rothko_mali_complete_and_retire(&kmd, s.group_id, s.subqueue_idx,
                     reply.fence, offsets[s.subqueue_idx], fault, nullptr, nullptr) == ROTHKO_MALI_OK);
@@ -194,7 +194,7 @@ int main() {
         assert(!be.submit_batch(a, b, err));
         b.cs_gpu_va = a.gpu_va_base;
         a.used = a.capacity;
-        b.cs_bytes = 4104;
+        b.cs_bytes = ROTHKO_MALI_DEFAULT_RING + 8;
         assert(!be.submit_batch(a, b, err) && worker.packets == 4);
         be.free_bo(scratch);
         worker.fault = ROTHKO_MALI_GROUP_STATE_FATAL_FAULT;
@@ -211,8 +211,10 @@ int main() {
         assert(be.open() && be.render_supported());
         auto *ring = mapper.maps.begin()->second;
         NmGpuAllocation buf{};
-        assert(be.alloc_bo(8192,64,false,buf));
-        NmMaliGpuArena arena{buf.cpu_ptr,buf.gpu_va,buf.size_bytes,8192,0,8192};
+        constexpr uint32_t capacity = ROTHKO_MALI_DEFAULT_RING + ROTHKO_MALI_PAGE_SIZE;
+        assert(be.alloc_bo(capacity,64,false,buf));
+        assert(buf.gpu_va == kRothkoDefaultDataVaBase + ROTHKO_MALI_DEFAULT_RING);
+        NmMaliGpuArena arena{buf.cpu_ptr,buf.gpu_va,buf.size_bytes,capacity,0,capacity};
         std::memset(buf.cpu_ptr+64,0x37,104);
         std::memset(buf.cpu_ptr+512,0x53,64);
         NmMaliCsfRenderPassOut rp{};
@@ -225,13 +227,14 @@ int main() {
         std::string err;
         assert(!be.submit_render(arena,rp,err));
         rp.tiler_ctx_gpu_va = buf.gpu_va+2048;
-        for (unsigned off : {64u,128u,513u,8184u}) {
+        for (unsigned off : {64u,128u,513u,capacity-8u}) {
             auto bad = rp;
             bad.frag_cs_gpu_va = buf.gpu_va+off;
             assert(!be.submit_render(arena,bad,err));
         }
         auto large = rp;
-        large.frag_cs_bytes = 4000;
+        // One instruction beyond the ring still fits in the source arena.
+        large.frag_cs_bytes = ROTHKO_MALI_DEFAULT_RING - rp.vt_cs_bytes + 8;
         assert(!be.submit_render(arena,large,err) && !io.packets);
         assert(be.submit_render(arena,rp,err) && io.packets == 1);
         assert(!std::memcmp(ring,buf.cpu_ptr+64,104));
@@ -244,6 +247,19 @@ int main() {
         assert(be.submit_batch_flags_on(1,arena,b,0,err) && io.packets == 2);
         b.render_pass_count = 0;
         assert(!be.submit_batch(arena,b,err) && io.packets == 2);
+        for (uint32_t span : {4104u, 16328u, 43808u, ROTHKO_MALI_DEFAULT_RING}) {
+            io.expectedBytes = span;
+            large.frag_cs_bytes = span - rp.vt_cs_bytes;
+            std::memset(buf.cpu_ptr+512, 0x53, large.frag_cs_bytes);
+            // The render path always uses queue zero. Pair it with queue one.
+            assert(be.submit_render(arena,large,err));
+            assert(!std::memcmp(ring,buf.cpu_ptr+64,104));
+            assert(!std::memcmp(ring+104,buf.cpu_ptr+512,large.frag_cs_bytes));
+            b.render_pass_count = 1;
+            b.cs_bytes = span;
+            assert(be.submit_batch_flags_on(1,arena,b,0,err));
+        }
+        assert(io.packets == 10);
         be.free_bo(buf);
         kmd.hw_flags &= ~ROTHKO_MALI_DEV_FLAG_RENDER_EP;
     }
