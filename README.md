@@ -4,6 +4,8 @@
 
 ## 当前进度
 
+**[F46dv 图标重绘与 G720 回读](docs/rothko-lab.md#f46dv-图标重绘与-g720-回读)**　独立图标测试 60/70。10 个 DeviceGray 用例在 IconFoundation 创建上下文时均返回空，直接 CoreGraphics 对照均成功。尚未确认设置崩溃时的图像格式。新版 G720 离屏后端通过 3 次提交，按导入页地址回读全屏结果，像素与填充零差异。
+
 **[F46du 系统画面与设置](docs/rothko-lab.md#f46du-真实-iosurface-双层复制对照)**　48 帧完成双层送显。新旧 CPU 复制路径的中位数只差 22 微秒，没有稳定提速。设置两次启动均在图标重绘期间触发 SIGTRAP，已逐帧核对系统报告。G720 独立离屏回归完成 3 次提交。
 
 **[F46dt 真机结果](docs/rothko-lab.md#f46dt-低日志模式下的-iosurface-调用)**　[NativeMaliMetal v12 计算后端](kits/rothko/metal/README.md#offscreen-nativemalimetal-compute)的 arm64e C++ 客户端完成 3 次 G720 提交。1220×2712 的 mmap 离屏混合通过全部像素和行尾填充校验，执行段 22.620 毫秒，用户态提交等待 33.527 毫秒。

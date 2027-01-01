@@ -2926,3 +2926,35 @@ python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap --r
 用 `python scripts/entry/check_varstore.py --diting ../UniXNU-diting --preferences-pmsg PMSG` 只读核对 Data，最新事务为 21115。Preferences 的 PID 346 和 360 均成功 exec，随后出现 ESR 0xf2000001，CHILD status=5，namespace=2，reason32=5。各自的系统 SIGTRAP 报告与退出栈前 16 帧逐帧一致。两份报告前三帧均为 _IconServices_SwiftUI +0x5eec、+0x553c、+0x240c，随后进入 SwiftUICore 与 AttributeGraph。该故障点在 F46cq 已出现。仍缺少真实输入图像格式、请求的重绘尺寸及 IFGraphicsContext 失败原因。不能由此断定与独立进程打开 IOSurfaceRoot 失败存在因果关系。
 
 独立 mobile 进程仍然在打开 IOSurfaceRoot 时得到 0xe00002e2。系统本身持有的 IOSurface 与该客户端的 mmap 路径是两个独立测试。仍有 LBA 1 UFSERR 0x60102。
+
+### F46dv 图标重绘与 G720 回读
+
+镜像源码 080d30f51b57e9220d2070a58bd64ffd29ef069a。独立 arm64e 客户端来自 57f79a5，签名后 112432 字节。USB SSH 的 mobile 会话先运行 `--submit`，再用独立进程运行 `--icon`。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| F46dv.offline.bin | cf14078cc15617ee3dfe77522bcf912fa00ec9046f8fbe5e1fcbc5d6eed0d1bb |
+| K70U-F46dv/boot.lab.bin | 4f6f9cb9e93481a8dc4a467ee5d5546e2c4c264ea1e4e160817cb281990d347a |
+| rothko-mali-smoke | 7f658f354161cf607a2b92c1e835c11b3f9b4543d4f63672046fb511303c89c4 |
+
+**图标矩阵失败，60/70，退出码 4。** 七种源图均可创建。所有直接 CoreGraphics 位图对照均成功。仅 DeviceGray 的 10 组 IFGraphicsContext 创建全部返回空，未取得 CGContext 和输出图像。输入为独立合成的 60×60 位图，每种格式检查 28、29、29.5、30、32 点和 2×、3× 两种倍率。
+
+| 输入 | 成功数 | 29.5 点 × 3 | 输出 bitmapInfo、每分量和每像素位数 |
+| --- | ---: | --- | --- |
+| DeviceRGB BGRA8、sRGB BGRA8、线性 RGBA16F、alpha8 | 40/40 | 89×89 | 0x1，8，32 |
+| Display P3 BGRA8、Display P3 RGBA16F | 20/20 | 89×89 | 0x1101，16，64 |
+| DeviceGray gray8 | 0/10 | 无 | 无 |
+
+gray8 和 alpha8 的源图日志都为 bitmapInfo=0、8 位分量、8 位像素。仅凭这些字段不能区分两种情况。尚无证据表明 Preferences 出错时传入了 DeviceGray。后续提交 13cef28 的颜色空间、掩码和灰度转 BGRA 对照尚未在本机运行。
+
+**独立离屏 G720。** 通过共享所有权工厂创建后端，按导入页地址同步输出。普通和导入内存标记均通过。全屏 mmap 目标逐像素通过 3308640 项，130176 个填充字节无变化，sync=1，退出码 0。三次执行段为 843、529、34864 µs，末次用户态等待 35740 µs。MALICLOSE 0/3/3，MSYNCMAP 2/1/2，关电完成。mobile 客户端打开 IOSurfaceRoot 仍返回 0xe00002e2。此流程未使用 Metal 应用提交或桌面 GPU 合成。
+
+CPU 送显前 48 帧均有非黑像素且 pulse=3，复制中位数 19.133 ms。F44 日志 103339 字节，单次启动。ADB 在 399 秒重连，Android A 在 411 秒就绪，Enforcing，boot_b 全量回读一致。Data 只读检查 xid=21337。LBA 1 仍有一次 UFSERR 0x60102。180.054 秒观察窗口内无触摸样本、APPFAULT、APPTRAP 或内核 panic，未验证设置启动。
+
+~~~sh
+python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap --require-io
+python scripts/entry/check_icon_context.py CLIENT_LOG --reproduce-gray8
+python scripts/entry/window_summary.py PMSG
+~~~
+
+默认图标检查要求 70/70，本轮会失败。复现模式仅确认与上述故障一致。
