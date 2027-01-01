@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
-"""Read F46al APFS metadata and optionally compare fixed settings on Android A."""
+"""Read K70U APFS metadata and optionally compare fixed settings on Android A."""
 import argparse
 import hashlib
 import json
@@ -17,6 +17,9 @@ from uuid import UUID
 SIZE = 4096
 BLOCKS = 2048 * 256
 FIRST = 17409 * 256
+RECORD = FIRST - 256
+PARTITION = "sdc93"
+DEDICATED_MIB = 262144
 UUID_BYTES = UUID("7ad6bd15-57cf-4a67-8800-8386fe888123").bytes
 MARKER = b"K70U-VAR-1/17409/2048/24B156".ljust(SIZE, b"\0")
 
@@ -40,7 +43,7 @@ def superblock(page):
 
 
 def inspect(read):
-    if read(FIRST-256, 1) != MARKER:
+    if read(RECORD, 1) != MARKER:
         raise ValueError("missing or foreign varstore marker")
     nx = read(FIRST, 1)
     if not superblock(nx):
@@ -119,10 +122,10 @@ def root(cmd):
 
 
 def read(block, count):
-    if not ((block == FIRST-256 and count == 1) or
+    if not ((block == RECORD and count == 1) or
             (FIRST <= block and 1 <= count <= 4096 and block+count <= FIRST+BLOCKS)):
         raise ValueError("outside the reserved varstore")
-    page = root(f"dd if=/dev/block/sdc93 bs={SIZE} skip={block} count={count} 2>/dev/null")
+    page = root(f"dd if=/dev/block/{PARTITION} bs={SIZE} skip={block} count={count} 2>/dev/null")
     if len(page) != count * SIZE:
         raise OSError("short APFS metadata read")
     return page
@@ -239,10 +242,14 @@ FULL_SYSTEM_APPS = {
 }
 
 
+def full_layout():
+    return BLOCKS in (4096 * 256, DEDICATED_MIB * 256)
+
+
 def system_apps(volume):
     """Locate only selected Apple bundles. Never report unrelated names or UUIDs."""
-    expected = FULL_SYSTEM_APPS if BLOCKS == 4096 * 256 else SYSTEM_APPS
-    marker = volume.lookup("/db/.rothko-24B156-apps-full" if BLOCKS == 4096 * 256
+    expected = FULL_SYSTEM_APPS if full_layout() else SYSTEM_APPS
+    marker = volume.lookup("/db/.rothko-24B156-apps-full" if full_layout()
                            else "/db/.rothko-24B156-apps-v1")
     if not marker or marker[1] != 8 or volume.lookup("/.rothko-24B156-apps.tmp"):
         raise ValueError("no completion marker or partial app copy remains")
@@ -335,7 +342,7 @@ def migration_state(volume, app_paths=False):
     result = {}
     preferences = {}
     saved_stores = {}
-    apps = FULL_SYSTEM_APPS if BLOCKS == 4096 * 256 else SYSTEM_APPS
+    apps = FULL_SYSTEM_APPS if full_layout() else SYSTEM_APPS
     for key, path in (
         ("ls_saved", "/db/.rothko-24B156-ls-v1"),
         ("ls_saved_v2", "/db/.rothko-24B156-ls-v2"),
@@ -541,16 +548,49 @@ def compare(baseline, current):
         raise ValueError("settings changed, check whether user space updated them")
 
 
-def select_layout(mib):
-    global BLOCKS, FIRST, MARKER
+def check_dedicated(original):
+    """Check the new GPT against the private 93-entry baseline before reading Data."""
+    from dual_boot_budget import TOTAL, check_projection
+    if (root("blockdev --getss /dev/block/sdc").strip() != b"4096" or
+            int(root("blockdev --getsize64 /dev/block/sdc")) != TOTAL * SIZE):
+        raise ValueError("unexpected LU2 geometry")
+    head = root("dd if=/dev/block/sdc bs=4096 skip=1 count=5 2>/dev/null")
+    tail = root(f"dd if=/dev/block/sdc bs=4096 skip={TOTAL-8} count=8 2>/dev/null")
+    if len(head) != 5*SIZE or len(tail) != 8*SIZE:
+        raise ValueError("short GPT read")
+    start, first, end = check_projection(original, head + tail, 256)
+    if ((start, first, end) != (56798464, 56798976, 123907840) or
+            root("readlink -f /dev/block/by-name/unixnu_data").strip() != b"/dev/block/sdc94" or
+            int(root("cat /sys/class/block/sdc94/start")) != start * 8 or
+            int(root("cat /sys/class/block/sdc94/size")) != (end-start) * 8 or
+            int(root("cat /sys/class/block/sdc91/size")) != (start-2963712) * 8 or
+            int(root("blockdev --getsize64 /dev/block/sdc94")) != (end-start) * SIZE or
+            root("blockdev --getss /dev/block/sdc94").strip() != b"4096"):
+        raise ValueError("dedicated Data partition mismatch")
+
+
+def select_layout(mib, original=None):
+    global BLOCKS, FIRST, MARKER, RECORD, PARTITION
+    if mib == DEDICATED_MIB:
+        if original is None:
+            raise ValueError("dedicated Data requires the original GPT extract")
+        check_dedicated(original)
+        BLOCKS, FIRST, RECORD, PARTITION = mib * 256, 512, 0, "sdc94"
+        MARKER = b"K70U-VAR-3/unixnu_data/512/262144/24B156".ljust(SIZE, b"\0")
+        return
+    if original is not None:
+        raise ValueError("unexpected GPT extract for legacy Data")
     version, start = {2048: (1, 17409), 4096: (2, 16384)}[mib]
     BLOCKS, FIRST = mib * 256, start * 256
+    RECORD, PARTITION = FIRST - 256, "sdc93"
     MARKER = f"K70U-VAR-{version}/{start}/{mib}/24B156".encode().ljust(SIZE, b"\0")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-mib", type=int, choices=(2048, 4096), default=2048)
+    parser.add_argument("--data-mib", type=int, choices=(2048, 4096, DEDICATED_MIB), default=2048)
+    parser.add_argument("--original-gpt", type=Path,
+                        help="private 13-block pre-split extract, required only with --data-mib 262144")
     parser.add_argument("--space", action="store_true", help="read the APFS main-device free block count")
     parser.add_argument("--after", type=int, help="require a newer checkpoint than this xid")
     parser.add_argument("--diting", type=Path, help="pinned APFS reader repository")
@@ -566,7 +606,12 @@ def main():
     mode.add_argument("--save", type=Path, help="new private settings fingerprint file")
     mode.add_argument("--compare", type=Path, help="compare against private fingerprints")
     args = parser.parse_args()
-    select_layout(args.data_mib)
+    if (args.data_mib == DEDICATED_MIB) != bool(args.original_gpt):
+        parser.error("use --data-mib 262144 and --original-gpt together")
+    original = None
+    if args.original_gpt:
+        from dual_boot_budget import extracts
+        original, = extracts([args.original_gpt], 13 * SIZE)
     if bool(args.diting) != bool(args.save or args.compare or args.validate_plists or args.staged_apps
                                 or args.migration_state or args.preferences_pmsg or args.app_paths or args.over_program):
         parser.error("use --diting with --save, --compare, --staged-apps, --validate-plists, --migration-state, --app-paths, --over-program or --preferences-pmsg")
@@ -578,6 +623,7 @@ def main():
             root("blockdev --getsize64 /dev/block/sdc93").strip() != b"21475852288" or
             root("cat /sys/class/block/sdc93/start").strip() != b"991262720"):
         raise ValueError("unexpected lab disk layout")
+    select_layout(args.data_mib, original)
     count, xid = inspect(read)
     print(f"varstore marker, NXSB and UUID OK, valid checkpoints={count} newest_xid={xid}")
     if args.after is not None and xid <= args.after:

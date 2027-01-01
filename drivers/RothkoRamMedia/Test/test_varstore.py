@@ -46,6 +46,54 @@ class CheckpointTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             vs.read(17408 * 256 - 1025 * 256, 2)
 
+    def test_dedicated_geometry(self):
+        from test_dual_boot_budget import primary, checksum
+        import dual_boot_budget as db
+        old = nx(7)
+        self.addCleanup(vs.select_layout, 2048)
+        head, tail = primary(), bytes(8*4096)
+        original = head + tail
+        with self.assertRaises(ValueError):
+            vs.select_layout(262144)
+        with self.assertRaises(ValueError):
+            vs.select_layout(4096, original)
+        replies = {
+            "blockdev --getss /dev/block/sdc": b"4096",
+            "blockdev --getsize64 /dev/block/sdc": str(db.TOTAL*4096).encode(),
+            "dd if=/dev/block/sdc bs=4096 skip=1 count=5 2>/dev/null": head,
+            f"dd if=/dev/block/sdc bs=4096 skip={db.TOTAL-8} count=8 2>/dev/null": tail,
+            "readlink -f /dev/block/by-name/unixnu_data": b"/dev/block/sdc94",
+            "cat /sys/class/block/sdc94/start": str(56798464*8).encode(),
+            "cat /sys/class/block/sdc94/size": str(67109376*8).encode(),
+            "cat /sys/class/block/sdc91/size": str(53834752*8).encode(),
+            "blockdev --getsize64 /dev/block/sdc94": str(67109376*4096).encode(),
+            "blockdev --getss /dev/block/sdc94": b"4096",
+        }
+        with patch.object(vs, "root", side_effect=replies.__getitem__):
+            with self.assertRaises(ValueError):
+                vs.select_layout(262144, original)  # still the 93-entry table
+            struct.pack_into("<Q", head, 4096+90*128+40, 56798463)
+            struct.pack_into("<16s16sQQQ72s", head, 4096+93*128, b"type", b"new",
+                             56798464, 123907839, 0, "unixnu_data".encode("utf-16-le"))
+            checksum(head)
+            for key in replies:
+                with self.subTest(key=key), patch.dict(replies, {key: b"0"}), self.assertRaises(ValueError):
+                    vs.select_layout(262144, original)
+            self.assertEqual(vs.PARTITION, "sdc93")
+            vs.select_layout(262144, original)
+            self.assertTrue(vs.full_layout())
+            self.assertFalse(vs.superblock(old))
+            self.assertEqual((vs.RECORD, vs.FIRST, vs.BLOCKS), (0, 512, 67108864))
+            self.assertEqual(vs.MARKER.rstrip(b"\0"), b"K70U-VAR-3/unixnu_data/512/262144/24B156")
+            for block, count in [(0, 2), (1, 1), (256, 1), (511, 1), (67109375, 2), (67109376, 1)]:
+                with self.assertRaises(ValueError):
+                    vs.read(block, count)
+            for block, count, data in [(0, 1, vs.MARKER), (512, 1, nx(1)), (528, 4, nx(9)*4)]:
+                replies[f"dd if=/dev/block/sdc94 bs=4096 skip={block} count={count} 2>/dev/null"] = data
+            self.assertEqual(vs.inspect(vs.read), (4, 9))
+            vs.select_layout(4096)
+            self.assertEqual((vs.PARTITION, vs.RECORD), ("sdc93", 16383*256))
+
     def test_owner_program(self):
         data = b"program"
         digest = hashlib.sha256(data).hexdigest()
