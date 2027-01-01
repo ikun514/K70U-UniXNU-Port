@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
-"""Audit F46ev/ew worker counters independently of UI residency or caller identity."""
+"""Audit live worker counters independently of UI residency or caller identity."""
 import argparse
 from pathlib import Path
 import re
@@ -10,10 +10,11 @@ def audit(lines, *, allow_legacy=False):
     row = {}
     prev = None
     timing = {"csffail", "csftime"}
+    edge = {"csfedge", "csfexcept"}
     names = {"status", "csfstage", "csfpower", "csflive", "ioerrors", "faults"}
     for line in [*lines, "status"]:
         fields = re.sub(r"^\[\d+ \d\d:\d\d:\d\d\]\s+", "", line.strip()).split()
-        if not fields or fields[0] not in names | timing:
+        if not fields or fields[0] not in names | timing | edge:
             continue
         key = fields[0]
         if key == "status" and row:
@@ -37,12 +38,29 @@ def audit(lines, *, allow_legacy=False):
     if not live and not allow_legacy:
         raise ValueError("no completion counter, use --legacy only for F46ev")
     timed = bool(timing & samples[0].keys())
+    bounded = bool(edge & samples[0].keys())
+    guarded = 0
     prior_timing = (0, 0, 0)
     previous = (0,) * 6
     coherent = 0
     for row in samples:
         if timing & row.keys() != (timing if timed else set()) or (timed and not live):
             raise ValueError("incomplete or mixed worker timing")
+        if edge & row.keys() != (edge if bounded else set()) or (bounded and not timed):
+            raise ValueError("incomplete or mixed CSF boundary records")
+        if bounded:
+            e, x = row["csfedge"], row["csfexcept"]
+            if any(x[k] for k in ("failed_bytes", "failed_span", "fatal", "fault")):
+                raise ValueError(f"CS exception or failed execution at {x['uptime_ms']} ms, "
+                                 f"fatal={x['fatal']:#x} fault={x['fault']:#x} "
+                                 f"bytes={x['failed_bytes']} span={x['failed_span']}")
+            n, size, span = e["guarded"], e["last_bytes"], e["last_span"]
+            if (not guarded <= n < 0xffffffff or n != e["passed"]
+                    or (not n and (size or span))
+                    or (n and (span not in (16384, 32768, 65536) or size % 8
+                               or not 0 <= span // 2 - size < 64))):
+                raise ValueError("invalid guarded scope or failed submission")
+            guarded = n
         if timed:
             f, t = row["csffail"], row["csftime"]
             if f["phase"] or t["failure_us"]:
@@ -96,6 +114,8 @@ def audit(lines, *, allow_legacy=False):
     if ms <= 0:
         raise ValueError("empty time interval")
     evidence = f"successful={success} failed=0" if live else "legacy: completion count unknown"
+    if bounded:
+        evidence += f" guarded={guarded} passed={guarded}"
     if timed:
         evidence += f" max_us={prior_timing[0]} extended={prior_timing[1]} recovered={prior_timing[2]}"
     return (f"jobs={jobs} {evidence} large={big} maximum={maximum} last={last} rc={code}"

@@ -571,14 +571,17 @@ the fragment root into one 64 KiB ring. A group termination between these
 two stages would lose state. Reject oversized or overlapping roots before
 touching the ring. A failed completion closes admission to subsequent work.
 The device maps a power-of-two span of 4 to 64 KiB for a live stream.
-The client must keep that entire span inside one readable mapping. The
+F46ey doubles the selected 8, 16 or 32 KiB span if less than 64 bytes
+remain at the end. The advertised insert length still equals the actual
+stream length. The client must keep the entire span in one readable mapping. The
 legacy standalone probes keep the layout of their own compiled backend.
 
 For a live ECM capture include status, ioerrors, faults, csfstage, csflive
-and csfpower. F46ex also exposes csffail and csftime. Run
+and csfpower. F46ex also exposes csffail and csftime. For F46ey include csfedge and
+csfexcept to check the number of affected streams and their outcomes. Run
 `python scripts/entry/check_metal_live.py capture.log` for the worker.
 Use `check_resident.py` independently for a continuous UI sample.
-The host transport replay checks split VT/FRAG sizes 4104, 16328, 43808
+The host transport replay checks split VT/FRAG sizes 4104, 8168, 16328, 43808
 and 65536 bytes and rejects 65544 bytes before dispatch. It cannot check
 GPU output. Compare actual frame content separately from frame counters.
 

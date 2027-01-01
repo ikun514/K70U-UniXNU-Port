@@ -247,7 +247,7 @@ int main() {
         assert(be.submit_batch_flags_on(1,arena,b,0,err) && io.packets == 2);
         b.render_pass_count = 0;
         assert(!be.submit_batch(arena,b,err) && io.packets == 2);
-        for (uint32_t span : {4104u, 16328u, 43808u, ROTHKO_MALI_DEFAULT_RING}) {
+        for (uint32_t span : {4104u, 8168u, 16328u, 43808u, ROTHKO_MALI_DEFAULT_RING}) {
             io.expectedBytes = span;
             large.frag_cs_bytes = span - rp.vt_cs_bytes;
             std::memset(buf.cpu_ptr+512, 0x53, large.frag_cs_bytes);
@@ -259,7 +259,7 @@ int main() {
             b.cs_bytes = span;
             assert(be.submit_batch_flags_on(1,arena,b,0,err));
         }
-        assert(io.packets == 10);
+        assert(io.packets == 12);
         be.free_bo(buf);
         kmd.hw_flags &= ~ROTHKO_MALI_DEV_FLAG_RENDER_EP;
     }

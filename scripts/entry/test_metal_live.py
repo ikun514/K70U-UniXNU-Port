@@ -36,6 +36,22 @@ class WorkerAudit(unittest.TestCase):
             with self.assertRaises(ValueError):
                 audit(bad)
 
+    def test_guarded(self):
+        def snapshot(t):
+            return sample(t, 44, 43) + [
+                f"csffail uptime_ms={t+6} phase=0 extract=0 group_ack=0x0 stream_ack=0x0",
+                f"csftime uptime_ms={t+7} max_us=12000 extended=0 recovered=0 failure_us=0",
+                f"csfedge uptime_ms={t+8} guarded=3 passed=3 last_bytes=8168 last_span=16384",
+                f"csfexcept uptime_ms={t+9} fatal=0x0 fault=0x0 failed_bytes=0 failed_span=0"]
+        rows = snapshot(100) + snapshot(200)
+        self.assertIn("guarded=3 passed=3", audit(rows))
+        for old, new in (("8168", "8128"), ("16384", "8192"), ("passed=3", "passed=2"),
+                         ("fatal=0x0", "fatal=0x42"), ("failed_bytes=0", "failed_bytes=8168")):
+            with self.assertRaises(ValueError):
+                audit([r.replace(old, new) for r in rows])
+        with self.assertRaises(ValueError):
+            audit(rows[:-1])
+
     def test_no_inference(self):
         rows = sample(100, 43, 42, False) + sample(200, 44, 43, False)
         rows[0] = "[2 21:35:53] " + rows[0]
