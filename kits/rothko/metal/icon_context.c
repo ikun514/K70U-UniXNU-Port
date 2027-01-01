@@ -15,7 +15,11 @@ typedef void *(*Getter)(Object, Object);
     result (*name) args = (result (*) args)dlsym(handle, #name); \
     if (!name) { puts("missing " #name); return 2; }
 
+#ifdef ROTHKO_ICON_EMBEDDED
+int rothko_icon_context(void) {
+#else
 int main(void) {
+#endif
     void *cg = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_NOW);
     void *objc = dlopen("/usr/lib/libobjc.A.dylib", RTLD_NOW);
     void *icon = dlopen("/System/Library/PrivateFrameworks/IconFoundation.framework/IconFoundation", RTLD_NOW);

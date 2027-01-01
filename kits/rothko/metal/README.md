@@ -433,6 +433,10 @@ The destination is a new local IOSurface if creation succeeds. Only a null
 creation allows anonymous memory. Lock, layout, import and readback errors
 fail the test. The probe checks every output pixel, row padding and the
 completion word. This is an offscreen test, with no display handoff.
+Run `--icon` in a separate process to compare synthetic CoreGraphics and
+IconFoundation bitmaps. This mode returns before opening the GPU service.
+It uses the same C probe as build_icon.py and checks the Objective-C method
+signatures before use. Keep its exit code separate from the GPU result.
 Both clients share ComputeLinear.h. The C++ shader VA starts at 4 GiB,
 so the upper FAU address bits must be preserved. The C++ executable now
 imports CoreFoundation and IOSurface directly as well as libSystem and libc++.

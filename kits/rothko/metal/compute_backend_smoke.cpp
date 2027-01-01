@@ -219,7 +219,16 @@ int marker_test(INmMaliBackend &be, bool imported) {
 }
 }
 
+#ifdef ROTHKO_ICON_EMBEDDED
+extern "C" int rothko_icon_context(void);
+#endif
+
 int main(int argc, char **argv) {
+#ifdef ROTHKO_ICON_EMBEDDED
+    // Separate invocation, before any GPU connection or submission.
+    if (argc == 2 && std::strcmp(argv[1], "--icon") == 0)
+        return rothko_icon_context();
+#endif
     const bool imported = argc == 2 && std::strcmp(argv[1], "--import") == 0;
     const bool full = argc == 2 && std::strcmp(argv[1], "--submit") == 0;
     if (argc != 1 && !imported && !full) return 64;

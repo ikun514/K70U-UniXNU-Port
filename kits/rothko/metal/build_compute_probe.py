@@ -56,7 +56,11 @@ def build(args):
         exe = root/"smoke"
         includes = [args.nm/name/"include" for name in
                     ("runtime","compiler","cache","csf-mali","air-to-nir")]
-        cmd = [args.cxx,"-target","arm64e-apple-ios27.2","-std=c++20","-Os",
+        icon = root/"icon.o"
+        common = [args.cxx,"-target","arm64e-apple-ios27.2","-Os","-DROTHKO_ICON_EMBEDDED"]
+        subprocess.run([*common,"-x","c","-std=c11","-nostdlibinc","-isystem",args.darwin,
+                        "-c",HERE/"icon_context.c","-o",icon],check=True)
+        cmd = [*common,"-std=c++20",
                "-nostdlibinc","-nostdinc++","-isystem",args.libcxx,"-isystem",args.darwin,
                "-D_LIBCPP_ABI_NAMESPACE=__1","-D_LIBCPP_ABI_VERSION=1",
                "-DPAN_ARCH=12","-DNM_TARGET_IOS_24B156=1",
@@ -71,7 +75,7 @@ def build(args):
         import_root(args.stubs,args.clang,target,root)
         subprocess.run([*target,"-syslibroot",root,"-L"+str(root/"usr/lib"),
                         "-F"+str(root/"System/Library/Frameworks"),"-undefined","error","-pie",
-                        "-o",exe,obj,"-lSystem","-lc++","-framework","CoreFoundation",
+                        "-o",exe,obj,icon,"-lSystem","-lc++","-framework","CoreFoundation",
                         "-framework","IOSurface"],check=True)
         data = exe.read_bytes()
         inspect_compute(data)
