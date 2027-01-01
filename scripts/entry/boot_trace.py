@@ -145,6 +145,7 @@ FIELDS = {
     "MALISVC": "ok hw_flags abi_version",
     "MSYNCMAP": "kept hits dropped",
     "MENTRY": "fence entry_us locked_us",
+    "MSURFIO": "provider operation argument result",
     "MPOST": "fence posted_us picked_us",
     "MRUN": "fence start_us end_us",
     "MRETURN": "fence completed_us observed_us",
@@ -507,7 +508,7 @@ def decode(log):
         if kind == "LIVE":
             stamp, pid, packed = words
             words = [stamp >> 8, stamp & 255, pid, *(packed >> i & 65535 for i in (48, 32, 16, 0))]
-        if kind in ("APPCALL", "LSLAST") or kind in IO_REQUESTS:
+        if kind in ("APPCALL", "LSLAST", "MSURFIO") or kind in IO_REQUESTS:
             words = [words[0], words[1], words[2] >> 32, words[2] & 0xffffffff]
         if kind in ("CHILD", "SSHEXIT"):
             names = "pid status namespace reason32"
@@ -521,7 +522,7 @@ def decode(log):
             if (kind == "FRAMEPATH" and name == "intsta") or (kind == "DSIEN" and name != "step") or kind in ("DSISTART", "DSICON", "DSICMD", "DSIFSM", "OVLDMA", "OVLDMAB",
                         "DISPCG", "DSICG", "OVLCG", "DISPPWR", "DISPPWRB", "DSISYNC"):
                 radix = "#010x"
-            if (kind in IO_REQUESTS or kind in ("MFBOP", "MSURFOP", "MBLOCK")) and name == "result":
+            if (kind in IO_REQUESTS or kind in ("MFBOP", "MSURFOP", "MBLOCK", "MSURFIO")) and name == "result":
                 radix = "#010x"
             if (kind == "MWAIT" and name != "selector") or (kind == "MPOWER" and name in ("mode2c3", "saved75e0", "flags140")):
                 radix = "#x"
@@ -530,7 +531,12 @@ def decode(log):
                 radix = "#x"
             if kind == "FTHEAD" and name != "sample":
                 radix = "#018x"
-            if name == "target" and kind in IO_REQUESTS:
+            if kind == "MSURFIO" and name in ("provider", "operation"):
+                labels = (("unknown", "IOSurfaceRoot", "IOSurfaceRootUserClient",
+                           "IOSurfaceUserClient", "RothkoMaliCsfService") if name=="provider" else
+                          ("unknown", "IOFIND", "IOITER", "IOOPEN", "IOMETHOD"))
+                fields.append(name+"="+(labels[value] if value < len(labels) else "unknown"))
+            elif name == "target" and kind in IO_REQUESTS:
                 fields.append("target=" + (IO_CLASSES[value] if value < len(IO_CLASSES) else "unknown"))
             elif kind == "APPLOOK" and name == "path":
                 if not 0 < value < len(APP_PATHS):

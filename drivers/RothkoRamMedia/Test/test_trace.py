@@ -226,6 +226,15 @@ int main() {
     rothkoIORequest("backboardd", "IOITER", "private-name", 0, 1);
     rothkoIORequest("WindowServer", "IONOTIFY", nullptr, 2, 1);
     rothkoIORequest("other", "IOOPEN", "IOSurfaceRoot", 123, 0);
+    rothkoIORequest("rothko-mali-smok", "IOOPEN", "RothkoMaliCsfService", 0, 0);
+    rothkoIORequest("rothko-mali-smoke", "IOFIND", "IOSurfaceRoot", 0, 0);
+    rothkoIORequest("rothko-mali-smok", "IOOPEN", "IOSurfaceRoot", 3, 0xe00002c1);
+    rothkoIORequest("rothko-mali-smoke", "IOMETHOD", "IOSurfaceRootUserClient", 7, 0xe00002c2);
+    rothkoIORequest("rothko-mali-smoke", "IOPROP", "IOSurfaceRoot", 7, 1);
+    rothkoIORequest("rothko-mali-smoke", "IOOPEN", "other", 0, 0);
+    rothkoIORequest("rothko-mali-smoke", "IOOPEN", nullptr, 0, 0);
+    for (unsigned i = 0; i < 25; ++i)
+        rothkoIORequest("rothko-mali-smoke", "IOMETHOD", "IOSurfaceUserClient", 9, 0);
     for (unsigned i = 0; i < 60; ++i)
         rothkoIORequest("backboardd", "IOMETHOD", "IOSurfaceRootUserClient", 7, 0);
     for (unsigned i = 0; i < 64; ++i)
@@ -763,6 +772,13 @@ def run(compiler):
             assert raw.count(b"[S]MALISVC:") == 1 and raw.count(b"[S]MLIVE:") == 39
             assert raw.count(b"[S]MALICLOSE:") == raw.count(b"[S]MSYNCMAP:") == 4
         for trace in (lines, reduced):
+            io = [line for line in trace if line.startswith("MSURFIO ")]
+            assert io[:4] == [
+                "MSURFIO provider=RothkoMaliCsfService operation=IOOPEN argument=0 result=0x00000000",
+                "MSURFIO provider=IOSurfaceRoot operation=IOFIND argument=0 result=0x00000000",
+                "MSURFIO provider=IOSurfaceRoot operation=IOOPEN argument=3 result=0xe00002c1",
+                "MSURFIO provider=IOSurfaceRootUserClient operation=IOMETHOD argument=7 result=0xe00002c2"]
+            assert io[4:] == ["MSURFIO provider=IOSurfaceUserClient operation=IOMETHOD argument=9 result=0x00000000"]*20
             for app in ("contacts","files","mobilecal","mobiletimer"):
                 for leaf in ("info","exec"):
                     assert sum(row.startswith(f"APPLOOK path=view-{app}-{leaf} pid=120 result=0 ")

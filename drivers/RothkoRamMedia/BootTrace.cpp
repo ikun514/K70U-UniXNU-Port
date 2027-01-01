@@ -494,6 +494,10 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     } else if (same(kind, "MLAYER") || same(kind, "MDIMS")) {
         static unsigned layers;
         if (next(layers) > 48) return 0;
+    } else if (same(kind, "MSURFIO")) {
+        // Independent of the display roles and the resident timing quota.
+        static unsigned clientIo;
+        if (next(clientIo) > 24) return 0;
     } else if (same(kind, "MFBOP") || same(kind, "MSURFOP")) {
         static unsigned fb, surf;
         if (next(same(kind, "MFBOP") ? fb : surf) > 160) return 0;
@@ -642,6 +646,21 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 extern "C" void rothkoIORequest(const char *actor, const char *op, const char *name,
                                 unsigned argument, unsigned result)
 {
+    // proc_selfname may return the 16-byte short name. This is only a
+    // diagnostic filter, never an identity or authorization decision.
+    if (same(actor, "rothko-mali-smok") || same(actor, "rothko-mali-smoke")) {
+        if (!name) return;
+        const unsigned target = same(name, "IOSurfaceRoot") ? 1 :
+            same(name, "IOSurfaceRootUserClient") ? 2 :
+            same(name, "IOSurfaceUserClient") ? 3 :
+            same(name, "RothkoMaliCsfService") ? 4 : 0;
+        const unsigned action = same(op, "IOFIND") ? 1 : same(op, "IOITER") ? 2 :
+            same(op, "IOOPEN") ? 3 : same(op, "IOMETHOD") ? 4 : 0;
+        if (target && action) {
+            rothkoTrace35("MSURFIO", target, action, (static_cast<Word>(argument) << 32) | result);
+        }
+        return;
+    }
     unsigned role = same(actor, "SpringBoard") ? 1 : same(actor, "backboardd") ? 2 :
                     same(actor, "WindowServer") ? 3 : 0;
     if (!role) return;
