@@ -881,6 +881,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "After controller setup and before LBA 1, issue a no-data TEST UNIT READY on LU2. Retry only fixed current UNIT ATTENTION, expose ASC/ASCQ as TURUA and retain the GPT read retry. Fourteen synthetic UPIU paths passed under UBSan. F46eh predates this change. Its early 0x60102 cannot establish the additional sense code.",
   "An opt-in 256 GiB backend checks the projected GPT, empty tail, immutable marker and NXSB before allowing requests. C++17 UBSan covered rejection, overlap and last-LBA cases. test_vario.py passed at 2, 4 and 256 GiB. Android A still has 93 entries. No on-device partition conversion.",
   "RamMedia initializes the typed accelerator client with the same live bridge as its sibling. This provider change leaves the boot media and Data paths untouched.",
   "The CSF live worker now selects fragment and tiler endpoints only for synchronous render requests with a live heap. Heap context and descriptor are separate. Host UBSan tested the transport with combined and split streams. Hardware rasterization and display handoff pending.",

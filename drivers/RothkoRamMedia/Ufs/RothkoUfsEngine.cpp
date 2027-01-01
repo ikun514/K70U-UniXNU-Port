@@ -616,8 +616,41 @@ struct Engine {
     }
 #endif
 #endif
+    // TEST UNIT READY has no data phase. Consume reset Unit Attention on
+    // the actual user LUN before the first GPT READ(10), using tag zero.
+    // Keep READ(10)'s own bounded retry for an intervening reset.
+    bool userLunReady()
+    {
+        for (unsigned attempt = 0; attempt < 3; ++attempt) {
+            uint8_t *ucd = hostPtr + kUcdOffset;
+            bzero(ucd, kUcdPayload);
+            ucd[0] = 0x01;
+            ucd[2] = kUserLun; // all-zero CDB at byte 16
+            uint32_t ocs = 0x0f;
+            if (!runUtp(0, cmdType(false), 0, 0, 5000, &ocs) || ocs) {
+                rothkoHex32("TURC", ocs);
+                return false;
+            }
+            const uint8_t *rsp = ucd + kUpiuRespOff;
+            if (rsp[0] != 0x21 || rsp[2] != kUserLun || rsp[3] ||
+                (rsp[1] & 0x60) || be32(rsp+12)) return false;
+            if (!rsp[6] && !rsp[7]) return true;
+            const unsigned len = be16(rsp+32);
+            if (rsp[6] > 1 || rsp[7] != 2 || len < 14 || len > 18 ||
+                (rsp[34] & 0x7f) != 0x70 || rsp[41] < 6 || (rsp[36] & 15) != 6) {
+                rothkoHex32("TURF", be16(rsp+6));
+                return false;
+            }
+            // Retain the ASC/ASCQ instead of concealing the startup event.
+            rothkoHex32("TURUA", (attempt << 16) | be16(rsp+46));
+            if (attempt < 2) IOSleep(10);
+        }
+        return false;
+    }
+
     bool initLayout()
     {
+        if (!userLunReady()) { ROTHKO_MARK("TURERR"); return false; }
         uint8_t gpt[4096];
         discovery = {1, 1};
         bool gOk = false;
