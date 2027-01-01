@@ -81,20 +81,39 @@ class RothkoComputeBackend final : public INmMaliBackend {
     // The current live CSG accepts a page-aligned 4 KiB ring. Copy only the
     // encoded stream. Descriptors and shader addresses remain in the arena.
     bool run(uint32_t q, const NmMaliGpuArena &arena, uint64_t va, uint32_t bytes,
-             std::string &err) {
+             std::string &err, bool render = false, uint64_t frag = 0, uint32_t fragBytes = 0) {
         std::lock_guard<std::mutex> guard(mutex_);
+        const auto valid = [&](uint64_t start, uint32_t size) {
+            return start >= arena.gpu_va_base && !(start & 7) && size && !(size & 7) &&
+                   start - arena.gpu_va_base <= arena.used &&
+                   size <= arena.used - (start - arena.gpu_va_base);
+        };
+        err.clear();
         if (!ready_ || failed_ || q >= 2 || !arena.cpu_base || !arena.gpu_va_base ||
-            arena.used > arena.capacity || va < arena.gpu_va_base || (va & 7) ||
-            !bytes || bytes > ring_.bytes || (bytes & 7) ||
-            va - arena.gpu_va_base > arena.used ||
-            bytes > arena.used - (va - arena.gpu_va_base)) {
+            arena.capacity > UINT64_MAX - arena.gpu_va_base || arena.used > arena.capacity ||
+            !valid(va, bytes) || bytes > ring_.bytes || fragBytes > ring_.bytes - bytes ||
+            ((fragBytes || frag) && (!render || !valid(frag,fragBytes) ||
+              (frag < va+bytes && va < frag+fragBytes)))) {
             err = "invalid Rothko queue, arena or stream extent";
             return false;
         }
+        if (render && (!(tr_.device_info().flags & ROTHKO_MALI_DEV_FLAG_RENDER_EP) ||
+                       !tr_.tiler_heap().handle || !tiler_heap_ctx_va() || !tiler_first_chunk_va())) {
+            err = "G720 render endpoints or tiler heap unavailable";
+            return false;
+        }
+        // The v12 split emitter ends VT with waits and releases its endpoints.
+        // Append the fragment root immediately after it in the same CS and
+        // CSG lifetime. No second group termination between tiling and FRAG.
         std::memcpy(ring_.cpu_ptr, arena.cpu_base + (va - arena.gpu_va_base), bytes);
+        if (fragBytes)
+            std::memcpy(ring_.cpu_ptr + bytes, arena.cpu_base + (frag - arena.gpu_va_base), fragBytes);
+        const uint32_t total = bytes + fragBytes;
+        const uint32_t flags = ROTHKO_MALI_SUBMIT_FLAG_WAIT_SYNC |
+                               (render ? uint32_t(ROTHKO_MALI_SUBMIT_FLAG_RENDER) : 0u);
         uint64_t fence = 0, done = 0;
-        if (!tr_.bo_cpu_sync(ring_.handle, 0, bytes, ROTHKO_MALI_SYNC_TO_DEVICE) ||
-            !tr_.submit_sync(q, ring_.gpu_va, bytes, 0, fence) ||
+        if (!tr_.bo_cpu_sync(ring_.handle, 0, total, ROTHKO_MALI_SYNC_TO_DEVICE) ||
+            !tr_.submit(q, ring_.gpu_va, total, 0, fence, flags) ||
             !tr_.wait(q, fence, 0, done)) {
             // Never overwrite a ring whose completion was not confirmed.
             failed_ = true;
@@ -171,14 +190,14 @@ public:
     }
     bool submit_batch_flags_on(uint32_t q, const NmMaliGpuArena &a, const NmMaliCsfBatchOut &b,
                                uint32_t flags, std::string &err) override {
-        if (b.render_pass_count || b.total_draw_count || !b.compute_op_count ||
+        if ((!b.render_pass_count && (b.total_draw_count || !b.compute_op_count)) ||
             // Scoped sync is performed by the patched runtime before submission
             // and after the synchronous wait. It is not a KMD packet flag.
             (flags & ~(kBatchFlagGpuPrivate | kBatchFlagScopedImportSync))) {
-            err = "Rothko requires an independent offscreen compute batch";
+            err = "Rothko requires an independent v12 batch";
             return false;
         }
-        return run(q, a, b.cs_gpu_va, b.cs_bytes, err);
+        return run(q, a, b.cs_gpu_va, b.cs_bytes, err, b.render_pass_count != 0);
     }
     bool submit_batch_flags(const NmMaliGpuArena &a, const NmMaliCsfBatchOut &b,
                             uint32_t flags, std::string &err) override {
@@ -188,10 +207,15 @@ public:
                       std::string &err) override {
         return submit_batch_flags_on(0, a, b, 0, err);
     }
-    bool submit_render(const NmMaliGpuArena &, const NmMaliCsfRenderPassOut &,
+    bool submit_render(const NmMaliGpuArena &arena, const NmMaliCsfRenderPassOut &rp,
                        std::string &err) override {
-        err = "Rothko render submission is not connected";
-        return false;
+        if (!rp.frag_cs_bytes || !rp.fbd_tagged_gpu_va ||
+            (rp.emitted_draw_count && !rp.tiler_ctx_gpu_va)) {
+            err = "missing G720 render pass descriptors or fragment stream";
+            return false;
+        }
+        return run(0, arena, rp.vt_cs_gpu_va, rp.vt_cs_bytes, err, true,
+                   rp.frag_cs_gpu_va, rp.frag_cs_bytes);
     }
     // The caller owns the backing pages through free_bo(). Do an initial
     // full clean before exposing the GPU VA. Later edits still require sync.

@@ -33,10 +33,10 @@ unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, uns
 #if defined(ROTHKO_LAB_MALI_LIVE)
 static int rothkoMaliLiveSubmitThunk(void *client, uint64_t pgd_pa, uint64_t group_id,
                                      uint64_t core_mask, uint32_t csg_slot, uint32_t subq_idx,
-                                     uint64_t stream_addr, uint32_t stream_size, uint64_t fence)
+                                     uint64_t stream_addr, uint32_t stream_size, uint64_t fence, bool render)
 {
     return rothkoMaliLivePost(client, pgd_pa, group_id, core_mask, csg_slot, subq_idx,
-                              stream_addr, stream_size, fence);
+                              stream_addr, stream_size, fence, render);
 }
 static int rothkoMaliLiveCloseThunk(void *client)
 {
@@ -89,7 +89,7 @@ void rothkoStartCPUDisplay(IOService *provider)
     maliBridge.latest_flush_live = rothkoMaliLiveLatestFlushThunk;
     // The live worker flushes GPU caches before and after every stream.
     maliBridge.hw_flags = ROTHKO_MALI_DEV_FLAG_HW_LIVE | ROTHKO_MALI_DEV_FLAG_MCU_READY |
-                          ROTHKO_MALI_DEV_FLAG_GPU_WB;
+                          ROTHKO_MALI_DEV_FLAG_GPU_WB | ROTHKO_MALI_DEV_FLAG_RENDER_EP;
     rothkoStartMaliCsfService(provider, maliBridge);
 #else
     // Phase-1 standalone RothkoMaliCsf sibling service (4 KiB LPAE, 15 selectors).

@@ -19,6 +19,7 @@ struct Worker final : ITransport {
     RothkoMaliAbiBoCpuSync last_sync{};
     uint32_t fault = 0;
     uint32_t packets = 0;
+    bool render = false;
     uint64_t offsets[2]{};
     explicit Worker(RothkoMaliClient &c, RothkoMaliAllocOps &a) : kmd(c), loop(&c, &a) {}
     TransportResult call(uint32_t method, const void *in, size_t len, void *out, size_t cap) override {
@@ -30,7 +31,9 @@ struct Worker final : ITransport {
         if (r.rc == ROTHKO_MALI_OK && method == ROTHKO_MALI_METHOD_GROUP_SUBMIT) {
             auto &s = *static_cast<const RothkoMaliAbiGroupSubmit *>(in);
             auto &reply = *static_cast<RothkoMaliAbiGroupSubmitReply *>(out);
-            assert(s.flags == ROTHKO_MALI_SUBMIT_FLAG_WAIT_SYNC);
+            const uint32_t want = ROTHKO_MALI_SUBMIT_FLAG_WAIT_SYNC |
+                                  (render ? uint32_t(ROTHKO_MALI_SUBMIT_FLAG_RENDER) : 0u);
+            assert(s.flags == want);
             assert(s.subqueue_idx == (packets % 2));
             assert(s.stream_addr == kRothkoDefaultDataVaBase && s.stream_size == 168);
             offsets[s.subqueue_idx] += ROTHKO_MALI_SUBMIT_PKT_BYTES;
@@ -198,6 +201,51 @@ int main() {
         assert(!be.submit_compute(a, cs, err) && worker.packets == 5);
     }
     worker.fault = 0;
+    {
+        // The earlier legacy-capability case must continue to reject render.
+        kmd.hw_flags |= ROTHKO_MALI_DEV_FLAG_RENDER_EP;
+        Worker io(kmd,aops);
+        io.render = true;
+        RothkoComputeBackend be(io,mapper);
+        assert(be.open());
+        auto *ring = mapper.maps.begin()->second;
+        NmGpuAllocation buf{};
+        assert(be.alloc_bo(8192,64,false,buf));
+        NmMaliGpuArena arena{buf.cpu_ptr,buf.gpu_va,buf.size_bytes,8192,0,8192};
+        std::memset(buf.cpu_ptr+64,0x37,104);
+        std::memset(buf.cpu_ptr+512,0x53,64);
+        NmMaliCsfRenderPassOut rp{};
+        rp.vt_cs_gpu_va = buf.gpu_va+64;
+        rp.vt_cs_bytes = 104;
+        rp.frag_cs_gpu_va = buf.gpu_va+512;
+        rp.frag_cs_bytes = 64;
+        rp.fbd_tagged_gpu_va = buf.gpu_va+1024;
+        rp.emitted_draw_count = 1;
+        std::string err;
+        assert(!be.submit_render(arena,rp,err));
+        rp.tiler_ctx_gpu_va = buf.gpu_va+2048;
+        for (unsigned off : {64u,128u,513u,8184u}) {
+            auto bad = rp;
+            bad.frag_cs_gpu_va = buf.gpu_va+off;
+            assert(!be.submit_render(arena,bad,err));
+        }
+        auto large = rp;
+        large.frag_cs_bytes = 4000;
+        assert(!be.submit_render(arena,large,err) && !io.packets);
+        assert(be.submit_render(arena,rp,err) && io.packets == 1);
+        assert(!std::memcmp(ring,buf.cpu_ptr+64,104));
+        assert(!std::memcmp(ring+104,buf.cpu_ptr+512,64));
+        NmMaliCsfBatchOut b{};
+        b.cs_gpu_va = buf.gpu_va+64;
+        b.cs_bytes = 168;
+        b.render_pass_count = 1;
+        b.total_draw_count = 1;
+        assert(be.submit_batch_flags_on(1,arena,b,0,err) && io.packets == 2);
+        b.render_pass_count = 0;
+        assert(!be.submit_batch(arena,b,err) && io.packets == 2);
+        be.free_bo(buf);
+        kmd.hw_flags &= ~ROTHKO_MALI_DEV_FLAG_RENDER_EP;
+    }
     for (bool upload : {true, false}) {
         Worker io(kmd, aops);
         RothkoComputeBackend be(io, mapper);
@@ -265,5 +313,5 @@ int main() {
     assert(rothko_mali_client_close(&kmd) == ROTHKO_MALI_OK);
     assert(pool.allocs == pool.frees);
     for (auto *pg : pool.pages) std::free(pg);
-    std::puts("PASS: NativeMaliMetal G720 compute backend, ring staging, two queues, fault stop");
+    std::puts("PASS NativeMaliMetal G720 transport, split VT/FRAG, unified render, legacy rejection and fault stop");
 }

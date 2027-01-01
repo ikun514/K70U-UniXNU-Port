@@ -111,7 +111,8 @@ enum {
     ROTHKO_MALI_DEV_FLAG_HOST_IMPORT  = (1U << 3),
     ROTHKO_MALI_DEV_FLAG_TILER_HEAP   = (1U << 4),
     ROTHKO_MALI_DEV_FLAG_TIMESTAMP    = (1U << 5),
-    ROTHKO_MALI_DEV_FLAG_GPU_WB       = (1U << 6)
+    ROTHKO_MALI_DEV_FLAG_GPU_WB       = (1U << 6),
+    ROTHKO_MALI_DEV_FLAG_RENDER_EP    = (1U << 7)
 };
 
 /* BO flags */
@@ -137,7 +138,8 @@ enum {
 /* Submit flags */
 enum {
     ROTHKO_MALI_SUBMIT_FLAG_WAIT_SYNC = (1U << 0),
-    ROTHKO_MALI_SUBMIT_FLAGS_MASK     = 0x01U
+    ROTHKO_MALI_SUBMIT_FLAG_RENDER    = (1U << 1),
+    ROTHKO_MALI_SUBMIT_FLAGS_MASK     = 0x03U
 };
 
 /* Group state flags */

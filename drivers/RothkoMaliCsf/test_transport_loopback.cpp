@@ -30,6 +30,8 @@ int main() {
     assert(tr.tiler_heap().handle == 1ULL);
     assert(tr.tiler_heap().ctx_gpu_va == ROTHKO_MALI_KERN_TILER_VA_BASE);
     assert(tr.tiler_heap().first_chunk_gpu_va == ROTHKO_MALI_KERN_TILER_VA_BASE + 0x10000ULL);
+    assert(hw.writes == 2 && hw.header[0] == ((tr.tiler_heap().first_chunk_gpu_va +
+           2097152ULL) | 0x200ULL) && hw.header[1] == 0);
     uint64_t ts0 = 0;
     uint32_t fl0 = 99U;
     assert(tr.read_timestamp(ts0, &fl0) && ts0 == 13000000ULL && fl0 == 0U);

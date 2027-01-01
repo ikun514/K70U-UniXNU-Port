@@ -56,6 +56,8 @@ struct HwState {
     uint64_t next_pa = 0x280000000ULL;
     uint32_t releases = 0, sync_to = 0, sync_from = 0, packets = 0;
     uint64_t last_insert = 0;
+    unsigned writes = 0;
+    uint64_t header[ROTHKO_MALI_TILER_MAX_CHUNKS]{};
 };
 
 int hw_alloc(void *ctx, uint64_t bytes, uint32_t, uint32_t,
@@ -93,7 +95,12 @@ int hw_enqueue(void *ctx, uint32_t, uint32_t, uint64_t, uint64_t, uint32_t, uint
 
 int hw_terminate(void *, uint32_t, uint64_t) { return 0; }
 
-int hw_write_qword(void *, void *, uint64_t, uint64_t) { return ROTHKO_MALI_OK; }
+int hw_write_qword(void *context, void *, uint64_t offset, uint64_t value) {
+    auto *h = static_cast<HwState *>(context);
+    assert(offset == 0); // only chunk links, never a descriptor in the firmware context
+    h->header[h->writes++ % ROTHKO_MALI_TILER_MAX_CHUNKS] = value;
+    return ROTHKO_MALI_OK;
+}
 
 int hw_read_ts(void *ctx, uint64_t *ts_out, uint32_t *flush_out) {
     auto *h = static_cast<HwState *>(ctx);

@@ -411,7 +411,7 @@ c++ -std=c++20 -DPAN_ARCH=12 -DNM_TARGET_IOS_24B156 -Idrivers/RothkoMaliCsf \
 ```
 
 RothkoComputeBackend implements INmMaliBackend for synchronous, independent
-compute. It stages a stream of up to 4096 bytes from the 64-byte aligned arena
+compute and render. It stages a stream of up to 4096 bytes from the 64-byte aligned arena
 into one page-aligned command buffer. Keep the open connection and mapper alive
 until the backend has been destroyed. Synchronize descriptor and data BOs
 before submission. A failed submit or completion requires a new session.
@@ -424,8 +424,7 @@ hand-encoded v12 shader and preserves FAU address bits above 4 GiB. The
 original signed C client remains pinned. Testing this entry point does not
 exercise AIR translation or the Objective-C Metal bundle. Page-aligned host
 buffers are supported with an initial clean and explicit range synchronization.
-The caller keeps the allocation alive until free_bo. Render, chained batches,
-IOSurface alias tracking and scanout are unavailable in this backend.
+The caller keeps the allocation alive until free_bo. Chained batches and direct scanout are unavailable in this backend.
 
 To reproduce the unsigned 24B156 link with the staged Zig Darwin and libc++
 headers, use LLVM clang++ for C++ and the Apple-targeting tools for assembly
@@ -562,6 +561,25 @@ the same 4928-byte stride, explicit CPU cache maintenance, sync word,
 pixel checks and row guards. This path never requests an IOSurface.
 Compare the hardware execution interval separately from the client wait.
 The signed client used in F46ea and F46eb predates this mode.
+
+### Render submission on v12
+
+Render passes require RENDER_EP, a live tiler heap and synchronous completion.
+The combined emitter supplies one stream. For the split emitter the backend
+copies the VT root (including its scoreboard waits and release) followed by
+the fragment root into one 4 KiB ring. A group termination between these
+two stages would lose state. Reject oversized or overlapping roots before
+touching the ring. A failed completion closes admission to subsequent work.
+
+The firmware heap context starts zeroed, separate from the render descriptor
+created by nm_mali_csf_emit_tiler_heap_desc. The first chunk and linked chunks
+are GPU mappings owned by the KMD. The live worker requests one tiler and
+applies the same sparse core mask to vertex compute and fragment only for
+an explicit render submission. See the [Panthor scheduler](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/panthor/panthor_sched.c)
+and [heap setup](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/panthor/panthor_heap.c).
+The loopback validates transport, including order and flags, using synthetic
+bytes. It cannot prove rasterization, tiler allocation by firmware or display
+handoff. F46ef predates this path.
 
 ### Independent foreground layers
 

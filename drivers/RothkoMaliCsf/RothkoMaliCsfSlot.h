@@ -2,6 +2,18 @@
 #pragma once
 
 namespace RothkoMaliXnu {
+// CSF 3.6 group input. ALLOW_OTHER bit zero selects the single tiler.
+// The 32-bit EP_REQ fields are compute[7:0], fragment[15:8], tiler[19:16].
+// Keep the firmware request for every existing compute client unchanged.
+struct Endpoints {
+    unsigned compute, fragment, other, request;
+    static constexpr Endpoints select(unsigned mask, bool render) {
+        const unsigned n = static_cast<unsigned>(__builtin_popcount(mask));
+        return {mask, render ? mask : 0u, render ? 1u : 0u,
+                render ? n | (n << 8) | (1u << 16) : n};
+    }
+};
+
 // Many producers, one firmware worker. A close acknowledgement stays in
 // the slot until its own producer consumes it or final shutdown takes over.
 class LiveSlot {

@@ -569,6 +569,18 @@ int rothko_mali_group_submit(RothkoMaliClient *c,
     if (!c || !req || !rep) return ROTHKO_MALI_ERR_INVAL;
     if (c->closing) return ROTHKO_MALI_ERR_CLOSING;
     if (req->flags & ~ROTHKO_MALI_SUBMIT_FLAGS_MASK) return ROTHKO_MALI_ERR_INVAL;
+    if (req->flags & ROTHKO_MALI_SUBMIT_FLAG_RENDER) {
+        if (!(c->hw_flags & ROTHKO_MALI_DEV_FLAG_RENDER_EP) ||
+            !(req->flags & ROTHKO_MALI_SUBMIT_FLAG_WAIT_SYNC) || !req->stream_size ||
+            req->stream_size > ROTHKO_MALI_PAGE_SIZE ||
+            (req->stream_addr & ROTHKO_MALI_PAGE_MASK)) return ROTHKO_MALI_ERR_INVAL;
+        unsigned ready = 0;
+        for (unsigned i = 0; i < ROTHKO_MALI_MAX_TILER_HEAPS; ++i) {
+            const RothkoMaliTilerHeap *heap = &c->tiler_heaps[i];
+            if (heap->in_use && !heap->free_requested && !heap->quarantined) ++ready;
+        }
+        if (!ready) return ROTHKO_MALI_ERR_INVAL;
+    }
     if (ref_bo_count > 0U && !ref_bo_handles) return ROTHKO_MALI_ERR_INVAL;
 
     RothkoMaliGroup *g = find_group(c, req->group_id, 0);
@@ -780,15 +792,15 @@ int rothko_mali_tiler_heap_create(
         }
     }
 
+    if (!c->hw.write_bo_qword && (c->hw_flags & ROTHKO_MALI_DEV_FLAG_RENDER_EP)) {
+        rc = ROTHKO_MALI_ERR_PERM;
+        goto fail_mapped;
+    }
     if (c->hw.write_bo_qword) {
-        /* Pack Valhall v12 TILER_HEAP context descriptor (size, base, bottom=base+64, top=base+size). */
-        if (c->hw.write_bo_qword(c->hw.ctx, ctx_cookie, 0ULL, (uint64_t)req->chunk_size) != ROTHKO_MALI_OK ||
-            c->hw.write_bo_qword(c->hw.ctx, ctx_cookie, 8ULL, first_chunk_va) != ROTHKO_MALI_OK ||
-            c->hw.write_bo_qword(c->hw.ctx, ctx_cookie, 16ULL, first_chunk_va + 64ULL) != ROTHKO_MALI_OK ||
-            c->hw.write_bo_qword(c->hw.ctx, ctx_cookie, 24ULL, first_chunk_va + req->chunk_size) != ROTHKO_MALI_OK) {
-            rc = ROTHKO_MALI_ERR_FAULT;
-            goto fail_mapped;
-        }
+        /* HEAP_SET points to firmware-owned zeroed context, not a
+         * rendering descriptor. NativeMaliMetal builds the latter in its
+         * arena using first_heap_chunk_gpu_va. Leave the context page as
+         * zeroed by the allocator, including the free list head. */
         for (uint32_t ch = 0; ch < count; ++ch) {
             uint64_t next_va = (ch + 1U < count)
                 ? (first_chunk_va + (uint64_t)(ch + 1U) * req->chunk_size)

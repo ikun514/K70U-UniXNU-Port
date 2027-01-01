@@ -95,7 +95,7 @@ struct HwBridge {
                           uint64_t fence, uint32_t latest_flush) = nullptr;
     int (*submit_live)(void *client_handle, uint64_t pgd_pa, uint64_t group_id,
                        uint64_t core_mask, uint32_t csg_slot, uint32_t subq_idx,
-                       uint64_t stream_addr, uint32_t stream_size, uint64_t fence) = nullptr;
+                       uint64_t stream_addr, uint32_t stream_size, uint64_t fence, bool render) = nullptr;
     int (*close_live)(void *client_handle) = nullptr;
     uint32_t (*latest_flush_live)(void) = nullptr;
     int (*terminate_csg)(void *ctx, uint32_t csg_slot, uint64_t group_id) = nullptr;
@@ -268,7 +268,7 @@ class RothkoMaliUserClient final : public IOUserClient {
             const int rc = self->bridge_.submit_live(self, self->kmd_->lpae.pgd_pa,
                                                      self->live_group_id_, core_mask,
                                                      csg_slot, subq_idx,
-                                                     stream_addr, stream_size, fence);
+                                                     stream_addr, stream_size, fence, self->live_render_);
             if (rc != ROTHKO_MALI_OK) {
                 self->live_busy_ = false;
                 self->release();
@@ -286,6 +286,7 @@ class RothkoMaliUserClient final : public IOUserClient {
     }
 
     uint64_t live_group_id_ = 0ULL;
+    bool live_render_ = false;
 
     static bool is_readonly_selector(uint32_t sel) {
         return sel == ROTHKO_MALI_METHOD_QUERY_DEVICE_INFO ||
@@ -353,7 +354,8 @@ class RothkoMaliUserClient final : public IOUserClient {
             }
         }
         void *cpu = desc->getBytesNoCopy();
-        if (cpu) {
+        if (!cpu) { desc->complete(); desc->release(); return ROTHKO_MALI_ERR_NOMEM; }
+        {
             bzero(cpu, static_cast<size_t>(bytes));
             RothkoMaliXnu::clean_range(reinterpret_cast<uintptr_t>(cpu), static_cast<size_t>(bytes),
                                        ROTHKO_MALI_SYNC_FROM_DEVICE);
@@ -664,6 +666,7 @@ public:
             args->structureInput && args->structureInputSize == sizeof(RothkoMaliAbiGroupSubmit)) {
             memcpy(&sreq, args->structureInput, sizeof(sreq));
             live_group_id_ = sreq.group_id;
+            live_render_ = (sreq.flags & ROTHKO_MALI_SUBMIT_FLAG_RENDER) != 0;
             have_sreq = true;
         }
         RothkoMaliAbiGroupWait wreq{};
@@ -826,7 +829,7 @@ static inline bool rothkoStartMaliCsfService(IOService *provider, RothkoMaliXnu:
 extern "C" {
 int rothkoMaliLivePost(void *client, uint64_t pgd_pa, uint64_t group_id,
                        uint64_t core_mask, uint32_t csg_slot, uint32_t subq_idx,
-                       uint64_t stream_addr, uint32_t stream_size, uint64_t fence);
+                       uint64_t stream_addr, uint32_t stream_size, uint64_t fence, bool render);
 int rothkoMaliLiveClose(void *client);
 uint32_t rothkoMaliLiveLatestFlush(void);
 void rothkoMaliLiveLock(void *client) {

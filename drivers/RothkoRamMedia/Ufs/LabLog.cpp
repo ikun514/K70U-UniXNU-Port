@@ -1251,6 +1251,7 @@ struct MaliLiveWork {
     uint64_t fence;
     uint32_t op;
     uint64_t postedUs;
+    bool render;
 };
 using LiveSlot = RothkoMaliXnu::LiveSlot;
 static LiveSlot gMaliSlot{};
@@ -1456,7 +1457,7 @@ struct LiveMcuBus {
         ring();
         return waitSh(out, mask, req & mask) && status() == 1 && !fault();
     }
-    bool executeStream(uint64_t allowCores64) {
+    bool executeStream(uint64_t allowCores64, bool render) {
         constexpr unsigned gi = 0x3000, go = 0x7000, si = 0x3400, so = 0x7200;
         constexpr unsigned present = 0x7700bbu;
         if (!allowCores64 || (allowCores64 & ~uint64_t(present))) return false;
@@ -1486,10 +1487,11 @@ struct LiveMcuBus {
         const uint32_t csAckPrev = load(so);
         put(si, (csAckPrev & ~0x1507u) | 0x1501u);
 
-        addr(gi + 0x20, allowCores);
-        addr(gi + 0x28, 0ULL);
-        put(gi + 0x30, 0u);
-        put(gi + 0x34, coreLimit);
+        const auto ep = RothkoMaliXnu::Endpoints::select(allowCores, render);
+        addr(gi + 0x20, ep.compute);
+        addr(gi + 0x28, ep.fragment);
+        put(gi + 0x30, ep.other);
+        put(gi + 0x34, ep.request);
         addr(gi + 0x40, 0x04010000ULL);
         addr(gi + 0x48, 0x04017000ULL);
         put(gi + 0x50, 0u);
@@ -1908,7 +1910,7 @@ static uint32_t runMaliLiveJob(const MaliLiveWork &work) {
     LiveMcuBus mcu{const_cast<volatile uint32_t *>(meters.mali),
                    gMaliSession.sharedCpu, gMaliSession.csg0Cpu,
                    work.stream_addr, work.stream_size};
-    const bool ok = mcu.executeStream(work.core_mask);
+    const bool ok = mcu.executeStream(work.core_mask, work.render);
     const uint64_t hwEnd = rothkoTraceUsec();
     const uint64_t hwExecUs = hwEnd - tHw0;
     // Log after execution so diagnostic writes do not inflate dispatch time.
@@ -1935,11 +1937,11 @@ extern "C" uint32_t rothkoMaliLiveLatestFlush(void) {
 
 extern "C" int rothkoMaliLivePost(void *client, uint64_t pgd_pa, uint64_t group_id,
                                   uint64_t core_mask, uint32_t csg_slot, uint32_t subq_idx,
-                                  uint64_t stream_addr, uint32_t stream_size, uint64_t fence) {
+                                  uint64_t stream_addr, uint32_t stream_size, uint64_t fence, bool render) {
     if (!__atomic_load_n(&liveReady, __ATOMIC_ACQUIRE) || frozen()) return -11;
     if (!gMaliSlot.reserve()) return -static_cast<int>(kMaliLiveErrBusy);
     gMaliWork = { client, pgd_pa, group_id, core_mask, csg_slot, subq_idx,
-                  stream_addr, stream_size, fence, kMaliLiveOpSubmit, rothkoTraceUsec() };
+                  stream_addr, stream_size, fence, kMaliLiveOpSubmit, rothkoTraceUsec(), render };
     return gMaliSlot.publish() ? 0 : -11;
 }
 
@@ -1952,7 +1954,7 @@ extern "C" int rothkoMaliLiveClose(void *client) {
         if (state == LiveSlot::stopped) return 0;
         if (posted && gMaliSlot.consumeClose()) return 0;
         if (!posted && state == LiveSlot::empty && gMaliSlot.reserve()) {
-            gMaliWork = { client, 0ULL, 0ULL, 0ULL, 0U, 0U, 0ULL, 0U, 0ULL, kMaliLiveOpClose, 0ULL };
+            gMaliWork = { client, 0ULL, 0ULL, 0ULL, 0U, 0U, 0ULL, 0U, 0ULL, kMaliLiveOpClose, 0ULL, false };
             posted = gMaliSlot.publish();
         }
         // A frozen logger does not imply that the worker released AS0.

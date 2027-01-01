@@ -879,6 +879,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The CSF live worker now selects fragment and tiler endpoints only for synchronous render requests with a live heap. Heap context and descriptor are separate. Host UBSan tested the transport with combined and split streams. Hardware rasterization and display handoff pending.",
   "0068 samples a bounded Preferences icon redraw size on a matching resident trap. USB op 151 returns the latest point dimensions only. Host XNU replay, exception filter, resident and ECM loopback passed. Device sample pending.",
   "Host replay of the resident exit counters left pmsg size, watchdog and reset requests unchanged. It ignores events outside resident operation.",
   "The on-device preview worker now reads HID counts from a single atomic pair. Neither APFS I/O nor the size and limits of the persistent F44 trace change.",
@@ -1381,6 +1382,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "The CSF live worker now selects fragment and tiler endpoints only for synchronous render requests with a live heap. Heap context and descriptor are separate. Host UBSan tested the transport with combined and split streams. Hardware rasterization and display handoff pending.",
   "The 24B156 arm64e offscreen client built from 00671bd with --layer is pinned by its SHA-256 f0e1059353fdd429924dab73c01d40580a1185591d288638f76d6868cdadd042. The seven-file lab package passed signature, page and restored job checks. No device result for this client yet.",
   "0068 samples a bounded Preferences icon redraw size on a matching resident trap. USB op 151 returns the latest point dimensions only. Host XNU replay, exception filter, resident and ECM loopback passed. Device sample pending.",
   "RothkoBlend.hpp now shares queue 1 submission across matching and independently pitched planes. Host UBSan verified offsets, 4 KiB readback ranges, rejected overlaps and completion failures. The --layer client cross-compiled for arm64 iOS. Pending signed arm64e run and compositor handoff.",
@@ -1859,6 +1861,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "The CSF live worker now selects fragment and tiler endpoints only for synchronous render requests with a live heap. Heap context and descriptor are separate. Host UBSan tested the transport with combined and split streams. Hardware rasterization and display handoff pending.",
   "check_resident.py accepts a separate --layer-log from a single offscreen run. Host tests reject incorrect G720 identity, geometry, pixel and guard results, zero wait, duplicate or partial logs and nonzero exit status.",
   "The 24B156 arm64e offscreen client built from 00671bd with --layer is pinned by its SHA-256 f0e1059353fdd429924dab73c01d40580a1185591d288638f76d6868cdadd042. The seven-file lab package passed signature, page and restored job checks. No device result for this client yet.",
   "RothkoBlend.hpp now shares queue 1 submission across matching and independently pitched planes. Host UBSan verified offsets, 4 KiB readback ranges, rejected overlaps and completion failures. The --layer client cross-compiled for arm64 iOS. Pending signed arm64e run and compositor handoff.",
@@ -2058,6 +2061,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "The CSF live worker now selects fragment and tiler endpoints only for synchronous render requests with a live heap. Heap context and descriptor are separate. Host UBSan tested the transport with combined and split streams. Hardware rasterization and display handoff pending.",
   "The 24B156 arm64e offscreen client built from 00671bd with --layer is pinned by its SHA-256 f0e1059353fdd429924dab73c01d40580a1185591d288638f76d6868cdadd042. The seven-file lab package passed signature, page and restored job checks. No device result for this client yet.",
   "0068 samples a bounded Preferences icon redraw size on a matching resident trap. USB op 151 returns the latest point dimensions only. Host XNU replay, exception filter, resident and ECM loopback passed. Device sample pending.",
   "ECM status uses the existing offsets 52 and 56 for successful digitizer reports and poll count. The same snapshot remains readable after resident log suppression and does not include keys.",

@@ -8,6 +8,14 @@
 using Slot = RothkoMaliXnu::LiveSlot;
 
 int main() {
+    using Ep = RothkoMaliXnu::Endpoints;
+    constexpr auto compute = Ep::select(0x7700bb, false);
+    static_assert(compute.request == 12 && !compute.fragment && !compute.other);
+    constexpr auto full = Ep::select(0x7700bb, true);
+    static_assert(full.compute == 0x7700bb && full.fragment == full.compute &&
+                  full.other == 1 && full.request == 0x10c0c);
+    constexpr auto pair = Ep::select(0x400001, true);
+    static_assert(pair.fragment == 0x400001 && pair.other == 1 && pair.request == 0x10202);
     Slot m;
     assert(m.reserve() && !m.reserve() && m.publish() && m.take());
     assert(!m.take() && !m.reserve() && !m.consumeClose());
