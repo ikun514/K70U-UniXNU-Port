@@ -230,6 +230,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Check 48 ordered MDIRTY and MCOMMIT pairs in check_scanout_copy --steady. Separate the cold full refresh from frames 2-48. Four host tests passed, including timer wrap, incomplete and out-of-order records. F46dw replay gives 19285 us median after the cold frame.",
   "Add check_scanout_copy --maps for F46dy. Require all 48 ordered commits, cold first map, valid pulse and extent plus per-stage timings. Three host test cases passed and F46du replay remained unchanged. Await mapping evidence.",
   "Measure IOSurface mapping lifetime in the gated N12 consumer. Frames 13 through 36 hold up to three read-only mapping references while calling IOKit map on every swap. Measure map, copy and release separately. Host panel geometry, pulse, mapping ownership and differential copy tests passed. Pending device comparison.",
   "Check USB uptime and complete startup snapshots for at least 90 s past the final 180 s UI census. Reject incomplete cycles, fallback, time regressions and stale short samples. 78 entry tests passed, F46da short log rejected. This does not measure UI responsiveness.",
@@ -1346,6 +1347,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Check 48 ordered MDIRTY and MCOMMIT pairs in check_scanout_copy --steady. Separate the cold full refresh from frames 2-48. Four host tests passed, including timer wrap, incomplete and out-of-order records. F46dw replay gives 19285 us median after the cold frame.",
   "Promote F46dy mapping reuse to every completed powered frame with valid damage history. Remove the experimental frame range and MMAPIO kernel logging. All 30000 simulated triple-buffer rotations stayed at three retained references and drained on clear. Await combined preview and scanout validation.",
   "Use the same differential N12 copy pass to mark changed even rows for 610x1356 USB previews. Frame gaps, missing history, overlays and buffer replacement require full conversion. Host ECM bytes, first and last row, padding, lost frame, and panel tests passed. F46dy still uses full previews.",
   "Add check_scanout_copy --maps for F46dy. Require all 48 ordered commits, cold first map, valid pulse and extent plus per-stage timings. Three host test cases passed and F46du replay remained unchanged. Await mapping evidence.",
@@ -2126,6 +2128,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Check 48 ordered MDIRTY and MCOMMIT pairs in check_scanout_copy --steady. Separate the cold full refresh from frames 2-48. Four host tests passed, including timer wrap, incomplete and out-of-order records. F46dw replay gives 19285 us median after the cold frame.",
   "Add check_scanout_copy --maps for F46dy. Require all 48 ordered commits, cold first map, valid pulse and extent plus per-stage timings. Three host test cases passed and F46du replay remained unchanged. Await mapping evidence.",
   "Measure IOSurface mapping lifetime in the gated N12 consumer. Frames 13 through 36 hold up to three read-only mapping references while calling IOKit map on every swap. Measure map, copy and release separately. Host panel geometry, pulse, mapping ownership and differential copy tests passed. Pending device comparison.",
   "Check USB uptime and complete startup snapshots for at least 90 s past the final 180 s UI census. Reject incomplete cycles, fallback, time regressions and stale short samples. 78 entry tests passed, F46da short log rejected. This does not measure UI responsiveness.",
@@ -2541,6 +2544,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Check 48 ordered MDIRTY and MCOMMIT pairs in check_scanout_copy --steady. Separate the cold full refresh from frames 2-48. Four host tests passed, including timer wrap, incomplete and out-of-order records. F46dw replay gives 19285 us median after the cold frame.",
   "Add check_scanout_copy --maps for F46dy. Require all 48 ordered commits, cold first map, valid pulse and extent plus per-stage timings. Three host test cases passed and F46du replay remained unchanged. Await mapping evidence.",
   "Measure IOSurface mapping lifetime in the gated N12 consumer. Frames 13 through 36 hold up to three read-only mapping references while calling IOKit map on every swap. Measure map, copy and release separately. Host panel geometry, pulse, mapping ownership and differential copy tests passed. Pending device comparison.",
   "Check USB uptime and complete startup snapshots for at least 90 s past the final 180 s UI census. Reject incomplete cycles, fallback, time regressions and stale short samples. 78 entry tests passed, F46da short log rejected. This does not measure UI responsiveness.",

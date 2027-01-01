@@ -22,22 +22,17 @@ def scanout_events(raw, tags):
             stamp, seq, a, b = (int(word, 16) for word in body.split())
             if tag != b"MCOMMIT" or seq <= 48:
                 rows.append((tag, seq, a, b, stamp))
-    require(len(rows) == 48*3, "incomplete or duplicate mapping trace")
+    require(len(rows) == 48*len(tags), "incomplete or duplicate scanout trace")
     return rows
 
 
-def measure_maps(raw):
-    """Return the complete per-frame timings, including cold maps and evictions."""
-    tags = (b"MDIRTY", b"MCOMMIT", b"MMAPIO")
+def measured_frames(raw, tags):
     rows = scanout_events(raw, tags)
-    frames = []
     last = None
     for i in range(48):
-        block = rows[3*i:3*i+3]
+        block = rows[i*len(tags):(i+1)*len(tags)]
         require([r[:2] for r in block] == [(t, i+1) for t in tags], f"frame {i+1} out of order")
-        (_, _, written, elapsed, _), (_, _, ink, pulse, stamp), (_, _, mode, packed, _) = block
-        require(mode in ((1, 2) if 12 <= i < 36 else (0,)), f"unexpected policy at frame {i+1}")
-        require(i != 12 or mode == 1, "first map must be cold")
+        (_, _, written, elapsed, _), (_, _, ink, pulse, stamp) = block[:2]
         require(0 <= written <= 1220*2712*4 and written % 16 == 0 and elapsed > 0,
                 f"invalid dirty extent or duration at frame {i+1}")
         require(i or written == 1220*2712*4, "first frame must refresh both layers")
@@ -45,10 +40,30 @@ def measure_maps(raw):
         gap = (stamp-last) & 0xffffffff if last is not None else None
         require(0 < stamp <= 0xffffffff and (gap is None or 0 < elapsed <= gap < (1 << 31)),
                 f"bad commit clock at frame {i+1}")
+        yield elapsed, written, gap, block
+        last = stamp
+
+
+def steady_report(raw):
+    """Describe delivery without inferring map hits or rendering frame rate."""
+    frames = list(measured_frames(raw, (b"MDIRTY", b"MCOMMIT")))
+    yield f"first copy_us={frames[0][0]} bytes_per_layer={frames[0][1]}"
+    elapsed, written, gaps, _ = zip(*frames[1:])
+    yield (f"next n={len(gaps)} copy_us={median(elapsed):g} bytes_per_layer={median(written):g} "
+           f"commit_gap_us={median(gaps):g} max_copy_us={max(elapsed)} max_gap_us={max(gaps)}")
+
+
+def measure_maps(raw):
+    """Return the complete per-frame timings, including cold maps and evictions."""
+    tags = (b"MDIRTY", b"MCOMMIT", b"MMAPIO")
+    frames = []
+    for elapsed, written, gap, block in measured_frames(raw, tags):
+        _, seq, mode, packed, _ = block[2]
+        require(mode in ((1, 2) if 13 <= seq <= 36 else (0,)), f"unexpected policy at frame {seq}")
+        require(seq != 13 or mode == 1, "first map must be cold")
         acquire, release = packed >> 32, packed & 0xffffffff
         require(max(acquire, release) < (1 << 31), "invalid mapping duration")
         frames.append((mode, acquire, elapsed, release, written, gap))
-        last = stamp
     return frames
 
 
@@ -109,11 +124,18 @@ def report(frames):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pmsg", type=Path)
-    parser.add_argument("--maps", action="store_true", help="compare IOKit map retention in frames 13-36")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--steady", action="store_true", help="measure the first frame and following 47 swaps")
+    mode.add_argument("--maps", action="store_true", help="compare IOKit map retention in frames 13-36")
     args = parser.parse_args()
     try:
         raw = args.pmsg.read_bytes()
-        lines = map_report(measure_maps(raw)) if args.maps else report(compare(raw))
+        if args.steady:
+            lines = steady_report(raw)
+        elif args.maps:
+            lines = map_report(measure_maps(raw))
+        else:
+            lines = report(compare(raw))
         print("\n".join(lines))
     except (ValueError, OSError) as exc:
         parser.error(str(exc))

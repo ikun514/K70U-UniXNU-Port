@@ -2,7 +2,7 @@
 import unittest
 import zlib
 
-from check_scanout_copy import compare, report, measure_maps, map_report
+from check_scanout_copy import compare, report, measure_maps, map_report, steady_report
 
 
 def fixture():
@@ -21,6 +21,15 @@ def sealed(events):
 
 
 class CopyTest(unittest.TestCase):
+    def test_steady(self):
+        rows = [r for r in fixture() if r[0] != "MDCOMP"]
+        lines = list(steady_report(sealed(rows+[("MCOMMIT", 222, 128, 40, 3)])))
+        self.assertEqual(lines[0], "first copy_us=3000 bytes_per_layer=13234560")
+        self.assertIn("next n=47 copy_us=3000 bytes_per_layer=64 commit_gap_us=5000", lines[1])
+        for invalid in [rows[:-1], rows[1:]+rows[:1], rows[:-1]+[("MCOMMIT", 100, 48, 50, 1)]]:
+            with self.assertRaises(ValueError):
+                list(steady_report(sealed(invalid)))
+
     def test_mapping(self):
         rows = []
         for seq in range(1, 49):
