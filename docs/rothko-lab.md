@@ -3243,4 +3243,20 @@ SHA-256 为 `69e211d1eca6318434ec08ea35ef286f4c2fb42fc460a48a489230ddc7deca88`�
 增加 `SetupDone`、`SetupFinishedAllSteps`、`SetupVersion=11`、`SetupState=SetupUsingAssistant`、
 `ForceNoBuddy`、`daemonizeNeedsToRun=false`）及 `com.apple.purplebuddy.notbackedup.plist`
 （804 字节，补充 `UniXNU-diting` 的 7 项 `MiniBuddy`/`SilentICDPUpgrade=false` 键）。
-两份文件均已逐字节回读校验一致，尚待冷启动 `F46ei` 验证是否直接进入锁屏/桌面。
+两份文件均已逐字节回读校验一致，随后冷启动 `F46ei` 验证。
+
+### F46ei 冷启动跳过 Setup 进入中文桌面与 2 图标根因
+
+Android A 只读复核 `sdc93`（`xid` `2260 → 2450`，18 个检查点，剩余 `1834.73 MiB`）确认两份合并
+plist 已完整落盘（254 B 与 804 B）。随后 `device46ei.py boot` 免重刷冷启动 `F46ei`（槽位 B，不写 `sdc93`）：
+
+- `setup pid=0`、`SpringBoard pid=30`、`backboardd pid=65`、`lsd pid=117`、`vst=2 stage=8 error=0 dirs=197`、`gear=4`、`kstate=0 appfault=0 vmerr=0 nospace=0`。
+- 第 118 帧与第 280 帧实机截图均为**中文桌面**（`设置`、`搜索`、Dock `电话`），`reports=346`。
+- `apptrap` 在 `frame=280` 时增至 `6`（`CrashReporter` 存在 4 份旧/新 `Preferences-2026-12-30-085022*.ips`；`iconsize` 当次采样 `sampled=0`）。
+- 桌面只显示 2 个图标的精确原因已定位：
+  - `/private/var/staged_system_apps` 已有全部 52 个暂存包（`STAGED_APPS=51` 加含空格的 `Image Playground.app`），`/Applications` 有 212+ 项；
+  - `DesiredIconState.plist`（2959 B）包含 Safari、信息、音乐、日历、天气、计算器、文件等全部系统应用；
+  - `IconState.plist`（992 B）仍仅登记 `buttonBar=['com.apple.mobilephone']` 与 `iconLists=[['com.apple.Preferences']]`；
+  - 根因在于 `F46eh`/`F46ei` 仅启用了 `--lab-full-apps`（`rothko-apps=2`），未启用 `rothko-view=1` / `rothko-ls=2`（`fileset_volume.py` 当前禁止与 `--lab-full-apps` 组合，且 `0063` 的 `rothko_ls_rebuild()` 仅在 `app_view` 分支运行并硬编码了旧 2 GiB 卷的 `10158080` 字节缓存大小），因此 4 GiB 新卷尚未触发 LaunchServices 重建索引。
+
+下一步（新对话直接从本提交继续）：在 4 GiB 卷上只读确认当前用户 `csstore` 实际字节数后，新增适配 `--lab-full-apps` 的 `0062`/`0063` 重建触发路径（解除互斥或支持当前 `csstore`），并在不重刷 `sdc93` 数据卷的前提下复测桌面图标注册；同步推进 `NativeMaliMetalV2` 接入。
