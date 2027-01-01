@@ -62,7 +62,22 @@ def lab_layout(primary, tail):
     _layout(primary, tail, FIXED)
 
 
-def check_projection(original, proposed, gib):
+def check_mirror(primary, tail):
+    """Match the final 16 KiB array and alternate header to a verified primary."""
+    require(len(primary) == 5*BLOCK and len(tail) == 8*BLOCK, "short GPT regions")
+    require(tail[:3*BLOCK] == bytes(3*BLOCK) and tail[3*BLOCK:7*BLOCK] == primary[BLOCK:],
+            "unexpected GPT gap or backup array")
+    header = bytearray(tail[7*BLOCK:])
+    crc, = struct.unpack_from("<I", header, 16)
+    struct.pack_into("<I", header, 16, 0)
+    require(crc == zlib.crc32(header[:92]), "bad backup GPT header CRC")
+    require(struct.unpack_from("<QQ", header, 24) == (TOTAL-1, 1) and
+            struct.unpack_from("<Q", header, 72) == (TOTAL-5,), "bad backup GPT locations")
+    for start, end in ((0, 16), (20, 24), (40, 72), (80, BLOCK)):
+        require(header[start:end] == primary[start:end], "backup header differs from primary")
+
+
+def check_projection(original, proposed, gib, *, mirrored=False):
     """Compare two offline LU2 extracts, each LBA 1..5 plus the last eight blocks.
 
     This verifies a candidate table, never the state of either filesystem.
@@ -75,7 +90,10 @@ def check_projection(original, proposed, gib):
     label, start, end = FIXED[91]
     split = end - gib*GIB - SEGMENT
     fixed = {**FIXED, 91: (label, start, split), 94: ("unixnu_data", split, end)}
-    _layout(new, proposed[5*BLOCK:], fixed)
+    tail = proposed[5*BLOCK:]
+    if mirrored:
+        check_mirror(new, tail)
+    _layout(new, bytes(8*BLOCK) if mirrored else tail, fixed)
 
     # The existing array is immutable except for userdata's inclusive last
     # LBA and the previously empty row 94. Check header padding as well.
@@ -223,6 +241,8 @@ def extracts(names, size):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-gib", type=int, default=256)
+    parser.add_argument("--mirrored", action="store_true",
+                        help="require a complete backup GPT in the proposed extract")
     parser.add_argument("--segments", action="store_true", help="also sample live F2FS tail occupancy")
     offline = parser.add_mutually_exclusive_group()
     offline.add_argument("--check-roundtrip", nargs=3, metavar=("ORIGINAL", "REDUCED", "RESTORED"),
@@ -233,6 +253,8 @@ if __name__ == "__main__":
                          help="offline only, two 13-block LU2 extracts, no ADB")
     try:
         args = parser.parse_args()
+        if args.mirrored and not args.compare_tables:
+            parser.error("--mirrored requires --compare-tables")
         if args.segments and (args.check_roundtrip or args.compare_tables):
             parser.error("--segments is only for live Android probes")
         if args.check_roundtrip:
@@ -246,7 +268,7 @@ if __name__ == "__main__":
             parser.error("--sector-bytes only applies to --check-roundtrip")
         elif args.compare_tables:
             data = extracts(args.compare_tables, 13*BLOCK)
-            marker, first, end = check_projection(*data, args.data_gib)
+            marker, first, end = check_projection(*data, args.data_gib, mirrored=args.mirrored)
             print(f"Offline GPT delta OK, marker {marker}, Data [{first},{end}).")
             print("Filesystem shrink, APFS migration and rollback remain unverified.")
         else:

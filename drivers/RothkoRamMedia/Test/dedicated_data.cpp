@@ -34,6 +34,21 @@ int main() {
     row(94,"unixnu_data",V::start,123907840);
     assert(V::layout(h,e,V::capacity));
     assert(!V::layout(h,e,V::capacity-1));
+    uint8_t tail[8*4096]{};
+    assert(!V::mirror(h,e,tail));
+    std::memcpy(tail+3*4096,e,sizeof(e));
+    auto *alt = tail+7*4096;
+    std::memcpy(alt,h,sizeof(h));
+    put(alt+24,V::capacity-1);
+    put(alt+32,1);
+    put(alt+72,V::capacity-5);
+    assert(V::mirror(h,e,tail));
+    for (auto off : {0, 3*4096, 7*4096-1, 7*4096, 7*4096+24,
+                     7*4096+32, 7*4096+72, 7*4096+88, 8*4096-1}) {
+        tail[off] ^= 1;
+        assert(!V::mirror(h,e,tail));
+        tail[off] ^= 1;
+    }
     for (auto off : {90*128+40, 93*128, 93*128+32, 93*128+48, 93*128+56, 94*128}) {
         e[off] ^= 1;
         assert(!V::layout(h,e,V::capacity));

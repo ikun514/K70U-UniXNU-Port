@@ -558,7 +558,7 @@ def check_dedicated(original):
     tail = root(f"dd if=/dev/block/sdc bs=4096 skip={TOTAL-8} count=8 2>/dev/null")
     if len(head) != 5*SIZE or len(tail) != 8*SIZE:
         raise ValueError("short GPT read")
-    start, first, end = check_projection(original, head + tail, 256)
+    start, first, end = check_projection(original, head + tail, 256, mirrored=True)
     if ((start, first, end) != (56798464, 56798976, 123907840) or
             root("readlink -f /dev/block/by-name/unixnu_data").strip() != b"/dev/block/sdc94" or
             int(root("cat /sys/class/block/sdc94/start")) != start * 8 or

@@ -76,6 +76,22 @@ class CheckpointTests(unittest.TestCase):
             struct.pack_into("<16s16sQQQ72s", head, 4096+93*128, b"type", b"new",
                              56798464, 123907839, 0, "unixnu_data".encode("utf-16-le"))
             checksum(head)
+            with self.assertRaises(ValueError):
+                vs.select_layout(262144, original)  # missing mirror
+            import zlib
+            spare = head[:4096]
+            struct.pack_into("<I", spare, 16, 0)
+            struct.pack_into("<QQ", spare, 24, db.TOTAL-1, 1)
+            struct.pack_into("<Q", spare, 72, db.TOTAL-5)
+            struct.pack_into("<I", spare, 16, zlib.crc32(spare[:92]))
+            tail = bytes(3*4096) + head[4096:] + spare
+            tail_cmd = f"dd if=/dev/block/sdc bs=4096 skip={db.TOTAL-8} count=8 2>/dev/null"
+            replies[tail_cmd] = tail
+            for offset in (0, 3*4096, 7*4096-1, 7*4096+16, 7*4096+24, 7*4096+72, len(tail)-1):
+                bad = bytearray(tail)
+                bad[offset] ^= 1
+                with patch.dict(replies, {tail_cmd: bad}), self.assertRaises(ValueError):
+                    vs.select_layout(262144, original)
             for key in replies:
                 with self.subTest(key=key), patch.dict(replies, {key: b"0"}), self.assertRaises(ValueError):
                     vs.select_layout(262144, original)

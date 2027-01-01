@@ -83,6 +83,17 @@ struct DedicatedData : VarExtent<56798464, kApprovedUnixnuFirst, 0, 512, 256U * 
                !__builtin_memcmp(entries+92*128,entries+93*128,16) &&
                !word(entries+93*128+48);
     }
+    // The three blocks between flashinfo and the 16 KiB replica stay empty.
+    // The caller verifies both header CRCs before accepting this mirror.
+    static bool mirror(const uint8_t *header, const uint8_t *entries, const uint8_t *tail) {
+        const auto *alt = tail + 7*4096;
+        return zero(tail, 3*4096) &&
+               !__builtin_memcmp(entries, tail+3*4096, 4*4096) &&
+               word(alt+24) == capacity-1 && word(alt+32) == 1 && word(alt+72) == capacity-5 &&
+               !__builtin_memcmp(header, alt, 16) && !__builtin_memcmp(header+20, alt+20, 4) &&
+               !__builtin_memcmp(header+40, alt+40, 32) &&
+               !__builtin_memcmp(header+80, alt+80, 4096-80);
+    }
     // The dedicated marker is immutable. There is no autoformat path.
     static bool cdb(uint8_t *c, bool write, bool meta, uint64_t block, unsigned n) {
         return !(write && meta) && VarExtent::cdb(c,write,meta,block,n);

@@ -700,13 +700,19 @@ struct Engine {
         if (!found) { ROTHKO_MARK("UNXMIS"); return false; }
 #if defined(ROTHKO_DEDICATED_DATA)
         if (!VarStore::layout(gpt, ents, capBlocks)) { ROTHKO_MARK("VDGPT!"); return false; }
+        static uint8_t tail[8*4096];
         discovery = {capBlocks-8, 8};
-        for (unsigned i = 0; i < 8; ++i) {
-            if (!readRawLocked(capBlocks-8+i, 1, gpt) || !VarStore::blank(gpt, sizeof(gpt))) {
-                ROTHKO_MARK("VDEND!"); return false;
-            }
-        }
+        bool readTail = readRawLocked(capBlocks-8, 8, tail);
         discovery = {};
+        if (!readTail) { ROTHKO_MARK("VDEND!"); return false; }
+        auto *alt = tail + 7*4096;
+        const auto alternateCRC = le32(alt+16);
+        putLe32(alt+16, 0);
+        bool crcOK = crc32(alt, 92) == alternateCRC;
+        putLe32(alt+16, alternateCRC);
+        if (!crcOK || !VarStore::mirror(gpt, ents, tail)) {
+            ROTHKO_MARK("VDMIR!"); return false;
+        }
 #endif
         ROTHKO_MARK("GPTOK!");
 #if defined(ROTHKO_FAST_RESET)
