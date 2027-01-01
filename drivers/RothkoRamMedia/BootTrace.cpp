@@ -324,6 +324,26 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned images[15];
         if (!a || a > 15 || next(images[a - 1]) > 8) return 0;
         ticket = static_cast<unsigned>(rothkoTraceUsec());
+    } else if (same(kind, "APPSTEP")) {
+#if defined(ROTHKO_FAST_RESET) && defined(ROTHKO_VARSTORE) && ROTHKO_VAR_BYTES == 4294967296ULL
+        // Before the first dyld header. Only advance on completed file
+        // syncs, bounded by the sealed manifest and a separate deadline.
+        static Word files, copied, began, last;
+        if (!a || a > 6016 || a % 64 || a <= files || !b || b > 1243458174ULL ||
+            b < copied || c || finalHeader || !timedPilot()) return 0;
+        files = a;
+        copied = b;
+        const Word now = rothkoTraceUsec();
+        if (!began) began = now;
+        if (now - began <= 180000000ULL && (!last || now - last >= 10000000ULL)) {
+            cacheWdt[2] = 0x1971;
+            __asm__ volatile("dsb sy" ::: "memory");
+            last = now;
+        }
+        if (a != 64 && a % 512 && a != 6016) return 0;
+#else
+        return 0;
+#endif
     } else if (same(kind, "APPMIG")) {
         static unsigned appMigration;
         if (next(appMigration) > 1) return 0;

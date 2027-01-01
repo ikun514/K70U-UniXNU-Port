@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "0065 reuses the upstream walker for all 52 directories ending in .app on 24B156, distinct from the 50 missing cache entries. Require 14692 directories, 6016 regular files and 1243458174 bytes before exclusive publication. 76 entry tests and bounded sync progress watchdog replay passed. No cache rebuild. Pending first boot.",
   "Added opt-in 4096 MiB persistent seed and read-only selector. Both CDB profiles passed exhaustive host start and length bounds tests. 14 APFS verifier tests passed. The new marker at 16383 MiB and Data at 16384..20480 overlap legacy Data. No in-place conversion. Pending device provisioning.",
   "F46dt. The --require-io option checks for the successful type-zero Mali service open before the first submit when interpreting MSURFIO. 66 host tests passed. Mali IOOPEN succeeded. IOSurfaceRoot type 0 returned kIOReturnNotPermitted (0xe00002e2) in the mobile SSH diagnostic. No IOSurface method was recorded.",
   "0064 keeps six IOKit result sites for the named Mali probe in the 24B156 DEVELOPMENT boot trace plus USB owner low-log profile. The live Mali build and graphics window gate MSURFIO. F46ds was built without this patch and --lab-low-log suppresses the earlier hooks. Host replay passed. Applied IOUserClient.cpp on the pinned XNU base and checked cache, low, release, no SSH and no trace preprocessor branches. F46dt captured a successful Mali open followed by a denied IOSurfaceRoot open.",
@@ -227,6 +228,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "0065 reuses the upstream walker for all 52 directories ending in .app on 24B156, distinct from the 50 missing cache entries. Require 14692 directories, 6016 regular files and 1243458174 bytes before exclusive publication. 76 entry tests and bounded sync progress watchdog replay passed. No cache rebuild. Pending first boot.",
   "Added opt-in 4096 MiB persistent seed and read-only selector. Both CDB profiles passed exhaustive host start and length bounds tests. 14 APFS verifier tests passed. The new marker at 16383 MiB and Data at 16384..20480 overlap legacy Data. No in-place conversion. Pending device provisioning.",
   "Read validated checkpoint space manager with --space. F46dw has only 583.92 MiB free for 1185.85 MiB staged apps. 13 host checks passed. Test a larger Data before any further LS experiments.",
   "The F46dw synthetic DeviceGray control distinguishes a monochrome source from an alpha mask and requires an 89x89 converted result. Independent exit 4 remains a failure in normal verification. 75 entry tests passed.",
@@ -847,6 +849,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "0065 reuses the upstream walker for all 52 directories ending in .app on 24B156, distinct from the 50 missing cache entries. Require 14692 directories, 6016 regular files and 1243458174 bytes before exclusive publication. 76 entry tests and bounded sync progress watchdog replay passed. No cache rebuild. Pending first boot.",
   "Added opt-in 4096 MiB persistent seed and read-only selector. Both CDB profiles passed exhaustive host start and length bounds tests. 14 APFS verifier tests passed. The new marker at 16383 MiB and Data at 16384..20480 overlap legacy Data. No in-place conversion. Pending device provisioning.",
   "Read validated checkpoint space manager with --space. F46dw has only 583.92 MiB free for 1185.85 MiB staged apps. 13 host checks passed. Test a larger Data before any further LS experiments.",
   "Restored the F46dt CPU display and panel test sources after the F46du ABBA test won only 6 of 11 groups with 22 us between medians. Historical F46du sources are at 6efb8a5 and its decoder remains available. Current phone boot_b still holds F46du.",
@@ -2093,6 +2096,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "0065 reuses the upstream walker for all 52 directories ending in .app on 24B156, distinct from the 50 missing cache entries. Require 14692 directories, 6016 regular files and 1243458174 bytes before exclusive publication. 76 entry tests and bounded sync progress watchdog replay passed. No cache rebuild. Pending first boot.",
   "Added opt-in 4096 MiB persistent seed and read-only selector. Both CDB profiles passed exhaustive host start and length bounds tests. 14 APFS verifier tests passed. The new marker at 16383 MiB and Data at 16384..20480 overlap legacy Data. No in-place conversion. Pending device provisioning.",
   "Read validated checkpoint space manager with --space. F46dw has only 583.92 MiB free for 1185.85 MiB staged apps. 13 host checks passed. Test a larger Data before any further LS experiments.",
   "The F46dw synthetic DeviceGray control distinguishes a monochrome source from an alpha mask and requires an 89x89 converted result. Independent exit 4 remains a failure in normal verification. 75 entry tests passed.",
@@ -2500,6 +2504,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "0065 reuses the upstream walker for all 52 directories ending in .app on 24B156, distinct from the 50 missing cache entries. Require 14692 directories, 6016 regular files and 1243458174 bytes before exclusive publication. 76 entry tests and bounded sync progress watchdog replay passed. No cache rebuild. Pending first boot.",
   "Added opt-in 4096 MiB persistent seed and read-only selector. Both CDB profiles passed exhaustive host start and length bounds tests. 14 APFS verifier tests passed. The new marker at 16383 MiB and Data at 16384..20480 overlap legacy Data. No in-place conversion. Pending device provisioning.",
   "Read validated checkpoint space manager with --space. F46dw has only 583.92 MiB free for 1185.85 MiB staged apps. 13 host checks passed. Test a larger Data before any further LS experiments.",
   "The F46dw synthetic DeviceGray control distinguishes a monochrome source from an alpha mask and requires an 89x89 converted result. Independent exit 4 remains a failure in normal verification. 75 entry tests passed.",

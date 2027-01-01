@@ -187,7 +187,8 @@ SYSTEM_APPS = {
 
 def system_apps(volume):
     """Locate only selected Apple bundles. Never report unrelated names or UUIDs."""
-    marker = volume.lookup("/db/.rothko-24B156-apps-v1")
+    marker = volume.lookup("/db/.rothko-24B156-apps-full" if BLOCKS == 4096 * 256
+                           else "/db/.rothko-24B156-apps-v1")
     if not marker or marker[1] != 8 or volume.lookup("/.rothko-24B156-apps.tmp"):
         raise ValueError("no completion marker or partial app copy remains")
     found = {}

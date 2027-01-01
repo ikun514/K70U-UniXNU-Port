@@ -8,9 +8,9 @@ FIRST = [("APPSEED", 2, 0, 17818063), ("APPFILES", 595, 126, 0)]
 REUSED = [("APPSEED", 3, 0, 0), ("APPFILES", 0, 0, 0)]
 
 
-def capture(events, mode=2, flags=24, before=()):
+def capture(events, mode=2, flags=24, before=(), mib=2048):
     raw = f"K70U-F44:UFSIN!\nK70U-F44:VST{mode:08x}\n".encode()
-    rows = [("RAMDIR2", 197, 14580, 2048), *before, ("VARMNT", 0, flags, 0), *events, ("RAMVAR", 8, 0, 197)]
+    rows = [("RAMDIR2", 197, 14580, mib), *before, ("VARMNT", 0, flags, 0), *events, ("RAMVAR", 8, 0, 197)]
     for tag, a, b, c in rows:
         raw += f"[S]{tag}: 0x0 {a:#x} {b:#x} {c:#x}\n".encode()
     return raw + f"F44:R5:{zlib.crc32(raw):08x}\n".encode()
@@ -133,6 +133,19 @@ class Staging(unittest.TestCase):
         report = check(capture(events), services=True)
         self.assertNotIn("CHILD", report)
         self.assertNotIn("APPSTACK", report)
+
+    def test_full_staging(self):
+        events = [("APPSEED", 2, 0, 1243458174), ("APPFILES", 14692, 6016, 0)]
+        raw = capture(events, mode=1, mib=4096)
+        self.assertIn("52 bundles", check(raw, full=True))
+        self.assertIn("marker", check(capture(REUSED, mib=4096), full=True))
+        for bad in [capture(events), capture(REUSED, mode=1, mib=4096), capture(FIRST, mib=4096),
+                    capture([events[0], ("APPFILES", 14692, 6015, 0)], mib=4096)]:
+            with self.assertRaises(ValueError):
+                check(bad, full=True)
+        for flags in ({}, {"full": True, "migration": True}, {"full": True, "view": True}):
+            with self.assertRaises(ValueError):
+                check(raw, **flags)
 
     def test_complete(self):
         self.assertIn("published", check(capture(FIRST)))

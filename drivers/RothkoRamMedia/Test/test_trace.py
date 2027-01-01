@@ -985,6 +985,36 @@ int main() {
         source.write_text("#define ROTHKO_FAST_RESET 1\n#define ROTHKO_GRAPHICS_SECONDS 20\n" + HOST + log + RESET)
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         assert subprocess.check_output([exe]).replace(b"\r\n", b"\n") == pilot
+        trace = media / "BootTrace.cpp"
+        trace.write_text(trace.read_text().replace('__asm__ volatile("dsb sy" ::: "memory");', '(void)0;'))
+        source.write_text("#define ROTHKO_FAST_RESET 1\n#define ROTHKO_VARSTORE 1\n"
+                          "#define ROTHKO_VAR_BYTES 4294967296ULL\n" + HOST + log + r"""
+int main() {
+    regs[0] = 125; regs[1] = 51200; cacheWdt = regs;
+    rothkoMapLabLog();
+    armedTries = 4;
+    rothkoTrace35("APPSTEP", 64, 1, 0);
+    assert(!regs[2]);
+    armedTries = 5;
+    rothkoTrace35("APPSTEP", 64, 1, 0);
+    assert(regs[2] == 0x1971);
+    regs[2] = 0;
+    rothkoTrace35("APPSTEP", 128, 2, 0);
+    now += 10000000000ULL;
+    rothkoTrace35("APPSTEP", 128, 2, 0);
+    rothkoTrace35("APPSTEP", 192, 3, 1);
+    rothkoTrace35("APPSTEP", 192, 1, 0);
+    assert(!regs[2]);
+    rothkoTrace35("APPSTEP", 192, 3, 0);
+    assert(regs[2] == 0x1971);
+    regs[2] = 0;
+    now += 180000000000ULL;
+    rothkoTrace35("APPSTEP", 6016, 1243458174, 0);
+    assert(!regs[2]);
+}
+""")
+        subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
+        subprocess.run([exe], check=True)
         for seconds in (55, 80, 110, 210, 300, 301, 420):
             cpu = "#define ROTHKO_CPU_COMPOSITOR 1\n" if seconds >= 80 else ""
             if seconds == 210:

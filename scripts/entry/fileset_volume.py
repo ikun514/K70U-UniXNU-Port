@@ -253,6 +253,8 @@ def pack(images, shim, fd, disk, *, tag="F01", span=False, window_mib=SPAN_MIB):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--lab-ssh", type=Path, help="same owner addon used for the USB SSH kernel")
+    cli.add_argument("--lab-full-apps", action="store_true",
+                     help="stage the complete sealed 24B156 tree on 4 GiB persistent Data")
     cli.add_argument("--lab-staged-apps", action="store_true",
                      help="stage the five selected 24B156 system apps on persistent lab Data")
     cli.add_argument("--lab-ls-rebuild", action="store_true",
@@ -479,12 +481,18 @@ def main():
         require(args.lab_app_view and b"rothko-ls\0" in kernel and b"APPLS\0" in kernel,
                 "cache rebuild requires the read-only OS app view and matching kernel")
         smp += " rothko-ls=2" if args.lab_ls_v2 else " rothko-ls=1"
-    if args.lab_staged_apps:
+    if args.lab_full_apps:
+        require(not (args.lab_app_view or args.lab_staged_apps or args.lab_app_migration) and
+                b"K70U-VAR-2/16384/4096/24B156\0" in kernel and b"APPSTEP\0" in kernel,
+                "full staging needs a dedicated 4 GiB kernel without app view or migration override")
+    if args.lab_staged_apps or args.lab_full_apps:
         require(tag == "F44" and cores == 8 and args.ram_var and args.lab_ssh and
                 args.lab_dram_12g and args.window_mib == 7744, "staging requires the 7744 MiB owner lab profile")
         require(all(s in kernel for s in (b"rothko-apps\0", b"APPSEED\0", b"APPFILES\0")),
                 "missing the 24B156 staged-app copier or probes")
-        smp += " rothko-apps=1"
+        if args.lab_staged_apps:
+            require(b"K70U-VAR-1/17409/2048/24B156\0" in kernel, "five apps require legacy Data")
+        smp += " rothko-apps=2" if args.lab_full_apps else " rothko-apps=1"
     if args.lab_app_migration:
         require(args.lab_staged_apps and b"rothko-migrate\0" in kernel and b"APPMIG\0" in kernel,
                 "migration needs --lab-staged-apps and the matching kernel")

@@ -1,0 +1,106 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -8777,6 +8777,8 @@
+ #if DEVELOPMENT && defined(ROTHKO_24B156) && defined(ROTHKO_SSH_ADDON) && \
+     (!defined(XNU_OWNER_DATA_MOUNT) || !XNU_OWNER_DATA_MOUNT)
+ #define ROTHKO_APP_SEED 1
++static bool rothko_full_seed;
++#define ROTHKO_SEED_BYTES (rothko_full_seed ? 1243458174ULL : 17818063ULL)
+ #include <sys/stdio.h>
+ #endif
+ 
+@@ -8861,7 +8863,7 @@
+ 		    vfs_context_proc(ctx));
+ 		int length = (int)chunk - resid;
+ #if defined(ROTHKO_APP_SEED)
+-		if (!error && (length < 0 || native_staged_apps_bytes + (uint64_t)length > 17818063ULL)) {
++		if (!error && (length < 0 || native_staged_apps_bytes + (uint64_t)length > ROTHKO_SEED_BYTES)) {
+ 			error = EFBIG;
+ 		}
+ #endif
+@@ -8976,6 +8978,12 @@
+ 					child_error = native_staged_apps_file(child, path, mode, buffer, chunk, ctx);
+ 					if (!child_error) {
+ 						native_staged_apps_files++;
++#if defined(ROTHKO_APP_SEED)
++						if (rothko_full_seed && !(native_staged_apps_files % 64)) {
++							extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++							rothkoTrace35("APPSTEP", native_staged_apps_files, native_staged_apps_bytes, native_staged_apps_failed);
++						}
++#endif
+ 						native_staged_apps_mib = (int)(native_staged_apps_bytes >> 20);
+ 					}
+ 				} else {
+@@ -9041,19 +9049,21 @@
+ }
+ #if defined(ROTHKO_APP_SEED)
+ /*
+- * 24B156, 2 GiB persistent Data. Use the upstream iterative copier only for
+- * these five sealed bundles. Publish a fresh directory atomically. A leftover
++ * 24B156. Use the upstream iterative copier for the complete 4 GiB profile
++ * or five bundles on legacy Data. Publish atomically. A leftover
+  * partial tree or an existing install is never opened for modification.
+  */
+ static int
+-rothko_stage_apps(proc_t p, user_addr_t scratch, mount_t mp, unsigned *stage)
++rothko_stage_apps(proc_t p, user_addr_t scratch, mount_t mp, unsigned *stage, bool full)
+ {
+ 	static const char *const apps[] = {
+ 		"Calculator.app", "Contacts.app", "Files.app", "MobileCal.app", "MobileTimer.app"
+ 	};
+ 	static const char pending[] = "/private/var/.rothko-24B156-apps.tmp";
+ 	static const char target[] = "/private/var/staged_system_apps";
+-	static const char marker[] = "/private/var/db/.rothko-24B156-apps-v1";
++	const char *marker = full ? "/private/var/db/.rothko-24B156-apps-full" :
++	    "/private/var/db/.rothko-24B156-apps-v1";
++	rothko_full_seed = full;
+ 	vfs_context_t ctx = vfs_context_current();
+ 	vnode_t vp = NULLVP;
+ 	*stage = 1;
+@@ -9077,7 +9087,7 @@
+ 	VFSATTR_WANTED(&room, f_bsize);
+ 	error = vfs_getattr(mp, &room, ctx);
+ 	if (error) return error;
+-	if (!VFSATTR_ALL_SUPPORTED(&room) || room.f_bsize != 4096 || room.f_bavail < 32768) return ENOSPC;
++	if (!VFSATTR_ALL_SUPPORTED(&room) || room.f_bsize != 4096 || room.f_bavail < (full ? 393216 : 32768)) return ENOSPC;
+ 	vnode_t covered = mp->mnt_vnodecovered, source = NULLVP;
+ 	if (!covered) return ENOENT;
+ 	error = vnode_getwithref(covered);
+@@ -9095,7 +9105,12 @@
+ 	uint8_t *buffer = kalloc_data(chunk, Z_WAITOK);
+ 	char *path = kalloc_data(MAXPATHLEN, Z_WAITOK);
+ 	error = buffer && path ? native_staged_apps_mkdir(p, scratch, pending) : ENOMEM;
+-	for (unsigned i = 0; !error && i < sizeof(apps) / sizeof(apps[0]); ++i) {
++	if (!error && full) {
++		strlcpy(path, pending, MAXPATHLEN);
++		native_staged_apps_walk(p, scratch, source, path, MAXPATHLEN, buffer, chunk, ctx);
++		if (native_staged_apps_failed) error = native_staged_apps_error ?: EIO;
++	}
++	for (unsigned i = 0; !full && !error && i < sizeof(apps) / sizeof(apps[0]); ++i) {
+ 		*stage = 10 + i;
+ 		error = vnode_lookupat(apps[i], flags, &vp, ctx, source);
+ 		if (error) break;
+@@ -9117,8 +9132,8 @@
+ 	vnode_put(source);
+ 	if (error) return error;
+ 	*stage = 5;
+-	if (native_staged_apps_dirs != 595 || native_staged_apps_files != 126 ||
+-	    native_staged_apps_bytes != 17818063ULL) return EIO;
++	if (native_staged_apps_dirs != (full ? 14692 : 595) || native_staged_apps_files != (full ? 6016 : 126) ||
++	    native_staged_apps_bytes != ROTHKO_SEED_BYTES) return EIO;
+ 	struct renameatx_np_args request = {.fromfd = AT_FDCWD, .tofd = AT_FDCWD,
+ 	    .from = scratch + 0xa00, .to = scratch + 0xb00, .flags = RENAME_EXCL};
+ 	int32_t result = 0;
+@@ -10000,7 +10016,9 @@
+ 	int selected = 0;
+-	if (!err && !app_view && PE_parse_boot_argn("rothko-apps", &selected, sizeof(selected)) && selected == 1) {
++	if (!err && !app_view && PE_parse_boot_argn("rothko-apps", &selected, sizeof(selected)) &&
++	    (selected == 1 || selected == 2)) {
+ 		unsigned step = 0;
+-		int status = rothko_stage_apps(p, scratch, mp, &step);
++		int status = rothkoVarSeed(NULL, 0) == ((uint64_t)selected << 31) ?
++		    rothko_stage_apps(p, scratch, mp, &step, selected == 2) : EINVAL;
+ 		rothkoTrace35("APPSEED", step, (unsigned)status, native_staged_apps_bytes);
+ 		rothkoTrace35("APPFILES", native_staged_apps_dirs, native_staged_apps_files, native_staged_apps_failed);
+ 		int migrate = 0;

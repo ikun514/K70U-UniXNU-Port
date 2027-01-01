@@ -236,6 +236,7 @@ FIELDS = {
     "KFRAME": "cpu index pc",
     "KSTATE": "pc lr esr", "VMSTART": "user_bits kernel_bits tg0",
     "VARVOL": "attempt observed matches", "VARMNT": "error flags reserved",
+    "APPSTEP": "files bytes failed",
     "APPSEED": "stage error bytes", "APPFILES": "dirs files failed",
     "APPVIEW": "stage error reserved", "APPLIVE": "mask error reserved",
     "APPLS": "phase error reserved",

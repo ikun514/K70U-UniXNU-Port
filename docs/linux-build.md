@@ -1260,3 +1260,16 @@ python drivers/RothkoRamMedia/Test/test_dual_boot_budget.py
 0058 在 24B156 的 DEVELOPMENT 跟踪构建中增加 LSRENAME。用 `python scripts/entry/check_staged_apps.py PMSG --view --services` 对照 APPLOOK 和 APPEXEC。每类最多 16 条，时间单位为微秒。只读取已成功解析的目标末级名称，匹配普通或带 SystemDataOnly 前缀的缓存格式。不会额外查询路径，日志不含原名、目录名和缓存内容。相同文件名可能来自其他目录，需要对照进程及绝对路径查找。
 
 attempts 表示最后一轮重试中调用 vn_rename 的次数。零次且返回零可能是无操作成功。error 是 renameat_internal 的最终返回值。未到达目标解析、事件缺失或超出配额时不能推断操作结果。改名成功也无法证明缓存包含相应应用或桌面注册完成。
+
+## 4 GiB Data 与 24B156 全量应用
+
+此配置只适用于已核实的 K70U 实验机 sdc93。相对 unixnu 起点，标记位于 16383 MiB，APFS 使用 [16384, 20480) MiB。**两种布局重叠，不能共存**。它不会调整 GPT，也无法原地扩容。若新标记为空，驱动必须先确认整个新范围为零，再写入并回读稀疏种子页，最后提交标记。旧 Data 存在时应拒绝初始化。
+
+在 F46dw 内核构建参数中将容量改为 `--lab-varstore --ram-var-mib 4096`。打包时去掉 `--lab-app-view`，改用 `--lab-full-apps`。不要同时指定 `--lab-staged-apps`、迁移覆盖或 LS 重建开关。此模式在首次 Data 挂载后、launchd 启动前通过上游遍历器复制整个只读暂存目录。每个文件同步后才累计进度。首次有效 B 试启动期间依据文件进度最多续看门狗 180 秒。临时目录、目标目录或标记异常时不会自动清理或覆盖。
+
+24B156 原始树含 52 个 .app 目录，合计 14692 个目录、6016 个普通文件、零符号链接、1243458174 逻辑字节。要求至少 1536 MiB 空闲。完整发布标记为 /private/var/db/.rothko-24B156-apps-full。F46da 记录的 50 个差异项是另一项统计。以下检查分别验证发布与剩余空间，迁移和桌面可用性另测。
+
+~~~sh
+python scripts/entry/check_staged_apps.py PMSG --full
+python scripts/entry/check_varstore.py --data-mib 4096 --space
+~~~

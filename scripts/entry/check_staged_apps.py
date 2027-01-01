@@ -61,7 +61,9 @@ def installer_lookups(images):
                      ", ".join(sorted(required-best)))
 
 
-def check(raw, migration=False, services=False, view=False, rebuild=False, installer=False):
+def check(raw, migration=False, services=False, view=False, rebuild=False, installer=False, full=False):
+    if full and (migration or view or rebuild or installer):
+        raise ValueError("full staging requires native migration and no app view")
     if installer and not (services and view):
         raise ValueError("--installer requires --services --view")
     if len(boot_trace.START.findall(raw)) != 1:
@@ -70,8 +72,9 @@ def check(raw, migration=False, services=False, view=False, rebuild=False, insta
     if (len(rows) < 2 or not rows[0].startswith("RESET ") or not rows[0].endswith("crc=ok trailing=0")
             or not rows[1].startswith("F44 media ")):
         raise ValueError("expected a sealed F44 trace")
-    if [r for r in rows if r.startswith("VARSTORE VST=")] != ["VARSTORE VST=2"]:
-        raise ValueError("expected reopened persistent Data")
+    store = [r for r in rows if r.startswith("VARSTORE VST=")]
+    if store != ["VARSTORE VST=2"] and not (full and store == ["VARSTORE VST=1"]):
+        raise ValueError("unexpected persistent Data open")
     for row in rows:
         if row.startswith(("NOSPACE ", "VRERR ", "BIOERR ", "VMERR ", "VARSTORE VFL=")) or (
                 row.startswith("UFSERR ") and " volume=unknown block=0x1 stage=5 error=0x60102" not in row):
@@ -122,14 +125,20 @@ def check(raw, migration=False, services=False, view=False, rebuild=False, insta
         layout, bind, mount, live, ready = events
     else:
         layout, mount, seed, files, ready = events
-    if (layout != "RAMDIR2 dirs=197 layout_bytes=14580 capacity_mib=2048" or
+    capacity = 4096 if full else 2048
+    if (layout != f"RAMDIR2 dirs=197 layout_bytes=14580 capacity_mib={capacity}" or
             mount != "VARMNT error=0 flags=24 reserved=0" or ready != "RAMVAR stage=8 error=0 dirs=197"):
         raise ValueError("unexpected Data layout or mount")
     if view:
         if bind != "APPVIEW stage=5 error=0 reserved=0" or live != "APPLIVE mask=127 error=0 reserved=0":
             raise ValueError(f"incomplete read-only app view: {bind}, {live}")
         return "read-only app view, two lower and five upper executables verified" + action
-    if not migration and seed == "APPSEED stage=2 error=0 bytes=17818063" and files == "APPFILES dirs=595 files=126 failed=0":
+    if full:
+        if seed == "APPSEED stage=2 error=0 bytes=1243458174" and files == "APPFILES dirs=14692 files=6016 failed=0":
+            return "published full 24B156 tree (52 bundles, 1243458174 bytes)" + action
+        if store != ["VARSTORE VST=2"]:
+            raise ValueError("fresh Data must have complete staging evidence")
+    if not full and not migration and seed == "APPSEED stage=2 error=0 bytes=17818063" and files == "APPFILES dirs=595 files=126 failed=0":
         return "published five staged bundles (17818063 bytes)" + action
     if seed == "APPSEED stage=3 error=0 bytes=0" and files == "APPFILES dirs=0 files=0 failed=0":
         return "previous publication marker observed, no copy" + action
@@ -139,6 +148,7 @@ def check(raw, migration=False, services=False, view=False, rebuild=False, insta
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pmsg", type=Path)
+    parser.add_argument("--full", action="store_true", help="verify the complete 4 GiB profile")
     parser.add_argument("--migration", action="store_true", help="also require a one-shot migration decision")
     parser.add_argument("--services", action="store_true", help="show image activation, traps and observed exits with a SpringBoard control")
     parser.add_argument("--view", action="store_true", help="require the OS app view across Data mount")
@@ -146,7 +156,7 @@ if __name__ == "__main__":
     parser.add_argument("--installer", action="store_true", help="require five successful Info.plist lookups by one installd")
     args = parser.parse_args()
     try:
-        print(check(args.pmsg.read_bytes(), args.migration, args.services, args.view, args.rebuild, args.installer))
+        print(check(args.pmsg.read_bytes(), args.migration, args.services, args.view, args.rebuild, args.installer, args.full))
         print("Installation, registration, launch and interaction require separate evidence.")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
