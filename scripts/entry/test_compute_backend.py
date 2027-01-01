@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 import unittest
 
-from check_compute_backend import client, verify
+from check_compute_backend import client, surface_io, verify
 from test_mali_resident import events, sealed
 
 LOG = """BEGIN RothkoComputeBackend 24B156
@@ -43,6 +43,17 @@ class BackendTests(unittest.TestCase):
                 verify(raw, LOG.replace(old, new), "mmap")
         with self.assertRaises(ValueError):
             client(LOG, "iosurface")
+
+    def test_io_control(self):
+        ok = ("MSURFIO", 4, 3, 0)
+        fail = ("MSURFIO", 1, 3, (3 << 32) | 0xe00002c1)
+        submit = ("MENTRY", 1, 100, 101)
+        self.assertEqual(surface_io(sealed([ok, submit])), [])
+        self.assertEqual(surface_io(sealed([ok, submit, fail])), [(1, 3, 3, 0xe00002c1)])
+        for rows in ([fail], [submit, ok], [ok, ok], [("MSURFIO", 4, 3, 1)],
+                     [("MSURFIO", 4, 3, 1 << 32)], [ok, ("MSURFIO", 5, 3, 0)]):
+            with self.assertRaises(ValueError):
+                surface_io(sealed(rows))
 
     def test_surface(self):
         text = LOG.replace("keys=6 created=0\nSURFACE max_width=0 backing=mmap",

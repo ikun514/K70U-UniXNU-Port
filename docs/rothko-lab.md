@@ -2866,3 +2866,28 @@ USB SSH 第 14 次连接成功，mobile 运行 `rothko-mali-smoke --submit`，�
 第三次从进入内核到观察完成共 36068 µs，其中排队 1003 µs。用户态提交至等待返回 36140 µs，差额 72 µs。未计 CPU 填充、导入或结果回读，未接入应用 Metal 和桌面送显。
 
 验收命令为 `python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap`。期望使用 IOSurface 时必须指定 `--backing iosurface`，两种结果不可互换。单次 F44 启动，106130 字节，CRC 正确，无尾部数据。一次 GPUEB 周期，3 次完成，无故障，MALICLOSE 0/3/3，MSYNCMAP 2/1/2，复位、AS0 恢复和关电均通过。仍有 LBA 1 的 UFSERR 0x60102。仅刷 boot_b。ADB 在 396 秒重连，Android A 在 411 秒就绪，Enforcing，boot_b 64 MiB 全量回读一致。
+
+### F46dt 低日志模式下的 IOSurface 调用
+
+源码 7488a2f08690d60a4c512034c2af332f3340c6b4。沿用 F46ds 的 arm64e C++ 程序。新增 0064，未包含后续按别名同步及上游错误传递补丁。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| F46dt.offline.bin | e313c90c2611b702cec71ba9f821b2b25c10c0e0e90e488d786e406aaf542473 |
+| K70U-F46dt/boot.lab.bin | 49b90e281cad9edcfb520ee902ac4f8609429aa226c56de22a88181040112b73 |
+
+USB SSH 第 14 次连接成功。mobile 运行 rothko-mali-smoke --submit，返回 0。两次标记测试均通过。4 项与 6 项属性的 IOSurfaceCreate 均返回空，max_width=0。全屏 mmap 混合的 3308640 个像素和 130176 个填充字节均正确。
+
+三次执行段分别为 763、475、22620 µs。全屏混合从进入内核到观察完成 23413 µs，用户态提交等待 33527 µs。单次 F44 启动，103592 字节，CRC 正确，无尾部数据。MALICLOSE 0/3/3，MSYNCMAP 2/1/2。仅写 boot_b，ADB 在 396 秒重连，Android A 在 412 秒就绪，Enforcing，64 MiB 全量回读一致。
+
+```text
+MSURFIO provider=RothkoMaliCsfService operation=IOFIND argument=0 result=0x00000000
+MSURFIO provider=RothkoMaliCsfService operation=IOOPEN argument=0 result=0x00000000
+MSURFIO provider=IOSurfaceRoot operation=IOOPEN argument=0 result=0xe00002e2
+```
+
+验收命令为 `python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap --require-io`。该命令核对计算结果、同步和 Mali 打开的阳性对照。IOSurface 的返回值需要单独解释。
+
+原始记录中，Mali 查找与打开均成功。第二次提交后，IOSurfaceRoot 类型 0 打开返回 `0xe00002e2`。[锁定版本的 IOReturn.h](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/iokit/IOKit/IOReturn.h) 对应 `kIOReturnNotPermitted`。没有记录到 IOSurface 用户客户端方法调用。两次创建尝试只观察到一次打开失败。当前证据限于通过 USB SSH 启动的 mobile 进程，不能据此确定是哪项策略，也不能推断所有应用同样失败。下一轮应使用正常具备 IOSurface 访问条件的图形客户端或由已有显示路径管理的表面，保留原有权限检查。
+
+第三次执行段为 22.620 ms，用户态等待 33.527 ms，内核记录覆盖 23.413 ms，区间外仍有 10.114 ms。这一次计时未包含前两次标记之后到全屏提交前的约 7.1 秒，不能换算为桌面帧率。LBA 1 的 UFSERR 0x60102 仍在。

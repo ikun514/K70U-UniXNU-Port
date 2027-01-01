@@ -4,9 +4,9 @@
 
 ## 当前进度
 
-**[F46ds 真机验证](docs/rothko-lab.md#f46ds-首次在真机运行-arm64e-c-计算后端)**　[NativeMaliMetal v12 计算后端](kits/rothko/metal/README.md#offscreen-nativemalimetal-compute)的 arm64e C++ 客户端通过两次标记测试和一次全屏混合。G720 在一次上电期间完成全部 3 次提交。1220×2712 离屏混合的全部像素和行尾填充均正确，执行段 35.000 毫秒，用户态提交等待 36.140 毫秒。
+**[F46dt 真机结果](docs/rothko-lab.md#f46dt-低日志模式下的-iosurface-调用)**　[NativeMaliMetal v12 计算后端](kits/rothko/metal/README.md#offscreen-nativemalimetal-compute)的 arm64e C++ 客户端完成 3 次 G720 提交。1220×2712 的 mmap 离屏混合通过全部像素和行尾填充校验，执行段 22.620 毫秒，用户态提交等待 33.527 毫秒。
 
-**桌面仍由 CPU 合成。** 两种 IOSurfaceCreate 参数均返回空，本轮使用 mmap。尚未验证应用通过 Metal 送显。
+**桌面仍由 CPU 合成。** 通过 USB SSH 启动的 mobile 测试进程成功打开 Mali 服务，但打开 IOSurfaceRoot 时返回 `kIOReturnNotPermitted`（`0xe00002e2`）。该结果仅适用于本次测试进程。应用通过 Metal 送显仍待验证。
 
 ### 早期实验记录
 

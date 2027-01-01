@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 import re
 
+from boot_trace import EVENT
 from check_mali_resident import check_session, latency, read_client_log, require
 
 
@@ -41,6 +42,28 @@ def client(text, backing):
     return int(match[1])
 
 
+def surface_io(raw):
+    """Require the probe's known successful open before interpreting I/O."""
+    control = False
+    rows = []
+    for tag, fields in EVENT.findall(raw):
+        if tag == b"MENTRY" and not control:
+            raise ValueError("no Mali IOOPEN before the first submission")
+        if tag != b"MSURFIO":
+            continue
+        provider, op, packed = (int(v, 16) for v in fields.split()[1:])
+        arg, result = packed >> 32, packed & 0xffffffff
+        require(1 <= provider <= 4 and 1 <= op <= 4, "unknown surface event")
+        if provider == 4:
+            if op == 3:
+                require(not control and not arg and not result, "bad Mali IOOPEN control")
+                control = True
+            continue
+        rows.append((provider, op, arg, result))
+    require(control, "missing Mali IOOPEN control")
+    return rows
+
+
 def verify(raw, text, backing):
     wait = client(text, backing)
     times = check_session(raw, (0, 0, 1), (2, 1, 2))
@@ -54,9 +77,17 @@ if __name__ == "__main__":
     parser.add_argument("pmsg", type=Path)
     parser.add_argument("log", type=Path)
     parser.add_argument("--backing", choices=("mmap", "iosurface"), required=True)
+    parser.add_argument("--require-io", action="store_true",
+                        help="require the 0064 Mali service open control before submission")
     args = parser.parse_args()
     try:
-        hw, stages, wait = verify(args.pmsg.read_bytes(), read_client_log(args.log), args.backing)
+        raw = args.pmsg.read_bytes()
+        hw, stages, wait = verify(raw, read_client_log(args.log), args.backing)
+        if args.require_io:
+            rows = surface_io(raw)
+            print(f"Mali IOOPEN ok, IOSurface records={len(rows)}")
+            for provider, op, arg, result in rows:
+                print(f"provider={provider} op={op} arg={arg} result={result:#010x}")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     print(f"PASS backend=RothkoComputeBackend backing={args.backing} hardware_us={hw} "
