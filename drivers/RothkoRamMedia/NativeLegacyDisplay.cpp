@@ -48,7 +48,7 @@ void native_aks_call(uint32_t selector, int32_t rc) { rothkoTrace35("AKSSTATE", 
 void rothkoTileRetired(unsigned);
 #endif
 bool rothkoPanelReady();
-bool rothkoPresent(const void *, uint64_t, uint64_t, unsigned &, RothkoPanel::LayerHistory *);
+bool rothkoPresent(const void *, uint64_t, uint64_t, unsigned &, RothkoPanel::LayerHistory *, uint32_t = 0x42475241);
 using namespace RothkoPanel;
 
 static void stage(unsigned step, unsigned status = 0, unsigned detail = 0)
@@ -58,14 +58,17 @@ static void stage(unsigned step, unsigned status = 0, unsigned detail = 0)
 
 static IOMemoryDescriptor *backing(OSObject *surface)
 {
+    const uint32_t fmt = surface && surface->metaCast("IOSurface") ? native_legacy_surface_format(surface) : 0;
     if (!surface || !surface->metaCast("IOSurface") ||
         native_legacy_surface_width(surface) < width || native_legacy_surface_height(surface) < height ||
-        !RothkoSwap::format(native_legacy_surface_format(surface), native_legacy_surface_planes(surface)))
+        !RothkoSwap::format(fmt, native_legacy_surface_planes(surface)))
         return nullptr;
     auto *memory = native_legacy_surface_descriptor(surface);
+    const uint64_t stride = native_legacy_surface_stride(surface);
+    const uint64_t minStride = static_cast<uint64_t>(width) * (fmt == 0x52476841 ? 8ULL : 4ULL);
     if (!memory || !memory->metaCast("IOMemoryDescriptor") ||
-        !native_legacy_surface_bounds(width, height, native_legacy_surface_stride(surface),
-                                      memory->getLength(), memory->getLength())) return nullptr;
+        stride < minStride || stride > UINT64_MAX / height ||
+        memory->getLength() < stride * height) return nullptr;
     return memory;
 }
 
@@ -415,7 +418,8 @@ public:
             if (history.words && powered) delta = &history;
 #endif
             bool sent = map && rothkoPresent(reinterpret_cast<const void *>(map->getVirtualAddress()),
-                                              map->getLength(), native_legacy_surface_stride(surface), tile, delta);
+                                              map->getLength(), native_legacy_surface_stride(surface), tile, delta,
+                                              native_legacy_surface_format(surface));
 #if defined(ROTHKO_LAB_DAMAGE)
             // Keep only completed, powered frames. A new swap still asks
             // the validated surface descriptor for its own read-only map.

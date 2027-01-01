@@ -529,7 +529,7 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                     flags.write(f"#define ROTHKO_GRAPHICS_SECONDS {graphics_seconds}\n")
                 if boot_frame:
                     flags.write("#define ROTHKO_BOOT_FRAME 1\n")
-                    for name in ("BootFrame.cpp", "RothkoPanel.h"):
+                    for name in ("BootFrame.cpp", "RothkoPanel.h", "RothkoFp16Srgb.h"):
                         shutil.copyfile(ROOT / "drivers/RothkoRamMedia" / name, builder.parent / name)
         if focal_probe:
             shutil.copyfile(ROOT / "kits/rothko/FocalTechSPI.h", builder.parent / "FocalTechSPI.h")

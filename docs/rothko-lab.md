@@ -3911,3 +3911,61 @@ scanout_write_begin 和 end 仍返回 false，上游未取得写入同步时仍�
 - 同轮 `rothko-mali-smoke --metal-triangle` 复验 `TRIANGLE PASS path=IOAcceleratorES rc=0`；`--submit` 通过 `PASS linear backing=mmap bpr=4928 pixels=3308640 bad=0 padding=130176 corrupt=0 sync=1 wait_us=36121`，且显式打印 `SURFACE keys=4 created=0`、`SURFACE keys=6 created=0`、`SURFACE max_width=0 backing=mmap`，定位 `rc=13` 源于无额外权限的 `mobile` SSH 进程无法打开 `IOSurfaceRoot`（沿袭 `F46dt` `0xe00002e2`）。
 - 桌面存活健康（`frame=276`、控制中心模糊层正常、`reports=60`、`kstate=0 appfault=0 apptrap=0 vmerr=0`、`ufserr=0 vrerr=0 bioerr=0 nospace=0`、`tur ready=1 ua1=29/02`）。三台云机均已确认 `TERMINATED`。
 - 下一步：为 `metal_surface` 签入 `platform-application` 与 `com.apple.private.security.no-container` 权限（不修改内核 `IOSurfaceRoot` 权限检查）复验 `MTLSURFACE rc=0`；随后设计 `scanout_write_begin`/`end` 同步并推进 Stage 2 `backboardd` 接入。
+
+### F46eq `metal_surface` 权限验证
+
+为 `metal_surface` 签入 `platform-application` 与 `com.apple.private.security.no-container`（XML slot 5 + DER slot 7，`CDHash20` `6dd101858afdc3d3e2fa66da5d52fc01f5d6cf10`），并更新 `kits/rothko/ssh/package.py` 支持 `METAL_PROBE_ENT_SHA256`。
+
+| 制品 | 字节 | SHA-256 |
+| --- | --- | --- |
+| F46eq.offline.bin | 50823168 | `60fd12317e2d119c2867ccacddffd0671bc05b4e2371275be39d86b54b1740c2` |
+| K70U-F46eq/boot.lab.bin | 67108864 | `6a74ed9f2bbbf0813540f54558c6f252a560eefe3e0643431cf1fda764c6fd00` |
+
+- `NativeMaliMetalV2.bundle` 重启持久化，`TRIANGLE PASS path=IOAcceleratorES rc=0`，桌面健康（`frame=19`、`faults=0`）。
+- `/usr/libexec/metal_surface` 仍返回 `rc=13`：确认 `dropbear` 子进程受 `Sandbox.kext` 限制无法打开 `IOSurfaceRootUserClient`，因此改走 Stage 2 直接让拥有完整 `IOSurfaceRoot` 权限的 `backboardd` 接入 `0x4147`。
+
+### F46er Stage 2 `backboardd` 首通 Immortalis-G720
+
+将 `NativeSandboxGrantProcess` 扩展为 `rothko-mali-smok,metal_surface,backboardd`，在 `RothkoMaliCsfService.h` 允许 `kIOClientPrivilegeAdministrator` 与 `Foreground` 并行并补充 `MLIVE 90/91` 诊断。
+
+| 制品 | 字节 | SHA-256 |
+| --- | --- | --- |
+| F46er.offline.bin | 50823168 | `5a2d998a787b6bb469c3552c878ec7ffacf97d94e4de0c952eaab45254b2b652` |
+| K70U-F46er/boot.lab.bin | 67108864 | `aea927dcaf419caae52dfe414c3521ebe685925db70cb12f2a3fdfe6897da7b5` |
+
+- `pmsg` 实证 `backboardd`（`pid=65`, `fg=1`）成功打开 `0x4147` 并完成真实 G720 硬件提交：`MENTRY fence=1` → `MLIVE 1 (648 B)` → `MLIVE 3 (196 pages)` → `GREF 40 (power=1 active=1)` → `MLIVE 4 (0x7700bb, 12 核)` → `MLIVE 6 (787080)` → `MRUN 3.635 ms` → `MLIVECMP error=0 fence=1 fault_flags=0`；无 `UFSERR`/`K70PAN`/`APPFAULT`/`APPTRAP`，8/8 核在线，安全关停（`GQUIET steps=31 as_phase=7 pinned=0`、`GRESET=0x100`、`GASEND=1/0/0`）。
+- 定位 `frame=0` 根因：`QuartzCore` 在 Metal 启用后输出 `MSWAP pid=65 check=2 format=1380411457`（`0x52476841` = `'RGhA'`，即 `RGBA16F` 8 B/px）。
+
+### F46es 整数查表 `'RGhA'` → `BGRA8888` 实机出帧
+
+新增预计算 64 KiB `drivers/RothkoRamMedia/RothkoFp16Srgb.h`（纯整数 LUT，零内核浮点/NEON 指令），并在 `RothkoSwap.h`、`NativeLegacyDisplay.cpp`、`RothkoPanel.h`（`RecentScanouts` 上限 `16 → 32 MiB`、BSS 行缓冲）、`BootFrame.cpp` 与 `scripts/build-iphone-linux.py` 接入 `'RGhA'` 转换；主机 UBSan 校验通过（`HOST_RGHA_PASS`）。
+
+| 制品 | 字节 | SHA-256 |
+| --- | --- | --- |
+| F46es.offline.bin | 50814976 | `6b13b5b7005ec9bd8e086668f169ca1847474e2e5517b544050e96c3609aa9d2` |
+| K70U-F46es/boot.lab.bin | 67108864 | `46d547f7913b76ed593dbd29660c2a4d34dbfba9bd06f587ae3ac47bc1e61432` |
+
+- `frame` 由 `0 → 21 → 127 → 169 → 298`（`290 → 298` 约 10.7 FPS），`gpupower power_count=1`、`gpuactive active_count=2`、`reports=418`、`faults=0`、`ioerrors=0`。
+- `frame=127` 文字与图标步幅正确；`frame=298` 出现 FaceTime/日历斜切、时钟 45° 拖影与缺失 Dock/图标，同时确认存在 4 KiB 命令流上限（`RothkoComputeBackend::run()` 超限锁存 `failed_`）。随后断开 USB，`pmsg` 未保留。
+
+### F46et / F46eu / F46ev 64 KiB 命令流扩容与桌面渲染打通
+
+将命令流上限从 `4096 B` 扩至 `65536 B`（`ROTHKO_MALI_DEFAULT_RING`），覆盖四层：`RothkoMaliCsfKmd.c`、`RothkoMaliCsfService.h`、`LabLog.cpp`（按 2 的幂对齐 `ringSize` 并逐页校验 LPAE 翻译）与 `RothkoComputeBackend.hpp`。重编并签名 `v2` `NativeMaliMetalV2.bundle`（`8,347,680 B`，`e54b8ee6a1f24fdc326078ecc4b6275767acf1ec6d13deb07d0285c0096ad05a`，`CDHash20` `cd5f21d2467be44fbff76faf6abba6c79a15e81e`）；与 `v1` 逐字节对比确认仅 3 字节指令差异（`mov w1, #0x1000` → `mov w1, #0x10000`，外加 UUID 与签名哈希）。
+
+| 制品 | 字节 | SHA-256 |
+| --- | --- | --- |
+| F46et.offline.bin | 50814976 | `c741e6535950e36a90b0d2f4b13f65f27ab461adafb3210248fc2688299ee1ac` |
+| K70U-F46et/boot.lab.bin | 67108864 | `2b37ced4ac4ae4abcad1ee0f33cb4829fa31aafe50028c8e17990d38326d8c11` |
+| F46eu.offline.bin | 50819072 | `c751f8971d214f3f77290f55a0505a1d4ac36dbd06ffa437fd23f1be01893525` |
+| K70U-F46eu/boot.lab.bin | 67108864 | `1fb136923f574a408bffe3dd9e90dd45b7ecf3f4752a4c40ed607d1743702758` |
+| F46ev.offline.bin | 50819072 | `c4938b450c292c45f20edba597e079c6634c473534a18e98c7fae9be9b0e8aa0` |
+| K70U-F46ev/boot.lab.bin | 67108864 | `0feb164383fd40cc36b0732f3a43818d9e273ddc9c2a7c06cba0886987fae56c` |
+
+- **`F46et`**：Boot 1 通过 USB SSH 写入并 SHA-256 回读确认 `v2` 持久化（`8,347,680 B`）；Boot 2 卡苹果 logo 且全程无 USB 枚举，强断电后 `pstore` 为空（`256 GiB sdc94` 健康：`checkpoints=140`, `xid=7952`, `free_MiB=258112.10`）。
+- **`F46eu`**（复用 `csfstage` cmd 46 实时暴露 `(jobCount, maxStream, bigCount, lastStream | rc<<24)`，轮询上限收至 `50000`，临时跳过 `>4096 B` 执行）：实证 `v2` 早启动 `uptime_ms=24..190 s` USB 全程正常（排除 `v2` 卡早启动）；`uptime_ms=197–204 s` 时 `backboardd` 首批 **7** 个任务中有 **6** 个超过 4 KiB，最大 **`13,464 B`（13.15 KiB）**，仅 1 个 `648 B` 任务真实执行成功（`rc=1`, `mmu_irq=0x0`），跳过大流导致停留在黑屏 `frame=6`。
+- **`F46ev`**（放开 `>4096 B` 真实执行，保留 `50000` 轮询上限与 `csfstage` 高 16 位 `failCount`）：
+  - `uptime_ms=195–258 s`，`reports=0 → 72`，`frame=6 → 42 → 43`；共连续执行 **44/44 个真实 `backboardd` G720 GPU 任务，`failCount=0`**，其中 **38** 个超过 4 KiB，最大单条命令流 **`43,808 B`（42.78 KiB，超旧上限 10 倍以上）**！
+  - `csfstage`：`stage=44 allocation=43808 shared_offset=38 shared_bytes=16821024`（`0x0100AB20` → `rc=1`, `43,808 B`）。
+  - `csfpower`：`steps=0x7 gpu_irq=0x40700 mmu_irq=0x0 final_status=0`；全程 `kstate=0 appfault=0 apptrap=0 vmerr=0`、`ufserr=0 vrerr=0 bioerr=0 nospace=0`、`rtt_ms=1.1`。
+  - **锁屏与桌面画面**：`F46ev-lockscreen-frame6.png`（`12月30日周三` / `08:50` / 底部手势条）及 `F46ev-homescreen-frame43.png`（设置、健康、FaceTime 通话、日历 `周三 30`、邮件、游戏、照片、App Store、Siri、TV、`搜索` 胶囊与完整 4 图标 Dock：电话、Safari、信息、音乐）均**锐利完整、零斜切、零 45° 拖影**（部分图标槽位仍在解锁过渡加载中，待进一步观察完整 43 图标与长时稳定性）。
+  - `265 s` 后 USB 断开，待下次确认设备状态并回收 `pmsg`；`scanout_write_begin`/`end` 互锁仍待后续异步提交前补齐。

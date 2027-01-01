@@ -103,9 +103,9 @@ void rothkoStartCPUDisplay(IOService *provider)
         return;
     }
 #if defined(ROTHKO_LAB_MALI_METAL)
-    // Stage 1: advertise the real Metal bundle while scoping direct 0x4147
-    // opens to the diagnostic probes before enabling compositor scanout interlock.
-    const bool published = cpu->setProperty("NativeSandboxGrantProcess", "rothko-mali-smok,metal_surface") &&
+    // Stage 2: expose 0x4147 to backboardd (render server) alongside the lab probes.
+    // All submissions remain synchronous with full PoC cache maintenance before return.
+    const bool published = cpu->setProperty("NativeSandboxGrantProcess", "rothko-mali-smok,metal_surface,backboardd") &&
                            cpu->setProperty("MetalPluginClassName", "NativeMaliMetalV2Device") &&
                            cpu->setProperty("MetalPluginName", "NativeMaliMetalV2");
     if (!published) {

@@ -105,6 +105,7 @@ struct HwBridge {
 } // namespace RothkoMaliXnu
 
 extern "C" uint64_t rothkoLaunchdTime(void);
+extern "C" int proc_selfpid(void);
 extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
 
 class RothkoMaliUserClient final : public IOUserClient {
@@ -136,7 +137,8 @@ class RothkoMaliUserClient final : public IOUserClient {
 
     static bool permitted(task_t task) {
         return task && task == current_task() &&
-            clientHasPrivilege(task, kIOClientPrivilegeForeground) == kIOReturnSuccess;
+            (clientHasPrivilege(task, kIOClientPrivilegeForeground) == kIOReturnSuccess ||
+             clientHasPrivilege(task, kIOClientPrivilegeAdministrator) == kIOReturnSuccess);
     }
 
     static IOReturn to_io_return(int rc) {
@@ -254,7 +256,7 @@ class RothkoMaliUserClient final : public IOUserClient {
             if (!self->kmd_ || !self->kmd_->lpae.pgd_pa ||
                 stream_addr < ROTHKO_MALI_USER_VA_MIN ||
                 (stream_addr & ROTHKO_MALI_PAGE_MASK) != 0ULL ||
-                stream_size == 0U || stream_size > ROTHKO_MALI_PAGE_SIZE) {
+                stream_size == 0U || stream_size > ROTHKO_MALI_DEFAULT_RING) {
                 return ROTHKO_MALI_ERR_RANGE;
             }
             RothkoMaliGroup *g = rothko_mali_group_acquire(self->kmd_, self->live_group_id_);
@@ -757,6 +759,11 @@ public:
             bridge_.submit_live && args->structureInputSize == sizeof(RothkoMaliAbiGroupWait)) {
             observeWait(wreq.group_id, wreq.subqueue_idx, wreq.fence);
         }
+        if (rc != ROTHKO_MALI_OK) {
+            static uint32_t sErrLogged = 0U;
+            const uint32_t n = __atomic_fetch_add(&sErrLogged, 1U, __ATOMIC_RELAXED);
+            if (n < 8U) rothkoTrace35("MLIVE", 91ULL, selector, static_cast<unsigned long long>(rc < 0 ? -rc : 0));
+        }
         IOLockUnlock(lock_);
         return to_io_return(rc);
     }
@@ -769,8 +776,14 @@ static inline IOReturn rothkoOpenMaliClient(IOService *provider, RothkoMaliXnu::
     if (!out) return kIOReturnBadArgument;
     *out = nullptr;
     if (type != 0U && type != ROTHKO_MALI_METAL_CONNECT) return kIOReturnBadArgument;
-    if (!task || task != current_task() ||
-        IOUserClient::clientHasPrivilege(task, kIOClientPrivilegeForeground) != kIOReturnSuccess) {
+    if (!task || task != current_task()) {
+        return kIOReturnNotPrivileged;
+    }
+    const bool fg = IOUserClient::clientHasPrivilege(task, kIOClientPrivilegeForeground) == kIOReturnSuccess;
+    const bool adm = IOUserClient::clientHasPrivilege(task, kIOClientPrivilegeAdministrator) == kIOReturnSuccess;
+    rothkoTrace35("MLIVE", 90ULL, static_cast<unsigned long long>(proc_selfpid()),
+                  (static_cast<unsigned long long>(type) << 8) | (fg ? 1ULL : 0ULL) | (adm ? 2ULL : 0ULL));
+    if (!fg && !adm) {
         return kIOReturnNotPrivileged;
     }
     auto *client = new RothkoMaliUserClient;

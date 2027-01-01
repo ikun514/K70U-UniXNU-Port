@@ -313,8 +313,9 @@ extern "C" bool rothkoLight(unsigned op, unsigned *result)
 #endif
 
 // The source is held by the caller until both stores and the command submit finish.
-bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigned &tile, RothkoPanel::LayerHistory *delta)
+bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigned &tile, RothkoPanel::LayerHistory *delta, uint32_t format)
 {
+    const bool isRgha = format == 0x52476841;
 #if !defined(ROTHKO_LAB_DAMAGE)
     (void)delta;
 #endif
@@ -344,7 +345,7 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
 #endif
     bool copied = firmwareHandoff(live);
 #if defined(ROTHKO_LAB_GPU_SURFACE)
-    if (copied && sample) rothkoOfferSurface(source, length, stride, sequence+1);
+    if (copied && sample && !isRgha) rothkoOfferSurface(source, length, stride, sequence+1);
 #endif
 #if defined(ROTHKO_DISPLAY_AB)
     start = rothkoLaunchdTime();
@@ -371,16 +372,24 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
         const bool track = delta != nullptr;
 #endif
         if (track) {
-            copied = sample ? copyLayers<true,true>(primaryPixels,packedPixels,source,length,stride,ink,delta)
-                            : copyLayers<false,true>(primaryPixels,packedPixels,source,length,stride,ink,delta);
+            if (isRgha)
+                copied = sample ? copyLayers<true,true,true>(primaryPixels,packedPixels,source,length,stride,ink,delta)
+                                : copyLayers<false,true,true>(primaryPixels,packedPixels,source,length,stride,ink,delta);
+            else
+                copied = sample ? copyLayers<true,true>(primaryPixels,packedPixels,source,length,stride,ink,delta)
+                                : copyLayers<false,true>(primaryPixels,packedPixels,source,length,stride,ink,delta);
         } else
 #endif
         {
 #if defined(ROTHKO_LAB_DAMAGE)
             if (delta) delta->written = secondBytes;
 #endif
-            copied = sample ? copyLayers<true>(primaryPixels, packedPixels, source, length, stride, ink)
-                            : copyLayers<false>(primaryPixels, packedPixels, source, length, stride, ink);
+            if (isRgha)
+                copied = sample ? copyLayers<true,false,true>(primaryPixels, packedPixels, source, length, stride, ink)
+                                : copyLayers<false,false,true>(primaryPixels, packedPixels, source, length, stride, ink);
+            else
+                copied = sample ? copyLayers<true>(primaryPixels, packedPixels, source, length, stride, ink)
+                                : copyLayers<false>(primaryPixels, packedPixels, source, length, stride, ink);
         }
         if (copied) live.barrier();
 #if defined(ROTHKO_LAB_DAMAGE)
@@ -534,7 +543,11 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
         // Tile overlays may change the history without changing the source.
         if (delta && delta->valid) changed = delta->previewRows;
 #endif
-        rothkoPreview(source, stride, sequence, changed);
+        const void *previewSrc = (isRgha && delta && delta->words)
+            ? static_cast<const void *>(delta->words) : source;
+        const uint64_t previewStride = isRgha ? packed : stride;
+        if (!isRgha || (delta && delta->words))
+            rothkoPreview(previewSrc, previewStride, sequence, changed);
 #endif
     }
 #if defined(ROTHKO_DISPLAY_AB)

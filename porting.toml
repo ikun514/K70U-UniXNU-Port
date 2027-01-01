@@ -4,7 +4,7 @@ schema_version = 1
 name = "rothko"
 soc = "MT6989"
 os_profile = "ios-27.2.1-24B156"
-summary = "Redmi K70 Ultra, iPhone iOS 27.2.1 (24B156). F46du completed 3/3 G720 offscreen jobs. CPU scanout median copy 18.3705 vs 18.3485 ms, no consistent improvement. Both Preferences launches trapped at _IconServices_SwiftUI+0x5eec. Mobile SSH IOSurfaceRoot open still denied."
+summary = "Redmi K70 Ultra, iPhone iOS 27.2.1 (24B156). F46er executed the first real backboardd G720 draw (3.635 ms, 'RGhA'). F46es added integer-LUT RGhA->BGRA8888 (frame=298). F46et/eu/ev expanded the CSF ring cap to 64 KiB and rebuilt v2 NativeMaliMetalV2.bundle: F46ev ran 44/44 real backboardd GPU jobs (38 > 4 KiB, max 43,808 B, failCount=0, mmu_irq=0x0) rendering crisp lockscreen (frame=6) and homescreen+Dock (frame=43) with zero diagonal clipping or smear."
 
 [[area]]
 id = "configuration"

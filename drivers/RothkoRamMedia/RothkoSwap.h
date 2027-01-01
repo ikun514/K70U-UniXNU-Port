@@ -55,8 +55,8 @@ struct Validated {
 
 inline bool format(uint32_t code, uint32_t planes)
 {
-    // The CPU copier, tile sampler and USB preview require linear bytes.
-    // No producer contract or decompressor exists here for lossless &BGA.
-    return code == 0x42475241 && !planes;
+    // Accept linear BGRA8888 and extended linear RGBA16F ('RGhA'), converted
+    // to BGRA8888 via an integer LUT in RothkoPanel.h (zero kernel FP ops).
+    return (code == 0x42475241 || code == 0x52476841) && !planes;
 }
 }

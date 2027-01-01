@@ -572,7 +572,7 @@ int rothko_mali_group_submit(RothkoMaliClient *c,
     if (req->flags & ROTHKO_MALI_SUBMIT_FLAG_RENDER) {
         if (!(c->hw_flags & ROTHKO_MALI_DEV_FLAG_RENDER_EP) ||
             !(req->flags & ROTHKO_MALI_SUBMIT_FLAG_WAIT_SYNC) || !req->stream_size ||
-            req->stream_size > ROTHKO_MALI_PAGE_SIZE ||
+            req->stream_size > ROTHKO_MALI_DEFAULT_RING ||
             (req->stream_addr & ROTHKO_MALI_PAGE_MASK)) return ROTHKO_MALI_ERR_INVAL;
         unsigned ready = 0;
         for (unsigned i = 0; i < ROTHKO_MALI_MAX_TILER_HEAPS; ++i) {

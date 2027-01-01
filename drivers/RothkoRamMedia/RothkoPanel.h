@@ -3,6 +3,7 @@
 // Register layout from RothkoDisplayDxe 68e275f and the b1720a device trace.
 #pragma once
 #include <stdint.h>
+#include "RothkoFp16Srgb.h"
 
 namespace RothkoPanel {
 constexpr unsigned width = 1220, height = 2712, pitch = 4992;
@@ -227,7 +228,7 @@ struct RecentScanouts {
     // returned by IOKit, 1 for a new mapping, or 0 for a bypass.
     unsigned finish(Map *current, bool keep) {
         if (!keep || !current || current->getLength() < secondBytes ||
-            current->getLength() > (16U << 20)) {
+            current->getLength() > (32U << 20)) {
             clear();
             if (current) current->release();
             return 0;
@@ -320,12 +321,26 @@ __attribute__((always_inline)) inline void copyBurst(volatile uint64_t *p, volat
     for (unsigned i = 0; i < n; ++i) q[i] = words[i];
 }
 
-template<bool sample, bool differential = false>
+inline void convertRghaRow(const uint8_t *line, uint8_t *out)
+{
+    for (unsigned x = 0; x < width; ++x) {
+        uint16_t px[4];
+        __builtin_memcpy(px, line + static_cast<uint64_t>(x) * 8ULL, sizeof(px));
+        uint8_t *dst = out + x * 4U;
+        dst[0] = kFp16ToSrgb[px[2]];
+        dst[1] = kFp16ToSrgb[px[1]];
+        dst[2] = kFp16ToSrgb[px[0]];
+        dst[3] = fp16LinearAlphaU8(px[3]);
+    }
+}
+
+template<bool sample, bool differential = false, bool rgha = false>
 inline bool copyLayers(volatile uint32_t *primary, volatile uint32_t *secondary,
                        const void *source, uint64_t length, uint64_t stride, unsigned &ink,
                        LayerHistory *history = nullptr)
 {
     static_assert(!(pitch % 8) && !(packed % 8), "aligned N12 rows");
+    constexpr uint64_t minStride = static_cast<uint64_t>(width) * (rgha ? 8ULL : 4ULL);
     const auto a = reinterpret_cast<uintptr_t>(primary);
     const auto b = reinterpret_cast<uintptr_t>(secondary);
     const auto src = reinterpret_cast<uintptr_t>(source);
@@ -337,7 +352,7 @@ inline bool copyLayers(volatile uint32_t *primary, volatile uint32_t *secondary,
         history->valid = false;
         history->written = 0;
     }
-    if (!a || !b || !src || ((a | b) & 7) || stride < packed || stride > length / height ||
+    if (!a || !b || !src || ((a | b) & 7) || stride < minStride || stride > length / height ||
         a > UINTPTR_MAX - bytes || b > UINTPTR_MAX - secondBytes ||
         length > UINTPTR_MAX - src || (a < b + secondBytes && b < a + bytes) ||
         (src < a + bytes && a < src + length) || (src < b + secondBytes && b < src + length))
@@ -351,8 +366,14 @@ inline bool copyLayers(volatile uint32_t *primary, volatile uint32_t *secondary,
     }
     const bool reuse = sample && differential && compare && history->counted;
     unsigned total = reuse ? history->rgb : 0;
+    // Serialized by rothkoPresent's atomic copying gate; keep off kernel stack.
+    alignas(8) static uint8_t converted[rgha ? packed : 8];
     for (unsigned y = 0; y < height; ++y) {
-        const auto *line = static_cast<const uint8_t *>(source) + y * stride;
+        const uint8_t *line = static_cast<const uint8_t *>(source) + y * stride;
+        if (rgha) {
+            convertRghaRow(line, converted);
+            line = converted;
+        }
         auto *p = reinterpret_cast<volatile uint64_t *>(primary + y * (pitch / 4));
         auto *q = reinterpret_cast<volatile uint64_t *>(secondary + y * width);
         const unsigned before = differential ? history->written : 0;
