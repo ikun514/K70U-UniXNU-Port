@@ -873,6 +873,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The on-device preview worker now reads HID counts from a single atomic pair. Neither APFS I/O nor the size and limits of the persistent F44 trace change.",
   "Add opt-in GPU write-back for non-executable driver data with immutable per-BO policy. No change to imported pages or default allocations. C11 UBSan LPAE/KMD suite and C++20 NativeMaliMetal backend loopback passed, including slot 0 and SH_IS inspection. Not included in F46eb. Hardware comparison pending.",
   "Allow a 4 GiB sparse RAM first-boot rehearsal with the same full staging and signed owner package. Require the 180 s timed profile without persistent Data. Packer rejects a mixed RAM4G and persistent signature. Host test_vario passed sparse 2 and 4 GiB last block, bounds and allocation failure tests. Not a persistence test.",
   "F46ea d7b63fa combines the 4 GiB persistent Data profile and full staging with resident UI polling and F46dz scanout. Resolved 169 patches. Linux systemcalls.o references both polling functions, strict prelink has 0 missing and 0 stubs with 264 branches. Local AVB and b17201 layout verified. Not booted. See docs/linux-build.md.",
@@ -1371,6 +1372,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46ec first post-down submission gaps include time before surface validation and mapping. Cadence fixes only affect HID input before this measurement, so the long waits remain unresolved.",
   "Build and pin the 106720-byte unsigned arm64e probe after ad-hoc signing (d404b159). New --cache compares driver-allocated NC/WB/WB/NC at constant increment 4 then two WB regions. Both signed probe variants verified, altered binaries rejected. Five Python cases and C++ backend passed. Device timings pending.",
   "Add opt-in GPU write-back for non-executable driver data with immutable per-BO policy. No change to imported pages or default allocations. C11 UBSan LPAE/KMD suite and C++20 NativeMaliMetal backend loopback passed, including slot 0 and SH_IS inspection. Not included in F46eb. Hardware comparison pending.",
   "F46ea d7b63fa combines the 4 GiB persistent Data profile and full staging with resident UI polling and F46dz scanout. Resolved 169 patches. Linux systemcalls.o references both polling functions, strict prelink has 0 missing and 0 stubs with 264 branches. Local AVB and b17201 layout verified. Not booted. See docs/linux-build.md.",
@@ -2029,6 +2031,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "ECM status uses the existing offsets 52 and 56 for successful digitizer reports and poll count. The same snapshot remains readable after resident log suppression and does not include keys.",
   "Build and pin the 106720-byte unsigned arm64e probe after ad-hoc signing (d404b159). New --cache compares driver-allocated NC/WB/WB/NC at constant increment 4 then two WB regions. Both signed probe variants verified, altered binaries rejected. Five Python cases and C++ backend passed. Device timings pending.",
   "Patch 0066 refreshes the two USB UI samples every 10 s after resident admission. Report missing services as PID 0. No new pmsg or watchdog reload. Checked patched systemcalls.c tick with simulated processes over 8640 intervals, test_trace.py including shutdown and three resident checker tests. F46dx predates this change. Await device validation.",
   "Use the same differential N12 copy pass to mark changed even rows for 610x1356 USB previews. Frame gaps, missing history, overlays and buffer replacement require full conversion. Host ECM bytes, first and last row, padding, lost frame, and panel tests passed. F46dy still uses full previews.",
