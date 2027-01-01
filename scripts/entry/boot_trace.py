@@ -318,6 +318,10 @@ def decode(log):
             yield "SYS_MOUNT_OK: " + device.decode()
         if b"[S]DYLD_FLAGS_8\n" in log:
             yield "DYLD_FLAGS_8"
+        if tag == b"F44":
+            for stage in re.findall(rb"\[S\](K70ROOT: balanced|K70VFS: final pass returned|"
+                                    rb"K70BUF: (?:idle|busy))\r?\n", log):
+                yield stage.decode()
         for source, fmt in re.findall(rb"\[S\](K70PAN|K70DAT): ([ -~]{1,176})", log):
             # Only the format string is recorded. Never expand panic arguments.
             yield f"{source.decode()} format={fmt.decode()!r}"

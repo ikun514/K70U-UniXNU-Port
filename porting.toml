@@ -245,6 +245,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46fc 972ff75 matched 23052cf in the final FAT image. boot_trace now reports the fixed K70ROOT, K70VFS and K70BUF strings without exposing arbitrary pmsg details.",
   "F46fa and F46fb window checks matched independent 23052cf RELEASE FD and the expected two publisher interfaces. The optional Metal fileset check reads the decoded FAT after the firmware checks.",
   "F46ez uses the normal reboot_kernel path after admission. The existing verified B retry path resets before Data on lower attempts, including missing trailers, only for the timed build. Bootloader accounting determines fallback. No direct slot writes.",
   "F46ey host validation: check_metal_live.py --require-guard requires a positive guarded delta and a later sample with corresponding large completions. Five test methods cover stale counts, legacy captures, missing follow-up and a successful increment. A generic worker pass alone does not establish that the ring-end change ran.",
@@ -2366,6 +2367,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46fc 50823168-byte offline image passed decoded FAT verification including the six identities. Pinned USB SSH read the exact third bundle from the system extension view. Only boot_b was updated and read back.",
   "0074 applied cleanly in a dry run against the generated F46fb XNU tree. Check K70ROOT, K70VFS and K70BUF in the final prelink before device testing.",
   "F46fb offline image 20a1ee27ee2f79456b3f50f5e7c78b4ff3b006ef21f1dfa422e74161913ba614 passed decoded FAT checks against the signed v3 plugin and exact six owner entries. F46ez + v3 rejected. Searching compressed bytes had incorrectly rejected F46fb.",
   "F46fa seven-file staging payload 6109b852ad058880bc831b2ba7228051a0b683c88247f9a6bb920df4c33cd12b keeps AUTORET without Metal publication. The eight-file package now pins the separately supplied v3 plugin. verify_metal_bundle validated all three files and rejected v2 and independent metadata and executable mutations.",
@@ -2829,6 +2831,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "F46fc trace decoding accepts only the explicit root and unmount milestones and idle or busy buffer outcomes. Multiple boots are separated using the existing latest-start rule.",
   "K70ROOT records success of the balanced union mount. K70VFS and K70BUF mark return from the final unmount pass and the busy buffer outcome. Low-log builds omit 0039. No reset or panic semantics changed.",
   "F46fa passed 97661 ms while resident. AUTORET at 447959 ms preceded a VMERR transition from zero at 451596 to one at 453371. WinUSB disconnected. No coincident UFSERR, BIOERR, VRERR or NOSPACE. Do not treat the resident sample as a clean shutdown.",
   "F46ez timed resident mode reached AUTORET(360,1) at 448125 ms. Android A returned at 617 s without host intervention. Reset source and full unmount sequence are unobserved. No guarantee on a wedged kernel. Default daily mode stays resident.",

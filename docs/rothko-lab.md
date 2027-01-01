@@ -4251,3 +4251,21 @@ native_owner_cache_prepare。本机 0007 在 load_init_program 中独立挂载�
 本身不能证明每个文件系统都卸载成功。F46fa 的低日志编译也未启用
 0039 所需的 ROTHKO_CACHE_TRACE，缺少调用栈。0074 在构建机 F46fb
 的真实 XNU 工作树上通过 git apply --check。
+
+### F46fc 0074 与第三版插件上机
+
+实测源码 972ff758854693947ae4fa2a263a323b18ecbc6d，外部插件沿用
+5c4edb3 的 0009 构建。SystemOS 成功路径及四种失败测试、计时试验通过。
+预链接 0 缺失、0 存根、264 分支。解压后检查最终 FAT 内核和六项签名，
+7744 MiB 窗口、12 GiB、八核、23052cf 及主机签名验证通过。
+
+| 文件 | 字节 | SHA-256 |
+| --- | --- | --- |
+| F46fc.offline.bin | 50823168 | `8df6e04d00c4789b22349f8f293034400f49642462112f37ea35bdb12f658c1b` |
+| K70U-F46fc/boot.lab.bin | 67108864 | `df3cab7fcec307a8a694269ff78241d4df6e657bbe25a2e3bcc8c8c89110b779` |
+
+核对指定设备、主备 GPT 与 A 状态后仅更新 boot_b，64 MiB 读回一致。
+03:09:42 启动 B。tries=5 ring=0 armed=5，VST=2，197 目录。固定密钥
+USB SSH 确认只读 union，03:11:54 从系统扩展视图逐字节核对第三版
+8348544 字节程序和两份配套文件。构建机已清理本轮临时镜像、预链接
+输出及五份含完整 USB 包的生成物，三机均为 TERMINATED。
