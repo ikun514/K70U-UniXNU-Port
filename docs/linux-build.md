@@ -1303,3 +1303,16 @@ python -B scripts/entry/check_resident.py WATCH.log
 ~~~
 
 检查器要求两个进程的采样都达到 180 秒，之后至少 90 秒持续收到同一次启动的完整状态，两个采样计数各自至少再推进 80 秒。PID 变化、消失或采样停滞超过 20 秒均失败。进程存在不能说明主线程仍能响应。应另测触摸到画面更新的延迟。
+
+## F46ea 常驻与全量应用构建
+
+基于 d7b63faf6ef498fe45c815efc333461b1360eea2，沿用 F46dx 构建参数。与 F46dz 相比，内核改为 `--ram-var-mib 4096 --resident --lab-varstore`，保留 `--graphics-seconds 180`。打包用 `--lab-full-apps` 替换 `--lab-app-view`。无需 LS 重建选项。包含 F46dz 的显示复用、增量预览和 G720 离屏客户端。
+
+第一次在解析阶段因独立清单缺少 0066 而停止。修复后主机在固定 XNU 上应用全部 169 个补丁，新增清单顺序和文件存在性检查。Linux 构建的 systemcalls.o 引用了 rothkoResidentPolling 与 rothkoResidentSample。内核及预链接产物均含 RESIDE 和 APPSTEP。严格预链接无缺失、无存根，214 条基准分支及 50 条 IOHIDFamily 分支均匹配。
+
+| 产物 | 字节数 | SHA256 |
+|---|---:|---|
+| F46ea.offline.bin | 50794496 | `a5a16a4f333c3ccbc75072364b587cecbd3b4048c60d1e0d8f52f490c19eeaa6` |
+| K70U-F46ea/boot.lab.bin | 67108864 | `eefeb19953656a16be969671d1a06fd98165be96e90d8ce8cd5c44a7f93bd8a4` |
+
+已校验本地 AVB 页脚、签名、镜像哈希和 b17201 父布局。仅为离线结果。原始 Data 仍为 2 GiB，旧布局与新容器重叠，禁止直接覆盖。全量应用实际发布、原生迁移、桌面图标数量和常驻运行均待实测。常驻成功时不生成复位 CRC，先用在线检查，返回 Android 后再核对 APFS 和 52 个应用。

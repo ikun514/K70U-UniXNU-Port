@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "F46ea d7b63fa combines the 4 GiB persistent Data profile and full staging with resident UI polling and F46dz scanout. Resolved 169 patches. Linux systemcalls.o references both polling functions, strict prelink has 0 missing and 0 stubs with 264 branches. Local AVB and b17201 layout verified. Not booted. See docs/linux-build.md.",
   "The first F46ea build stopped at the resolver before compilation. Pin 0066 in the independent device patch list too. Add an exact series and file presence check to test_trace.py. All 66 device entries match.",
   "Patch 0066 refreshes the two USB UI samples every 10 s after resident admission. Report missing services as PID 0. No new pmsg or watchdog reload. Checked patched systemcalls.c tick with simulated processes over 8640 intervals, test_trace.py including shutdown and three resident checker tests. F46dx predates this change. Await device validation.",
   "Opt-in --resident transitions on the first healthy B trial at 180 s with recent launchd progress, Data, touch, nonblack presentation and final UI census. Keep ECM and the watchdog alive only on qualifying events. Simulated 24h replay, failed touch admission and PID 1 exit passed. Physical uptime unverified.",
@@ -232,6 +233,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46ea d7b63fa combines the 4 GiB persistent Data profile and full staging with resident UI polling and F46dz scanout. Resolved 169 patches. Linux systemcalls.o references both polling functions, strict prelink has 0 missing and 0 stubs with 264 branches. Local AVB and b17201 layout verified. Not booted. See docs/linux-build.md.",
   "Patch 0066 refreshes the two USB UI samples every 10 s after resident admission. Report missing services as PID 0. No new pmsg or watchdog reload. Checked patched systemcalls.c tick with simulated processes over 8640 intervals, test_trace.py including shutdown and three resident checker tests. F46dx predates this change. Await device validation.",
   "Check 48 ordered MDIRTY and MCOMMIT pairs in check_scanout_copy --steady. Separate the cold full refresh from frames 2-48. Four host tests passed, including timer wrap, incomplete and out-of-order records. F46dw replay gives 19285 us median after the cold frame.",
   "Add check_scanout_copy --maps for F46dy. Require all 48 ordered commits, cold first map, valid pulse and extent plus per-stage timings. Three host test cases passed and F46du replay remained unchanged. Await mapping evidence.",
@@ -862,6 +864,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46ea d7b63fa combines the 4 GiB persistent Data profile and full staging with resident UI polling and F46dz scanout. Resolved 169 patches. Linux systemcalls.o references both polling functions, strict prelink has 0 missing and 0 stubs with 264 branches. Local AVB and b17201 layout verified. Not booted. See docs/linux-build.md.",
   "The first F46ea build stopped at the resolver before compilation. Pin 0066 in the independent device patch list too. Add an exact series and file presence check to test_trace.py. All 66 device entries match.",
   "Patch 0066 refreshes the two USB UI samples every 10 s after resident admission. Report missing services as PID 0. No new pmsg or watchdog reload. Checked patched systemcalls.c tick with simulated processes over 8640 intervals, test_trace.py including shutdown and three resident checker tests. F46dx predates this change. Await device validation.",
   "Promote F46dy mapping reuse to every completed powered frame with valid damage history. Remove the experimental frame range and MMAPIO kernel logging. All 30000 simulated triple-buffer rotations stayed at three retained references and drained on clear. Await combined preview and scanout validation.",
@@ -1354,6 +1357,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46ea d7b63fa combines the 4 GiB persistent Data profile and full staging with resident UI polling and F46dz scanout. Resolved 169 patches. Linux systemcalls.o references both polling functions, strict prelink has 0 missing and 0 stubs with 264 branches. Local AVB and b17201 layout verified. Not booted. See docs/linux-build.md.",
   "Patch 0066 refreshes the two USB UI samples every 10 s after resident admission. Report missing services as PID 0. No new pmsg or watchdog reload. Checked patched systemcalls.c tick with simulated processes over 8640 intervals, test_trace.py including shutdown and three resident checker tests. F46dx predates this change. Await device validation.",
   "Check 48 ordered MDIRTY and MCOMMIT pairs in check_scanout_copy --steady. Separate the cold full refresh from frames 2-48. Four host tests passed, including timer wrap, incomplete and out-of-order records. F46dw replay gives 19285 us median after the cold frame.",
   "Promote F46dy mapping reuse to every completed powered frame with valid damage history. Remove the experimental frame range and MMAPIO kernel logging. All 30000 simulated triple-buffer rotations stayed at three retained references and drained on clear. Await combined preview and scanout validation.",
@@ -2140,6 +2144,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46ea d7b63fa combines the 4 GiB persistent Data profile and full staging with resident UI polling and F46dz scanout. Resolved 169 patches. Linux systemcalls.o references both polling functions, strict prelink has 0 missing and 0 stubs with 264 branches. Local AVB and b17201 layout verified. Not booted. See docs/linux-build.md.",
   "The first F46ea build stopped at the resolver before compilation. Pin 0066 in the independent device patch list too. Add an exact series and file presence check to test_trace.py. All 66 device entries match.",
   "Patch 0066 refreshes the two USB UI samples every 10 s after resident admission. Report missing services as PID 0. No new pmsg or watchdog reload. Checked patched systemcalls.c tick with simulated processes over 8640 intervals, test_trace.py including shutdown and three resident checker tests. F46dx predates this change. Await device validation.",
   "Check 48 ordered MDIRTY and MCOMMIT pairs in check_scanout_copy --steady. Separate the cold full refresh from frames 2-48. Four host tests passed, including timer wrap, incomplete and out-of-order records. F46dw replay gives 19285 us median after the cold frame.",
@@ -2559,6 +2564,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "F46ea d7b63fa combines the 4 GiB persistent Data profile and full staging with resident UI polling and F46dz scanout. Resolved 169 patches. Linux systemcalls.o references both polling functions, strict prelink has 0 missing and 0 stubs with 264 branches. Local AVB and b17201 layout verified. Not booted. See docs/linux-build.md.",
   "The first F46ea build stopped at the resolver before compilation. Pin 0066 in the independent device patch list too. Add an exact series and file presence check to test_trace.py. All 66 device entries match.",
   "Patch 0066 refreshes the two USB UI samples every 10 s after resident admission. Report missing services as PID 0. No new pmsg or watchdog reload. Checked patched systemcalls.c tick with simulated processes over 8640 intervals, test_trace.py including shutdown and three resident checker tests. F46dx predates this change. Await device validation.",
   "Check 48 ordered MDIRTY and MCOMMIT pairs in check_scanout_copy --steady. Separate the cold full refresh from frames 2-48. Four host tests passed, including timer wrap, incomplete and out-of-order records. F46dw replay gives 19285 us median after the cold frame.",
