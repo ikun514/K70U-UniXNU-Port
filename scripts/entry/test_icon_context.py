@@ -46,6 +46,30 @@ class IconTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify(text.replace(a, b, 1))
 
+    def test_gray_control(self):
+        lines = []
+        for line in sample(True, True):
+            if line.startswith("format=alpha8 source="):
+                lines.append("gray_to_bgra colors=1 wrapper=1 canvas=1 output=89x89")
+            lines.append(line)
+            if " source=" in line:
+                tag = line.split()[0].split("=")[1]
+                model = {"gray8": 0, "alpha8": -1}.get(tag, 1)
+                mask = int(model == -1)
+                alpha = (2 if "bgra8" in tag else 1) if model == 1 else 0
+                lines.append(f"descriptor={tag} has_space={1-mask} model={model} mask={mask} alpha={alpha}")
+        text = "\n".join(lines)
+        self.assertEqual(verify(text, gray_control=True)["gray8"], ("0", None, []))
+        with self.assertRaises(ValueError):
+            verify(text)
+        with self.assertRaises(ValueError):
+            verify(text, reproduce_gray8=True)
+        for a, b in (("model=0", "model=1"), ("mask=1", "mask=0"), ("colors=1", "colors=0"),
+                     ("output=89x89\nformat=alpha8", "output=88x88\nformat=alpha8"),
+                     ("wrapper=0", "wrapper=1"), ("ICON_RC=4", "ICON_RC=0")):
+            with self.subTest(a=a), self.assertRaises(ValueError):
+                verify(text.replace(a, b, 1), gray_control=True)
+
     def test_reproduce_gray8(self):
         text = "\n".join(sample(True, True))
         with self.assertRaises(ValueError):

@@ -327,14 +327,17 @@ For the signed F46dv result only, `--reproduce-gray8` requires the exact
 60/70 outcome including all ten nil wrappers and exit 4. A clean matrix
 fails that replay. Default verification still requires all 70 successes.
 
-The next source revision logs the [CGImage](https://developer.apple.com/documentation/coregraphics/cgimage)
+The F46dw client logs the [CGImage](https://developer.apple.com/documentation/coregraphics/cgimage)
 color space model, mask flag and alpha info. It also draws black and white
 DeviceGray stripes into a DeviceRGB BGRA bitmap with
 [CGContextDrawImage](https://developer.apple.com/documentation/coregraphics/cgcontext/draw(_:in:bytiling:)).
 It samples the converted pixels and requests a 29.5 pt, 3x wrapper from that
 image. This control cannot turn a failed matrix into a success. Exit 5
 identifies a failed control after a clean matrix. The signed 57f79a5 client
-predates these extra records. No application images are used or modified.
+predates these extra records. For F46dw, use `--gray-control` to require
+all seven observed descriptors, ten gray8 failures, exit 4, verified stripe
+colors and a successful 89×89 context after BGRA conversion.
+No application images are used or modified.
 A passing matrix leaves the actual Preferences descriptor and process
 environment untested.
 
