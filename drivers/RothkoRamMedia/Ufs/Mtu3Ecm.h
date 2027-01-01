@@ -166,9 +166,16 @@ struct Ecm {
         uint32_t v; __builtin_memcpy(&v, p, 4); return v;
     }
     static void store(uint8_t *p, unsigned v) { __builtin_memcpy(p, &v, 4); }
-    static void sample(uint16_t *dst, const void *source, uint64_t stride) {
+    static void sample(uint16_t *dst, const void *source, uint64_t stride,
+                       const uint8_t *changed = nullptr, unsigned previous = 0, unsigned seq = 0) {
+        // A skipped frame (e.g. USB copying a snapshot) breaks continuity.
+        if (!previous || !seq || seq != previous + 1) changed = nullptr;
         auto *src = static_cast<const uint8_t *>(source);
         for (unsigned y = 0; y < height; ++y) {
+            if (changed && !changed[y]) {
+                dst += width;
+                continue;
+            }
             const auto *row = src + y * 2 * stride;
             for (unsigned x = 0; x < width; ++x) {
                 unsigned p = word(row + 8 * x);

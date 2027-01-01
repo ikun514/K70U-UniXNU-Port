@@ -10,7 +10,7 @@
 #include "UfsConfig.h"
 #endif
 #if defined(ROTHKO_LAB_ECM)
-extern "C" void rothkoPreview(const void *, uint64_t, unsigned);
+extern "C" void rothkoPreview(const void *, uint64_t, unsigned, const uint8_t *);
 #endif
 #if defined(ROTHKO_DISPLAY_AB) || defined(ROTHKO_LAB_DAMAGE)
 extern "C" uint64_t rothkoLaunchdTime();
@@ -529,7 +529,12 @@ bool rothkoPresent(const void *source, uint64_t length, uint64_t stride, unsigne
 #if defined(ROTHKO_LAB_ECM)
         // The validated BGRA surface is still held here.
         static_assert(width == 1220 && height == 2712, "preview geometry");
-        rothkoPreview(source, stride, sequence);
+        const uint8_t *changed = nullptr;
+#if defined(ROTHKO_LAB_DAMAGE) && !defined(ROTHKO_DISPLAY_AB) && !defined(ROTHKO_LAB_GPU_TILE)
+        // Tile overlays may change the history without changing the source.
+        if (delta && delta->valid) changed = delta->previewRows;
+#endif
+        rothkoPreview(source, stride, sequence, changed);
 #endif
     }
 #if defined(ROTHKO_DISPLAY_AB)

@@ -1073,11 +1073,12 @@ extern "C" bool rothkoLight(unsigned, unsigned *);
 static unsigned previewBusy, previewSeq, pages, reload, touches, polls;
 static uint16_t *preview;
 
-extern "C" void rothkoPreview(const void *source, uint64_t stride, unsigned seq)
+extern "C" void rothkoPreview(const void *source, uint64_t stride, unsigned seq, const uint8_t *changed)
 {
     if (__atomic_exchange_n(&previewBusy, 1u, __ATOMIC_ACQUIRE)) return;
     if (preview) {
-        Ecm::sample(preview, source, stride);
+        Ecm::sample(preview, source, stride, changed,
+                    __atomic_load_n(&previewSeq, __ATOMIC_RELAXED), seq);
         __atomic_store_n(&previewSeq, seq, __ATOMIC_RELEASE);
     }
     __atomic_store_n(&previewBusy, 0u, __ATOMIC_RELEASE);
@@ -1087,6 +1088,7 @@ static void setPreview(uint16_t *buffer)
 {
     while (__atomic_exchange_n(&previewBusy, 1u, __ATOMIC_ACQUIRE)) IOSleep(1);
     preview = buffer;
+    __atomic_store_n(&previewSeq, 0u, __ATOMIC_RELEASE);
     __atomic_store_n(&previewBusy, 0u, __ATOMIC_RELEASE);
 }
 

@@ -204,6 +204,9 @@ struct LayerHistory {
     bool valid;
     unsigned rgb = 0;
     bool counted = false;
+    // The USB thumbnail samples every other source row. Any changed
+    // visible burst on such a row requires a fresh RGB565 conversion.
+    uint8_t previewRows[height / 2]{};
     void finish(unsigned pulse, unsigned overlay) { valid = words && pulse == 3 && !overlay; }
 };
 
@@ -352,6 +355,7 @@ inline bool copyLayers(volatile uint32_t *primary, volatile uint32_t *secondary,
         const auto *line = static_cast<const uint8_t *>(source) + y * stride;
         auto *p = reinterpret_cast<volatile uint64_t *>(primary + y * (pitch / 4));
         auto *q = reinterpret_cast<volatile uint64_t *>(secondary + y * width);
+        const unsigned before = differential ? history->written : 0;
         constexpr unsigned tail = packed / 8 % 8;
         static_assert(tail == 2, "N12 visible row has a 16-byte tail");
         constexpr unsigned end = packed / 8 - tail;
@@ -360,6 +364,8 @@ inline bool copyLayers(volatile uint32_t *primary, volatile uint32_t *secondary,
                                              y*(packed/8)+x,compare,reuse,total);
         copyBurst<tail,sample,differential>(p+end,q+end,line+8*end,history,
                                             y*(packed/8)+end,compare,reuse,total);
+        if (differential && !(y & 1))
+            history->previewRows[y/2] = history->written != before;
     }
     if (differential) {
         history->counted = sample;

@@ -344,7 +344,20 @@ int main()
         delta.finish(3,0);
         return delta.written;
     };
-    assert(draw()==secondBytes && draw()==0);
+    assert(draw()==secondBytes);
+    for (auto row : delta.previewRows) assert(row == 1);
+    assert(draw()==0);
+    for (auto row : delta.previewRows) assert(row == 0);
+    rows[1+pitch]^=1;
+    rows[1+pitch*2+packed-1]^=1;
+    rows[1+pitch*(height-2)]^=1;
+    assert(draw()==144);
+    for (unsigned i=0; i<height/2; ++i)
+        assert(delta.previewRows[i] == (i==1 || i==height/2-1));
+    rows[1+pitch]^=1;
+    rows[1+pitch*2+packed-1]^=1;
+    rows[1+pitch*(height-2)]^=1;
+    assert(draw()==144 && draw()==0);
     static uint64_t band[12*packed/8];
     assert(!rememberBand(delta,0,band)); // published history is immutable
     for (unsigned test=0; test<2; ++test) {

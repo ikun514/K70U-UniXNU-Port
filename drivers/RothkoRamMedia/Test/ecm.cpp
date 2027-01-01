@@ -52,11 +52,29 @@ int main() {
     auto &e = dev.ecm;
     static uint32_t src[2712][1224];
     static uint16_t pixels[Ecm::bytes/2];
+    static uint16_t reference[Ecm::bytes/2];
+    uint8_t changed[Ecm::height]{};
     auto *image = reinterpret_cast<uint8_t *>(pixels);
     src[0][0] = 0x00ff0000;
     src[2710][1218] = 0x0000ff00;
     Ecm::sample(pixels, src, sizeof(src[0]));
     assert(pixels[0] == 0xf800 && pixels[Ecm::bytes/2-1] == 0x07e0);
+    src[124][246] = 0x0040ff80;
+    src[2710][1218] = 0x000000ff;
+    changed[62] = changed[Ecm::height-1] = 1;
+    Ecm::sample(pixels, src, sizeof(src[0]), changed, 1, 2);
+    Ecm::sample(reference, src, sizeof(src[0]));
+    assert(!memcmp(pixels, reference, sizeof(pixels)));
+    // Omit a frame where the first row changed. A subsequent empty
+    // damage set must force a full refresh across the missing sequence.
+    src[0][0] = 0x0000ff00;
+    memset(changed, 0, sizeof(changed));
+    Ecm::sample(pixels, src, sizeof(src[0]), changed, 2, 4);
+    Ecm::sample(reference, src, sizeof(src[0]));
+    assert(!memcmp(pixels, reference, sizeof(pixels)));
+    memset(pixels, 0, sizeof(pixels));
+    Ecm::sample(pixels, src, sizeof(src[0]), changed, 0, 1);
+    assert(!memcmp(pixels, reference, sizeof(pixels)));
     memcpy(b.req,"\x02\x4b\x37\x30\x55\x02\x02\x4b\x37\x30\x55\x01\x88\xb5K70D",18);
     Ecm::store(b.req+20, 73);
     for (unsigned op = 1; op <= 3; ++op) {

@@ -856,6 +856,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Use the same differential N12 copy pass to mark changed even rows for 610x1356 USB previews. Frame gaps, missing history, overlays and buffer replacement require full conversion. Host ECM bytes, first and last row, padding, lost frame, and panel tests passed. F46dy still uses full previews.",
   "Reject nonzero group masks outside the 12-core 0x7700bb topology before allocating an ID. Missing groups and invalid hardware masks no longer broaden to all cores. C11 host suite passed with zero, sparse valid, absent, mixed and high-bit cases. Not part of the F46dy device image.",
   "Measure IOSurface mapping lifetime in the gated N12 consumer. Frames 13 through 36 hold up to three read-only mapping references while calling IOKit map on every swap. Measure map, copy and release separately. Host panel geometry, pulse, mapping ownership and differential copy tests passed. Pending device comparison.",
   "Read 52 distinct application identifiers and all 245450736 executable bytes from the pinned 24B156 OS. Extend --staged-apps to require the full set for 4096 MiB and split APFS extents above 16 MiB per ADB read. All 16 verifier tests passed. Bundle placement alone does not prove SpringBoard registration.",
@@ -1342,6 +1343,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Use the same differential N12 copy pass to mark changed even rows for 610x1356 USB previews. Frame gaps, missing history, overlays and buffer replacement require full conversion. Host ECM bytes, first and last row, padding, lost frame, and panel tests passed. F46dy still uses full previews.",
   "Add check_scanout_copy --maps for F46dy. Require all 48 ordered commits, cold first map, valid pulse and extent plus per-stage timings. Three host test cases passed and F46du replay remained unchanged. Await mapping evidence.",
   "Measure IOSurface mapping lifetime in the gated N12 consumer. Frames 13 through 36 hold up to three read-only mapping references while calling IOKit map on every swap. Measure map, copy and release separately. Host panel geometry, pulse, mapping ownership and differential copy tests passed. Pending device comparison.",
   "Opt-in --resident transitions on the first healthy B trial at 180 s with recent launchd progress, Data, touch, nonblack presentation and final UI census. Keep ECM and the watchdog alive only on qualifying events. Simulated 24h replay, failed touch admission and PID 1 exit passed. Physical uptime unverified.",
@@ -1979,6 +1981,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "Use the same differential N12 copy pass to mark changed even rows for 610x1356 USB previews. Frame gaps, missing history, overlays and buffer replacement require full conversion. Host ECM bytes, first and last row, padding, lost frame, and panel tests passed. F46dy still uses full previews.",
   "Reject nonzero group masks outside the 12-core 0x7700bb topology before allocating an ID. Missing groups and invalid hardware masks no longer broaden to all cores. C11 host suite passed with zero, sparse valid, absent, mixed and high-bit cases. Not part of the F46dy device image.",
   "Check USB uptime and complete startup snapshots for at least 90 s past the final 180 s UI census. Reject incomplete cycles, fallback, time regressions and stale short samples. 78 entry tests passed, F46da short log rejected. This does not measure UI responsiveness.",
   "Opt-in --resident transitions on the first healthy B trial at 180 s with recent launchd progress, Data, touch, nonblack presentation and final UI census. Keep ECM and the watchdog alive only on qualifying events. Simulated 24h replay, failed touch admission and PID 1 exit passed. Physical uptime unverified.",
