@@ -3108,3 +3108,11 @@ python scripts/entry/usb_debug.py watch --wait 200 --seconds 405 --processes --h
 # Release the USB interface before starting the pinned SSH client.
 python scripts/entry/check_resident.py WATCH.log --cache-log CLIENT_LOG
 ~~~
+
+### F46ed 常驻后桌面和设置
+
+继续观察同一次 B 槽启动。设备计时 1317.99 秒仍为第 218 帧，1330.04 秒推进至 325，1350.31 秒为 326，1471.11 秒为 419。第 419 帧 USB 预览共 1654320 字节，有 321 种 RGB565 值、9741 个非零像素。该页可见 Settings、搜索和 Dock 中的电话图标。设备计时 1556.32 秒为第 420 帧，SpringBoard 30 与 backboardd 65 均采到 sample_s=1460。触控报告计数从第 10000 次扫描后不再更新，不能把这些帧对应到特定手势。
+
+通过固定主机密钥的 USB SSH 只读检查移动用户的 Preferences 系统报告。以 bootSessionUUID 分组，结合 launchd 的启动时间、报告进程时间与 uptime 区分同名旧报告。近期同组五个进程 PID 887、942、945、948、950，启动后分别约 1.755、1.314、1.220、1.218、1.280 秒出现 SIGTRAP。五份均为 159 帧，头三帧均为 _IconServices_SwiftUI +0x5eec、+0x553c、+0x240c。磁盘上其他启动的报告不能按文件名时间合并。保留摘要，不提交原始报告。
+
+常驻后 USB faults 中 apptrap=0。原有异常钩子经过 rothkoWindow() 判断，常驻模式返回 0。系统退出报告证明这个读数会漏报，不能据此判断应用稳定性。现有报告未给出原图的像素格式。

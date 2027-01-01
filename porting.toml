@@ -1579,6 +1579,7 @@ next_action = [
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py watch --health --processes and read-only Preferences IPS review", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. Frame 419 showed Settings and Phone after 1471s uptime. Later frame 420 with SpringBoard 30, backboardd 65 at sample_s=1460."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_resident.py WATCH.log --cache-log CLIENT_LOG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. SpringBoard 30 and backboardd 65 advanced 180 to 330s. Frame 218 retained. No post-window input evidence."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_scanout_copy.py PMSG --steady", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ec/boot.lab.bin. Startup frames 2-48 median copy 2886 us, 53 nonblack samples."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f", result = "K70U-F46eb/boot.lab.bin. 49 of 53 samples nonblack with pulse, frames 5 to 640. SpringBoard and Setup restarted near 171s."},
@@ -1800,6 +1801,8 @@ next_action = [
   "Verify key registration and one press/release pair per physical key, then check edge gestures.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "F46ee resident build and strict_fileset.py, llvm-nm, lab_sign.py and verify_image", revision = "1acadbf26289423600335f81cc8bcde349bf4393", result = "K70U-F46ee/boot.lab.bin. NativeHidInput::tick and _rothkoTouchCounts present. No handset measurements yet."},
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py watch --health --processes and read-only Preferences IPS review", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. FTSCAN stopped at poll 10000. Frame advancement 218 to 420 cannot identify gestures."},
   {kind = "host", reference = "kits/rothko/test_focal_stream.cpp", command = "zig c++ -std=c++17 -Wall -Wextra -Werror -fsanitize=undefined -UNDEBUG kits/rothko/test_focal_stream.cpp -o TEST && TEST", revision = "1acadbf26289423600335f81cc8bcde349bf4393", result = "Scan deadlines for 1000 callbacks, overrun, wrap, sustained transport failure and repeated recovery passed. No hardware latency claim."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ec/boot.lab.bin. 28 sampled down/up pairs. Eight post-down windows, median to next submit end 72.328 ms. Three exceed 200 ms before display copy entry."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "290bb97ca5ebc53b70d79d8f778c9cdde05c94af", result = "K70U-F46cp/boot.lab.bin. At least 342 HID reports, 32 sampled downs and ups each, no sampled errors. Source previews reached App Library."},
@@ -2436,6 +2439,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/linux-build.md", command = "F46ee resident build and strict_fileset.py, llvm-nm, lab_sign.py and verify_image", revision = "1acadbf26289423600335f81cc8bcde349bf4393", result = "K70U-F46ee/boot.lab.bin. 50794496-byte body, no missing or stubbed symbols, 264 branches, AVB and offline b17201 layout passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_resident.py WATCH.log --cache-log CLIENT_LOG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. Signed boot_b f9d07480c5d5fa9ada60f3b30398fdf0362d2d2fef2510a32d09358fd74f93d6, running. No postboot readback."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ec/boot.lab.bin. boot_b full readback matched 588ae538348961cebff9e0da7592c1c9ada20f389c5bbad8b75c8c66609353b9."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f", result = "K70U-F46eb/boot.lab.bin. Signed boot_b full readback matched 6a6e8bf4a32dfe4214aa0de663c12de9bfa2a6f62e969104ee6843cc28fd392b."},
@@ -2881,6 +2885,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py watch --health --processes and read-only Preferences IPS review", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. Five same-session Preferences reports, PIDs 887/942/945/948/950, SIGTRAP _IconServices_SwiftUI+0x5eec. USB apptrap remained zero in resident mode."},
   {kind = "host", reference = "drivers/RothkoRamMedia/Test/ecm.cpp", command = "zig c++ -std=c++17 -Wall -Wextra -Werror -fsanitize=undefined -UNDEBUG drivers/RothkoRamMedia/Test/ecm.cpp -o TEST && TEST", revision = "1acadbf26289423600335f81cc8bcde349bf4393", result = "USB input count pair preserved past 10000 polls, including counter wrap. Resident trace replay passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_resident.py WATCH.log --cache-log CLIENT_LOG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. Continuous USB watch passed, no reset trailer expected."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ec/boot.lab.bin. CRC valid 110351 bytes. One early LBA 1 UFSERR."},

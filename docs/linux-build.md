@@ -1316,3 +1316,11 @@ python -B scripts/entry/check_resident.py WATCH.log
 | K70U-F46ea/boot.lab.bin | 67108864 | `eefeb19953656a16be969671d1a06fd98165be96e90d8ce8cd5c44a7f93bd8a4` |
 
 已校验本地 AVB 页脚、签名、镜像哈希和 b17201 父布局。仅为离线结果。原始 Data 仍为 2 GiB，旧布局与新容器重叠，禁止直接覆盖。全量应用实际发布、原生迁移、桌面图标数量和常驻运行均待实测。常驻成功时不生成复位 CRC，先用在线检查，返回 Android 后再核对 APFS 和 52 个应用。
+
+## F46ee 触控构建
+
+源码 `1acadbf26289423600335f81cc8bcde349bf4393`，沿用 F46ed 常驻、2 GiB 持久 Data 和 180 秒启动检查。按每次扫描开始时间安排下一个 8 ms 截止时间，超期不追赶。连续 8 次传输失败后发出原有启动错误标记，读错期间每次退避 250 ms。成功后恢复正常节拍。USB status 中 polls 和 reports 独立于 FTSCAN 上限。键盘报告不纳入这组数字。
+
+严格预链接 0 缺失、0 存根，214 + 50 个分支匹配。在 native kernel 中检查到 NativeHidInput::tick 和 _rothkoTouchCounts。F46ee.offline.bin 共 50794496 字节，SHA-256 `5bf2cb32c57beda79164d3b8bf58fbf61210121fdc555b50293876f98956380a`。本地签名 K70U-F46ee/boot.lab.bin 共 67108864 字节，SHA-256 `810284b4ae34f4afd6146fa8aafc30f6aca388b932107ec4ef9466ef281d7050`，AVB 和 b17201 父布局离线通过。未刷入。未包含后续的常驻退出计数或 NativeMaliMetal 0006。
+
+沿用 F46ed 的 watch 与 check_resident.py。两个界面进程的采样时间都超过 180 秒才统计触控节拍。分别报告平均轮询间隔、未推进的区间、成功 HID 报告数与帧号增量。不可从累计增量推算单次触摸响应延迟。
