@@ -22,7 +22,7 @@ def audit(acm, watch):
             events.append((m[1], int(m[2]), int(m[3]), int(m[4])))
     order = [("WINDOW", 0, 0)] + [("SWIPE", i, j) for i in (1, 2, 3) for j in (1, 2)]
     if [e[:3] for e in events] != order:
-        raise ValueError("expected one resident window and three complete ordered gestures")
+        raise ValueError("expected one display window and three complete ordered gestures")
     watch = list(watch)
     check_metal_live.audit(watch)
     samples = []
@@ -38,9 +38,11 @@ def audit(acm, watch):
         else:
             samples.append((t, int(row["uptime_ms"]), frame, int(row["successful"])))
     results = []
+    # F46fd used the resident census. F46fe uses the startup census.
+    due_times = (112, 127, 142) if events[1][3] - events[0][3] < 150000 else (200, 240, 280)
     for step in (1, 2, 3):
         begin, end = (events[i][3] for i in (2 * step - 1, 2 * step))
-        due = events[0][3] + 160000 + step * 40000
+        due = events[0][3] + 1000 * due_times[step - 1]
         if not due - 500 <= begin <= due + 2000 or not 200 <= end - begin <= 1500:
             raise ValueError(f"step {step} outside timed window")
         # Require both USB reads to be on the same side of the complete gesture.

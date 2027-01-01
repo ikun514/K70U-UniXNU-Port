@@ -7,6 +7,16 @@
 using namespace RothkoSwipe;
 int main()
 {
+    unsigned spring[] = {112, 30}, backboard[] = {112, 65};
+    assert(current(112, spring, backboard) && !current(117, spring, backboard));
+    assert(stage(112) == 1 && stage(127) == 2 && stage(142) == 3 && !stage(200));
+    for (unsigned pid : {0u, 1u, 30u}) {
+        backboard[1] = pid;
+        assert(!current(112, spring, backboard));
+    }
+    backboard[1] = 65;
+    backboard[0] = 107;
+    assert(!current(112, spring, backboard));
     std::vector<uint16_t> pixels(width * height);
     assert(!scene(nullptr, 1) && !scene(pixels.data(), 1));
     for (unsigned y = 116; y < 208; y++)
@@ -64,9 +74,9 @@ int main()
         };
         player.tick(2, false, send, log);
         assert(!starts);
-        for (unsigned second = 180; second <= 360; second += 10) {
+        for (unsigned second = 102; second <= 177; second += 5) {
             for (unsigned frame = 0; frame < 100; ++frame) {
-                bool cut = second == 200 && frame == 12;
+                bool cut = second == 112 && frame == 12;
                 player.tick(cut && fail == 2 ? 0 : stage(second), cut && fail == 1, send, log);
             }
         }

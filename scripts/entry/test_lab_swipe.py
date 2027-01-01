@@ -29,6 +29,20 @@ class TestLabSwipe(unittest.TestCase):
         self.assertIn("duration_ms=280", results[0])
         self.assertIn("frames=1 successful=1", results[2])
 
+    def test_early(self):
+        events = ["0.5 K70U WINDOW 0000000000 0000000000 0000088000"]
+        watch = []
+        for i, t in enumerate((200000, 215000, 230000), 1):
+            for code, end in enumerate((t, t + 310), 1):
+                events.append(f"K70U SWIPE {i:010} {code:010} {end:010}")
+            for ms in (t - 1200, t + 3000):
+                rows = sample(ms, ms // 1000, ms // 1000)
+                rows[0] += " reports=0"
+                watch.extend(rows)
+        self.assertEqual(len(audit(events, watch)), 3)
+        with self.assertRaises(ValueError):
+            audit(events[:-2] + acm()[-2:], watch)
+
     def test_bad_events(self):
         e = acm()
         for lines in (e[1:], e[:-1], e + e, e[:2] + e[3:4] + e[2:3] + e[4:],

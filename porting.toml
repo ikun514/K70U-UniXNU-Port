@@ -246,6 +246,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The opt-in early HID trial runs only on the first dedicated boot, without changing watchdog or 180 s admission.",
   "F46fd 23052cf 8 CPUs, 7744 MiB verified and Android A automatically confirmed 617 s after B.",
   "24B156 report classification distinguishes lightweight 308 IconServices image faults from the 309 Settings breakpoint by signal and top image offset.",
   "F46fc exact 24-byte owner records were verified after the paired 23052cf firmware check. The validator rejects missing kernel markers and a mismatched addon.",
@@ -1459,6 +1460,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Early three-gesture trial retains the image checks on lock and dock. Resident admission is unchanged.",
   "F46fd stayed on lock preview 6 after HID completion. Earlier physical input in F46ew/ey was within 10 s of the first frame.",
   "Test swipe admission uses a bright lock clock plus gesture bar, then at least three lit Dock regions with no bar. Six previous previews separated lock from both desk pages including skewed icons.",
   "Placeholder image generation failed in com.apple.iconservices on retained reports. A GPU row defect remains a separate hypothesis for skew. The actual input format at the Settings context creation failure is unobserved.",
@@ -1908,6 +1910,7 @@ inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Optional --focal-probe --focal-start --focal-hid on N12 36. Only submit after IOHID binding and a valid SPI frame."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
+  "F46fe fixed swipe timing uses startup census 112/127/142 with live PIDs from that census and no startup errors. Local Zig C++17 tests passed.",
   "F46fd delivered a 305 ms HID swipe with zero physical reports 94568 ms after the first frame. No response. Both page swipes were gated.",
   "F46fd has three fixed single-contact gestures with a separate test finger and ACM events. Physical touches cancel the test. Diagnostic gestures never increment the physical touch counters.",
   "F46eh real touch reached language selection, appearance and the privacy sheet. 2291 HID reports at 928.505 s are cumulative, not a count of gestures.",
@@ -1989,6 +1992,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "F46fe moves the same three HID sequences near the physical trials in F46ew and F46ey to measure real UI-triggered G720 work.",
   "F46fd 7/7 live jobs before AUTORET, max 13464 bytes, 11933 us, no ring guard. Both frame and job counts stayed flat after the synthetic gesture.",
   "F46fc deployed plugin revision 3 with 0074. Live USB measured 8/8 completed G720 submissions, 7 large, maximum 13464 bytes and 11954 us. No ring guard exercised and no gesture. Skewed icons and the two earlier stalls remain unverified.",
   "F46fb preparation pins v3 for the shadow transfer test. The staging boot deliberately omits Metal publication and leaves v2 recoverable off-device.",
@@ -2388,6 +2392,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46fe keeps --lab-swipe opt-in and retains all four required build options.",
   "F46fd 64 MiB signed boot_b readback matched before and after the timed B trial. Six owner entries matched v3.",
   "F46fd stages LabSwipe.h only with the timed Metal test switch. Normal resident builds have no scheduling or replay hooks.",
   "check_varstore.py --icon-faults uses the existing pinned APFS reader. Synthetic tests cover prefixed file names, wrong frames and missing identities. 49 regression tests passed.",
@@ -2856,6 +2861,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "check_lab_swipe.py distinguishes early and resident time schedules. Four host tests include mixed schedules and stale counters.",
   "F46fd ACM SWIPE and check_lab_swipe.py require complete pairs with GPU and frame movement. Gated sequence rejected. Shutdown VMERR after AUTORET invalidates a full-log residency claim.",
   "SWIPE emits a fixed step and outcome on live ACM. Compare with independently measured device counters, handoff and screenshots. A completed input alone does not verify a displayed page.",
   "Across retained boots 89 placeholder image faults included 16 SpringBoard and 15 Preferences. Three distinct Settings processes had five each. Only two matched a +0x5eec trap. Capture deltas spanned -61.419 to -60.567 s and -147.6 to +645.3 ms. Neither process exit nor LS placeholder state follows from a 308 report.",

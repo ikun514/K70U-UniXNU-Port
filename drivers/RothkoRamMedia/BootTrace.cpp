@@ -175,12 +175,19 @@ extern "C" void rothkoSwipeEvent(unsigned step, unsigned result)
 {
     liveEvent("SWIPE", step, result);
 }
-static void scheduleSwipe(unsigned seconds, unsigned spring, unsigned backboard)
+static void scheduleSwipe(unsigned seconds)
 {
     unsigned step = RothkoSwipe::stage(seconds);
     if (step) {
         bool permit = false;
-        if (spring && backboard && residentPilot() &&
+        // Exercise the first lock frame while it is fresh. This checks
+        // startup progress without advancing admission or the watchdog.
+        constexpr unsigned needed = windowStarted | dataMounted | framePresented | touchBound;
+        unsigned spring[4], backboard[4];
+        if (residentPilot() && !frozen() &&
+            __atomic_load_n(&residentEvidence, __ATOMIC_ACQUIRE) == needed &&
+            labSamples.read(4, spring) && labSamples.read(5, backboard) &&
+            RothkoSwipe::current(seconds, spring, backboard) &&
             !__atomic_exchange_n(&previewBusy, 1u, __ATOMIC_ACQUIRE)) {
             permit = __atomic_load_n(&previewSeq, __ATOMIC_RELAXED) &&
                      RothkoSwipe::scene(preview, step);
@@ -204,9 +211,6 @@ extern "C" void rothkoResidentSample(unsigned seconds, unsigned spring, unsigned
     labSamples.census(stamp | 1, spring, UINT64_MAX);
     labSamples.census(stamp | 2, backboard, UINT64_MAX);
 #if defined(ROTHKO_LAB_TIMED_RETURN)
-#if defined(ROTHKO_LAB_SWIPE)
-    scheduleSwipe(seconds, spring, backboard);
-#endif
     requestLabReturn(seconds);
 #endif
 #else
@@ -281,6 +285,9 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
             same(kind, "BIOERR") || same(kind, "VRERR") || same(kind, "NOSPACE") ||
             (same(kind, "APPSEED") && b)) bit = startupError;
         if (bit) __atomic_fetch_or(&residentEvidence, bit, __ATOMIC_RELEASE);
+#if defined(ROTHKO_LAB_SWIPE)
+        if (same(kind, "CENSUS")) scheduleSwipe(unsigned(a));
+#endif
     }
 #endif
 #if defined(ROTHKO_LAB_ECM)

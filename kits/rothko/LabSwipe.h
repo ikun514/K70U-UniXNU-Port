@@ -7,7 +7,14 @@ namespace RothkoSwipe {
 constexpr unsigned width = 610, height = 1356;
 inline unsigned stage(unsigned seconds)
 {
-    return seconds == 200 ? 1 : seconds == 240 ? 2 : seconds == 280 ? 3 : 0;
+    return seconds == 112 ? 1 : seconds == 127 ? 2 : seconds == 142 ? 3 : 0;
+}
+
+// Only accept the two live UI roles collected during this very census.
+inline bool current(unsigned seconds, const unsigned *spring, const unsigned *backboard)
+{
+    return stage(seconds) && spring[0] == seconds && backboard[0] == seconds &&
+        spring[1] > 1 && backboard[1] > 1 && spring[1] != backboard[1];
 }
 
 inline bool scene(const uint16_t *rgb, unsigned step)
