@@ -1443,6 +1443,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46fa stages the external bundle while Metal publication is off. F46fb will pair the read-only extension view with the verified v3 main file and unchanged Info.plist and CodeResources. Visual output needs independent device checks.",
   "F46ez lock screen sample covered 6 frames and 7/7 GPU submissions with v2. No touch reports. The skewed calendar from F46ey still needs a comparable capture with v3.",
   "F46ey frame 62 contained gray icons, frame 300 lacked some icons, and frame 1178 had diagonal streaks on Calendar while worker errors stayed at zero. Both pinned LS queries confirmed all 52, saved layout 41 targets plus two core apps.",
   "Updated the VT/FRAG host contract and notes for both near-tail samples. CPU scanout and the existing synchronous surface policy are unchanged.",
