@@ -1315,6 +1315,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Pinned the 112432-byte arm64e probe from 57f79a5 for the owned backend, written aliases and separate --icon mode. All six original addon entries matched. Two mutations and the unsigned executable were rejected. The earlier C diagnostic remains mutually exclusive.",
   "Only source is required for the icon and compute builders. Ignore generated Python caches including build_icon bytecode.",
   "The arm64e compute probe now also accepts --icon in a separate invocation. The synthetic CoreGraphics and IFGraphicsContext matrix runs before GPU open, independently of the marker and plane tests.",
   "Restored the F46dt CPU display and panel test sources after the F46du ABBA test won only 6 of 11 groups with 22 us between medians. Historical F46du sources are at 6efb8a5 and its decoder remains available. Current phone boot_b still holds F46du.",
@@ -1751,6 +1752,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "Pinned the 112432-byte arm64e probe from 57f79a5 for the owned backend, written aliases and separate --icon mode. All six original addon entries matched. Two mutations and the unsigned executable were rejected. The earlier C diagnostic remains mutually exclusive.",
   "Only source is required for the icon and compute builders. Ignore generated Python caches including build_icon bytecode.",
   "The arm64e compute probe now also accepts --icon in a separate invocation. The synthetic CoreGraphics and IFGraphicsContext matrix runs before GPU open, independently of the marker and plane tests.",
   "RothkoComputeDevice.hpp provides shared ownership of a dedicated IOKit connection until the last NativeMaliMetal backend reference is released. Host UBSan loopback verified delayed teardown including a live BO. Device factory and new alias-readback probe compiled as arm64 iOS objects. The pinned arm64e owner probe through F46du predates these changes. No new device or render proof.",
@@ -1929,6 +1931,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "Pinned the 112432-byte arm64e probe from 57f79a5 for the owned backend, written aliases and separate --icon mode. All six original addon entries matched. Two mutations and the unsigned executable were rejected. The earlier C diagnostic remains mutually exclusive.",
   "55f704e linked an 83880-byte versioned arm64e compute probe on Linux. rcodesign 0.29.0 produced a 90032-byte ad-hoc executable. Its verify subcommand reported an empty CMS. The owner verifier independently checked the pinned SHA-256, all 21 code pages, special slots, ad-hoc flags and empty 8-byte CMS wrapper. The existing six entries remained identical. Signed byte mutations and unsigned input were rejected. Device launch pending.",
   "Resident CSF close now waits for worker acknowledgement or final drain, pins the IOUserClient independently of pending jobs and blocks IDLE after an unacknowledged L2 reset. test_live_slot.cpp passed 256 publish/drain races plus cancellation, close ownership and quarantine checks on host. Device shutdown remains to be checked.",
   "Post-F46dp MPOST, MRUN and MRETURN trace the first eight resident submissions from publication to first matching successful wait. --latency checks fence order, monotonic clock and agreement with MLIVE execution. Synthetic traces passed, F46dp correctly lacks this timeline. F46dr passed all eight with MENTRY.",

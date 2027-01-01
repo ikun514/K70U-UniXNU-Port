@@ -442,7 +442,7 @@ so the upper FAU address bits must be preserved. The C++ executable now
 imports CoreFoundation and IOSurface directly as well as libSystem and libc++.
 
 The lab's seventh file can be either the pinned arm64 C client or the
-pinned arm64e C++ probe. The latter was built from 55f704e and signed using
+pinned arm64e C++ probe. The latter was built from 57f79a5 and signed using
 [rcodesign 0.29.0](https://github.com/indygreg/apple-platform-rs/releases/tag/apple-codesign%2F0.29.0).
 
 ```sh
