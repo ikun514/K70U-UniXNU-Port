@@ -2344,6 +2344,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The guard evidence check is a host-only CLI option. It consumes F46ey csfedge plus csflive and csfexcept without repacking or changing any image. The default remains compatible with F46ew/ex.",
   "The F46ey audit reader checks both ring-boundary packets together, validates the reported doubled span and rejects either a hardware exception or a guarded count mismatch.",
   "F46ey uses the F46ex external v2 bundle, with an updated single-VMA requirement for command spans at the ends of 8, 16 and 32 KiB rings.",
   "F46ex check_metal_live validates the optional paired csffail and csftime records as well as legacy and F46ew counters without mixing formats.",
@@ -2801,6 +2802,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "F46ey guard evidence now separates boot totals from work observed during a capture. The optional --require-guard also requires the next USB completion snapshot, so a last-row increment alone cannot certify recovery.",
   "Five worker parser tests passed, including malformed tail spans, mixed packet layouts and a synthetic fatal word. Only observed guarded jobs establish that the trial ran.",
   "F46ey tracks guarded sizes and successes separately. On failure preserve CSF exception status words and lengths before STOP, without exception addresses or command bytes.",
   "F46ex worker audit rejects missing timing packets, recorded first failures, regressing timing counters and unrecovered extended drains. Four unit tests passed.",
