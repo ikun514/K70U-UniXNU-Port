@@ -3212,3 +3212,35 @@ ogl-context.cpp 第 1309 行，条件为 `found != slist->end ()`。
 请求 CA_DISABLE_ASYNCHRONOUS=1。已有同名设置优先，不修改系统库或断言。
 用 `python drivers/RothkoRamMedia/Test/test_ca_sync.py clang` 检查选择条件、
 参数空间和重复键。CASYNC 只证明传入环境，是否被框架采用及其影响须真机对照。
+
+## F46ei 0069 同步渲染策略实测与 Setup 配置记录
+
+源码 `e76719663f25b7260601b479cd893bce51ac280d` 叠加 `scripts/resolve-iphone.py`
+补齐 `0069-rothko-ca-sync.patch`（原提交漏写独立列表项，Linux 校验器会拦截）。
+`test_ca_sync.py` 通过 `zig cc` 主机测试。`F46ei.offline.bin`（50798592 字节）
+SHA-256 为 `69e211d1eca6318434ec08ea35ef286f4c2fb42fc460a48a489230ddc7deca88`，
+`K70U-F46ei/boot.lab.bin` SHA-256 为
+`c54326d6ad310b43c102235af655fd22042d74111a6c2085806905669fb171cd`。
+相比 `F46eh` 仅增加 `--lab-ca-sync`（`rothko-ca-sync=1`），沿用同一固件、8 核、
+7744 MiB、常驻模式、4096 MiB 持久 APFS v2、52 个全量暂存应用及签名客户端。
+
+| 检查 | 结果 |
+| --- | --- |
+| 构建与严格预链接 | 原生内核 25375080 字节（`kern_exec.o` 已链接 `_rothkoTrace35`），预链接 95928320 字节，0 缺失、0 存根、214 + 50 = 264 分支，`rothko-ca-sync`、`CASYNC`、`CA_DISABLE_ASYNCHRONOUS=1` 标记均在位 |
+| 4 GiB `sdc93`（零写入） | 刷前只读核对 18 个检查点，`xid=2260`，剩余 1811.16 MiB；仅刷写 `boot_b`（65536 KB，1.519 s） |
+| 启动健康 | 22.816 s 连通 USB；`vst=2 stage=8 error=0 dirs=197`、`gear=4`、`kstate=0 appfault=0 apptrap=0 vmerr=0 nospace=0`、早期单次 `ufserr=1`；8 核 `step=7 fail=0`；135.442 s 进入第 3 帧 |
+| 外观与数据与隐私 | 机主反馈两页的 `继续` 按钮仍然缺失 |
+| 年龄段页面 | 停留在「年龄段」页面，但整机未冻结：帧号从 `1506` 推进至 `1507`（状态栏时钟 `08:55` → `08:56`），触控报告 `284 → 312 → 415` |
+| `backboardd` 稳定性 | 全程 `pid=65`、`SpringBoard pid=30`、`Setup pid=293`；`CrashReporter` 仅保留 `F46eh` 的旧 `backboardd-2026-12-30-090605.ips`，无新增崩溃报告 |
+
+`usb_debug.py` 暂未解码 `CASYNC` 轨迹项，因此本轮未在常驻模式下独立读回内核轨迹，
+仅核对刷入镜像和 `unixnu.toml` 参数。由于本轮未强杀 `Setup`，尚未触发 `F46eh` 中
+那种 `retain_surface` 退场断言。因此 `0069` 的 `SIGABRT` 防护仍待退场场景复验，
+而缺失的 `继续` 按钮和「年龄段」卡住问题已证实与 `0069` 无关。
+
+按机主指示，已通过 `mobile` SSH 备份原有两份文件到本地及同目录 `.bak-f46ei` 后，
+合并写入 `com.apple.purplebuddy.plist`（254 字节，保留 `UserChoseLanguage` 等原键，
+增加 `SetupDone`、`SetupFinishedAllSteps`、`SetupVersion=11`、`SetupState=SetupUsingAssistant`、
+`ForceNoBuddy`、`daemonizeNeedsToRun=false`）及 `com.apple.purplebuddy.notbackedup.plist`
+（804 字节，补充 `UniXNU-diting` 的 7 项 `MiniBuddy`/`SilentICDPUpgrade=false` 键）。
+两份文件均已逐字节回读校验一致，尚待冷启动 `F46ei` 验证是否直接进入锁屏/桌面。
