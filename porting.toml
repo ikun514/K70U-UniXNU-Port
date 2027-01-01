@@ -226,6 +226,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "check_compute_regions.py requires two marker checks and six full-plane validations, eight ordered fences, exact rectangles, alias mappings 2/9/2 and completed power teardown. 74 entry tests passed.",
   "F46dv synthetic gray8 yielded ten nil wrappers. Explicit reproduction requires exactly 60/70 and exit 4. Next source adds image descriptors and a separate DeviceGray to BGRA control. Both iOS arm64 C entry modes compiled with warnings as errors. 73 entry tests passed. Control pending device test.",
   "Replay 70 ordered synthetic icon cases with check_icon_context.py, checking direct bitmap results, source depths, square outputs, rounding and process status separately from the GPU run. All 71 entry tests passed.",
   "F46du replay requires ordered triplets for frames 1-48, complete nonblack DSI commits and an eligible history for all frames after the first. Four warm-up frames excluded. 68 entry tests passed.",
@@ -2077,6 +2078,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "check_compute_regions.py requires two marker checks and six full-plane validations, eight ordered fences, exact rectangles, alias mappings 2/9/2 and completed power teardown. 74 entry tests passed.",
   "F46dv synthetic gray8 yielded ten nil wrappers. Explicit reproduction requires exactly 60/70 and exit 4. Next source adds image descriptors and a separate DeviceGray to BGRA control. Both iOS arm64 C entry modes compiled with warnings as errors. 73 entry tests passed. Control pending device test.",
   "Replay 70 ordered synthetic icon cases with check_icon_context.py, checking direct bitmap results, source depths, square outputs, rounding and process status separately from the GPU run. All 71 entry tests passed.",
   "Ignore generated Python bytecode in packaging inputs and source selections.",
@@ -2478,6 +2480,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "check_compute_regions.py requires two marker checks and six full-plane validations, eight ordered fences, exact rectangles, alias mappings 2/9/2 and completed power teardown. 74 entry tests passed.",
   "F46dv synthetic gray8 yielded ten nil wrappers. Explicit reproduction requires exactly 60/70 and exit 4. Next source adds image descriptors and a separate DeviceGray to BGRA control. Both iOS arm64 C entry modes compiled with warnings as errors. 73 entry tests passed. Control pending device test.",
   "Replay 70 ordered synthetic icon cases with check_icon_context.py, checking direct bitmap results, source depths, square outputs, rounding and process status separately from the GPU run. All 71 entry tests passed.",
   "F46du replay requires ordered triplets for frames 1-48, complete nonblack DSI commits and an eligible history for all frames after the first. Four warm-up frames excluded. 68 entry tests passed.",
