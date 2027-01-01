@@ -665,3 +665,20 @@ with generated headers and libraries under src. Linux host archives cannot
 be linked into this bundle. The resulting MH_BUNDLE and its device export are
 checked before copying the result. Signing and installation are separate.
 Keep discovery disabled until a loadable matching bundle is installed.
+
+### Fixed LaunchServices query
+
+The 24B156 probe also supports `--app-state`. Run this mode in a separate
+process. It never opens a GPU service. build_compute_probe.py generates a
+sorted list from FULL_SYSTEM_APPS in scripts/entry/check_varstore.py. Only
+these 52 identifiers are queried through LSApplicationProxy. The client
+checks the method signatures, compares the identifier and OS path locally,
+and reports indices and flags only. No bundle is registered or launched.
+An unavailable selector or non-Boolean MobileGestalt result is -1.
+
+Save stdout followed by `LS_RC=$?` on its own line from the same shell.
+Run `python3 -B kits/rothko/metal/check_app_state.py LOG`. The verifier
+requires an ordered result per target and checks the reported count and
+exit status. Exit 84 from the client means at least one exact identifier,
+path, installed flag or non-placeholder check was unconfirmed. Even a
+complete match does not measure launch success or SpringBoard visibility.

@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 """Compile and inspect the unsigned arm64e offscreen probe with the v12 headers."""
 import argparse
+import json
+import re
+import runpy
 from pathlib import Path
 import struct
 import subprocess
@@ -47,6 +50,18 @@ def inspect_compute(data):
             "unexpected probe dependencies")
 
 
+def app_targets():
+    # Keep the mobile query scope identical to the offline APFS audit.
+    apps = runpy.run_path(str(HERE.parents[2] / "scripts/entry/check_varstore.py"))["FULL_SYSTEM_APPS"]
+    require(len(apps) == len({row[0] for row in apps.values()}) == 52, "expected 52 distinct apps")
+    rows = []
+    for name, (identifier, _, _) in sorted(apps.items()):
+        require(re.fullmatch(r"[A-Za-z0-9 ]+", name) and
+                re.fullmatch(r"com\.apple\.[A-Za-z0-9.-]+", identifier), "unexpected app identity")
+        rows.append("{" + json.dumps(identifier) + ", " + json.dumps("/Applications/"+name+".app") + "},")
+    return "\n".join(rows)+"\n"
+
+
 def build(args):
     require(not args.output.exists() and not args.output.resolve().is_relative_to(HERE.parents[2]),
             "choose a new output outside the repository")
@@ -57,9 +72,13 @@ def build(args):
         includes = [args.nm/name/"include" for name in
                     ("runtime","compiler","cache","csf-mali","air-to-nir")]
         icon = root/"icon.o"
+        inventory = root/"apps.o"
+        (root/"RothkoAppTargets.inc").write_text(app_targets(), encoding="ascii")
         common = [args.cxx,"-target","arm64e-apple-ios27.2","-Os","-DROTHKO_ICON_EMBEDDED"]
         subprocess.run([*common,"-x","c","-std=c11","-nostdlibinc","-isystem",args.darwin,
                         "-c",HERE/"icon_context.c","-o",icon],check=True)
+        subprocess.run([*common,"-x","c","-std=c11","-nostdlibinc","-isystem",args.darwin,
+                        "-I"+str(root),"-c",HERE/"app_state.c","-o",inventory],check=True)
         cmd = [*common,"-std=c++20",
                "-nostdlibinc","-nostdinc++","-isystem",args.libcxx,"-isystem",args.darwin,
                "-D_LIBCPP_ABI_NAMESPACE=__1","-D_LIBCPP_ABI_VERSION=1",
@@ -79,7 +98,7 @@ def build(args):
         import_root(args.stubs,args.clang,target,root)
         subprocess.run([*target,"-syslibroot",root,"-L"+str(root/"usr/lib"),
                         "-F"+str(root/"System/Library/Frameworks"),"-undefined","error","-pie",
-                        "-o",exe,obj,icon,"-lSystem","-lc++","-framework","CoreFoundation",
+                        "-o",exe,obj,icon,inventory,"-lSystem","-lc++","-framework","CoreFoundation",
                         "-framework","IOSurface"],check=True)
         data = exe.read_bytes()
         inspect_compute(data)

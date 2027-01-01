@@ -320,6 +320,7 @@ int marker_test(INmMaliBackend &be, bool imported) {
 
 #ifdef ROTHKO_ICON_EMBEDDED
 extern "C" int rothko_icon_context(void);
+extern "C" int rothko_app_state(void);
 #endif
 
 int main(int argc, char **argv) {
@@ -330,7 +331,9 @@ int main(int argc, char **argv) {
         return rothko::triangle::probe(true);
 #endif
 #ifdef ROTHKO_ICON_EMBEDDED
-    // Separate invocation, before any GPU connection or submission.
+    // Separate invocations, before any GPU connection or submission.
+    if (argc == 2 && std::strcmp(argv[1], "--app-state") == 0)
+        return rothko_app_state();
     if (argc == 2 && std::strcmp(argv[1], "--icon") == 0)
         return rothko_icon_context();
 #endif

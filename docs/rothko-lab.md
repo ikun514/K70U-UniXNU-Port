@@ -3571,3 +3571,32 @@ pending 不能计为零次，ready=1 且 ua_count=0 才是直接就绪。
 15 条合成 UPIU 路径包含连续两次不同的附加状态，验证旧日志歧义、
 启动时发布、进入常驻后保留、USB 回环及无效输入拒绝。
 模拟给出的 29/00 与 2a/01 不作为本机实测。
+
+### F46el 复启常驻、G720 与 F46em 诊断程序
+
+F46el 同镜像免刷复启，ACM 首次 MCOMMIT 在 134.599 秒。
+check_resident.py 记录 96319 ms、24 轮，采样推进 90 秒，
+SpringBoard 30、backboardd 65，Setup 未运行。触控轮询推进
+9350 次，无零增量间隔。屏幕停在第 195 帧锁屏，没有触控报告。
+无 APPTRAP、APPFAULT、UFSERR、VRERR、BIOERR、NOSPACE。
+
+| mobile 独立进程 | 结果 |
+| --- | --- |
+| --metal-triangle | 取得加速器，IOServiceOpen 失败，退出 66。现有客户端没有具体 IOReturn |
+| --triangle | G720 CSF，VT 376、FRAG 152，覆盖 4608、错误 0，中心 BGRA 126/66/63/255 |
+| --submit | 两项标记通过，IOSurface 四键与六键创建均失败、最大宽度 0。mmap 全屏 3308640 像素、130176 填充字节，错误 0，等待 34807 µs |
+| --layer | 90×89 图层局部和全平面复核都通过，等待 979 µs |
+| --icon | 合成矩阵 60/70，灰度转 BGRA 对照通过，退出 4。未捕获本轮真实设置崩溃 |
+
+上述 GPU 测试均为离屏。未发布 Metal 插件，桌面仍由 CPU 送显。
+F46el 内核含两个 RothkoCPUDisplay::newUserClient 重载，但旧客户端
+仍为 61948e40，仅含通用失败字符串。F46em 从当前传输层重建，
+保留服务、类型与 IOReturn。新增 --app-state 单独只读查询 52 项
+LSApplicationProxy 和两项功能标签，缺失接口返回未知。
+没有增加权限。主机解析器已回放全量、缺项、顺序、无效数据和退出码。
+新程序尚需上机验证。
+
+- Mesa 44945d7 与 v12 主机对象生成固定三角形，VS 512、FS 128，
+  VT 376、FRAG 152。arm64e 客户端未签名 125128 字节、四个依赖。
+- 签名后 131280 字节，SHA-256 `3265546c91ce50739ab4c380d898f30208a1399792d17575d8bbbb43ab082dd4`。
+  仅更换第七个文件，六个原文件及其余三个签名散列未变。
