@@ -37,14 +37,24 @@ class WorkerAudit(unittest.TestCase):
                 audit(bad)
 
     def test_guarded(self):
-        def snapshot(t):
-            return sample(t, 44, 43) + [
+        def snapshot(t, jobs=44):
+            return sample(t, jobs, 43) + [
                 f"csffail uptime_ms={t+6} phase=0 extract=0 group_ack=0x0 stream_ack=0x0",
                 f"csftime uptime_ms={t+7} max_us=12000 extended=0 recovered=0 failure_us=0",
                 f"csfedge uptime_ms={t+8} guarded=3 passed=3 last_bytes=8168 last_span=16384",
                 f"csfexcept uptime_ms={t+9} fatal=0x0 fault=0x0 failed_bytes=0 failed_span=0"]
         rows = snapshot(100) + snapshot(200)
-        self.assertIn("guarded=3 passed=3", audit(rows))
+        self.assertIn("guarded=3 passed=3 guarded_delta=0", audit(rows))
+        for stale in (rows, sample(100, 43, 42) + sample(200, 44, 43)):
+            with self.assertRaisesRegex(ValueError, "no new guarded"):
+                audit(stale, require_guard=True)
+        before = [r.replace("guarded=3 passed=3", "guarded=2 passed=2")
+                  for r in snapshot(100, 43)]
+        with self.assertRaisesRegex(ValueError, "matching large completions"):
+            audit(before + snapshot(200), require_guard=True)
+        with self.assertRaisesRegex(ValueError, "matching large completions"):
+            audit(before + snapshot(200, 43) + snapshot(300, 43), require_guard=True)
+        self.assertIn("guarded_delta=1", audit(before + snapshot(200) + snapshot(300), require_guard=True))
         for old, new in (("8168", "8128"), ("16384", "8192"), ("passed=3", "passed=2"),
                          ("fatal=0x0", "fatal=0x42"), ("failed_bytes=0", "failed_bytes=8168")):
             with self.assertRaises(ValueError):

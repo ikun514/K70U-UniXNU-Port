@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 
-def audit(lines, *, allow_legacy=False):
+def audit(lines, *, allow_legacy=False, require_guard=False):
     samples = []
     row = {}
     prev = None
@@ -40,6 +40,7 @@ def audit(lines, *, allow_legacy=False):
     timed = bool(timing & samples[0].keys())
     bounded = bool(edge & samples[0].keys())
     guarded = 0
+    initial_guarded = None
     prior_timing = (0, 0, 0)
     previous = (0,) * 6
     coherent = 0
@@ -60,6 +61,8 @@ def audit(lines, *, allow_legacy=False):
                     or (n and (span not in (16384, 32768, 65536) or size % 8
                                or not 0 <= span // 2 - size < 64))):
                 raise ValueError("invalid guarded scope or failed submission")
+            if initial_guarded is None:
+                initial_guarded = n
             guarded = n
         if timed:
             f, t = row["csffail"], row["csftime"]
@@ -109,13 +112,22 @@ def audit(lines, *, allow_legacy=False):
         raise ValueError("no live job or preview")
     if live and (not coherent or total != jobs):
         raise ValueError("need a matching final snapshot")
+    if require_guard:
+        if initial_guarded is None or guarded <= initial_guarded:
+            raise ValueError("no new guarded submission in capture")
+        # csfedge is sampled after csflive. Do not certify a guard observed
+        # during the last USB round until a subsequent completion confirms it.
+        first = samples[0]["csflive"]["large"]
+        if (samples[-2]["csfedge"]["guarded"] < guarded or big < guarded
+                or big - first < guarded - initial_guarded):
+            raise ValueError("need matching large completions after the last guard")
     start = samples[0]["status"]
     ms = row["status"]["uptime_ms"] - start["uptime_ms"]
     if ms <= 0:
         raise ValueError("empty time interval")
     evidence = f"successful={success} failed=0" if live else "legacy: completion count unknown"
     if bounded:
-        evidence += f" guarded={guarded} passed={guarded}"
+        evidence += f" guarded={guarded} passed={guarded} guarded_delta={guarded-initial_guarded}"
     if timed:
         evidence += f" max_us={prior_timing[0]} extended={prior_timing[1]} recovered={prior_timing[2]}"
     return (f"jobs={jobs} {evidence} large={big} maximum={maximum} last={last} rc={code}"
@@ -126,8 +138,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
     parser.add_argument("--legacy", action="store_true", help="permit F46ev snapshots without csflive")
+    parser.add_argument("--require-guard", action="store_true",
+                        help="require a new successful ring-end submission within the capture")
     args = parser.parse_args()
     try:
-        print(audit(args.log.read_text(encoding="utf-8-sig").splitlines(), allow_legacy=args.legacy))
+        print(audit(args.log.read_text(encoding="utf-8-sig").splitlines(),
+                    allow_legacy=args.legacy, require_guard=args.require_guard))
     except (ValueError, OSError, KeyError) as exc:
         parser.error(str(exc))
