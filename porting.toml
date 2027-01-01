@@ -243,6 +243,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46ex built with the original five-second synchronous wait. Firmware-side stream polling is bounded and the worker reports the old 50000-iteration boundary separately.",
   "F46ew boot_b readback matched d7d912f7a3ea4424408f7f7f588be67ef05d310a031902d98ead194d2596987f. Its successful resident census must not mask a stopped live GPU queue.",
   "F46ew targets the existing F46ev slot layout and v2 plug-in. check_resident --dedicated-no-log requires stable unarmed ring 2/3, VST 2, fresh B selection, original watchdog and advancing UI processes.",
   "The F46ev device report identifies the 64 MiB boot_b digest and the separately installed v2 bundle. The SDK and generated artifacts are private external inputs.",
@@ -1434,6 +1435,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "NativeMaliMetal split VT/FRAG host replay covers the complete 64 KiB buffer and rejects overlap, short and oversize input. This checks command staging, not real panel or IOSurface output.",
   "F46ew frame 94 had gray and missing icons, 267 incomplete icons and Dock. Frame number 527 did not imply a changed preview after worker failure.",
   "Panel host replay passed padded unaligned RGhA including the row tail, short buffers, differential history and exact 32 MiB map ceiling. All 65536 sRGB table entries match the binary16 reference.",
   "F46er backboardd submits on G720. F46ev reads RGhA through the native legacy display and converts via the integer sRGB table. Frame 43 shows a populated home screen, not proof of scanout ordering or sustained refresh.",
@@ -1950,6 +1952,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "F46ex worker timing exposes first fault phase, extract progress, group and stream ACK, longest duration and extended drain recoveries. USB replay for commands 153 through 155 passed.",
   "The NativeMaliMetal C++20 backend replay now submits 4104, 16328, 43808 and 65536 bytes on both queues, validates split copies and rejects 65544 bytes. Zig host replay passed using the external v12 checkout.",
   "After 247 successes, F46ew recorded 252 successes in 253 jobs. At 234.668 s last rc=3 for 16328 bytes, 137 large, maximum 29736, MMU IRQ 0. F46ex measures execution phase and crossings of the 50000 poll budget before attributing a cause.",
   "F46ew requires foreground again on open and use, checks the whole rounded live stream VMA, and shares the 64 KiB size with the triangle producer. Host KMD, worker races and saturation tests passed.",
@@ -2331,6 +2334,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46ex check_metal_live validates the optional paired csffail and csftime records as well as legacy and F46ew counters without mixing formats.",
   "Updated the host NativeMaliMetal replay and build notes for the 64 KiB backend contract. No external NativeMaliMetal or SDK files are added.",
   "check_metal_live.py requires csflive to certify worker completions. The explicit --legacy F46ev reader only reports entry counts. Three parser tests passed, including counter saturation and mismatched samples.",
   "The F46ew trial uses v2 already verified on the dedicated volume. No SDK, signed image, guest data, or raw capture is part of the device sources.",
@@ -2785,6 +2789,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "F46ex worker audit rejects missing timing packets, recorded first failures, regressing timing counters and unrecovered extended drains. Four unit tests passed.",
   "F46ew check_resident passed 197483 ms, 111 cycles with UI clocks advancing 190 s, while check_metal_live correctly rejected the one worker failure.",
   "Command 153 counts worker returns including failure to close the previous session. Operation 46 packs saturated halves. Neither identifies the caller or certifies panel presentation.",
   "Dedicated ECM resident pilot can run without writable pmsg on a verified first B selection only. Keep ring=2 or a verified wrapped full ring=3 unarmed, no trailer, original PID 1 and UI admission and fallback. Host test_trace and six test_resident tests passed.",

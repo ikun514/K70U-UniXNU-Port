@@ -23,6 +23,19 @@ class WorkerAudit(unittest.TestCase):
         self.assertIn("frame_delta=2", audit(rows))
         self.assertIn("large=65537", audit(sample(100, 65535, 41) + sample(200, 65537, 42)))
 
+    def test_timing(self):
+        def timed(t):
+            return sample(t, 44, 43) + [
+                f"csffail uptime_ms={t+6} phase=0 extract=0 group_ack=0x0 stream_ack=0x0",
+                f"csftime uptime_ms={t+7} max_us=180000 extended=1 recovered=1 failure_us=0"]
+        rows = timed(100) + timed(200)
+        self.assertIn("extended=1 recovered=1", audit(rows))
+        for bad in (rows[:-1], rows[:8]+sample(200, 44, 43),
+                    [r.replace("phase=0", "phase=7") for r in rows],
+                    [r.replace("recovered=1", "recovered=0") for r in rows]):
+            with self.assertRaises(ValueError):
+                audit(bad)
+
     def test_no_inference(self):
         rows = sample(100, 43, 42, False) + sample(200, 44, 43, False)
         rows[0] = "[2 21:35:53] " + rows[0]

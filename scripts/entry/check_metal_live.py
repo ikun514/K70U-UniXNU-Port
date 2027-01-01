@@ -9,10 +9,11 @@ def audit(lines, *, allow_legacy=False):
     samples = []
     row = {}
     prev = None
+    timing = {"csffail", "csftime"}
     names = {"status", "csfstage", "csfpower", "csflive", "ioerrors", "faults"}
     for line in [*lines, "status"]:
         fields = re.sub(r"^\[\d+ \d\d:\d\d:\d\d\]\s+", "", line.strip()).split()
-        if not fields or fields[0] not in names:
+        if not fields or fields[0] not in names | timing:
             continue
         key = fields[0]
         if key == "status" and row:
@@ -35,9 +36,23 @@ def audit(lines, *, allow_legacy=False):
     live = "csflive" in samples[0]
     if not live and not allow_legacy:
         raise ValueError("no completion counter, use --legacy only for F46ev")
+    timed = bool(timing & samples[0].keys())
+    prior_timing = (0, 0, 0)
     previous = (0,) * 6
     coherent = 0
     for row in samples:
+        if timing & row.keys() != (timing if timed else set()) or (timed and not live):
+            raise ValueError("incomplete or mixed worker timing")
+        if timed:
+            f, t = row["csffail"], row["csftime"]
+            if f["phase"] or t["failure_us"]:
+                raise ValueError(f"hardware failure at {f['uptime_ms']} ms, phase={f['phase']}, "
+                                 f"extract={f['extract']}, duration_us={t['failure_us']}")
+            current_timing = t["max_us"], t["extended"], t["recovered"]
+            if (t["recovered"] != t["extended"] or any(a < b or a > 0xffffffff
+                    for a, b in zip(current_timing, prior_timing))):
+                raise ValueError("invalid worker timing or unrecovered job")
+            prior_timing = current_timing
         if ("csflive" in row) != live:
             raise ValueError("mixed worker formats")
         if any(row["ioerrors"][k] for k in ("vrerr", "bioerr", "nospace")):
@@ -81,6 +96,8 @@ def audit(lines, *, allow_legacy=False):
     if ms <= 0:
         raise ValueError("empty time interval")
     evidence = f"successful={success} failed=0" if live else "legacy: completion count unknown"
+    if timed:
+        evidence += f" max_us={prior_timing[0]} extended={prior_timing[1]} recovered={prior_timing[2]}"
     return (f"jobs={jobs} {evidence} large={big} maximum={maximum} last={last} rc={code}"
             f" frame_delta={counters[-1]-start['frame']} span_ms={ms}")
 
