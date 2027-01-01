@@ -61,9 +61,12 @@ def installer_lookups(images):
                      ", ".join(sorted(required-best)))
 
 
-def check(raw, migration=False, services=False, view=False, rebuild=False, installer=False, full=False, volatile=False):
-    if full and (migration or view or rebuild or installer):
-        raise ValueError("full staging requires native migration and no app view")
+def check(raw, migration=False, services=False, view=False, rebuild=False, installer=False, full=False, volatile=False,
+          dedicated=False):
+    if full and (migration or rebuild):
+        raise ValueError("full publication cannot also mutate migration state or rebuild a cache")
+    if (volatile and (dedicated or view)) or (dedicated and not (full or view)):
+        raise ValueError("unexpected app profile for this Data backend")
     if installer and not (services and view):
         raise ValueError("--installer requires --services --view")
     if len(boot_trace.START.findall(raw)) != 1:
@@ -82,30 +85,29 @@ def check(raw, migration=False, services=False, view=False, rebuild=False, insta
         if not pages or any(int(r["blocks"]) != 1048576 or not 0 < int(r["resident"]) <= 1048576
                             for r in pages):
             raise ValueError("missing or invalid sparse RAM usage")
-    elif ram_markers or (store != ["VARSTORE VST=2"] and not (full and store == ["VARSTORE VST=1"])):
+    elif ram_markers or (store != ["VARSTORE VST=2"] and not (full and not dedicated and store == ["VARSTORE VST=1"])):
         raise ValueError("unexpected persistent Data open")
     for row in rows:
         if row.startswith(("NOSPACE ", "VRERR ", "BIOERR ", "VMERR ", "VARSTORE VFL=")) or (
                 row.startswith("UFSERR ") and " volume=unknown block=0x1 stage=5 error=0x60102" not in row):
             raise ValueError("storage error during app trial: " + row)
     has_ls = any(r.startswith("APPLS ") for r in rows)
-    if (rebuild and not has_ls) or (has_ls and not view):
+    if (rebuild and not has_ls) or (has_ls and (not view or full)):
         raise ValueError("expected an app-view cache rebuild decision")
     if view and migration:
         raise ValueError("the OS app view and Data migration are exclusive")
-    tags = ("RAMDIR2", "VARMNT", "APPSEED", "APPFILES", "RAMVAR")
-    if view:
-        tags = ("RAMDIR2", "APPVIEW", "VARMNT", "APPLIVE", "RAMVAR")
+    tags = ["RAMDIR2", "APPVIEW", "VARMNT", "APPLIVE"] if view else ["RAMDIR2", "VARMNT"]
+    if not view or full:
+        tags.extend(("APPSEED", "APPFILES"))
     if has_ls:
-        tags = tags[:-1] + ("APPLS", "RAMVAR")
+        tags.append("APPLS")
     if migration:
-        tags = tags[:-1] + ("APPMIG", "RAMVAR")
-    forbidden = ("APPSEED", "APPFILES", "APPMIG") if view else ("APPVIEW", "APPLIVE")
-    if any(r.partition(" ")[0] in forbidden for r in rows):
-        raise ValueError("unexpected records for this app mode")
-    events = [r for r in rows if r.partition(" ")[0] in tags]
-    if tuple(r.split()[0] for r in events) != tags:
-        raise ValueError("missing, repeated or reordered staging records")
+        tags.append("APPMIG")
+    tags.append("RAMVAR")
+    known = {"RAMDIR2", "APPVIEW", "VARMNT", "APPLIVE", "APPSEED", "APPFILES", "APPLS", "APPMIG", "RAMVAR"}
+    events = [r for r in rows if r.partition(" ")[0] in known]
+    if [r.split()[0] for r in events] != tags:
+        raise ValueError("missing, repeated or reordered app publication records")
     action = ""
     if services:
         images = list(service_events(rows))
@@ -131,17 +133,21 @@ def check(raw, migration=False, services=False, view=False, rebuild=False, insta
                 action = ", previous cache backup present, skipped" + action
             else:
                 raise ValueError("cache rebuild precondition or rename failed: " + result)
-        layout, bind, mount, live, ready = events
+        layout, bind, mount, live, *publication, ready = events
     else:
-        layout, mount, seed, files, ready = events
-    capacity = 4096 if full else 2048
-    if (layout != f"RAMDIR2 dirs=197 layout_bytes=14580 capacity_mib={capacity}" or
+        layout, mount, *publication, ready = events
+    capacities = (262144,) if dedicated else (4096,) if full else (2048, 4096) if view else (2048,)
+    if (layout not in {f"RAMDIR2 dirs=197 layout_bytes=14580 capacity_mib={c}" for c in capacities} or
             mount != "VARMNT error=0 flags=24 reserved=0" or ready != "RAMVAR stage=8 error=0 dirs=197"):
         raise ValueError("unexpected Data layout or mount")
     if view:
         if bind != "APPVIEW stage=5 error=0 reserved=0" or live != "APPLIVE mask=127 error=0 reserved=0":
             raise ValueError(f"incomplete read-only app view: {bind}, {live}")
-        return "read-only app view, two lower and five upper executables verified" + action
+        label = "read-only app view, two lower and five upper executables verified"
+        if not full:
+            return label + action
+        action = ", " + label + action
+    seed, files = publication
     if full:
         if seed == "APPSEED stage=2 error=0 bytes=1243458174" and files == "APPFILES dirs=14692 files=6016 failed=0":
             mode = "volatile RAM, " if volatile else ""
@@ -158,7 +164,8 @@ def check(raw, migration=False, services=False, view=False, rebuild=False, insta
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pmsg", type=Path)
-    parser.add_argument("--full", action="store_true", help="verify the complete 4 GiB profile")
+    parser.add_argument("--full", action="store_true", help="verify full 24B156 publication")
+    parser.add_argument("--dedicated", action="store_true", help="require reopened 256 GiB Data")
     parser.add_argument("--volatile", action="store_true", help="require a fresh --full RAM boot without UFS Data")
     parser.add_argument("--migration", action="store_true", help="also require a one-shot migration decision")
     parser.add_argument("--services", action="store_true", help="show image activation, traps and observed exits with a SpringBoard control")
@@ -167,7 +174,7 @@ if __name__ == "__main__":
     parser.add_argument("--installer", action="store_true", help="require five successful Info.plist lookups by one installd")
     args = parser.parse_args()
     try:
-        print(check(args.pmsg.read_bytes(), args.migration, args.services, args.view, args.rebuild, args.installer, args.full, args.volatile))
+        print(check(args.pmsg.read_bytes(), args.migration, args.services, args.view, args.rebuild, args.installer, args.full, args.volatile, args.dedicated))
         print("Installation, registration, launch and interaction require separate evidence.")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

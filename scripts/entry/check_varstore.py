@@ -286,7 +286,7 @@ def system_apps(volume):
     return found
 
 
-def icon_entries(node):
+def icon_entries(node, apps=None):
     """Report only known identifiers in the dock and page lists, including folders."""
     if not 0 < node.size <= 2 << 20:
         raise ValueError("unexpected icon state size")
@@ -300,7 +300,9 @@ def icon_entries(node):
     if not isinstance(root, dict) or not isinstance(root.get("iconLists"), list):
         raise ValueError("unknown icon state layout")
     known = {"com.apple.Preferences": "Preferences", "com.apple.mobilephone": "MobilePhone"}
-    known.update({spec[0]: name for name, spec in SYSTEM_APPS.items()})
+    if apps is None:
+        apps = SYSTEM_APPS
+    known.update({spec[0]: name for name, spec in apps.items()})
     counts = dict.fromkeys(known.values(), 0)
     stack = [root["iconLists"], root.get("buttonBar", [])]
     for _ in range(16384):
@@ -332,9 +334,11 @@ def migration_state(volume, app_paths=False):
 
     result = {}
     preferences = {}
-    saved_store = None
+    saved_stores = {}
+    apps = FULL_SYSTEM_APPS if BLOCKS == 4096 * 256 else SYSTEM_APPS
     for key, path in (
         ("ls_saved", "/db/.rothko-24B156-ls-v1"),
+        ("ls_saved_v2", "/db/.rothko-24B156-ls-v2"),
         ("saved", "/db/.rothko-24B156-migration-v1.plist"),
         ("current", "/mobile/Library/Preferences/com.apple.migration.plist"),
         ("trigger", "/datamigrator/migrate"),
@@ -351,13 +355,14 @@ def migration_state(volume, app_paths=False):
         if app_paths and key in ("icons", "desired"):
             # A newer SpringBoard layout must not hide independent LS evidence.
             try:
-                result[key + "_entries"] = icon_entries(node)
+                result[key + "_entries"] = icon_entries(node, apps)
             except ValueError:
                 result[key + "_entries"] = "unverified"
-        if key == "ls_saved":
-            if node.size != 10108928:
-                raise ValueError("unexpected size of retained LaunchServices cache")
-            saved_store = item[0]
+        if key in ("ls_saved", "ls_saved_v2"):
+            expected = 10108928 if key == "ls_saved" else 10158080
+            if node.size != expected or item[0] in saved_stores:
+                raise ValueError("unexpected size or alias of retained LaunchServices cache")
+            saved_stores[item[0]] = ("_v2" if key == "ls_saved_v2" else "", expected)
         if key == "trigger" and node.size:
             raise ValueError("expected an empty migration trigger")
         if key in ("saved", "current"):
@@ -404,7 +409,7 @@ def migration_state(volume, app_paths=False):
         if len(stores) != 1:
             raise ValueError("expected exactly one user LaunchServices cache")
         lib, leaf, active = stores[0]
-        if saved_store == active:
+        if active in saved_stores:
             raise ValueError("active and retained caches share an inode")
 
         def read_cache(oid):
@@ -421,7 +426,7 @@ def migration_state(volume, app_paths=False):
         # only known path tokens, never unrelated strings from the database.
         def hits(blob):
             return {name: blob.count(f"/Applications/{name}.app".encode())
-                    for name in ("Preferences", "MobilePhone", *SYSTEM_APPS)}
+                    for name in ("Preferences", "MobilePhone", *apps)}
 
         result["app_path_hits"] = hits(data)
         result["ls_bytes"] = len(data)
@@ -429,17 +434,17 @@ def migration_state(volume, app_paths=False):
             if len(system_stores) != 1 or system_stores[0][:2] != (lib, leaf):
                 raise ValueError("unpaired SystemDataOnly cache")
             system = system_stores[0][2]
-            if system in (active, saved_store):
+            if system == active or system in saved_stores:
                 raise ValueError("SystemDataOnly cache shares an inode")
             blob = read_cache(system)
             result["ls_system_bytes"] = len(blob)
             result["system_path_hits"] = hits(blob)
-        if saved_store is not None:
+        for saved_store, (suffix, expected) in saved_stores.items():
             old = volume.inode(saved_store).contents()
-            if len(old) != 10108928:
+            if len(old) != expected:
                 raise ValueError("short retained cache read")
-            result["ls_identical"] = old == data
-            result["saved_path_hits"] = hits(old)
+            result["ls_identical" + suffix] = old == data
+            result["saved_path_hits" + suffix] = hits(old)
     return result
 
 

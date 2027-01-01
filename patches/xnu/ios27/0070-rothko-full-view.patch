@@ -1,0 +1,46 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -10065,25 +10065,29 @@
+ #if defined(ROTHKO_SSH_ADDON)
+ 	if (!err) rothko_usb_service(p, scratch, mp);
+ #if defined(ROTHKO_APP_SEED)
+-	if (!err && app_view) {
+-		bool valid = rothko_app_view_check();
+-		int rebuild = 0;
+-		if (PE_parse_boot_argn("rothko-ls", &rebuild, sizeof(rebuild)) && (rebuild == 1 || rebuild == 2)) {
+-			unsigned phase = 0;
+-			int result_ls = valid ? rothko_ls_rebuild(p, scratch, mp, &phase, rebuild) : EINVAL;
+-			rothkoTrace35("APPLS", phase, (unsigned)result_ls, 0);
+-		}
++	/* The upper layer is always the sealed OS. The copier reads the
++	 * covered OS directory, never a writable application overlay. */
++	int selected = 0, rebuild = 0;
++	bool publish = PE_parse_boot_argn(app_view ? "rothko-full-view" : "rothko-apps",
++	    &selected, sizeof(selected));
++	bool refresh = PE_parse_boot_argn("rothko-ls", &rebuild, sizeof(rebuild));
++	bool valid = !err && (!app_view || rothko_app_view_check());
++	if (!err && app_view && refresh && (rebuild == 1 || rebuild == 2)) {
++		unsigned phase = 0;
++		int result_ls = valid && !publish ? rothko_ls_rebuild(p, scratch, mp, &phase, rebuild) : EINVAL;
++		rothkoTrace35("APPLS", phase, (unsigned)result_ls, 0);
+ 	}
+-	int selected = 0;
+-	if (!err && !app_view && PE_parse_boot_argn("rothko-apps", &selected, sizeof(selected)) &&
+-	    (selected == 1 || selected == 2)) {
++	if (!err && publish && (selected == 1 || selected == 2)) {
+ 		unsigned step = 0;
+-		int status = rothkoVarSeed(NULL, 0) == ((uint64_t)selected << 31) ?
++		uint64_t bytes = rothkoVarSeed(NULL, 0);
++		bool supported = selected == 1 ? (!app_view && bytes == (2ULL << 30)) :
++		    (bytes == (4ULL << 30) || bytes == (256ULL << 30));
++		int status = valid && supported && !refresh ?
+ 		    rothko_stage_apps(p, scratch, mp, &step, selected == 2) : EINVAL;
+ 		rothkoTrace35("APPSEED", step, (unsigned)status, native_staged_apps_bytes);
+ 		rothkoTrace35("APPFILES", native_staged_apps_dirs, native_staged_apps_files, native_staged_apps_failed);
+ 		int migrate = 0;
+-		if (PE_parse_boot_argn("rothko-migrate", &migrate, sizeof(migrate)) && migrate == 1) {
++		if (selected == 1 && !app_view && PE_parse_boot_argn("rothko-migrate", &migrate, sizeof(migrate)) && migrate == 1) {
+ 			unsigned phase = 0, rollback = 0;
+ 			int rc = !status && step == 3 ?
+ 			    rothko_request_app_migration(p, scratch, mp, &phase, &rollback) : EINVAL;

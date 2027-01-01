@@ -250,17 +250,75 @@ def pack(images, shim, fd, disk, *, tag="F01", span=False, window_mib=SPAN_MIB):
     return body
 
 
+def app_arguments(args, kernel, tag, cores):
+    """Select the sealed OS view independently of Data's one-time copy."""
+    smp = ""
+    dedicated = b"K70U-VAR-3/unixnu_data/512/262144/24B156\0" in kernel
+    persistent4 = b"K70U-VAR-2/16384/4096/24B156\0" in kernel
+    coupled = args.lab_full_apps and args.lab_app_view
+    if dedicated or coupled:
+        require(b"rothko-full-view\0" in kernel and (dedicated or persistent4) and
+                (args.lab_app_view or args.lab_full_apps) and b"K70U-VAR-1/" not in kernel and
+                not (dedicated and b"K70U-VAR-2/" in kernel),
+                "full view or dedicated Data needs 0070 and one persistent layout")
+    if args.lab_ca_sync:
+        require(tag == "F44" and cores == 8 and (args.lab_full_apps or args.lab_app_view) and args.lab_ssh and
+                b"K70U-F44:RESIDE" in kernel and (persistent4 or dedicated) and
+                all(key in kernel for key in (b"rothko-ca-sync\0", b"CASYNC\0", b"CA_DISABLE_ASYNCHRONOUS=1\0")),
+                "CA sync requires a resident full-size owner build with the 24B156 render policy")
+        smp += " rothko-ca-sync=1"
+    if args.lab_app_view:
+        require(tag == "F44" and cores == 8 and args.ram_var and args.lab_ssh and
+                args.lab_dram_12g and args.window_mib == 7744 and not args.lab_staged_apps and
+                not args.lab_app_migration, "OS app view requires the exclusive 7744 MiB owner lab profile")
+        require(all(s in kernel for s in (b"rothko-view\0", b"APPVIEW\0", b"APPLIVE\0")),
+                "missing the 24B156 read-only app view or probes")
+        smp += " rothko-view=1"
+    if args.lab_ls_rebuild or args.lab_ls_v2:
+        require(not (args.lab_ls_rebuild and args.lab_ls_v2), "choose one LaunchServices cache generation")
+        require(args.lab_app_view and not args.lab_full_apps and b"rothko-ls\0" in kernel and b"APPLS\0" in kernel,
+                "cache rebuild needs a separate app-view boot without staging")
+        saved = b"ls-v2" if args.lab_ls_v2 else b"ls-v1"
+        require(b"/private/var/db/.rothko-24B156-" + saved + b"\0" in kernel,
+                "missing retained LaunchServices cache path for selected generation")
+        smp += " rothko-ls=2" if args.lab_ls_v2 else " rothko-ls=1"
+    ram_full = b"K70U-F44:RAM4G!\n" in kernel
+    if ram_full:
+        require(args.lab_full_apps and b"K70U-VAR-" not in kernel and b"K70U-F44:RESIDE" not in kernel,
+                "sparse 4 GiB rehearsal requires full staging without a persistent store or resident mode")
+    if args.lab_full_apps:
+        require(not (args.lab_staged_apps or args.lab_app_migration) and
+                (ram_full or dedicated or persistent4) and b"APPSTEP\0" in kernel,
+                "full staging needs 4 GiB or dedicated Data without a migration override")
+    if args.lab_staged_apps or args.lab_full_apps:
+        require(tag == "F44" and cores == 8 and args.ram_var and args.lab_ssh and
+                args.lab_dram_12g and args.window_mib == 7744, "staging requires the 7744 MiB owner lab profile")
+        require(all(s in kernel for s in (b"rothko-apps\0", b"APPSEED\0", b"APPFILES\0")),
+                "missing the 24B156 staged-app copier or probes")
+        if args.lab_staged_apps:
+            require(b"K70U-VAR-1/17409/2048/24B156\0" in kernel, "five apps require legacy Data")
+        if coupled:
+            smp += " rothko-full-view=2"
+        else:
+            smp += " rothko-apps=2" if args.lab_full_apps else " rothko-apps=1"
+    if args.lab_app_migration:
+        require(args.lab_staged_apps and b"rothko-migrate\0" in kernel and b"APPMIG\0" in kernel,
+                "migration needs --lab-staged-apps and the matching kernel")
+        smp += " rothko-migrate=1"
+    return smp
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--lab-ssh", type=Path, help="same owner addon used for the USB SSH kernel")
     cli.add_argument("--lab-ca-sync", action="store_true",
                      help="request synchronous QuartzCore rendering in the 24B156 lab backboardd")
     cli.add_argument("--lab-full-apps", action="store_true",
-                     help="stage the complete sealed 24B156 tree on 4 GiB persistent Data")
+                     help="stage the complete sealed 24B156 tree on a supported Data volume")
     cli.add_argument("--lab-staged-apps", action="store_true",
                      help="stage the five selected 24B156 system apps on persistent lab Data")
     cli.add_argument("--lab-ls-rebuild", action="store_true",
-                     help="retain the existing lab LaunchServices cache and request one rebuild")
+                     help="retain the 10108928 B lab LaunchServices cache as ls-v1 and request one rebuild")
     cli.add_argument("--lab-ls-v2", action="store_true",
                      help="retain the 10158080 B lab LaunchServices cache as ls-v2 and request one rebuild without /Applications nobrowse")
     cli.add_argument("--lab-app-view", action="store_true",
@@ -471,48 +529,7 @@ def main():
         require(tomllib.loads(config.decode())["entry"][0]["args"].endswith(" window-auto=0"),
                 "expected fixed span")
     smp = f" cpus={cores} sheng-smp=1 armcpu-self-ipi=1 rothko-regboot=1" if cores else ""
-    if args.lab_ca_sync:
-        require(tag == "F44" and cores == 8 and args.lab_full_apps and args.lab_ssh and
-                b"K70U-F44:RESIDE" in kernel and b"K70U-VAR-2/16384/4096/24B156\0" in kernel and
-                all(key in kernel for key in (b"rothko-ca-sync\0", b"CASYNC\0", b"CA_DISABLE_ASYNCHRONOUS=1\0")),
-                "CA sync requires the resident 4 GiB owner build with the 24B156 render policy")
-        smp += " rothko-ca-sync=1"
-    if args.lab_app_view:
-        require(tag == "F44" and cores == 8 and args.ram_var and args.lab_ssh and
-                args.lab_dram_12g and args.window_mib == 7744 and not args.lab_staged_apps and
-                not args.lab_app_migration, "OS app view requires the exclusive 7744 MiB owner lab profile")
-        require(all(s in kernel for s in (b"rothko-view\0", b"APPVIEW\0", b"APPLIVE\0")),
-                "missing the 24B156 read-only app view or probes")
-        smp += " rothko-view=1"
-    if args.lab_ls_rebuild or args.lab_ls_v2:
-        require(not (args.lab_ls_rebuild and args.lab_ls_v2), "choose one LaunchServices cache generation")
-        require(args.lab_app_view and b"rothko-ls\0" in kernel and b"APPLS\0" in kernel,
-                "cache rebuild requires the read-only OS app view and matching kernel")
-        smp += " rothko-ls=2" if args.lab_ls_v2 else " rothko-ls=1"
-    dedicated = b"K70U-VAR-3/unixnu_data/512/262144/24B156\0" in kernel
-    if dedicated:
-        require(args.lab_full_apps and b"K70U-VAR-1/" not in kernel and b"K70U-VAR-2/" not in kernel,
-                "dedicated Data requires full staging and a single layout")
-    ram_full = b"K70U-F44:RAM4G!\n" in kernel
-    if ram_full:
-        require(args.lab_full_apps and b"K70U-VAR-" not in kernel and b"K70U-F44:RESIDE" not in kernel,
-                "sparse 4 GiB rehearsal requires full staging without a persistent store or resident mode")
-    if args.lab_full_apps:
-        require(not (args.lab_app_view or args.lab_staged_apps or args.lab_app_migration) and
-                (ram_full or dedicated or b"K70U-VAR-2/16384/4096/24B156\0" in kernel) and b"APPSTEP\0" in kernel,
-                "full staging needs 4 GiB or dedicated Data without app view or migration override")
-    if args.lab_staged_apps or args.lab_full_apps:
-        require(tag == "F44" and cores == 8 and args.ram_var and args.lab_ssh and
-                args.lab_dram_12g and args.window_mib == 7744, "staging requires the 7744 MiB owner lab profile")
-        require(all(s in kernel for s in (b"rothko-apps\0", b"APPSEED\0", b"APPFILES\0")),
-                "missing the 24B156 staged-app copier or probes")
-        if args.lab_staged_apps:
-            require(b"K70U-VAR-1/17409/2048/24B156\0" in kernel, "five apps require legacy Data")
-        smp += " rothko-apps=2" if args.lab_full_apps else " rothko-apps=1"
-    if args.lab_app_migration:
-        require(args.lab_staged_apps and b"rothko-migrate\0" in kernel and b"APPMIG\0" in kernel,
-                "migration needs --lab-staged-apps and the matching kernel")
-        smp += " rothko-migrate=1"
+    smp += app_arguments(args, kernel, tag, cores)
     if smp:
         require(b"rothko-regboot\0" in kernel and b"RAMDIR2\0" in kernel, "missing SMP handoff")
         slots = b"SMPCORE\0" in kernel and b"SMPHAND\0" in kernel

@@ -32,6 +32,27 @@ class Staging(unittest.TestCase):
         with self.assertRaises(ValueError):
             check(capture(REUSED+[move]))
 
+    def test_full_view(self):
+        bind = [("APPVIEW", 5, 0, 0)]
+        live = ("APPLIVE", 127, 0, 0)
+        first = [("APPSEED", 2, 0, 1243458174), ("APPFILES", 14692, 6016, 0)]
+        for mib in (4096, 262144):
+            def trace(rows, mode=2):
+                return capture(rows, before=bind, mib=mib, mode=mode)
+            flags = dict(view=True, dedicated=mib == 262144)
+            self.assertIn("read-only", check(trace([live]), **flags))
+            self.assertIn("retained", check(trace([live, ("APPLS", 2, 0, 0)]), rebuild=True, **flags))
+            self.assertIn("52 bundles", check(trace([live]+first), full=True, **flags))
+            self.assertIn("marker", check(trace([live]+REUSED), full=True, **flags))
+            for rows in ([live], [live]+FIRST, first+[live], [live]+first+[("APPLS", 2, 0, 0)],
+                         [("APPLIVE", 126, 0, 0)]+first, [live]+REUSED+[("APPMIG", 2, 0, 0)]):
+                with self.assertRaises(ValueError):
+                    check(trace(rows), full=True, **flags)
+            with self.assertRaises(ValueError):
+                check(trace([live]+first), view=True, full=True, dedicated=mib != 262144)
+        with self.assertRaises(ValueError):
+            check(trace([live]+first, mode=1), view=True, full=True, dedicated=True)
+
     def test_view(self):
         bind = ("APPVIEW", 5, 0, 0)
         live = ("APPLIVE", 127, 0, 0)

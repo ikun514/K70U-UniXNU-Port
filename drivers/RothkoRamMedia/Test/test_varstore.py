@@ -215,6 +215,27 @@ class CheckpointTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "short LaunchServices"):
             vs.migration_state(vol, True)
 
+    def test_full_cache_and_layout(self):
+        self.addCleanup(vs.select_layout, 2048)
+        vs.select_layout(4096)
+        paths = {"/mobile/Library/Caches": (1, 4), "/db/.rothko-24B156-ls-v2": (3, 8),
+                 "/mobile/Library/SpringBoard/IconState.plist": (4, 8)}
+        files = {2: b"/Applications/Image Playground.app", 3: b"/Applications/Weather.app".ljust(10158080),
+                 4: plistlib.dumps({"iconLists": [[vs.FULL_SYSTEM_APPS["Weather"][0]]]})}
+        def inode(i):
+            return SimpleNamespace(mode=0o100660, size=len(files[i]), contents=lambda: files[i])
+        vol = SimpleNamespace(lookup=paths.get, inode=inode, dir_entries=lambda _:
+                              [("com.apple.LaunchServices-private", 2, 8)])
+        result = vs.migration_state(vol, True)
+        self.assertEqual(result["app_path_hits"]["Image Playground"], 1)
+        self.assertEqual(result["saved_path_hits_v2"]["Weather"], 1)
+        self.assertEqual(result["icons_entries"]["Weather"], 1)
+        self.assertFalse(result["ls_identical_v2"])
+        self.assertEqual(len(result["icons_entries"]), 54)
+        files[3] = files[3][:-1]
+        with self.assertRaisesRegex(ValueError, "retained"):
+            vs.migration_state(vol, True)
+
     def test_migration_records(self):
         paths = {
             "/db/.rothko-24B156-migration-v1.plist": (1, 8),
