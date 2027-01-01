@@ -31,10 +31,12 @@ extern "C" uint64_t rothkoVarSeed(void *, unsigned);
 #ifdef ROTHKO_VAR_BYTES
 static constexpr UInt64 kVarBytes = ROTHKO_VAR_BYTES;
 static_assert(kVarBytes % kBlockBytes == 0, "Data must contain whole blocks");
-#ifndef ROTHKO_VARSTORE
+#if !defined(ROTHKO_VARSTORE) && !defined(ROTHKO_SPARSE_VAR)
 static_assert(kVarBytes <= 0xffffffffULL, "RAM seed has a 32-bit allocation size");
 #endif
 #if defined(ROTHKO_SPARSE_VAR) && !defined(ROTHKO_VARSTORE)
+// Only the pointer table is a single allocation. Check before narrowing.
+static_assert(kVarBytes / kBlockBytes <= 0xffffffffULL / sizeof(unsigned char *), "RAM table size");
 static constexpr unsigned kVarBlocks = kVarBytes / kBlockBytes;
 static constexpr unsigned kTableBytes = kVarBlocks * sizeof(unsigned char *);
 static unsigned gVarPages;
@@ -109,6 +111,9 @@ public:
         for (unsigned i = 0; i < kVarBlocks; ++i) used += varPages[i] != nullptr;
         __atomic_add_fetch(&gVarPages, used, __ATOMIC_RELAXED);
         if (seeded != kVarBytes) return false;
+#if ROTHKO_VAR_BYTES == 4294967296ULL
+        ROTHKO_MARK("RAM4G!");
+#endif
 #else
         varBytes = static_cast<unsigned char *>(IOMalloc(kVarBytes));
         if (!varBytes) return false;

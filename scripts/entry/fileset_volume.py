@@ -481,9 +481,13 @@ def main():
         require(args.lab_app_view and b"rothko-ls\0" in kernel and b"APPLS\0" in kernel,
                 "cache rebuild requires the read-only OS app view and matching kernel")
         smp += " rothko-ls=2" if args.lab_ls_v2 else " rothko-ls=1"
+    ram_full = b"K70U-F44:RAM4G!\n" in kernel
+    if ram_full:
+        require(args.lab_full_apps and b"K70U-VAR-" not in kernel and b"K70U-F44:RESIDE" not in kernel,
+                "sparse 4 GiB rehearsal requires full staging without a persistent store or resident mode")
     if args.lab_full_apps:
         require(not (args.lab_app_view or args.lab_staged_apps or args.lab_app_migration) and
-                b"K70U-VAR-2/16384/4096/24B156\0" in kernel and b"APPSTEP\0" in kernel,
+                (ram_full or b"K70U-VAR-2/16384/4096/24B156\0" in kernel) and b"APPSTEP\0" in kernel,
                 "full staging needs a dedicated 4 GiB kernel without app view or migration override")
     if args.lab_staged_apps or args.lab_full_apps:
         require(tag == "F44" and cores == 8 and args.ram_var and args.lab_ssh and

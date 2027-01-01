@@ -181,6 +181,10 @@ def refresh_inputs(staged, work):
 
 
 def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False, lab_transport_probe=False, lab_acm=False, live_acm=False, lab_g3=False, small_reads=False, ram_var_mib=128, lab_g4_x2=False, lab_ecm=False, lab_ip=False, lab_varstore=False, lab_meters=False, lab_gpueb=False, lab_gpu_id=False, lab_csf=None, lab_as0=False, lab_mcu=False, lab_compute=False, lab_gpu_hold=False, lab_display_ab=False, lab_ssh=None, lab_keys=False, lab_backlight=False, lab_low_log=False, lab_core_sample=False, lab_offscreen=False, lab_cpu_step=False, lab_ram_sweep=False, lab_gpu_tile=False, lab_gpu_air=False, lab_cpu_all=False, lab_gpu_release=False, lab_cpu_mid_900=False, lab_gpu_pair=False, lab_gpu_blend=False, lab_gpu_surface=False, lab_gpu_stream=False, lab_damage=False, lab_gpu_over=False, lab_gpu_client=False, lab_gpu_band=False, lab_gpu_all_cores=False, lab_gpu_recycle=False, lab_mali_csf=False, lab_mali_live=False, resident=False):
+    # Rehearse the full first boot in sparse RAM with no UFS write backend.
+    ram_full = (ram_var_mib == 4096 and not lab_varstore and ram_var and live_acm and
+                lab_g4_x2 and lab_ssh and lab_low_log and lab_ip and fast_reset and
+                graphics_seconds == 180 and not resident)
     if resident:
         require(lab_varstore and lab_low_log and lab_keys and lab_backlight and graphics_seconds == 180,
                 "--resident needs persistent Data, low logging, keys, backlight and a 180 s startup check")
@@ -188,8 +192,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                          lab_gpu_hold, lab_gpu_release)) and (not lab_gpu_id or lab_mali_live),
                 "--resident excludes stress tests and unmanaged GPU power trials")
     if lab_mali_live:
-        require(lab_mali_csf and lab_mcu and lab_ssh and lab_low_log and lab_ecm and lab_ip and lab_varstore,
-                "--lab-mali-live requires --lab-mali-csf, --lab-mcu, --lab-ssh, --lab-low-log, --lab-ecm, --lab-ip and --lab-varstore")
+        require(lab_mali_csf and lab_mcu and lab_ssh and lab_low_log and lab_ecm and lab_ip and (lab_varstore or ram_full),
+                "--lab-mali-live requires --lab-mali-csf, --lab-mcu, --lab-ssh, --lab-low-log, --lab-ecm, --lab-ip and persistent or 4 GiB rehearsal Data")
         require(not any((lab_compute, lab_offscreen, lab_gpu_tile, lab_gpu_release, lab_gpu_client, lab_gpu_hold)),
                 "--lab-mali-live requires exclusive GPU ownership (no lab_compute/tile/release/client/hold)")
     if lab_mali_csf:
@@ -244,7 +248,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
     if lab_keys:
         require(focal_hid and fast_reset, "--lab-keys requires the timed FT3683 HID profile")
     if lab_ssh:
-        require(lab_ip and lab_varstore and fast_reset, "--lab-ssh needs USB IP and persistent Data")
+        require(lab_ip and (lab_varstore or ram_full) and fast_reset,
+                "--lab-ssh needs USB IP and persistent or 4 GiB rehearsal Data")
         owner_blob = lab_ssh.read_bytes()
         with_over = lab_gpu_client and owner_blob[8:12] == (7).to_bytes(4, "little")
         with_mali = lab_mali_live and owner_blob[8:12] == (7).to_bytes(4, "little")
@@ -283,7 +288,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
         require(lab_ecm, "--lab-meters requires --lab-ecm")
     if lab_ip:
         require(lab_ecm, "--lab-ip requires --lab-ecm")
-    require(ram_var_mib != 4096 or lab_varstore, "4096 MiB requires persistent --lab-varstore")
+    require(ram_var_mib != 4096 or lab_varstore or ram_full,
+            "4096 MiB needs --lab-varstore or the 180 s sparse RAM owner profile")
     if lab_varstore:
         require(ram_var and live_acm and lab_g4_x2 and ram_var_mib in (2048, 4096),
                 "--lab-varstore requires G4 lab, live ACM and a 2048 or 4096 MiB Data seed")

@@ -377,7 +377,7 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         if (!a || a > 15 || next(images[a - 1]) > 8) return 0;
         ticket = static_cast<unsigned>(rothkoTraceUsec());
     } else if (same(kind, "APPSTEP")) {
-#if defined(ROTHKO_FAST_RESET) && defined(ROTHKO_VARSTORE) && ROTHKO_VAR_BYTES == 4294967296ULL
+#if defined(ROTHKO_FAST_RESET) && (defined(ROTHKO_VARSTORE) || defined(ROTHKO_SPARSE_VAR)) && ROTHKO_VAR_BYTES == 4294967296ULL
         // Before the first dyld header. Only advance on completed file
         // syncs, bounded by the sealed manifest and a separate deadline.
         static Word files, copied, began, last;
