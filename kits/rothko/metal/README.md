@@ -682,3 +682,24 @@ requires an ordered result per target and checks the reported count and
 exit status. Exit 84 from the client means at least one exact identifier,
 path, installed flag or non-placeholder check was unconfirmed. Even a
 complete match does not measure launch success or SpringBoard visibility.
+
+### Verify the arm64e native link before compiling the Metal plugin
+
+Run this on the same pinned Mesa source and v12 generated headers used for the
+cross-built archives. The archive directory can be separate from those headers.
+The Darwin and libc++ directories have the same meaning as in build_compute_probe.py.
+Use the private, locally produced 24B156 classic import stubs.
+
+~~~sh
+python3 -B kits/rothko/metal/check_native_link.py --mesa-ios "$MESA_IOS" \
+    --nm "$NM" --mesa "$MESA" --generated "$MB" --shims "$DARWIN_SHIMS" \
+    --darwin "$DARWIN" --libcxx "$LIBCXX" --stubs "$STUBS" \
+    --cc "$CLANG" --cxx "$CLANGXX" --ld "$LD64" --jobs 12
+~~~
+
+The script rejects missing or foreign Mach-O members and selects the 30 native
+sources from the same patch series as build_metal_bundle.py. It compiles the
+C++ units with the Darwin libc++ ABI namespace and links all objects with
+undefined symbols treated as errors. Its temporary bundle has no Metal device
+class. Never install it. To inspect just the archives, supply only
+`--mesa-ios "$MESA_IOS" --archives-only`.

@@ -3760,3 +3760,17 @@ test_ls_refresh.py。64 组容量、试启动、标记、备份、旧目标及�
 三处文件元数据异常、写入失败、错误后缀及 v2 原策略均通过。
 test_app_arguments.py 5 项、test_varstore.py 20 项通过。待验证真实启动开销、
 两次 LS 结果及 ls-last 落盘。
+
+### NativeMaliMetalV2 原生部分的 arm64e 链接
+
+在指定构建机上从 Mesa 44945d7 的 v12 构建清单提取 16 个库重新交叉编译。
+本地展开归档逐个核对 462 个成员均为 arm64e MH_OBJECT。使用
+NativeMaliMetal 7445c69 加 0001 至 0007，原生 C/C++ 30 个编译单元
+全部重编。libc++ 的包装头须排在 Darwin C 头之前，使用 ABI 版本 1 和
+命名空间 __1。保留 pan_get_model 等 C 符号的原有链接方式。
+
+用 24B156 导入存根、经典 ld64 和 `-undefined error` 临时链接，未启用
+死代码消除。原生 MH_BUNDLE 7693328 字节，无链接警告，导入文件已移除。
+本轮链接使用独立分步脚本，整理后的 check_native_link.py 已回放全部
+归档和 5 组破损或类型不符的对照。完整目标还缺 iPhoneOS 的框架头文件，
+未编译 4 个 Objective-C++ 单元，未安装或发布插件。不作为设备图形验收。
