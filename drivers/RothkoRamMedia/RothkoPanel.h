@@ -207,6 +207,43 @@ struct LayerHistory {
     void finish(unsigned pulse, unsigned overlay) { valid = words && pulse == 3 && !overlay; }
 };
 
+// The gated display consumer owns at most three extra read-only map
+// references. Never reuse addresses here. Every frame must obtain its own
+// map from IOKit, which validates compatibility and descriptor lifetime.
+template<class Map>
+struct RecentScanouts {
+    Map *held[3]{};
+    void clear() {
+        for (auto &p : held) {
+            Map *old = p;
+            p = nullptr;
+            if (old) old->release();
+        }
+    }
+    // Transfer one caller-owned reference. Return 2 for a compatible map
+    // returned by IOKit, 1 for a new mapping, or 0 for a bypass.
+    unsigned finish(Map *current, bool keep) {
+        if (!keep || !current || current->getLength() < secondBytes ||
+            current->getLength() > (16U << 20)) {
+            clear();
+            if (current) current->release();
+            return 0;
+        }
+        unsigned index = 0;
+        while (index < 3 && held[index] != current) ++index;
+        const bool hit = index < 3;
+        if (!hit) index = 2;
+        Map *old = held[index];
+        while (index) {
+            held[index] = held[index-1];
+            --index;
+        }
+        held[0] = current;
+        if (old) old->release();
+        return hit ? 2 : 1;
+    }
+};
+
 // Display owner only. Observe up to 16 submissions begun after each
 // accepted down, for at most two seconds. Never wait for input or a frame.
 struct TouchWindow {

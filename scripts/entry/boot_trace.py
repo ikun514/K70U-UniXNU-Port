@@ -172,6 +172,7 @@ FIELDS = {
     "MBLIT": "sequence copies_and_readback_us history_us",
     "MBAND": "sequence pixels nonblack",
     "MDIRTY": "sequence bytes_per_layer copy_us",
+    "MMAPIO": "sequence mapping timing",
     "MDCOMP": "sequence quick eligible",
     "MCOMMIT": "sequence nonblack pulse",
     "APPFAULT": "pid code far", "APPATTR": "pid attr fsc",

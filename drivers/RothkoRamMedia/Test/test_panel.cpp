@@ -169,8 +169,34 @@ static void lights()
     assert(timeout.polls * 100 >= 260000 && timeout.polls * 100 < 261000);
 }
 
+static void mappingLifetime()
+{
+    struct Mock {
+        unsigned refs = 0;
+        uint64_t length = secondBytes;
+        uint64_t getLength() const { return length; }
+        void release() { assert(refs); --refs; }
+        Mock *map() { ++refs; return this; }
+    } a,b,c,d;
+    RecentScanouts<Mock> maps{};
+    assert(maps.finish(a.map(),false) == 0 && !a.refs);
+    assert(maps.finish(a.map(),true) == 1);
+    assert(maps.finish(b.map(),true) == 1);
+    assert(maps.finish(c.map(),true) == 1);
+    assert(maps.finish(a.map(),true) == 2 && a.refs == 1);
+    assert(maps.finish(d.map(),true) == 1 && !b.refs);
+    assert(maps.finish(d.map(),true) == 2 && d.refs == 1);
+    assert(maps.finish(nullptr,true) == 0 && !a.refs && !c.refs && !d.refs);
+    a.length = (16U << 20) + 1;
+    assert(!maps.finish(a.map(),true) && !a.refs);
+    assert(maps.finish(c.map(),true) == 1);
+    assert(!maps.finish(c.map(),false) && !c.refs);
+    maps.clear();
+}
+
 int main()
 {
+    mappingLifetime();
     lights();
     for (unsigned result = 1; result <= 3; ++result) {
         Fake io = good();
