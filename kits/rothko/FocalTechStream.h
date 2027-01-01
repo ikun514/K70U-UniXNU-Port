@@ -45,6 +45,24 @@ template<class IO> bool readReport(IO &spi, Packet &packet)
     return at == sizeof(packet.bytes);
 }
 
+// The IRQ pin is level sampled. Keep the 8 ms start-to-start budget
+// independent of FIFO, decode and HID costs. Never catch up missed polls.
+struct ScanClock {
+    static constexpr unsigned periodMs = 8, retryMs = 250, failureLimit = 8;
+    unsigned failures = 0;
+    bool failed() {
+        if (failures == failureLimit) return false;
+        return ++failures == failureLimit;
+    }
+    void received() { failures = 0; }
+    bool recovering() const { return failures == failureLimit; }
+    uint64_t deadline(uint64_t start, uint64_t now, uint64_t period) const {
+        if (!period || now < start || start > UINT64_MAX - period) return 0;
+        const auto due = start + period;
+        return now < due ? due : 0;
+    }
+};
+
 // Report ID 3, single direct contact. Keep a contact until its matching
 // lift. A move for an unknown slot cannot start a gesture.
 struct Finger {

@@ -1763,6 +1763,7 @@ inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Optional --focal-probe --focal-start --focal-hid on N12 36. Only submit after IOHID binding and a valid SPI frame."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
+  "F46ed sampled FTSCAN only through poll 10000. Later sources publish a single atomic pair of polls and successful HID reports to USB independently of pmsg and arm the 8 ms timer from poll entry. After eight consecutive transport failures, asserted IRQ reads back off to 250 ms instead of permanently stopping.",
   "Damage-mode MTOUCH observes up to 16 display submissions begun within two seconds of a successful HID down. It does not force a swap, log coordinates or identify the first changed frame. Kernel host tests cover input gating, time limits and rearming.",
   "F46ah and F46aj had owner-confirmed touch response. MT6363 edges and GPIO196/KPCOL0 deduplication passed host tests. F46bi stopped before HID registration.",
   "Live Android FDT and input capability bits agree. MT6363 SID4 maps power to 116 and home to volume down (114). GPIO196 active low and keypad slot 0 both advertise volume up (115). XNU key edges still need verification.",
@@ -1790,9 +1791,11 @@ limits = [
   "Single finger with visible lag. Edge accuracy, physical keys and wake remain unverified.",
 ]
 next_action = [
+  "Check resident poll growth past 10000, HID reports and new display commits during physical gestures. Compare scan intervals to F46ec before attributing long pre-copy waits.",
   "Verify key registration and one press/release pair per physical key, then check edge gestures.",
 ]
 evidence = [
+  {kind = "host", reference = "kits/rothko/test_focal_stream.cpp", command = "zig c++ -std=c++17 -Wall -Wextra -Werror -fsanitize=undefined -UNDEBUG kits/rothko/test_focal_stream.cpp -o TEST && TEST", result = "Scan deadlines for 1000 callbacks, overrun, wrap, sustained transport failure and repeated recovery passed. No hardware latency claim."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ec/boot.lab.bin. 28 sampled down/up pairs. Eight post-down windows, median to next submit end 72.328 ms. Three exceed 200 ms before display copy entry."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "290bb97ca5ebc53b70d79d8f778c9cdde05c94af", result = "K70U-F46cp/boot.lab.bin. At least 342 HID reports, 32 sampled downs and ups each, no sampled errors. Source previews reached App Library."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "720f4ef6b500a4b4048ca13166bf7c4ae1417740", result = "K70U-F46cl/boot.lab.bin. 103 HID reports with 12 sampled down and up pairs, no sample errors. Preferences image activated at 157.925518 s."},
@@ -2868,6 +2871,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "host", reference = "drivers/RothkoRamMedia/Test/ecm.cpp", command = "zig c++ -std=c++17 -Wall -Wextra -Werror -fsanitize=undefined -UNDEBUG drivers/RothkoRamMedia/Test/ecm.cpp -o TEST && TEST", result = "USB input count pair preserved past 10000 polls, including counter wrap. Resident trace replay passed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_resident.py WATCH.log --cache-log CLIENT_LOG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. Continuous USB watch passed, no reset trailer expected."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ec/boot.lab.bin. CRC valid 110351 bytes. One early LBA 1 UFSERR."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f", result = "K70U-F46eb/boot.lab.bin. Single CRC-valid 109681-byte F44, 180.055287 s. SpringBoard 30 and Setup 371 killed with namespace 10 reason 0x5bc1ea44."},

@@ -100,6 +100,15 @@ int main() {
     e.request(b.req, 60);
     assert(e.command == 18 && e.rx == 4 && !e.bad);
     Rothko::LabSamples s{};
+    unsigned polls, reports;
+    s.readTouch(polls, reports);
+    assert(!polls && !reports);
+    const unsigned counts[] = {10000u, 10001u, 12345678u, 0xffffffffu, 0u};
+    for (auto n : counts) {
+        s.touch(n, n/3);
+        s.readTouch(polls, reports);
+        assert(polls == n && reports == n/3);
+    }
     unsigned values[4];
     s.error(Rothko::LabSamples::appTrap);
     s.error(Rothko::LabSamples::noSpace);

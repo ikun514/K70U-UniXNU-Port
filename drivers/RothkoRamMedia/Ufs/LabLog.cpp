@@ -1070,7 +1070,11 @@ using Rothko::Ecm;
 #if defined(ROTHKO_LAB_BACKLIGHT)
 extern "C" bool rothkoLight(unsigned, unsigned *);
 #endif
-static unsigned previewBusy, previewSeq, pages, reload, touches, polls;
+static unsigned previewBusy, previewSeq, pages, reload;
+extern "C" void rothkoTouchCounts(unsigned polls, unsigned reports)
+{
+    labSamples.touch(polls, reports);
+}
 static uint16_t *preview;
 
 extern "C" void rothkoPreview(const void *source, uint64_t stride, unsigned seq, const uint8_t *changed)
@@ -1119,6 +1123,8 @@ static void answer(Ecm &e, uint8_t *image)
         if (e.command == 2) {
             Ecm::store(e.reply+44, pages);
             Ecm::store(e.reply+48, reload);
+            unsigned polls, touches;
+            labSamples.readTouch(polls, touches);
             Ecm::store(e.reply+52, touches);
             Ecm::store(e.reply+56, polls);
 #if defined(ROTHKO_LAB_BACKLIGHT)
@@ -2278,7 +2284,6 @@ static void liveEvent(const char *name, unsigned a, unsigned b)
 #if defined(ROTHKO_LAB_ECM)
         if (!__builtin_strcmp(name, "VARPAGES")) pages = b;
         if (!__builtin_strcmp(name, "ACTIVE")) reload = a;
-        if (!__builtin_strcmp(name, "FTSCAN")) { polls = a; touches = b; }
 #endif
         liveLog.event(name, a, b, unsigned(rothkoTraceUsec()/1000));
     }

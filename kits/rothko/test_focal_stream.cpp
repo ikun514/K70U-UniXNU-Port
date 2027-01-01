@@ -97,7 +97,29 @@ static void edges(unsigned pixels, unsigned nodes) {
     }
 }
 
+static void scanTest() {
+    ScanClock scan;
+    constexpr uint64_t period = 104000; // 8 ms at 13 MHz
+    for (uint64_t t = 0; t < 1000*period; t += period)
+        assert(scan.deadline(t, t + (t / period % 7) * 13000, period) == t + period);
+    assert(!scan.deadline(0, period, period));
+    assert(!scan.deadline(0, 2*period, period));
+    assert(!scan.deadline(2, 1, period));
+    assert(!scan.deadline(UINT64_MAX-1, UINT64_MAX, period));
+    assert(!scan.deadline(20, 20, 0));
+    for (unsigned i = 0; i < 7; ++i) assert(!scan.failed() && !scan.recovering());
+    scan.received();
+    for (unsigned cycle = 0; cycle < 2; ++cycle) {
+        for (unsigned i = 1; i <= 8; ++i) assert(scan.failed() == (i == 8));
+        for (unsigned i = 0; i < 1000; ++i)
+            assert(!scan.failed() && scan.recovering() && scan.failures == 8);
+        scan.received();
+        assert(!scan.recovering() && !scan.failures);
+    }
+}
+
 int main() {
+    scanTest();
     edges(1220, 17);
     edges(2712, 37);
     gridTest();

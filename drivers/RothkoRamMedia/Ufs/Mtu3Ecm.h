@@ -48,6 +48,16 @@ struct LabSamples {
         }
     }
 #endif
+    // One coherent pair for status, independent of the capped FTSCAN trace.
+    uint64_t touchCounts;
+    void touch(unsigned polls, unsigned reports) {
+        __atomic_store_n(&touchCounts, (uint64_t(polls) << 32) | reports, __ATOMIC_RELAXED);
+    }
+    void readTouch(unsigned &polls, unsigned &reports) const {
+        uint64_t counts = __atomic_load_n(&touchCounts, __ATOMIC_RELAXED);
+        polls = unsigned(counts >> 32);
+        reports = unsigned(counts);
+    }
     unsigned firstIo[4], ioReady;
     void ufsFailure(uint64_t block, uint64_t code) {
         if (__atomic_add_fetch(&errors[ufsError], 1u, __ATOMIC_RELAXED) != 1) return;

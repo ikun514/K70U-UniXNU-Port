@@ -6,6 +6,7 @@
 #include <IOKit/IOTimerEventSource.h>
 #include <IOKit/IOWorkLoop.h>
 #include <IOKit/IOLib.h>
+#include <kern/clock.h>
 #include <libkern/c++/OSIterator.h>
 #include <libkern/c++/OSString.h>
 #include <libkern/c++/OSSymbol.h>
@@ -20,6 +21,9 @@ extern "C" vm_offset_t ml_io_map(vm_offset_t, vm_size_t);
 
 extern "C" {
 extern kmod_info_t g_kernel_kmod_info;
+#if defined(ROTHKO_LAB_ECM)
+void rothkoTouchCounts(unsigned polls, unsigned reports);
+#endif
 unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
 void initRothkoTouch() __asm__("__GLOBAL__sub_I_RothkoTouch.cpp");
 }
@@ -88,7 +92,9 @@ class NativeHidInput : public IOHIDDevice {
     IOTimerEventSource *source = nullptr;
     RothkoFT::Packet packet = {};
     RothkoFT::Finger finger = {};
-    unsigned polls = 0, reads = 0, reports = 0, errors = 0;
+    unsigned polls = 0, reads = 0, reports = 0;
+    RothkoFT::ScanClock scan{};
+    uint64_t period = 0;
     unsigned bindings = 0, samples = 0;
 #if defined(ROTHKO_LAB_KEYS)
     Bus pmic = {}, keypad = {};
@@ -170,10 +176,12 @@ class NativeHidInput : public IOHIDDevice {
             rothkoTrace35("FTRX", reads, complete ? unsigned(status) : 255, checked ? packet.bytes[8] : 256);
         }
         if (!complete || status == RothkoTouch::Result::checksum || status == RothkoTouch::Result::status) {
-            ++errors;
+            // Preserve the startup fault signal, but leave a bounded retry
+            // path for an already resident system after a transport glitch.
+            if (scan.failed()) rothkoTrace35("FTHID", 5, scan.failures, reads);
             return;
         }
-        errors = 0;
+        scan.received();
         auto next = finger;
         RothkoTouch::Matrix m;
         bool send = grid ? next.updateGrid(packet, m) :
@@ -205,9 +213,19 @@ class NativeHidInput : public IOHIDDevice {
             return;
         }
 #endif
+        const auto started = mach_absolute_time();
+        const unsigned before = self->reads;
         self->poll();
-        if (self->errors >= 8) { rothkoTrace35("FTHID", 5, self->errors, self->reads); return; }
-        timer->setTimeoutMS(8);
+#if defined(ROTHKO_LAB_ECM)
+        rothkoTouchCounts(self->polls, self->reports);
+#endif
+        if (self->scan.recovering() && self->reads != before) {
+            timer->setTimeoutMS(RothkoFT::ScanClock::retryMs);
+            return;
+        }
+        const auto due = self->scan.deadline(started, mach_absolute_time(), self->period);
+        if (!due || timer->wakeAtTime(due) != kIOReturnSuccess)
+            timer->setTimeoutMS(RothkoFT::ScanClock::periodMs);
     }
 public:
     Bus spi = {}, gpio = {};
@@ -247,6 +265,7 @@ public:
             IOHIDDevice::stop(provider);
             return false;
         }
+        nanoseconds_to_absolutetime(RothkoFT::ScanClock::periodMs * 1000000ULL, &period);
         source->setTimeoutMS(250);
         return true;
     }
