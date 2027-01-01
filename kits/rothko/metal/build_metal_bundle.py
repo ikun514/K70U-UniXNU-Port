@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 """Build the arm64e 24B156 Metal bundle from pinned NativeMaliMetal and iOS Mesa."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import plistlib
@@ -113,19 +114,51 @@ def build_bundle(args, root, sources):
     for path in libs + [args.shims/"xf86drm.h", args.shims/"drm-uapi/drm.h",
                         args.shims/"freedreno/ir3/ir3_compiler.h"]:
         require(path.is_file(), f"missing build input {path}")
-    objects = []
-    for src in sources:
-        flags = compile_args(root, args.mesa, args.mesa_ios, args.shims, sdk, src)
-        subprocess.run([args.cc if src.suffix == ".c" else args.cxx, *flags], check=True)
-        objects.append(flags[-1])
+    if args.classic_ld:
+        from check_native_link import archives
+        from probe_classic import FRAMEWORKS, LIBS, import_root
+        from probe_cache_stubs import inspect
+        require(archives(args.mesa_ios) == libs, "unexpected archive list")
+        require((sdk/"usr/include/c++/v1/vector").is_file(), "missing SDK libc++")
+    require(len(sources) == 34 and len({p.stem for p in sources}) == 34, "unexpected source set")
+
+    def compile_one(src):
+        flags = compile_args(root, args.mesa, args.generated or args.mesa_ios, args.shims, sdk, src)
+        cmd = [args.cc if src.suffix == ".c" else args.cxx]
+        if args.classic_ld and src.suffix != ".c":
+            cmd += ["-nostdinc++", "-isystem", sdk/"usr/include/c++/v1"]
+        subprocess.run([*cmd, *flags], check=True)
+        with flags[-1].open("rb") as f:
+            require(struct.unpack("<4I", f.read(16)) == (0xfeedfacf, 0x100000c, 0x80000002, 1),
+                    "expected a versioned arm64e object")
+        return flags[-1]
+
+    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        objects = list(pool.map(compile_one, sources))
     bundle = root / (NAME+".bundle")
     bundle.mkdir()
     binary = bundle / NAME
     shutil.copyfile(root/"objc"/NAME/"Info.plist", bundle/"Info.plist")
-    subprocess.run([args.cxx, "-target", TARGET, "-isysroot", sdk, "-bundle", "-Wl,-fixup_chains",
-                    "-Wl,-dead_strip", "-Wl,-undefined,error", "-o", binary, *objects, *libs,
-                    "-framework", "Foundation", "-framework", "CoreFoundation",
-                    "-framework", "Metal", "-framework", "IOSurface", "-lobjc", "-lz"], check=True)
+    if args.classic_ld:
+        # This ld64 build has no TAPI reader. Compile against the real framework
+        # headers, then link against the exact install names from the device cache.
+        target = [args.classic_ld, "-arch", "arm64e", "-platform_version", "ios", "27.2", "27.2"]
+        with tempfile.TemporaryDirectory(dir=root) as tmp:
+            imports = Path(tmp)
+            import_root(args.stubs, args.cc, target, imports)
+            link = [*target, "-syslibroot", imports, "-L"+str(imports/"usr/lib"),
+                    "-F"+str(imports/"System/Library/Frameworks"), "-bundle", "-fixup_chains",
+                    "-dead_strip", "-undefined", "error", "-o", binary, *objects, *libs,
+                    *["-l"+name for name in LIBS]]
+            for name in FRAMEWORKS:
+                link += ["-framework", name]
+            subprocess.run(link, check=True)
+        require(inspect(binary.read_bytes()) == 0x80000002, "unexpected arm64e subtype")
+    else:
+        subprocess.run([args.cxx, "-target", TARGET, "-isysroot", sdk, "-bundle", "-Wl,-fixup_chains",
+                        "-Wl,-dead_strip", "-Wl,-undefined,error", "-o", binary, *objects, *libs,
+                        "-framework", "Foundation", "-framework", "CoreFoundation",
+                        "-framework", "Metal", "-framework", "IOSurface", "-lobjc", "-lz"], check=True)
     with binary.open("rb") as f:
         require(struct.unpack("<4I", f.read(16)) == (0xfeedfacf, 0x100000c, 0x80000002, 8),
                 "expected an arm64e MH_BUNDLE")
@@ -144,7 +177,15 @@ def main():
     parser.add_argument("--cc", default="clang")
     parser.add_argument("--cxx", default="clang++")
     parser.add_argument("--nm-tool", default="llvm-nm")
+    parser.add_argument("--classic-ld", type=Path, help="classic ld64 without TAPI support")
+    parser.add_argument("--stubs", type=Path, help="private 24B156 import stubs for --classic-ld")
+    parser.add_argument("--generated", type=Path, help="separate Mesa generated header tree")
+    parser.add_argument("--jobs", type=int, default=1)
     args = parser.parse_args()
+    if bool(args.classic_ld) != bool(args.stubs):
+        parser.error("use --classic-ld and --stubs together")
+    if not 1 <= args.jobs <= 64:
+        parser.error("use 1..64 compiler workers")
     if not args.check_sources and not all((args.sdk,args.mesa,args.mesa_ios,args.shims,args.output)):
         parser.error("building requires --sdk, --mesa, --mesa-ios, --shims and --output")
     with tempfile.TemporaryDirectory() as tmp:

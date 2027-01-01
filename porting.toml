@@ -1424,6 +1424,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "NativeMaliMetalV2Device is exported by the linked plugin. The current scanout write callbacks still do not establish display ownership. No plugin discovery or scanout change in F46en.",
   "NativeMaliMetalV2 0008 submits queued drawable presentation only for Completed command buffers on v12 24B156. Completion and retirement still run on errors. Extracted code passed host tests, no guest bundle installed.",
   "F46en unlocked frames 325 and 3807 show the two populated home pages, with a utilities folder. Settings frame 443 shows missing glyphs. After one 28 pt trap a second live query still matched all 52 and both layout files were unchanged. A new 111-frame Preferences report repeats the 0x5eec / 0x553c / 0x240c prefix, LR 0x5e5c and nil context registers.",
   "F46en live LS 52/52 with zero placeholders after the F46em2 reboot produced 52/52 placeholders. The 2245-byte IconState was identical in all three runs including the failure. Never infer SpringBoard visibility from layout or proxies alone.",
@@ -1936,6 +1937,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "First full 24B156 NativeMaliMetalV2 MH_BUNDLE built using the external iPhoneOS 27.2 SDK, 34 arm64e objects and 462 Mesa archive members. The classic ld64 path reproduced the exact 8277016-byte executable. Device loading and GPU composition remain unverified.",
   "0008 rejects linear IOSurface lock or unlock errors, oversize row or dimension conversions and invalid fallback offsets on the 24B156 v12 target. Source selection and mock execution passed for that combination and two controls. Actual IOSurface access and YCbCr remain unverified.",
   "Pinned Mesa v12 produced 462 verified arm64e objects in 16 archives. A fresh 30-unit NativeMaliMetal native link against 24B156 imports produced a 7693328-byte temporary MH_BUNDLE, with no undefined symbols allowed. Framework headers and Objective-C++ remain.",
   "F46em2 mobile --metal-triangle reaches RothkoCPUDisplay type 0x4147 and fails at IOServiceOpen with 0xe00002e2. No Metal plugin or composition result yet.",
@@ -2052,6 +2054,7 @@ next_action = [
   "Package and test the standalone C++ marker with normal lab signing, compile and link NativeMaliMetalV2.bundle for Valhall v12 against RothkoMaliCsfTransport.hpp, and verify live MTLDevice compute/render before wiring IOSurface and IOAcceleratorES.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/rothko-lab.md", command = "34-unit build using iPhoneOS 27.2 headers, 16 Mesa archives, classic ld64 and 24B156 stubs", revision = "8f317dd663e5066a710f6d13f1e667af41a06733", result = "NativeMaliMetalV2.bundle unsigned executable SHA256 8ace6fd8d4a00eddf9e5b4d2161cccab99f3baa256957ef3235db9f63cf9261a, nine install names, principal class export. Identical build_bundle replay."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "test_surface_failures.py NM zig cc -x c++ -fno-exceptions -fno-rtti -fsanitize=undefined -fno-sanitize-recover=undefined", revision = "b428f2873ec7e8106a57e70ae807439e09e2d286", result = "Zig 0.14.1 Clang, C++20, all three mock combinations passed. Objective-C loop replaced by a counter. No real surface."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46em2 boot.lab.bin mobile rothko-mali-smoke --metal-triangle", revision = "6526439029b2ca9081ca30d220324fabd90fd1b3", result = "RothkoCPUDisplay type 0x4147 IOServiceOpen 0xe00002e2, rc 66. No typed submission."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46el mobile --metal-triangle, --triangle, --submit, --layer, --icon", revision = "39f7e7d98d331b9e51f2e9d6e43980c923de9100", result = "CSF triangle VT 376 FRAG 152 covered 4608 wrong 0, full mmap plane 34807 us and scoped layer 979 us. Accelerator open failed. Gray8 nil reproduced on 10/70 synthetic cases."},
@@ -2302,6 +2305,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Full external SDK headers plus classic ld64 and private 24B156 install-name stubs resolve the 34-unit arm64e target. Local ad hoc signature page hashes and 3 special slots verified independently. No SDK, stubs or compiled plugin committed.",
   "Pinned NativeMaliMetal staging now requires patches 0001 through 0008. All eight applied cleanly to 7445c69. This revision selects 30 native and four Objective-C++ sources. No bundle signed or installed.",
   "--lab-ls-refresh requires dedicated Data, CA sync, app view, v2 and 0071 markers, excludes publication and v1/v2 requests. Five argument tests passed.",
   "Only the seven target hosts absent from the desired layout without an explicit ignore contain PosterKit providers, ten extensions in all. Keep the 52-app staging set intact.",

@@ -666,6 +666,21 @@ be linked into this bundle. The resulting MH_BUNDLE and its device export are
 checked before copying the result. Signing and installation are separate.
 Keep discovery disabled until a loadable matching bundle is installed.
 
+With classic ld64 built without a TAPI reader, add these options to the
+second command. The real SDK still supplies all compile-time framework
+headers and libc++. The private import stubs supply only install names and
+symbols from 24B156. The linker input libraries are temporary and must
+never be copied to the phone. The generated Mesa headers must match the
+pinned source used for the archives.
+
+~~~sh
+--classic-ld "$LD64" --stubs "$STUBS" --generated "$MESA_BUILD" --jobs 16
+~~~
+
+The classic path verifies each archive member, all 34 objects, the nine
+framework and library install names, and the principal class export.
+Keep the SDK, stubs, objects and bundle outside the repository.
+
 ### Fixed LaunchServices query
 
 The 24B156 probe also supports `--app-state`. Run this mode in a separate

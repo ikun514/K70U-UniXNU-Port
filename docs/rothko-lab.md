@@ -3851,3 +3851,34 @@ UI 采样推进 210 秒，触控平均 9.054 ms，333 条报告、帧号增加 1
 和 UBSan 执行 test_surface_failures.py，目标及两组独立条件对照通过。
 测试直接提取补丁后的逻辑，用计数器代替 Objective-C 枚举，用模拟对象
 返回锁定结果。这里只验证分支，不包含框架编译、插件加载或实机送屏。
+
+### 24B156 的 NativeMaliMetalV2 完整合编
+
+源码基线 `8f317dd663e5066a710f6d13f1e667af41a06733`，NativeMaliMetal
+7445c69，0001 至 0008，Mesa 44945d7。使用机主放在构建机的 iPhoneOS
+27.2 SDK，只作外部输入。Clang 24 编译 30 个原生单元和 4 个
+Objective-C++ 单元，目标 arm64e-apple-ios27.2，ARC 和 blocks 已开启。
+存在部分 Metal 废弃接口警告。16 个 Mesa 库中 462 个成员均为 arm64e。
+
+本机 ld64-956.6 无法从 SDK 的文本导入文件找到 Foundation。沿用
+24B156 导入存根生成临时链接库，保留 SDK 的框架头文件和 libc++。
+指定 `-bundle -fixup_chains -dead_strip -undefined error`，链接无警告。
+新加入 build_metal_bundle.py 的 classic 路径在同一组已暂存的源上重新
+编译和链接，所得主程序逐字节一致。验证九个安装名、MH_BUNDLE、
+CPU 子类型 0x80000002、iOS 27.2 以及 NativeMaliMetalV2Device 类导出。
+临时导入库已经清理。
+
+| NativeMaliMetalV2.bundle 内的主程序 | 字节 | SHA-256 |
+| --- | --- | --- |
+| 未签名 | 8277016 | `8ace6fd8d4a00eddf9e5b4d2161cccab99f3baa256957ef3235db9f63cf9261a` |
+| 本机 ad hoc | 8347680 | `2fdb2aeadc7854933f55d354f4572ea1d683c85ca7f1d7976569a1e7c8d96293` |
+
+本地 rcodesign 生成无附加权限的临时签名。其 verify 子命令尝试解析
+空 CMS 后报错。独立检查确认为空 CMS 包装、ad hoc 标志和 SHA-256
+CodeDirectory，2021 个代码页及 Info.plist、requirements、CodeResources
+三个特殊槽全部匹配。不能替代手机端的签名和加载判断。
+
+本轮尚未把插件安装进系统或发布发现属性。RothkoComputeBackend 的
+scanout_write_begin 和 end 仍返回 false，上游未取得写入同步时仍可
+继续执行。必须验证与 NativeLegacyDisplay 读取表面的先后关系，不能
+把离屏成功当作显示控制器锁存成功。
