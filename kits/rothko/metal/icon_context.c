@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Standalone iOS lab diagnostic. Synthetic bitmaps only. No app attachment.
 #include <dlfcn.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -8,6 +9,8 @@
 
 typedef void *Object;
 typedef struct { double width, height; } Size;
+typedef struct { double x, y; } Point;
+typedef struct { Point origin; Size size; } Rect;
 typedef void *(*Factory)(Object, Object, Size, double, Object);
 typedef void *(*Getter)(Object, Object);
 
@@ -48,6 +51,11 @@ int main(void) {
     RESOLVE(objc, void, method_getReturnType, (Object, char *, size_t))
     RESOLVE(objc, void, method_getArgumentType, (Object, unsigned, char *, size_t))
     RESOLVE(cg, Object, CGColorSpaceCreateDeviceGray, (void))
+    RESOLVE(cg, Object, CGImageGetColorSpace, (Object))
+    RESOLVE(cg, int, CGColorSpaceGetModel, (Object))
+    RESOLVE(cg, bool, CGImageIsMask, (Object))
+    RESOLVE(cg, uint32_t, CGImageGetAlphaInfo, (Object))
+    RESOLVE(cg, void, CGContextDrawImage, (Object, Rect, Object))
     RESOLVE(cg, size_t, CGImageGetBitsPerComponent, (Object))
     RESOLVE(cg, size_t, CGImageGetBitsPerPixel, (Object))
 
@@ -93,6 +101,12 @@ int main(void) {
     const unsigned sizes = sizeof(halfPoints)/sizeof(halfPoints[0]);
     const unsigned count = sizeof(formats)/sizeof(formats[0]);
     unsigned cases = 0, passed = 0;
+    // A separate conversion control must never replace a failed matrix case.
+    bool grayControl = false;
+    static unsigned char stripes[60*60];
+    static unsigned char bgra[60*60*4];
+    for (unsigned i = 0; i < sizeof(stripes); ++i)
+        stripes[i] = (i % 60 < 30) ? 0 : 255;
     for (unsigned k = 0; k < count; ++k) {
         Object color = NULL;
         if (formats[k].kind == device) color = CGColorSpaceCreateDeviceRGB();
@@ -107,11 +121,16 @@ int main(void) {
             continue;
         }
         const unsigned bits = formats[k].bits, bytes = formats[k].bytes, info = formats[k].info;
-        Object src = CGBitmapContextCreate(NULL, 60, 60, bits, 60*bytes, color, info);
+        void *pixels = formats[k].kind == gray ? stripes : NULL;
+        Object src = CGBitmapContextCreate(pixels, 60, 60, bits, 60*bytes, color, info);
         Object image = src ? CGBitmapContextCreateImage(src) : NULL;
         if (image) {
             printf("format=%s source=%x bpc=%zu bpp=%zu\n", tag, CGImageGetBitmapInfo(image),
                    CGImageGetBitsPerComponent(image), CGImageGetBitsPerPixel(image));
+            Object space = CGImageGetColorSpace(image);
+            printf("descriptor=%s has_space=%d model=%d mask=%d alpha=%u\n", tag, !!space,
+                   space ? CGColorSpaceGetModel(space) : -1, CGImageIsMask(image),
+                   CGImageGetAlphaInfo(image));
             for (unsigned j = 0; j < sizes; ++j) {
                 for (unsigned scale = 2; scale <= 3; ++scale) {
                     Object pool = objc_autoreleasePoolPush();
@@ -142,6 +161,32 @@ int main(void) {
                     objc_autoreleasePoolPop(pool);
                 }
             }
+            if (formats[k].kind == gray) {
+                Object pool = objc_autoreleasePoolPush();
+                Object rgb = CGColorSpaceCreateDeviceRGB();
+                Object bitmap = rgb ? CGBitmapContextCreate(bgra, 60, 60, 8, 240, rgb, 0x2002) : NULL;
+                const Rect area = {{0, 0}, {60, 60}};
+                if (bitmap) CGContextDrawImage(bitmap, area, image);
+                Object converted = bitmap ? CGBitmapContextCreateImage(bitmap) : NULL;
+                const Size points = {29.5, 29.5};
+                Object wrapper = converted ? make(cls, factory, points, 3.0, converted) : NULL;
+                Object canvas = wrapper ? get(wrapper, context) : NULL;
+                Object output = canvas ? CGBitmapContextCreateImage(canvas) : NULL;
+                const size_t w = output ? CGImageGetWidth(output) : 0;
+                const size_t h = output ? CGImageGetHeight(output) : 0;
+                // Sample one opaque black pixel and one opaque white pixel.
+                const unsigned char expected[] = {0, 0, 0, 255, 255, 255, 255, 255};
+                const bool colors = converted && !memcmp(bgra+4*15, expected, 4)
+                    && !memcmp(bgra+4*45, expected+4, 4);
+                grayControl = colors && w == h && (w == 88 || w == 89);
+                printf("gray_to_bgra colors=%d wrapper=%d canvas=%d output=%zux%zu\n",
+                       colors, !!wrapper, !!canvas, w, h);
+                if (output) CGImageRelease(output);
+                if (converted) CGImageRelease(converted);
+                if (bitmap) CGContextRelease(bitmap);
+                if (rgb) CGColorSpaceRelease(rgb);
+                objc_autoreleasePoolPop(pool);
+            }
             CGImageRelease(image);
         } else {
             printf("format=%s source=%d image=0\n", tag, !!src);
@@ -150,5 +195,6 @@ int main(void) {
         if (color) CGColorSpaceRelease(color);
     }
     printf("cases=%u passed=%u\n", cases, passed);
-    return cases == count*sizes*2 && passed == cases ? 0 : 4;
+    if (cases != count*sizes*2 || passed != cases) return 4;
+    return grayControl ? 0 : 5;
 }

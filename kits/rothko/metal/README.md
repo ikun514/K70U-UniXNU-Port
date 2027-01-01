@@ -323,6 +323,18 @@ A missing source alone cannot establish a wrapper failure.
 Capture the arm64e probe's `--icon` output followed by `echo ICON_RC=$?`
 and run `python scripts/entry/check_icon_context.py CLIENT_LOG`. The replay
 checks all 70 pairs and reports any output depth or flag conversions.
+For the signed F46dv result only, `--reproduce-gray8` requires the exact
+60/70 outcome including all ten nil wrappers and exit 4. A clean matrix
+fails that replay. Default verification still requires all 70 successes.
+
+The next source revision logs the [CGImage](https://developer.apple.com/documentation/coregraphics/cgimage)
+color space model, mask flag and alpha info. It also draws black and white
+DeviceGray stripes into a DeviceRGB BGRA bitmap with
+[CGContextDrawImage](https://developer.apple.com/documentation/coregraphics/cgcontext/draw(_:in:bytiling:)).
+It samples the converted pixels and requests a 29.5 pt, 3x wrapper from that
+image. This control cannot turn a failed matrix into a success. Exit 5
+identifies a failed control after a clean matrix. The signed 57f79a5 client
+predates these extra records. No application images are used or modified.
 A passing matrix leaves the actual Preferences descriptor and process
 environment untested.
 
