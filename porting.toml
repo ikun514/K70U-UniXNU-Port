@@ -230,6 +230,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Check USB uptime and complete startup snapshots for at least 90 s past the final 180 s UI census. Reject incomplete cycles, fallback, time regressions and stale short samples. 78 entry tests passed, F46da short log rejected. This does not measure UI responsiveness.",
   "Read 52 distinct application identifiers and all 245450736 executable bytes from the pinned 24B156 OS. Extend --staged-apps to require the full set for 4096 MiB and split APFS extents above 16 MiB per ADB read. All 16 verifier tests passed. Bundle placement alone does not prove SpringBoard registration.",
   "0065 reuses the upstream walker for all 52 directories ending in .app on 24B156, distinct from the 50 missing cache entries. Require 14692 directories, 6016 regular files and 1243458174 bytes before exclusive publication. 76 entry tests and bounded sync progress watchdog replay passed. No cache rebuild. Pending first boot.",
   "Added opt-in 4096 MiB persistent seed and read-only selector. Both CDB profiles passed exhaustive host start and length bounds tests. 14 APFS verifier tests passed. The new marker at 16383 MiB and Data at 16384..20480 overlap legacy Data. No in-place conversion. Pending device provisioning.",
@@ -1971,6 +1972,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "Check USB uptime and complete startup snapshots for at least 90 s past the final 180 s UI census. Reject incomplete cycles, fallback, time regressions and stale short samples. 78 entry tests passed, F46da short log rejected. This does not measure UI responsiveness.",
   "Opt-in --resident transitions on the first healthy B trial at 180 s with recent launchd progress, Data, touch, nonblack presentation and final UI census. Keep ECM and the watchdog alive only on qualifying events. Simulated 24h replay, failed touch admission and PID 1 exit passed. Physical uptime unverified.",
   "Pinned the 112864-byte arm64e probe from 2dff935 with --regions and DeviceGray conversion control. Six existing entries unchanged, two mutations and unsigned client rejected. Mesa 44945d7 v12.xml confirms RUN_COMPUTE increment bits 0-13, axis 14-15 and EP limit 16-23. EP limit remains 4.",
   "Pinned the 112432-byte arm64e probe from 57f79a5 for the owned backend, written aliases and separate --icon mode. All six original addon entries matched. Two mutations and the unsigned executable were rejected. The earlier C diagnostic remains mutually exclusive.",
@@ -2107,6 +2109,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Check USB uptime and complete startup snapshots for at least 90 s past the final 180 s UI census. Reject incomplete cycles, fallback, time regressions and stale short samples. 78 entry tests passed, F46da short log rejected. This does not measure UI responsiveness.",
   "Read 52 distinct application identifiers and all 245450736 executable bytes from the pinned 24B156 OS. Extend --staged-apps to require the full set for 4096 MiB and split APFS extents above 16 MiB per ADB read. All 16 verifier tests passed. Bundle placement alone does not prove SpringBoard registration.",
   "Opt-in --resident transitions on the first healthy B trial at 180 s with recent launchd progress, Data, touch, nonblack presentation and final UI census. Keep ECM and the watchdog alive only on qualifying events. Simulated 24h replay, failed touch admission and PID 1 exit passed. Physical uptime unverified.",
   "0065 reuses the upstream walker for all 52 directories ending in .app on 24B156, distinct from the 50 missing cache entries. Require 14692 directories, 6016 regular files and 1243458174 bytes before exclusive publication. 76 entry tests and bounded sync progress watchdog replay passed. No cache rebuild. Pending first boot.",
@@ -2518,6 +2521,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Check USB uptime and complete startup snapshots for at least 90 s past the final 180 s UI census. Reject incomplete cycles, fallback, time regressions and stale short samples. 78 entry tests passed, F46da short log rejected. This does not measure UI responsiveness.",
   "Read 52 distinct application identifiers and all 245450736 executable bytes from the pinned 24B156 OS. Extend --staged-apps to require the full set for 4096 MiB and split APFS extents above 16 MiB per ADB read. All 16 verifier tests passed. Bundle placement alone does not prove SpringBoard registration.",
   "Opt-in --resident transitions on the first healthy B trial at 180 s with recent launchd progress, Data, touch, nonblack presentation and final UI census. Keep ECM and the watchdog alive only on qualifying events. Simulated 24h replay, failed touch admission and PID 1 exit passed. Physical uptime unverified.",
   "0065 reuses the upstream walker for all 52 directories ending in .app on 24B156, distinct from the 50 missing cache entries. Require 14692 directories, 6016 regular files and 1243458174 bytes before exclusive publication. 76 entry tests and bounded sync progress watchdog replay passed. No cache rebuild. Pending first boot.",

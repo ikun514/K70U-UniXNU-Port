@@ -1290,3 +1290,12 @@ python scripts/entry/check_varstore.py --data-mib 4096 --diting DITING --staged-
 严格预链接 0 缺失、0 存根。214 个基准分支和 50 个 IOHIDFamily 分支均匹配。内核和预链接输出均检查到 RESIDE 和 APPSTEP。F46dx.offline.bin 为 50790400 字节，SHA256 `c420352270829366830d155c85c18d84be7ae3edc2ba9191146dfe0a7d4f1646`。K70U-F46dx/boot.lab.bin 为 67108864 字节，SHA256 `21eda06921698fb11f4fbd1ffe6b0a6d76e32eefd97c7ba49894b3f1f164b5ad`。AVB 页脚、签名、哈希与 b17201 父布局通过离线检查。
 
 本轮未刷写。真机仍为 F46dw 的 2 GiB Data。主机模拟 24 小时只验证了进度续期和日志抑制。下一次实测需核对实际容量、首次发布、原生迁移、桌面交互和跨过启动窗口后的存活情况。常驻运行时应从在线通道观察，封存 pmsg 的检查脚本仅适用于有完整 CRC 的复位记录。
+
+常驻检查使用同一次 WinUSB 连接，在目标启动后运行。不要与 USB SSH 同时占用该接口。
+
+~~~sh
+python -B scripts/entry/usb_debug.py watch --wait 180 --seconds 600 --processes --health > WATCH.log
+python -B scripts/entry/check_resident.py WATCH.log
+~~~
+
+检查器要求 SpringBoard、backboardd 的末次采样都到达 180 秒，之后至少 90 秒持续收到同一次启动的完整状态。末次进程采样保存在设备内存里，不代表这两个进程在之后每次查询时仍有进度。应另测触摸到画面更新的延迟。
