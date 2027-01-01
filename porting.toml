@@ -890,6 +890,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46en selects ls=3 with the 256 GiB layout. xID 5158 before selection had only MobileSMS in both 10158080-byte user stores and no rolling destination. First F46en startup reached VST=2, 197 directories, TUR UA 29/02 once then ready and zero I/O error counters through 276s. Verify original and rolling digests separately on return to A.",
   "0071 permits one bounded ls-last rotation for the exact 10158080-byte v2 user store with the original backup retained. No SystemDataOnly change. Host GCC/UBSan actual function tests passed, device trial pending.",
   "F46em2 post-fallback v3 xid 4351 has distinct active and saved v2 caches, both with only the MobileSMS target path. System cache 52/52, layout still 41/52. Observe proxies again on the unmodified boot.",
   "F46el xid 3399 user LaunchServices fell from 52 to 1 target path (MobileSMS only), matched the exact 10158080-byte 0063 generation. SystemDataOnly retained 52. F46em2 first LU2 TEST UNIT READY observation 29/02 once before success, zero UFSERR and NOSPACE at 22.7 s.",
@@ -1161,6 +1162,7 @@ next_action = [
   "Check v3 checkpoint advancement and app persistence across slot changes, and correlate TURUA with LBA 1 errors in multiple cold starts.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46en/boot.lab.bin 58dbd87371be607151a30749d29df87f2adcec7557d357f30a3c4f178a3663e8, readback and USB status", revision = "dc5afa48db7b73a8c8b3777fdbb21c8acfcb36ae", result = "Full 64 MiB boot_b matched. Selected B ring=0 armed=5, 256 GiB stage 8 with zero storage errors. lsd renamed system and user stores at 182471 and 182657 ms."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46em2 boot.lab.bin automatic return to Android, APFS v3 read-only inspection", revision = "6526439029b2ca9081ca30d220324fabd90fd1b3", result = "xid 4351, 259279.77 MiB free, retained LS v2 distinct, user 1/52, system 52/52. Both layouts identical to live reads. Ten PosterKit providers in seven target hosts."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46em2 boot.lab.bin whole boot_b readback, USB tur, boot, data, ioerrors", revision = "6526439029b2ca9081ca30d220324fabd90fd1b3", result = "Verified F46em2 with view + LS generation 2. At 22693 ms ready=1 ua_count=1 ua1=29/02. Data stage 8, error 0, 197 directories. ring 2, armed 0, bounded only."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46el/boot.lab.bin, USB SSH, ADB v3 check_varstore.migration_state and paired GPT readback", revision = "39f7e7d98d331b9e51f2e9d6e43980c923de9100", result = "User cache 11489280 bytes, system cache 11461864 bytes, 52/52 known paths each. Both icon files matched live reads. Setup keys 6/6 and 7/7 persisted after fastboot return to A."},
@@ -1421,6 +1423,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46en live LS 52/52 with zero placeholders after the F46em2 reboot produced 52/52 placeholders. The 2245-byte IconState was identical in all three runs including the failure. Never infer SpringBoard visibility from layout or proxies alone.",
   "Native link coverage ends before all four Objective-C++ units. No plugin discovery or desktop ownership change. Verify the actual class export and surface-backed frame before enabling discovery.",
   "F46em2 on a fresh A to B selection regressed from 52 installed proxies to 52 placeholders despite a readable bind mount and retained layout. Need a second successful boot after guarded rotation.",
   "F46em2 confirmed all 52 installed proxies after the v2 LS rebuild. Live layout contains 41 targets and two base icons, Safari launched. Camera and Bridge tags query false, News alone is restricted. Cold retention remains to be measured.",
@@ -1648,6 +1651,7 @@ next_action = [
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "F46en boot.lab.bin, --app-state and check_app_state.py, icon_layout with FULL_SYSTEM_APPS", revision = "dc5afa48db7b73a8c8b3777fdbb21c8acfcb36ae", result = "52 exact installed proxies at first boot, 0 placeholders, 41 layout targets, 43 desired. Frame 204 lock screen. No claim of 52 visible icons."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46em2 unchanged boot.lab.bin cold restart, --app-state twice, live mobile layouts and USB", revision = "6526439029b2ca9081ca30d220324fabd90fd1b3", result = "All 52 identifiers matched, installed=0 and placeholder=1 on both samples. Desired 43/52 and current 41/52 persisted. No unlock observed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46em2 boot.lab.bin --app-state, check_app_state.py and mobile IconState + USB screen", revision = "6526439029b2ca9081ca30d220324fabd90fd1b3", result = "52 installed and non-placeholder proxies at exact OS paths. News restricted, still-camera=0, watch-companion=0. Two-page file, 41/52 targets. Frame 314 shows Safari."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46el boot.lab.bin USB screen and mobile process checks after unlock and two resprings", revision = "39f7e7d98d331b9e51f2e9d6e43980c923de9100", result = "Frames 264, 409, 535 each show only two icons. SpringBoard 30 then 1083 then 1150, user lsd 115 then 1137. APPTRAP=1 at 1486 s."},
