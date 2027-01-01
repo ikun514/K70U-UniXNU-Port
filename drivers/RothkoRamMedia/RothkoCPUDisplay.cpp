@@ -87,7 +87,9 @@ void rothkoStartCPUDisplay(IOService *provider)
     maliBridge.submit_live = rothkoMaliLiveSubmitThunk;
     maliBridge.close_live = rothkoMaliLiveCloseThunk;
     maliBridge.latest_flush_live = rothkoMaliLiveLatestFlushThunk;
-    maliBridge.hw_flags = ROTHKO_MALI_DEV_FLAG_HW_LIVE | ROTHKO_MALI_DEV_FLAG_MCU_READY;
+    // The live worker flushes GPU caches before and after every stream.
+    maliBridge.hw_flags = ROTHKO_MALI_DEV_FLAG_HW_LIVE | ROTHKO_MALI_DEV_FLAG_MCU_READY |
+                          ROTHKO_MALI_DEV_FLAG_GPU_WB;
     rothkoStartMaliCsfService(provider, maliBridge);
 #else
     // Phase-1 standalone RothkoMaliCsf sibling service (4 KiB LPAE, 15 selectors).

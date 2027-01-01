@@ -339,13 +339,24 @@ int rothko_mali_vm_map(RothkoMaliClient *c, const RothkoMaliAbiVmMap *req,
     }
     if (free_idx < 0) return ROTHKO_MALI_ERR_NOMEM;
 
-    /* Default to MT6989 AS0 NC index 1 on non-coherent interconnect. */
+    /* The existing AS0 slot 0 maps SH_IS to Mali internal shareability.
+     * Do not apply it to imported pages with unknown aliases. Lock the
+     * policy for the whole BO lifetime, even across unmap and rebind. */
+    const int wb = (req->flags & ROTHKO_MALI_VM_FLAG_GPU_WB) != 0;
+    const uint8_t policy = wb ? ROTHKO_MALI_VM_FLAG_GPU_WB : ROTHKO_MALI_VM_FLAG_NON_CACHEABLE;
+    if (wb && (req->flags & ROTHKO_MALI_VM_FLAG_NON_CACHEABLE)) return ROTHKO_MALI_ERR_INVAL;
+    if (wb && (!(c->hw_flags & ROTHKO_MALI_DEV_FLAG_GPU_WB) || !c->hw.cache_sync ||
+               (req->flags & ROTHKO_MALI_VM_FLAG_EXEC) ||
+               (bo->flags & (ROTHKO_MALI_BO_FLAG_EXEC | ROTHKO_MALI_BO_FLAG_HOST_IMPORTED)))) {
+        return ROTHKO_MALI_ERR_PERM;
+    }
+    if (bo->gpu_cache_policy && policy != bo->gpu_cache_policy) return ROTHKO_MALI_ERR_PERM;
     RothkoLpaeAttr attr;
     attr.read = (req->flags & ROTHKO_MALI_VM_FLAG_READ) ? 1U : 0U;
     attr.write = (req->flags & ROTHKO_MALI_VM_FLAG_WRITE) ? 1U : 0U;
     attr.exec = (req->flags & ROTHKO_MALI_VM_FLAG_EXEC) ? 1U : 0U;
-    attr.share_inner = 0U;
-    attr.memattr_idx = ROTHKO_MALI_MEMATTR_IDX_NC;
+    attr.share_inner = wb ? 1U : 0U;
+    attr.memattr_idx = wb ? ROTHKO_MALI_MEMATTR_IDX_WB : ROTHKO_MALI_MEMATTR_IDX_NC;
 
     uint64_t mapped = 0ULL;
     for (; mapped < req->size; mapped += ROTHKO_MALI_PAGE_SIZE) {
@@ -371,6 +382,7 @@ int rothko_mali_vm_map(RothkoMaliClient *c, const RothkoMaliAbiVmMap *req,
     v->flags = req->flags;
     v->unmap_pending = 0U;
     v->in_use = 1U;
+    bo->gpu_cache_policy = policy;
     bo->vm_map_count++;
 
     rep->gpu_va = req->gpu_va;

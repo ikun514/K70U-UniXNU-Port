@@ -183,6 +183,58 @@ static void init_client(RothkoMaliClient *c, MockHw *hw, MockPool *pool,
     assert((info.flags & ROTHKO_MALI_DEV_FLAG_NON_COHERENT) != 0U);
 }
 
+static void test_gpu_cache_policy(void) {
+    MockPool pool = {0};
+    MockHw hw = {0};
+    RothkoLpaeTableMeta meta[32];
+    RothkoMaliClient c;
+    init_client(&c, &hw, &pool, meta, 32U);
+    RothkoMaliAbiBoAllocReply data, imported, code;
+    assert(!rothko_mali_bo_register(&c, 8192, 0, 0x210000000ULL, NULL, NULL, &data));
+    assert(!rothko_mali_bo_register(&c, 8192, ROTHKO_MALI_BO_FLAG_HOST_IMPORTED,
+                                    0x220000000ULL, NULL, NULL, &imported));
+    assert(!rothko_mali_bo_register(&c, 8192, ROTHKO_MALI_BO_FLAG_EXEC,
+                                    0x230000000ULL, NULL, NULL, &code));
+    RothkoMaliAbiVmMapReply result;
+    const uint32_t rw = ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_WRITE;
+    RothkoMaliAbiVmMap m = { data.handle, 0x10200000ULL, 8192, 0, rw | ROTHKO_MALI_VM_FLAG_GPU_WB, 0 };
+    assert(rothko_mali_vm_map(&c, &m, &result) == ROTHKO_MALI_ERR_PERM);
+    c.hw_flags |= ROTHKO_MALI_DEV_FLAG_GPU_WB;
+    c.hw.cache_sync = NULL;
+    assert(rothko_mali_vm_map(&c, &m, &result) == ROTHKO_MALI_ERR_PERM);
+    c.hw.cache_sync = hw_sync;
+    m.handle = imported.handle;
+    assert(rothko_mali_vm_map(&c, &m, &result) == ROTHKO_MALI_ERR_PERM);
+    m.handle = code.handle;
+    assert(rothko_mali_vm_map(&c, &m, &result) == ROTHKO_MALI_ERR_PERM);
+    m.handle = data.handle;
+    m.flags |= ROTHKO_MALI_VM_FLAG_NON_CACHEABLE;
+    assert(rothko_mali_vm_map(&c, &m, &result) == ROTHKO_MALI_ERR_INVAL);
+    m.flags = rw | ROTHKO_MALI_VM_FLAG_GPU_WB | ROTHKO_MALI_VM_FLAG_EXEC;
+    assert(rothko_mali_vm_map(&c, &m, &result) == ROTHKO_MALI_ERR_PERM);
+    m.flags = rw | ROTHKO_MALI_VM_FLAG_GPU_WB;
+    assert(!c.lpae.mapped_pages && !rothko_mali_vm_map(&c, &m, &result));
+    for (uint64_t off = 0; off < 8192; off += 4096) {
+        uint64_t pa, pte;
+        assert(!rothko_lpae_translate(&c.lpae, m.gpu_va + off, &pa, &pte));
+        assert(pa == 0x210000000ULL + off && (pte & ROTHKO_LPAE_NX));
+        assert(((pte >> 2) & 7) == ROTHKO_MALI_MEMATTR_IDX_WB);
+        assert((pte & (3ULL << 8)) == ROTHKO_LPAE_SH_INNER);
+    }
+    RothkoMaliAbiVmUnmap u = {m.gpu_va,m.size};
+    m.gpu_va += 8192;
+    m.flags = rw;
+    assert(rothko_mali_vm_map(&c, &m, &result) == ROTHKO_MALI_ERR_PERM);
+    assert(!rothko_mali_vm_unmap(&c, &u));
+    assert(rothko_mali_vm_map(&c, &m, &result) == ROTHKO_MALI_ERR_PERM);
+    m.flags |= ROTHKO_MALI_VM_FLAG_GPU_WB;
+    assert(!rothko_mali_vm_map(&c, &m, &result));
+    assert(!rothko_mali_client_close(&c));
+    assert(pool.allocs == pool.frees);
+    pool_cleanup(&pool);
+    puts("PASS: opt-in internal-shareable GPU write-back for owned data only");
+}
+
 static void test_stream_bounds_and_deferred_retire(void) {
     MockPool pool = {0};
     MockHw hw = {0};
@@ -479,6 +531,7 @@ static void test_dispatch_and_v12_encoder(void) {
 
 int main(void) {
     test_lpae_defects_fixed();
+    test_gpu_cache_policy();
     test_stream_bounds_and_deferred_retire();
     test_ring_full_refcount_and_quarantine();
     test_dispatch_and_v12_encoder();

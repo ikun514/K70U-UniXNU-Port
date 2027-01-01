@@ -110,7 +110,8 @@ enum {
     ROTHKO_MALI_DEV_FLAG_NON_COHERENT = (1U << 2),
     ROTHKO_MALI_DEV_FLAG_HOST_IMPORT  = (1U << 3),
     ROTHKO_MALI_DEV_FLAG_TILER_HEAP   = (1U << 4),
-    ROTHKO_MALI_DEV_FLAG_TIMESTAMP    = (1U << 5)
+    ROTHKO_MALI_DEV_FLAG_TIMESTAMP    = (1U << 5),
+    ROTHKO_MALI_DEV_FLAG_GPU_WB       = (1U << 6)
 };
 
 /* BO flags */
@@ -128,7 +129,9 @@ enum {
     ROTHKO_MALI_VM_FLAG_WRITE         = (1U << 1),
     ROTHKO_MALI_VM_FLAG_EXEC          = (1U << 2),
     ROTHKO_MALI_VM_FLAG_NON_CACHEABLE = (1U << 3),
-    ROTHKO_MALI_VM_FLAGS_MASK         = 0x0FU
+    /* Opt-in, driver-owned non-executable data only. CPU sync remains mandatory. */
+    ROTHKO_MALI_VM_FLAG_GPU_WB        = (1U << 4),
+    ROTHKO_MALI_VM_FLAGS_MASK         = 0x1FU
 };
 
 /* Submit flags */

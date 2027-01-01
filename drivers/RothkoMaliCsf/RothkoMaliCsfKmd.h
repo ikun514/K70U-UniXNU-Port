@@ -41,6 +41,7 @@ typedef struct RothkoMaliBo {
     uint32_t cpu_map_token;
     uint32_t cpu_map_count;
     uint32_t vm_map_count;
+    uint8_t gpu_cache_policy; /* 0 until first successful map, then NC or GPU_WB */
     uint8_t free_requested;
     uint8_t quarantined;
     uint8_t in_use;

@@ -68,7 +68,8 @@ int main() {
     RothkoLpaeTableMeta meta[64];
     RothkoMaliClient kmd{};
     assert(rothko_mali_init(&kmd, &hops, &lops, meta, 64U, ROTHKO_MALI_DEV_FLAG_HW_LIVE |
-                            ROTHKO_MALI_DEV_FLAG_MCU_READY | ROTHKO_MALI_DEV_FLAG_HOST_IMPORT) == ROTHKO_MALI_OK);
+                            ROTHKO_MALI_DEV_FLAG_MCU_READY | ROTHKO_MALI_DEV_FLAG_HOST_IMPORT |
+                            ROTHKO_MALI_DEV_FLAG_GPU_WB) == ROTHKO_MALI_OK);
     RothkoMaliAllocOps aops{ &hw, hw_alloc, hw_import };
     Worker worker(kmd, aops);
     {
@@ -80,7 +81,13 @@ int main() {
         assert(be.tiler_heap_ctx_va() == ROTHKO_MALI_KERN_TILER_VA_BASE);
         assert(mapper.maps.size() == 1);
         auto *ring = mapper.maps.begin()->second;
-        NmGpuAllocation data{}, scratch{};
+        NmGpuAllocation data{}, scratch{}, cached{};
+        assert(backend.alloc_cached_data(8192, cached) && cached.cpu_ptr && !cached.host_imported);
+        uint64_t phys, pte;
+        assert(!rothko_lpae_translate(&kmd.lpae, cached.gpu_va + 4096, &phys, &pte));
+        assert(phys && ((pte >> 2) & 7) == ROTHKO_MALI_MEMATTR_IDX_WB);
+        assert((pte & ROTHKO_LPAE_SH_INNER) == ROTHKO_LPAE_SH_INNER);
+        backend.free_bo(cached);
         assert(!be.alloc_bo(64, 8192, false, data));
         assert(be.alloc_bo(8192, 64, false, data));
         assert(be.alloc_bo_gpu_only(8192, 64, scratch) && !scratch.cpu_ptr);

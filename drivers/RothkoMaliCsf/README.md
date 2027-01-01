@@ -87,6 +87,22 @@ c++ -std=c++17 -pthread -Wall -Wextra -Werror -O2 drivers/RothkoMaliCsf/test_liv
 /tmp/test_live_slot
 ```
 
+## Opt-in GPU caching for owned data
+
+`RothkoComputeBackend::alloc_cached_data` requires the GPU_WB capability.
+The live worker retains explicit CPU cache maintenance and GPU cache
+flushes before and after each stream. Only non-executable driver allocations
+qualify. The first successful mapping fixes the policy until BO destruction.
+Imported memory, the normal command stream, shader pages and existing
+clients continue to use NC. Do not use a cached data allocation for commands.
+
+For AS_MEMATTR 0x4c88, slot 0 uses internal GPU shareability with the
+SH_IS page-table bits. See the [Panthor memory attribute conversion](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/panthor/panthor_mmu.c#L2029-L2066)
+and [register definitions](https://codebrowser.dev/linux/linux/drivers/gpu/drm/panthor/panthor_regs.h.html#159).
+The host tests inspect the resulting L3 entries and reject policy changes,
+mixed flags and missing sync support. Hardware correctness and throughput
+remain unverified.
+
 ## Remaining Next Steps
 
 1. Run the [24B156 stub probe](../../kits/rothko/metal/README.md#24b156-linker-inputs) with an arm64e-capable linker and link `NativeMaliMetalV2.bundle` for `v12` using `patches/native-mali-v12/0001..0003`, `~/mesa-61a4146/build-v12` static archives, and `RothkoMaliCsfTransport.hpp`.

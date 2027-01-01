@@ -438,9 +438,13 @@ public:
         return true;
     }
 
-    bool alloc_bo(uint64_t min_bytes, bool exec, RothkoTransportBo &out) {
+    bool alloc_bo(uint64_t min_bytes, bool exec, RothkoTransportBo &out, bool gpu_wb = false) {
         out = {};
         if (!opened_ || !min_bytes || !mapper_) { set_err("alloc_bo: invalid state/mapper"); return false; }
+        if (gpu_wb && (exec || !(info_.flags & ROTHKO_MALI_DEV_FLAG_GPU_WB))) {
+            set_err("alloc_bo: GPU write-back unavailable for this allocation");
+            return false;
+        }
         const uint64_t aligned = align_4k(min_bytes);
         RothkoMaliAbiBoAlloc req{
             aligned,
@@ -475,7 +479,7 @@ public:
         RothkoMaliAbiVmMap vm{
             rep.handle, gpu_va, rep.bytes, 0ULL,
             ROTHKO_MALI_VM_FLAG_READ | static_cast<uint32_t>(exec ? ROTHKO_MALI_VM_FLAG_EXEC : ROTHKO_MALI_VM_FLAG_WRITE) |
-                ROTHKO_MALI_VM_FLAG_NON_CACHEABLE,
+                (gpu_wb ? ROTHKO_MALI_VM_FLAG_GPU_WB : ROTHKO_MALI_VM_FLAG_NON_CACHEABLE),
             0U
         };
         RothkoMaliAbiVmMapReply vr{};

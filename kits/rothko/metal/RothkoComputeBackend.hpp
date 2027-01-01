@@ -29,13 +29,13 @@ class RothkoComputeBackend final : public INmMaliBackend {
     bool failed_ = false;
 
     bool allocate(uint64_t bytes, uint64_t align, bool exec, bool gpu_only,
-                  NmGpuAllocation &out) {
+                  NmGpuAllocation &out, bool gpu_wb = false) {
         std::lock_guard<std::mutex> guard(mutex_);
         out = {};
         if (!ready_ || failed_ || !bytes || bytes > tr_.device_info().max_bo_bytes ||
             !align || (align & (align - 1)) || align > ROTHKO_MALI_PAGE_SIZE) return false;
         Bo bo{};
-        if (!(gpu_only ? tr_.alloc_bo_gpu_only(bytes, bo) : tr_.alloc_bo(bytes, exec, bo)))
+        if (!(gpu_only ? tr_.alloc_bo_gpu_only(bytes, bo) : tr_.alloc_bo(bytes, exec, bo, gpu_wb)))
             return false;
         out = {bo.handle, bo.gpu_va, bo.cpu_ptr, bo.bytes, exec, false, false};
         return true;
@@ -142,6 +142,10 @@ public:
     std::string last_alloc_error() const override { return tr_.last_error(); }
     bool alloc_bo(uint64_t n, uint64_t align, bool exec, NmGpuAllocation &out) override {
         return allocate(n, align, exec, false, out);
+    }
+    // Same CPU mapping and explicit ownership transfers as alloc_bo.
+    bool alloc_cached_data(uint64_t bytes, NmGpuAllocation &out) {
+        return allocate(bytes, 64, false, false, out, true);
     }
     bool alloc_bo_gpu_only(uint64_t n, uint64_t align, NmGpuAllocation &out) override {
         return allocate(n, align, false, true, out);
