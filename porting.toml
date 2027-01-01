@@ -1131,12 +1131,13 @@ findings = [
 ]
 completion = ["Establish a verified read-only path and identify the matching root volume."]
 limits = [
-  "Persistent 2 GiB Data is verified on the reserved lab extent. A recurring LBA 1 transport error remains. The 256 GiB layout is offline only. No device repartitioning has been tested.",
+  "F46eh uses persistent 4 GiB v2. The overlapping legacy 2 GiB volume was erased. A recurring LBA 1 transport error remains. The 256 GiB layout is offline only. No device repartitioning has been tested.",
 ]
 next_action = [
   "Characterize LBA 1 error 0x60102. Verify 4096-byte logical sectors and tail data preservation in an offline scratch environment, then encrypted recovery and rollback before changing the dual-boot layout.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "usb_debug.py screen and watch --seconds 1 --health --processes", revision = "d81684ba229bce35d09cf22b3d0e095d7a38dd39", result = "F46eh/boot.lab.bin. Fresh 4096 MiB v2, 52 staged app names match. At 928.510 s ufserr=1 vrerr=0 bioerr=0 nospace=0."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_resident.py WATCH --layer-log LAYER --cache-log CACHE and USB snapshots", revision = "6bc4f0952e51a13d1e37f4a888a4ad86de49fc07", result = "K70U-F46ef/boot.lab.bin. Original Data xid 22489 before boot, VST2 stage 8 and 197 dirs on boot. No volume resize."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_resident.py WATCH.log --cache-log CLIENT_LOG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. Existing 2 GiB VST2 stage 8, dirs 197. No VRERR, BIOERR, NOSPACE in 39 post-window polls."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --space --after 21870", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ec/boot.lab.bin. Data xid 22046, 628.48 MiB free."},
@@ -1388,6 +1389,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46eh frame 787 highlighted Simplified Chinese. Appearance and privacy were reachable. The bottom action was invisible in both sampled pages and the privacy sheet title had colored stripes. SpringBoard PIDs changed, reason unknown.",
   "The 24B156 bundle builder checks the plugin executable and principal class against the discovery identity. The device still runs CPU scanout with no published Metal plugin.",
   "F46eh frame 502 shows Setup with a swipe prompt. At uptime 315 s SpringBoard PID 30, backboardd 65, lsd 114 and Setup 382 were sampled. No evidence of a full home screen or GPU scanout yet.",
   "The 128x128 BGRA8 triangle validator accepts 4608 covered pixels with expected interpolated colors. Host negative cases reject clear-only, a swapped channel and exterior damage. The target is a BO with no dependency on scanout.",
@@ -1602,6 +1604,7 @@ next_action = [
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "usb_debug.py screen and watch --seconds 1 --health --processes", revision = "d81684ba229bce35d09cf22b3d0e095d7a38dd39", result = "F46eh/boot.lab.bin. Frames 912, 2275, 2858 show Setup in Chinese. Header corruption in 2275 and missing bottom controls are unresolved."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_resident.py WATCH --layer-log LAYER --cache-log CACHE and USB snapshots", revision = "6bc4f0952e51a13d1e37f4a888a4ad86de49fc07", result = "K70U-F46ef/boot.lab.bin. Frames 343 and 466 show a black background, Settings and Phone. UI PIDs 30 and 65 advanced samples by 120 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "Read same-boot Preferences IPS and usb_debug.py watch --processes --health with LVTS calibration", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. Five traps with non-null original image and null context. At uptime 2675.6 s UI PIDs 30 and 65 retained. 15 valid LVTS channels 33.719 to 35.476 C."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "rothko-mali-smoke --regions and check_compute_regions.verify_client(log, mmap)", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. After 35 min in resident mode both markers and six blends passed on imported mmap. IOSurface creation failed twice. No display handoff."},
@@ -1794,6 +1797,7 @@ inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Optional --focal-probe --focal-start --focal-hid on N12 36. Only submit after IOHID binding and a valid SPI frame."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
+  "F46eh real touch reached language selection, appearance and the privacy sheet. 2291 HID reports at 928.505 s are cumulative, not a count of gestures.",
   "The resident checker estimates mean poll spacing after both UI samples pass 180 s. It reports separate HID and display deltas without claiming a causal match.",
   "F46ed sampled FTSCAN only through poll 10000. Later sources publish a single atomic pair of polls and successful HID reports to USB independently of pmsg and arm the 8 ms timer from poll entry. After eight consecutive transport failures, asserted IRQ reads back off to 250 ms instead of permanently stopping.",
   "Damage-mode MTOUCH observes up to 16 display submissions begun within two seconds of a successful HID down. It does not force a swap, log coordinates or identify the first changed frame. Kernel host tests cover input gating, time limits and rearming.",
@@ -1827,6 +1831,7 @@ next_action = [
   "Verify key registration and one press/release pair per physical key, then check edge gestures.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "usb_debug.py screen and watch --seconds 1 --health --processes", revision = "d81684ba229bce35d09cf22b3d0e095d7a38dd39", result = "F46eh/boot.lab.bin on 4 GiB Data. Frame 787 responded to physical touch. Reports rose from 0 at 602 s to 2291 at 928.505 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_resident.py WATCH", revision = "6bc4f0952e51a13d1e37f4a888a4ad86de49fc07", result = "K70U-F46ef/boot.lab.bin. Resident 116537 ms, 13016 polls mean 8.953 ms, 84 HID reports, 86 frame increments. No stalled interval."},
   {kind = "host", reference = "docs/linux-build.md", command = "F46ee resident build and strict_fileset.py, llvm-nm, lab_sign.py and verify_image", revision = "1acadbf26289423600335f81cc8bcde349bf4393", result = "K70U-F46ee/boot.lab.bin. NativeHidInput::tick and _rothkoTouchCounts present. No handset measurements yet."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py watch --health --processes and read-only Preferences IPS review", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. FTSCAN stopped at poll 10000. Frame advancement 218 to 420 cannot identify gestures."},
