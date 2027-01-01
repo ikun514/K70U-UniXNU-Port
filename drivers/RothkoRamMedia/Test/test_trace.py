@@ -847,6 +847,62 @@ int main(void) {
     subprocess.run([exe], check=True)
 
 
+def root_ref_test(compiler, folder):
+    patch = (ROOT / "patches/xnu/ios27/0074-rothko-systemos-root-ref.patch").read_text()
+    first = patch.split("@@\n", 1)[1].split("diff --git", 1)[0]
+    body = "\n".join(line[1:] for line in first.splitlines() if line.startswith("+"))
+    source = folder / "root-ref.c"
+    source.write_text(r"""
+#include <assert.h>
+#include <string.h>
+static int fail, held, uses, mounts, logged;
+static int vnode_getwithref(int root) {
+    assert(root && !held && uses == 1);
+    if (fail == 2) return 2;
+    held++;
+    return 0;
+}
+static int vnode_ref(int root) {
+    assert(root && held == 1);
+    if (fail == 3) return 3;
+    uses++;
+    return 0;
+}
+static void vnode_put(int root) { assert(root && held == 1); held--; }
+static void vnode_rele(int root) { assert(root && !held && uses > 0); uses--; }
+static int mount(int p, int *request, int *result) {
+    assert(p && request && result && !held && uses == 2);
+    mounts++;
+    if (fail == 4) return 4;
+    vnode_rele(1); /* kernproc cwd */
+    vnode_rele(1); /* rootvnode */
+    return 0;
+}
+static void rothkoPmsgStage(const char *k, const char *s) {
+    assert(!strcmp(k, "K70ROOT") && !strcmp(s, "balanced"));
+    logged++;
+}
+static int prepare(int err) {
+    int oldroot = 1, p = 1, request = 0, result = 0;
+""" + body + r"""
+    return err;
+}
+int main(void) {
+    for (fail = 0; fail <= 4; fail++) {
+        uses = 1;
+        held = mounts = logged = 0;
+        assert(prepare(fail == 1) == fail);
+        assert(!held && uses == (fail != 0));
+        assert(mounts == (fail == 0 || fail == 4) && logged == (fail == 0));
+    }
+}
+""")
+    exe = folder / "root-ref.exe"
+    subprocess.run([*compiler, "-std=c11", source, "-o", exe], check=True)
+    subprocess.run([exe], check=True)
+    print("SystemOS root references and four failure paths passed")
+
+
 def run(compiler):
     # The build resolver independently pins the device patch order.
     resolver = runpy.run_path(str(ROOT / "scripts/resolve-iphone.py"))
@@ -856,6 +912,7 @@ def run(compiler):
     assert entries == resolver["DEVICE_PATCHES"] and all((ROOT / path).is_file() for path in entries)
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
+        root_ref_test(compiler, d)
         spawn_test(compiler, d)
         exit_test(compiler, d)
         icon_test(compiler, d)

@@ -1,0 +1,46 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -10236,7 +10236,19 @@
+ 		if (!err) err = copyout("/", request.path, 2);
+ 		if (!err) err = copyout(path, spec, strlen(path) + 1);
+ 		if (!err) err = copyout(data, request.data, sizeof(data));
+-		if (!err) err = mount(p, &request, &result);
++		/* set_rootvnode shares a single use reference between rootvnode and
++		 * kernproc's cwd. checkdirs releases both on the first union mount.
++		 * This path is separate from native_owner_cache_prepare. */
++		if (!err) err = vnode_getwithref(oldroot);
++		if (!err) {
++			err = vnode_ref(oldroot);
++			vnode_put(oldroot);
++		}
++		if (!err) {
++			err = mount(p, &request, &result);
++			if (err) vnode_rele(oldroot);
++			else rothkoPmsgStage("K70ROOT", "balanced");
++		}
+ 		vnode_t top = NULLVP;
+ 		if (!err) err = vnode_lookup("/", 0, &top, vfs_context_current());
+ 		if (err || !top) panic("rothko: SystemOS union error %d", err);
+diff --git a/bsd/kern/kern_shutdown.c b/bsd/kern/kern_shutdown.c
+--- a/bsd/kern/kern_shutdown.c
++++ b/bsd/kern/kern_shutdown.c
+@@ -300,5 +300,9 @@
+ 			startTime = mach_absolute_time();
+ 			vfs_unmountall(FALSE);
++#if DEVELOPMENT && defined(ROTHKO_24B156)
++			extern void rothkoPmsgStage(const char *, const char *);
++			rothkoPmsgStage("K70VFS", "final pass returned");
++#endif
+ 			halt_log_enter("vfs_unmountall", 0, mach_absolute_time() - startTime);
+ 		}
+
+@@ -320,4 +324,8 @@
+ 			printf("done\n");
+ 		}
++#if DEVELOPMENT && defined(ROTHKO_24B156)
++		extern void rothkoPmsgStage(const char *, const char *);
++		rothkoPmsgStage("K70BUF", nbusy ? "busy" : "idle");
++#endif
+ 		halt_log_enter("bufferclean", 0, mach_absolute_time() - startTime);
+ 	}

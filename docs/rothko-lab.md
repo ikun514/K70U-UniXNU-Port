@@ -4235,3 +4235,19 @@ boot_b 回读、两库各 52 项和 Setup 标记通过，检查点 10053。
 `vnode_rele_ext: vp %p usecount -ve`。常驻过滤丢弃 KVNODE 和 KFRAME。
 不能认定本次已经正常卸载，也不能推断未保留 pmsg 的 F46ez 安全关机。
 先查 F46af 中同一崩溃的卸载路径与 0007 的独立 SystemOS 挂载。
+
+### F46fc 平衡 SystemOS 原始根目录引用
+
+固定 XNU 的 bsd_init.c 在 set_rootvnode 前只取一个使用引用，将同一
+节点赋给 rootvnode 和 kernproc 当前目录。vfs_syscalls.c 中 checkdirs
+分别释放两个引用。UniXNU 的 rootvnode-union-refcount.patch 只处理
+native_owner_cache_prepare。本机 0007 在 load_init_program 中独立挂载，
+从生成源码确认未经该修复。0074 在这处挂载之前补足使用引用，及时归还
+临时 I/O 引用。获取失败不挂载，挂载失败归还新增的使用引用。
+两处挂载代码互相独立。没有更改只读验证、同步、正常卸载或 panic 条件。
+
+新增 K70ROOT、K70VFS 与 K70BUF，分别表明引用已补且挂载返回成功、
+第二轮 vfs_unmountall 返回、缓冲区等待结束时是否仍忙。第二轮返回
+本身不能证明每个文件系统都卸载成功。F46fa 的低日志编译也未启用
+0039 所需的 ROTHKO_CACHE_TRACE，缺少调用栈。0074 在构建机 F46fb
+的真实 XNU 工作树上通过 git apply --check。
