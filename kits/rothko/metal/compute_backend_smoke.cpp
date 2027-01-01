@@ -3,9 +3,9 @@
 #include "RothkoComputeDevice.hpp"
 #include "ComputeMarker.h"
 
-using namespace nm::mali::rt;
+#include "RothkoBlend.hpp"
 
-#include "ComputeLinear.h"
+using namespace nm::mali::rt;
 #include <sys/mman.h>
 #include <time.h>
 
@@ -183,29 +183,16 @@ int linear(RothkoComputeBackend &be, Plane &dst, Plane &fg, bool regions, bool c
                     p = over_ref(p, foreground(x,y));
                 }
         }
-        std::memset(shader.cpu_ptr,0,4096);
-        std::memset(data.cpu_ptr,0,4096);
-        auto *words = reinterpret_cast<uint64_t *>(data.cpu_ptr+64);
-        size_t n = rothko_compute_region(reinterpret_cast<uint64_t *>(shader.cpu_ptr), words,
-            shader.gpu_va,out.gpu_va,in.gpu_va,data.gpu_va,dst.stride,pitch,dst.bytes,fg.bytes,
-            r,inc);
-        if (n != 21 || !be.sync_cpu_to_gpu(shader,0,4096) || !be.sync_cpu_to_gpu(data,0,4096)) return 25;
-        NmMaliGpuArena arena{data.cpu_ptr,data.gpu_va,data.size_bytes,64+n*8,0,0};
-        NmMaliCsfBatchOut batch{};
-        batch.cs_gpu_va = data.gpu_va+64;
-        batch.cs_bytes = static_cast<uint32_t>(n*8);
-        batch.compute_op_count = 1;
+        uint64_t wait = 0;
         std::string error;
-        uint64_t t0 = now_us();
-        if (!be.submit_batch_flags_on(1,arena,batch,0,error)) {
-            std::fprintf(stderr,"FAIL linear %s\n",error.c_str());
+        if (!rothko_blend_layer(be, shader, data, {out,width,height,dst.stride},
+                                {in,width,height,pitch}, r, r.x, r.y, inc,
+                                RothkoReadback::full_plane, now_us, wait, error)) {
+            std::fprintf(stderr, "FAIL linear %s\n", error.c_str());
             return 26;
         }
-        uint64_t wait = now_us()-t0;
-        if (!(cache ? be.sync_gpu_to_cpu(out,0,plane_size) : be.sync_written_aliases(&output_alias,1)) ||
-            !be.sync_gpu_to_cpu(data,0,64)) return 27;
         uint64_t sync;
-        std::memcpy(&sync,data.cpu_ptr+8,sizeof(sync));
+        std::memcpy(&sync, data.cpu_ptr+8, sizeof(sync));
         if (!dst.lock()) return 28;
         unsigned bad = 0, padding = 0;
         for (unsigned y = 0; y < height; ++y) {
@@ -233,6 +220,61 @@ int linear(RothkoComputeBackend &be, Plane &dst, Plane &fg, bool regions, bool c
     be.free_bo(data);
     be.free_bo(shader);
     return 0;
+}
+
+// Independent, cropped foreground with a pitch unrelated to scanout. Audit
+// the scoped readback before invalidating the rest of the destination.
+int layer_test(RothkoComputeBackend &be) {
+    constexpr uint32_t side = 96, stride = side*4, sx = 2, sy = 2;
+    constexpr RothkoBlendRect r{1050,189,90,89};
+    NmGpuAllocation shader{}, data{}, dst{}, src{};
+    if (!be.alloc_bo(4096,64,true,shader) || !be.alloc_bo(4096,64,false,data) ||
+        !be.alloc_cached_data(plane_size,dst) || !be.alloc_cached_data(stride*side,src)) return 34;
+    std::memset(dst.cpu_ptr,0xa5,plane_size);
+    for (unsigned y = 0; y < height; ++y) {
+        auto row = reinterpret_cast<uint32_t *>(dst.cpu_ptr+y*pitch);
+        for (unsigned x = 0; x < width; ++x) row[x] = background(x,y);
+    }
+    for (unsigned y = 0; y < side; ++y) {
+        auto row = reinterpret_cast<uint32_t *>(src.cpu_ptr+y*stride);
+        for (unsigned x = 0; x < side; ++x) row[x] = foreground(x,y);
+    }
+    if (!be.sync_cpu_to_gpu(dst,0,plane_size) || !be.sync_cpu_to_gpu(src,0,stride*side)) return 35;
+    const RothkoLayer screen{dst,width,height,pitch};
+    uint64_t wait = 0;
+    std::string error;
+    if (!rothko_blend_layer(be,shader,data,screen,{src,side,side,stride},r,sx,sy,4,
+                            RothkoReadback::updated_pages,now_us,wait,error)) {
+        std::fprintf(stderr,"FAIL layer %s\n",error.c_str());
+        return 36;
+    }
+    auto check = [&](RothkoBlendRect box) {
+        unsigned bad = 0;
+        for (unsigned y = box.y; y < box.y+box.height; ++y) {
+            auto row = reinterpret_cast<const uint32_t *>(dst.cpu_ptr+y*pitch);
+            for (unsigned x = box.x; x < box.x+box.width; ++x) {
+                uint32_t pixel = background(x,y);
+                if (x >= r.x && x < r.x+r.width && y >= r.y && y < r.y+r.height)
+                    pixel = over_ref(pixel,foreground(x-r.x+sx,y-r.y+sy));
+                bad += row[x] != pixel;
+            }
+        }
+        return bad;
+    };
+    const auto scoped = check(r);
+    if (!be.sync_gpu_to_cpu(dst,0,plane_size)) return 37;
+    const auto bad = check({0,0,width,height});
+    unsigned corrupt = 0;
+    for (size_t i = 0; i < plane_size; ++i)
+        if (i/pitch >= height || i%pitch >= width*4) corrupt += dst.cpu_ptr[i] != 0xa5;
+    const bool ok = !scoped && !bad && !corrupt;
+    std::printf("%s layer src=2,2 dst=1050,189,90,89 scoped_bad=%u bad=%u corrupt=%u wait_us=%llu\n",
+                ok ? "PASS" : "FAIL",scoped,bad,corrupt,(unsigned long long)wait);
+    be.free_bo(src);
+    be.free_bo(dst);
+    be.free_bo(data);
+    be.free_bo(shader);
+    return ok ? 0 : 38;
 }
 
 int marker_test(INmMaliBackend &be, bool imported) {
@@ -283,11 +325,12 @@ int main(int argc, char **argv) {
     if (argc == 2 && std::strcmp(argv[1], "--icon") == 0)
         return rothko_icon_context();
 #endif
+    const bool layer = argc == 2 && std::strcmp(argv[1], "--layer") == 0;
     const bool imported = argc == 2 && std::strcmp(argv[1], "--import") == 0;
     const bool cache = argc == 2 && std::strcmp(argv[1], "--cache") == 0;
     const bool regions = cache || (argc == 2 && std::strcmp(argv[1], "--regions") == 0);
     const bool full = regions || (argc == 2 && std::strcmp(argv[1], "--submit") == 0);
-    if (argc != 1 && !imported && !full) return 64;
+    if (argc != 1 && !imported && !full && !layer) return 64;
     std::setvbuf(stdout,nullptr,_IONBF,0);
     std::puts("BEGIN RothkoComputeBackend 24B156");
     Plane dst,fg;
@@ -302,6 +345,7 @@ int main(int argc, char **argv) {
     std::printf("INFO gpu=0x%x cores=%u range=%u regs=%u\n",
                 hw.gpu_id,hw.core_count,hw.core_id_range,hw.cs_reg_count);
     int rc = marker_test(backend, imported);
+    if (!rc && layer) rc = layer_test(backend);
     if (!rc && full) rc = marker_test(backend,true);
     if (!rc && full) rc = linear(backend,dst,fg,regions,cache);
     if (rc) std::fprintf(stderr,"FAIL backend rc=%d %s\n",rc,backend.last_alloc_error().c_str());

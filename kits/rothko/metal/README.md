@@ -562,3 +562,31 @@ the same 4928-byte stride, explicit CPU cache maintenance, sync word,
 pixel checks and row guards. This path never requests an IOSurface.
 Compare the hardware execution interval separately from the client wait.
 The signed client used in F46ea and F46eb predates this mode.
+
+### Independent foreground layers
+
+RothkoBlend.hpp submits a premultiplied BGRA8 rectangle on queue 1.
+Publish both planes before calling rothko_blend_layer. Keep the allocations
+distinct, with no shared backing pages. Both X origins and the width must
+be even. Reject out-of-bounds rectangles before issuing commands.
+A successful call waits for completion, checks the sync word and invalidates
+the destination range selected by the caller. The updated_pages mode covers
+a contiguous set of 4 KiB pages, including the gaps between rows. Use
+full_plane when auditing the entire buffer, as in --regions and --cache.
+
+The new --layer client mode uses a 96×96 source with a 384-byte pitch.
+It takes 90×89 pixels starting at (2,2) and places them at (1050,189)
+on a 1220×2712 destination with a 4928-byte pitch. First it checks the
+8010 pixels after reading back 438272 bytes at offset 933888. Then it
+synchronizes all 13365248 bytes and checks every pixel, row guard and
+trailing byte. The reported wait covers submission and completion only.
+This test needs a newly signed client. It has no display ownership.
+The client packaged with F46ed and F46ee predates this mode.
+
+~~~sh
+c++ -std=c++20 -DPAN_ARCH=12 -DNM_TARGET_IOS_24B156 -Idrivers/RothkoMaliCsf \
+  -I"$NM/air-to-nir/include" -I"$NM/compiler/include" -I"$NM/cache/include" \
+  -I"$NM/csf-mali/include" -I"$NM/runtime/include" -UNDEBUG \
+  -fsanitize=undefined -fno-sanitize-recover=undefined \
+  kits/rothko/metal/test_blend_layer.cpp -o /tmp/blend-layer && /tmp/blend-layer
+~~~
