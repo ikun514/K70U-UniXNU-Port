@@ -426,8 +426,7 @@ The marker-only mode accepts `--import` to put both the result and the input
 stream on an aligned process-owned page. It fails if import is unavailable.
 With no arguments it uses a driver allocation. The inspector checks
 the arm64e subtype, entry point, iOS 27.2 version and four load paths.
-This output still needs signing and device testing. It cannot be substituted
-for the C client in the existing seven-file owner package.
+Unsigned output is ineligible for the owner package.
 
 With `--submit` the C++ client runs both markers and a 1220×2712 batch.
 The destination is a new local IOSurface if creation succeeds. Only a null
@@ -437,3 +436,18 @@ completion word. This is an offscreen test, with no display handoff.
 Both clients share ComputeLinear.h. The C++ shader VA starts at 4 GiB,
 so the upper FAU address bits must be preserved. The C++ executable now
 imports CoreFoundation and IOSurface directly as well as libSystem and libc++.
+
+The lab's seventh file can be either the pinned arm64 C client or the
+pinned arm64e C++ probe. The latter was built from 55f704e and signed using
+[rcodesign 0.29.0](https://github.com/indygreg/apple-platform-rs/releases/tag/apple-codesign%2F0.29.0).
+
+```sh
+rcodesign sign --timestamp-url none --digest sha256 \
+  --binary-identifier org.unixnu.rothko.mali-smoke INPUT OUTPUT
+```
+
+The verify subcommand reported a CMS parse error for the ad-hoc signature.
+The binary carries an empty eight-byte CMS wrapper. package.py checks the
+exact executable digest, architecture, ad-hoc CodeDirectory, page hashes,
+special slots and absence of entitlement slots for this build. It rejects
+a different build. This does not establish an Apple certificate chain.

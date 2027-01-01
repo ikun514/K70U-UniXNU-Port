@@ -86,10 +86,12 @@ def sign_cache(data):
             + directory + requirements + cms)
 
 
-def verify(data, detached=None):
+def verify(data, detached=None, *, compute=False):
+    if compute:
+        check(detached is None and sha256(data).hexdigest() == COMPUTE_SHA256, "expected pinned compute executable")
     if detached is None:
         magic, cpu, subtype, kind, count, span, flags = struct.unpack_from("<7I", data)
-        check((magic, cpu, subtype, kind) == (0xfeedfacf, 0x100000c, 0, 2) and flags & 0x200000,
+        check((magic, cpu, subtype, kind) == (0xfeedfacf, 0x100000c, 0x80000002 if compute else 0, 2) and flags & 0x200000,
               "expected arm64 PIE")
         at, sig = 32, None
         for _ in range(count):
@@ -113,6 +115,9 @@ def verify(data, detached=None):
         check(typ not in blobs and start >= 12+8*n and length >= 8 and start+length <= size,
               "invalid signature slot")
         blobs[typ] = sig[start:start+length]
+    if compute:
+        check(set(blobs)=={0, 2, 0x10000} and blobs[0x10000]==struct.pack(">II",0xfade0b01,8),
+              "expected ad-hoc compute signature without entitlements")
     cd = blobs[0]
     magic, _, version, flags, offset, _, special, pages, limit, width, alg, _, shift = (
         struct.unpack_from(">9I4B", cd))
@@ -157,6 +162,16 @@ OVER_SHA256 = "5e8c2a33a89f83af3eba68084e98f4a60dec32a2ac1d4a59a1d57b21e3cd3b6e"
 MALI_SMOKE_SHA256 = "8752c51a1ff1574312c42438617660e5b7924645fd1e5b43c2647a45f7173ab3"
 
 
+# NativeMaliMetal compute probe built from 55f704e with the 24B156 link stubs.
+COMPUTE_SHA256 = "99cc98fb0892fe4b6f84750b605c0927aa2c97d06517c4da613b535475bae140"
+
+
+def verify_mali(binary):
+    digest = sha256(binary).hexdigest()
+    check(digest in (MALI_SMOKE_SHA256, COMPUTE_SHA256), "unexpected Mali client")
+    return verify(binary, compute=digest == COMPUTE_SHA256)
+
+
 def add_over(blob, binary):
     validate(blob)
     check(sha256(binary).hexdigest() == OVER_SHA256, "unexpected GPU diagnostic")
@@ -168,7 +183,7 @@ def add_over(blob, binary):
 
 def add_mali(blob, binary):
     validate(blob)
-    check(sha256(binary).hexdigest() == MALI_SMOKE_SHA256, "unexpected Mali smoke client")
+    verify_mali(binary)
     entry = encode([("bin/rothko-mali-smoke", 0o755, binary)])[24:]
     full = struct.pack("<8sIIQ", b"NGPUADD2", 7, 0, len(blob)+len(entry)) + blob[24:] + entry
     validate(full, with_mali=True)
@@ -200,9 +215,8 @@ def validate(blob, *, with_over=False, with_mali=False):
         extra.append(verify(binary))
     elif with_mali:
         path, mode, binary = files.pop()
-        check((path, mode) == ("bin/rothko-mali-smoke", 0o755) and sha256(binary).hexdigest() == MALI_SMOKE_SHA256,
-              "unexpected Mali smoke client")
-        extra.append(verify(binary))
+        check((path, mode) == ("bin/rothko-mali-smoke", 0o755), "unexpected Mali smoke path")
+        extra.append(verify_mali(binary))
     server, shell, key, job, cache, sig = [f[2] for f in files]
     check(cursor == len(blob) and public_key(key) == key, "addon layout")
     paths = ["bin/dropbear", "shbin/sh", "auth/authorized_keys", "daemons/"+LABEL+".plist",
