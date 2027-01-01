@@ -784,6 +784,9 @@ static inline IOReturn rothkoOpenMaliClient(IOService *provider, RothkoMaliXnu::
         client->release();
         return kIOReturnError;
     }
+#if defined(ROTHKO_LAB_MALI_METAL)
+    client->setProperty("NativeSandboxGrant", kOSBooleanTrue);
+#endif
     *out = client;
     return kIOReturnSuccess;
 }

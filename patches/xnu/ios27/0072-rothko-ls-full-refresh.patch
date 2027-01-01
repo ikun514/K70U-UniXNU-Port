@@ -1,0 +1,50 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9883,8 +9883,16 @@
+  * rolling destination may be replaced, in a single same-mount rename. */
+ static int
+-rothko_ls_rotate(proc_t p, user_addr_t scratch, mount_t mp, const char *source)
++rothko_ls_rotate(proc_t p, user_addr_t scratch, mount_t mp, const char *source, uint64_t size)
+ {
+-	static const char last[] = "/private/var/db/.rothko-24B156-ls-last";
+-	int error = rothko_ls_check_store(last, mp, 10158080ULL);
++	static const char small[] = "/private/var/db/.rothko-24B156-ls-last";
++	static const char full[] = "/private/var/db/.rothko-24B156-ls-full-last";
++	const char *last = size == 11489280ULL ? full : small;
++	const size_t last_len = size == 11489280ULL ? sizeof(full) : sizeof(small);
++	/* A full store is eligible only after a confirmed first rotation. */
++	if (size == 11489280ULL) {
++		int prior = rothko_ls_check_store(small, mp, 10158080ULL);
++		if (prior) return prior;
++	}
++	int error = rothko_ls_check_store(last, mp, size);
+ 	if (error == ENOENT) return rothko_app_move(p, scratch, source, last);
+ 	if (error) return error;
+@@ -9893,7 +9901,7 @@
+ 	int32_t result = 0;
+ 	size_t n = strlen(source) + 1;
+-	if (n > 256 || sizeof(last) > 256) return ENAMETOOLONG;
++	if (n > 256 || last_len > 256) return ENAMETOOLONG;
+ 	error = copyout(source, req.from, n);
+-	if (!error) error = copyout(last, req.to, sizeof(last));
++	if (!error) error = copyout(last, req.to, last_len);
+ 	return error ?: renameatx_np(p, &req, &result);
+ }
+@@ -9952,8 +9960,14 @@
+ 	*phase = 5;
+ 	if (gen == 3 && (strlen(source) < 11 || strcmp(source + strlen(source) - 11, "-v2.csstore"))) return EINVAL;
+-	rc = rothko_ls_check_store(source, mp, expect_bytes);
++	uint64_t source_bytes = expect_bytes;
++	rc = rothko_ls_check_store(source, mp, source_bytes);
++	if (gen == 3 && rc == EINVAL) {
++		/* Retained 52-path store at xid 6057 also yielded 52 placeholders. */
++		source_bytes = 11489280ULL;
++		rc = rothko_ls_check_store(source, mp, source_bytes);
++	}
+ 	if (rc) return rc;
+ 	*phase = 6;
+-	rc = gen == 3 ? rothko_ls_rotate(p, scratch, mp, source) :
++	rc = gen == 3 ? rothko_ls_rotate(p, scratch, mp, source, source_bytes) :
+ 	    rothko_app_move(p, scratch, source, saved);
+ 	if (!rc) *phase = 2;

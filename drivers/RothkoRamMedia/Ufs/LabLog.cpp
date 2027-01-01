@@ -9,7 +9,7 @@
 #if defined(ROTHKO_USB_SERVER)
 extern "C" int rothkoOwnerFileCount()
 {
-    static_assert(ROTHKO_OWNER_FILES == 6 || ROTHKO_OWNER_FILES == 7);
+    static_assert(ROTHKO_OWNER_FILES == 6 || ROTHKO_OWNER_FILES == 7 || ROTHKO_OWNER_FILES == 8);
     return ROTHKO_OWNER_FILES;
 }
 extern "C" int native_ram_block_gpu_addon(const uint8_t **data, uint64_t *size)
@@ -25,7 +25,12 @@ extern "C" int native_ram_block_gpu_addon(const uint8_t **data, uint64_t *size)
 }
 extern "C" int rothkoUsbSshAllowed(unsigned slot, const uint8_t *cdhash)
 {
-#if defined(ROTHKO_LAB_MALI_LIVE)
+#if defined(ROTHKO_LAB_MALI_METAL)
+    static const uint8_t allow[4][20] = {
+#include "UsbSshAllow.inc"
+    };
+    if (!cdhash || slot < 1 || slot > 4) return 0;
+#elif defined(ROTHKO_LAB_MALI_LIVE)
     static const uint8_t allow[3][20] = {
 #include "UsbSshAllow.inc"
     };

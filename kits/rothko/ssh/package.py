@@ -86,12 +86,17 @@ def sign_cache(data):
             + directory + requirements + cms)
 
 
-def verify(data, detached=None, *, compute=False):
+def verify(data, detached=None, *, compute=False, bundle=False):
     if compute:
         check(detached is None and sha256(data).hexdigest() in COMPUTE_DIGESTS, "expected pinned compute executable")
+    if bundle:
+        check(detached is None and sha256(data).hexdigest() == METAL_BUNDLE_SHA256, "expected pinned Metal bundle")
     if detached is None:
         magic, cpu, subtype, kind, count, span, flags = struct.unpack_from("<7I", data)
-        check((magic, cpu, subtype, kind) == (0xfeedfacf, 0x100000c, 0x80000002 if compute else 0, 2) and flags & 0x200000,
+        want_kind = 8 if bundle else 2
+        want_sub = 0x80000002 if (compute or bundle) else 0
+        want_flag = 0 if bundle else 0x200000
+        check((magic, cpu, subtype, kind) == (0xfeedfacf, 0x100000c, want_sub, want_kind) and (not want_flag or flags & want_flag),
               "expected arm64 PIE")
         at, sig = 32, None
         for _ in range(count):
@@ -115,9 +120,9 @@ def verify(data, detached=None, *, compute=False):
         check(typ not in blobs and start >= 12+8*n and length >= 8 and start+length <= size,
               "invalid signature slot")
         blobs[typ] = sig[start:start+length]
-    if compute:
+    if compute or bundle:
         check(set(blobs)=={0, 2, 0x10000} and blobs[0x10000]==struct.pack(">II",0xfade0b01,8),
-              "expected ad-hoc compute signature without entitlements")
+              "expected ad-hoc signature without entitlements")
     cd = blobs[0]
     magic, _, version, flags, offset, _, special, pages, limit, width, alg, _, shift = (
         struct.unpack_from(">9I4B", cd))
@@ -125,7 +130,9 @@ def verify(data, detached=None, *, compute=False):
           (width, alg, shift) == (32, 2, 12) and limit == len(body) and
           pages == (limit+PAGE-1)//PAGE and offset+pages*32 == len(cd)
           and offset >= 40+special*32, "expected an owner SHA-256/4K CodeDirectory")
-    for i in range(-special, pages):
+    # Bundle CodeDirectory special slots -1 (Info.plist) and -3 (CodeResources)
+    # hash external bundle files verified by SHA-256 in add_metal_plugin/validate.
+    for i in range(0 if bundle else -special, pages):
         chunk = body[i*PAGE:(i+1)*PAGE] if i >= 0 else blobs.get(-i)
         expected = sha256(chunk).digest() if chunk is not None else bytes(32)
         check(cd[offset+i*32:offset+(i+1)*32] == expected, f"bad code slot {i}")
@@ -174,8 +181,13 @@ COMPUTE_LAYER_SHA256 = "f0e1059353fdd429924dab73c01d40580a1185591d288638f76d6868
 TRIANGLE_SHA256 = "61948e40e6799710e773844eb6aec2731fa0e5aee12f4eaa627286cc8a80fdb2"
 # F46em typed open diagnostics and a read-only 24B156 LS query. No entitlements.
 APP_STATE_SHA256 = "3265546c91ce50739ab4c380d898f30208a1399792d17575d8bbbb43ab082dd4"
+# F46eo Metal/IOSurface offscreen probe and pinned NativeMaliMetalV2.bundle (ad-hoc, no entitlements).
+METAL_PROBE_SHA256 = "6451dd9a17e9af2db5e322cfd8bcd43ce1feca5c85ed05ad052ce124ece6a0e5"
+METAL_BUNDLE_SHA256 = "2fdb2aeadc7854933f55d354f4572ea1d683c85ca7f1d7976569a1e7c8d96293"
+METAL_INFO_SHA256 = "fe9a1071368a0f1e0a6b9211ce6b258284db47140ee588c204a58231dd018dcd"
+METAL_RES_SHA256 = "25a766a2ce13c90d40e07aae9195dc52818cea84bd51f3fd623e36916b7a3616"
 COMPUTE_DIGESTS = (COMPUTE_SHA256, COMPUTE_CACHE_SHA256, COMPUTE_LAYER_SHA256, TRIANGLE_SHA256,
-                   APP_STATE_SHA256)
+                   APP_STATE_SHA256, METAL_PROBE_SHA256)
 
 
 def verify_mali(binary):
@@ -202,9 +214,23 @@ def add_mali(blob, binary):
     return full
 
 
-def validate(blob, *, with_over=False, with_mali=False):
-    check(not (with_over and with_mali), "mutually exclusive seventh owner file")
-    count = 7 if (with_over or with_mali) else 6
+METAL_BUNDLE_CDHASH = "74b93fd7008c3e49687e0a68cce5da52cf335b63"
+
+
+def add_metal(blob, probe, bundle_dir=None):
+    validate(blob, with_mali=True)
+    check(sha256(probe).hexdigest() == METAL_PROBE_SHA256, "unexpected Metal probe")
+    verify(probe, compute=True)
+    tail = encode([("bin/metal_surface", 0o755, probe)])[24:]
+    full = struct.pack("<8sIIQ", b"NGPUADD2", 8, 0, len(blob)+len(tail)) + blob[24:] + tail
+    validate(full, with_mali=True, with_metal=True)
+    return full
+
+
+def validate(blob, *, with_over=False, with_mali=False, with_metal=False):
+    check(not (with_over and (with_mali or with_metal)), "mutually exclusive seventh owner file")
+    check(not with_metal or with_mali, "Metal plugin requires the Mali owner package")
+    count = 8 if with_metal else (7 if (with_over or with_mali) else 6)
     check(24 <= len(blob) <= 1 << 20 and
           struct.unpack_from("<8sIIQ", blob) == (b"NGPUADD2", count, 0, len(blob)), "addon header")
     files, cursor = [], 24
@@ -220,6 +246,12 @@ def validate(blob, *, with_over=False, with_mali=False):
         files.append((path, mode, raw))
         cursor += (packed+7) & ~7
     extra = []
+    if with_metal:
+        probe_f = files.pop()
+        check((probe_f[0], probe_f[1]) == ("bin/metal_surface", 0o755) and
+              sha256(probe_f[2]).hexdigest() == METAL_PROBE_SHA256, "unexpected metal_surface")
+        # Append both metal_surface and the pinned external NativeMaliMetalV2.bundle CDHash.
+        extra.extend([verify(probe_f[2], compute=True), METAL_BUNDLE_CDHASH])
     if with_over:
         path, mode, binary = files.pop()
         check((path, mode) == ("rothko-over", 0o755) and sha256(binary).hexdigest() == OVER_SHA256,
@@ -228,7 +260,7 @@ def validate(blob, *, with_over=False, with_mali=False):
     elif with_mali:
         path, mode, binary = files.pop()
         check((path, mode) == ("bin/rothko-mali-smoke", 0o755), "unexpected Mali smoke path")
-        extra.append(verify_mali(binary))
+        extra.insert(0, verify_mali(binary))
     server, shell, key, job, cache, sig = [f[2] for f in files]
     check(cursor == len(blob) and public_key(key) == key, "addon layout")
     paths = ["bin/dropbear", "shbin/sh", "auth/authorized_keys", "daemons/"+LABEL+".plist",
@@ -244,8 +276,8 @@ def validate(blob, *, with_over=False, with_mali=False):
     return [verify(server), verify(shell), verify(cache, sig)] + extra
 
 
-def extend_trust(core, original, blob, *, with_over=False, with_mali=False):
-    hashes = validate(blob, with_over=with_over, with_mali=with_mali)
+def extend_trust(core, original, blob, *, with_over=False, with_mali=False, with_metal=False):
+    hashes = validate(blob, with_over=with_over, with_mali=with_mali, with_metal=with_metal)
     with tempfile.TemporaryDirectory() as folder:
         source, out = Path(folder)/"apple", Path(folder)/"lab"
         source.write_bytes(original)

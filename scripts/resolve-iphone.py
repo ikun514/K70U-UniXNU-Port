@@ -86,6 +86,8 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0069-rothko-ca-sync.patch",
     "patches/xnu/ios27/0070-rothko-full-view.patch",
     "patches/xnu/ios27/0071-rothko-ls-refresh.patch",
+    "patches/xnu/ios27/0072-rothko-ls-full-refresh.patch",
+    "patches/xnu/ios27/0073-rothko-metal-plugin-view.patch",
 )
 
 

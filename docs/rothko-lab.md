@@ -3882,3 +3882,32 @@ CodeDirectory，2021 个代码页及 Info.plist、requirements、CodeResources
 scanout_write_begin 和 end 仍返回 false，上游未取得写入同步时仍可
 继续执行。必须验证与 NativeLegacyDisplay 读取表面的先后关系，不能
 把离屏成功当作显示控制器锁存成功。
+
+### F46eo `IOAcceleratorES` `0x4147` 实机三角形首通
+
+基于 `9a667fa` 新增 `--lab-mali-metal` 阶段 1 配置（仅限 `rothko-mali-smok,metal_surface` 访问 `RothkoCPUDisplay` `0x4147`，保留 `backboardd` 隔离），同步补入 `0073-rothko-metal-plugin-view.patch`、`kits/rothko/metal/metal_surface.m`（ad-hoc 无额外权限，`CDHash20` `46e397856333e15449a5e659ad0ac7b78bae51ba`）、`RothkoMaliUserClient` `NativeSandboxGrant = kOSBooleanTrue` 以及薄 8 文件 owner 包（`usb-eo-thin.private`，741,760 B，避免 2.44 MiB 压缩插件超 110 MiB FAT32 预算）。仅刷 `boot_b`。
+
+| 制品 | 字节 | SHA-256 |
+| --- | --- | --- |
+| F46eo.offline.bin | 50823168 | `ade879b645b62bc4b426efbab8a277dc67f11c7278dfa83ac83fb2a339035d02` |
+| K70U-F46eo/boot.lab.bin | 67108864 | `52ee40140aec9690278d0d67a60203b11841ba708ff9a67c201440c6141fddbe` |
+
+- `rothko-mali-smoke --metal-triangle` **首次通过真实 `IOAcceleratorES` `0x4147` 渲染**：`TRIANGLE VT=376 FRAG=152 heap=fc0000000000`、`covered=4608 wrong=0 corner=0,0,0,255 center=126,66,63,255`、`TRIANGLE PASS path=IOAcceleratorES rc=0`。
+- `/usr/libexec/metal_surface` 通过信任缓存、AMFI 与 slot 4 启动约束；因 `/private/var/mobile/nmm` 目录尚未建立且插件未上传，按预期返回 `MTLSURFACE rc=10`。
+- 43 图标桌面与控制中心正常（`frame=336`、`spring=30`、`backboard=65`、`kstate=0 appfault=0 apptrap=0 vmerr=0`、`ufserr=0 vrerr=0 bioerr=0 nospace=0`）。
+
+### F46ep `NativeMaliMetalV2.bundle` 实机加载与队列建立
+
+在 `F46eo` 基础上仅于 `0073` 增加三个 `rothko_var_directory` 调用，内核启动时自动创建 `/private/var/mobile/nmm/NativeMaliMetalV2.bundle/_CodeSignature`（`501:501`, `0755`），并将 `/private/var/mobile/nmm` 只读 union 挂载到 `/System/Library/Extensions`。仅刷 `boot_b`（256 GiB `sdc94` 检查点 140、`xid=6517`、`free_MiB=258821.82`）。
+
+| 制品 | 字节 | SHA-256 |
+| --- | --- | --- |
+| F46ep.offline.bin | 50823168 | `8aed83ad67e4a4291b954efd5b044b88e9575ed9c0bef10ffc6f508616fe737f` |
+| K70U-F46ep/boot.lab.bin | 67108864 | `b9487b01bb6778bbcbd59bf5f702ef68b0845397402e5772f252d680d91190b7` |
+
+- 经 `mobile` SSH 上传已签名 `NativeMaliMetalV2.bundle` 三文件并逐字节读回核对 SHA-256 全部一致：`Info.plist`（620 B）、`_CodeSignature/CodeResources`（1,798 B）、`NativeMaliMetalV2`（8,347,680 B，`2fdb2aeadc7854933f55d354f4572ea1d683c85ca7f1d7976569a1e7c8d96293`）。
+- 实机 `/sbin/mount` 确认 `/private/var/mobile/nmm on /System/Library/Extensions (bindfs, local, nosuid, read-only, union, nobrowse)` 已生效，插件即时可见，无需重启。
+- `/usr/libexec/metal_surface` 通过 `rc=10`（`MTLCreateSystemDefaultDevice()` 加载系统路径 `NativeMaliMetalV2.bundle`）、`rc=11`（返回 `NativeMaliMetalV2Device`）及 `rc=12`（`[dev newCommandQueue]` 建立真实 G720 命令队列与 `RothkoComputeBackend`）；最终返回 **`MTLSURFACE rc=13`**（`IOSurfaceCreate` 返回 `NULL`）。
+- 同轮 `rothko-mali-smoke --metal-triangle` 复验 `TRIANGLE PASS path=IOAcceleratorES rc=0`；`--submit` 通过 `PASS linear backing=mmap bpr=4928 pixels=3308640 bad=0 padding=130176 corrupt=0 sync=1 wait_us=36121`，且显式打印 `SURFACE keys=4 created=0`、`SURFACE keys=6 created=0`、`SURFACE max_width=0 backing=mmap`，定位 `rc=13` 源于无额外权限的 `mobile` SSH 进程无法打开 `IOSurfaceRoot`（沿袭 `F46dt` `0xe00002e2`）。
+- 桌面存活健康（`frame=276`、控制中心模糊层正常、`reports=60`、`kstate=0 appfault=0 apptrap=0 vmerr=0`、`ufserr=0 vrerr=0 bioerr=0 nospace=0`、`tur ready=1 ua1=29/02`）。三台云机均已确认 `TERMINATED`。
+- 下一步：为 `metal_surface` 签入 `platform-application` 与 `com.apple.private.security.no-container` 权限（不修改内核 `IOSurfaceRoot` 权限检查）复验 `MTLSURFACE rc=0`；随后设计 `scanout_write_begin`/`end` 同步并推进 Stage 2 `backboardd` 接入。

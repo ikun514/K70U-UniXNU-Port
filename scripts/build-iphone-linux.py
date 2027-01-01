@@ -180,11 +180,13 @@ def refresh_inputs(staged, work):
     os.environ["ROTHKO_MEDIA_BUILDER"] = str(work / "trace-media" / "build.py")
 
 
-def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False, lab_transport_probe=False, lab_acm=False, live_acm=False, lab_g3=False, small_reads=False, ram_var_mib=128, lab_g4_x2=False, lab_ecm=False, lab_ip=False, lab_varstore=False, lab_meters=False, lab_gpueb=False, lab_gpu_id=False, lab_csf=None, lab_as0=False, lab_mcu=False, lab_compute=False, lab_gpu_hold=False, lab_display_ab=False, lab_ssh=None, lab_keys=False, lab_backlight=False, lab_low_log=False, lab_core_sample=False, lab_offscreen=False, lab_cpu_step=False, lab_ram_sweep=False, lab_gpu_tile=False, lab_gpu_air=False, lab_cpu_all=False, lab_gpu_release=False, lab_cpu_mid_900=False, lab_gpu_pair=False, lab_gpu_blend=False, lab_gpu_surface=False, lab_gpu_stream=False, lab_damage=False, lab_gpu_over=False, lab_gpu_client=False, lab_gpu_band=False, lab_gpu_all_cores=False, lab_gpu_recycle=False, lab_mali_csf=False, lab_mali_live=False, resident=False):
+def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, anchor=None, g1=False, probe_io=False, matching=None, crypto="source", ram_var=None, fast_reset=False, graphics_seconds=None, boot_frame=False, mobile_display=False, cpu_compositor=False, incremental=False, focal_probe=False, focal_start=False, focal_hid=False, lab_transport_probe=False, lab_acm=False, live_acm=False, lab_g3=False, small_reads=False, ram_var_mib=128, lab_g4_x2=False, lab_ecm=False, lab_ip=False, lab_varstore=False, lab_meters=False, lab_gpueb=False, lab_gpu_id=False, lab_csf=None, lab_as0=False, lab_mcu=False, lab_compute=False, lab_gpu_hold=False, lab_display_ab=False, lab_ssh=None, lab_keys=False, lab_backlight=False, lab_low_log=False, lab_core_sample=False, lab_offscreen=False, lab_cpu_step=False, lab_ram_sweep=False, lab_gpu_tile=False, lab_gpu_air=False, lab_cpu_all=False, lab_gpu_release=False, lab_cpu_mid_900=False, lab_gpu_pair=False, lab_gpu_blend=False, lab_gpu_surface=False, lab_gpu_stream=False, lab_damage=False, lab_gpu_over=False, lab_gpu_client=False, lab_gpu_band=False, lab_gpu_all_cores=False, lab_gpu_recycle=False, lab_mali_csf=False, lab_mali_live=False, lab_mali_metal=False, resident=False):
     # Rehearse the full first boot in sparse RAM with no UFS write backend.
     ram_full = (ram_var_mib == 4096 and not lab_varstore and ram_var and live_acm and
                 lab_g4_x2 and lab_ssh and lab_low_log and lab_ip and fast_reset and
                 graphics_seconds == 180 and not resident)
+    if lab_mali_metal:
+        require(lab_mali_live, "--lab-mali-metal requires --lab-mali-live")
     if resident:
         require(lab_varstore and lab_low_log and lab_keys and lab_backlight and graphics_seconds == 180,
                 "--resident needs persistent Data, low logging, keys, backlight and a 180 s startup check")
@@ -251,11 +253,15 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
         require(lab_ip and (lab_varstore or ram_full) and fast_reset,
                 "--lab-ssh needs USB IP and persistent or 4 GiB rehearsal Data")
         owner_blob = lab_ssh.read_bytes()
-        with_over = lab_gpu_client and owner_blob[8:12] == (7).to_bytes(4, "little")
-        with_mali = lab_mali_live and owner_blob[8:12] == (7).to_bytes(4, "little")
+        owner_count = int.from_bytes(owner_blob[8:12], "little")
+        with_metal = lab_mali_metal and owner_count == 8
+        with_over = lab_gpu_client and owner_count == 7
+        with_mali = lab_mali_live and owner_count in (7, 8)
+        require(not lab_mali_metal or with_metal, "--lab-mali-metal requires an 8-file owner package")
         owner_hashes = runpy.run_path(str(ROOT / "kits/rothko/ssh/package.py"))["validate"](
-            owner_blob, with_over=with_over, with_mali=with_mali)
-        require(len(owner_hashes) == 3 + int(with_over or with_mali) and all(len(bytes.fromhex(h)) == 20 for h in owner_hashes),
+            owner_blob, with_over=with_over, with_mali=with_mali, with_metal=with_metal)
+        want_hashes = 3 + int(with_over or with_mali) + (2 if with_metal else 0)
+        require(len(owner_hashes) == want_hashes and all(len(bytes.fromhex(h)) == 20 for h in owner_hashes),
                 "unexpected owner module identities")
     if lab_damage:
         require(fast_reset and cpu_compositor and not lab_display_ab,
@@ -498,12 +504,13 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                         shutil.copyfile(ROOT / "kits/rothko" / header, builder.parent / header)
                 if lab_ssh:
                     flags.write("#define ROTHKO_USB_SERVER 1\n")
-                    flags.write(f"#define ROTHKO_OWNER_FILES {7 if (with_over or with_mali) else 6}\n")
+                    owner_files = 8 if with_metal else (7 if (with_over or with_mali) else 6)
+                    flags.write(f"#define ROTHKO_OWNER_FILES {owner_files}\n")
                     with (builder.parent / "UsbOwner.inc").open("xb") as out:
                         for pos in range(0, len(owner_blob), 32):
                             out.write(("".join(f"{v}," for v in owner_blob[pos:pos+32]) + "\n").encode())
                     with (builder.parent / "UsbSshAllow.inc").open("x", encoding="ascii") as out:
-                        allow_list = owner_hashes[:2] + ([owner_hashes[3]] if with_mali else [])
+                        allow_list = owner_hashes[:2] + ([owner_hashes[3]] if with_mali else []) + ([owner_hashes[4]] if with_metal else [])
                         for h in allow_list:
                             raw = bytes.fromhex(h)
                             out.write("{" + ",".join(str(b) for b in raw) + "},\n")
@@ -553,6 +560,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                 flags.write("#define ROTHKO_LAB_MALI_CSF 1\n")
                 if lab_mali_live:
                     flags.write("#define ROTHKO_LAB_MALI_LIVE 1\n")
+                if lab_mali_metal:
+                    flags.write("#define ROTHKO_LAB_MALI_METAL 1\n")
         os.environ["ROTHKO_MEDIA_BUILDER"] = str(builder)
         enable_appos_media(core, trace, matching in ("wake", "trust"), matching == "audit", matching == "trust", boot_frame, bool(lab_ssh), lab_low_log)
     if matching in ("audit", "trust"):
@@ -684,6 +693,8 @@ if __name__ == "__main__":
                         help="publish Phase-1 sibling RothkoMaliCsf IOService (4 KiB LPAE, 15 selectors)")
     parser.add_argument("--lab-mali-live", action="store_true",
                         help="wire RothkoMaliCsf exclusively to real MT6989 GPUEB/AS0/MCU/DB0 for M3 userspace submit")
+    parser.add_argument("--lab-mali-metal", action="store_true",
+                        help="publish Stage-1 NativeMaliMetalV2 plugin and metal_surface probe (scoped 0x4147)")
     parser.add_argument("--lab-gpu-recycle", action="store_true",
                         help="reuse three CPU image slots over 24 full-width swaps")
     parser.add_argument("--lab-gpu-all-cores", action="store_true",
@@ -782,4 +793,4 @@ if __name__ == "__main__":
     probe = args.probe_media or args.sync_os or args.sample_os or args.trace_wake or args.audit_media or args.trust_media
     build(args.deps.resolve(), args.work.resolve(), args.j, args.prepare_only, args.release_reference,
           args.appos_media, args.trace_boot, args.verified_media or args.g1_media or probe,
-          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe, args.focal_start, args.focal_hid, args.lab_transport_probe, args.lab_acm, args.live_acm, args.lab_g3, args.small_reads, args.ram_var_mib, args.lab_g4_x2, args.lab_ecm, args.lab_ip, args.lab_varstore, args.lab_meters, args.lab_gpueb, args.lab_gpu_id, args.lab_csf, args.lab_as0, args.lab_mcu, args.lab_compute, args.lab_gpu_hold, args.lab_display_ab, args.lab_ssh, args.lab_keys, args.lab_backlight, args.lab_low_log, args.lab_core_sample, args.lab_offscreen, args.lab_cpu_step, args.lab_ram_sweep, args.lab_gpu_tile, args.lab_gpu_air, args.lab_cpu_all, args.lab_gpu_release, args.lab_cpu_mid_900, args.lab_gpu_pair, args.lab_gpu_blend, args.lab_gpu_surface, args.lab_gpu_stream, args.lab_damage, args.lab_gpu_over, args.lab_gpu_client, args.lab_gpu_band, args.lab_gpu_all_cores, args.lab_gpu_recycle, args.lab_mali_csf, args.lab_mali_live, args.resident)
+          bool(args.g1_media or probe), bool(probe), matching, args.audit_crypto, args.ram_var, args.fast_reset, args.graphics_seconds, args.boot_frame, args.mobile_display, args.cpu_compositor, args.incremental, args.focal_probe, args.focal_start, args.focal_hid, args.lab_transport_probe, args.lab_acm, args.live_acm, args.lab_g3, args.small_reads, args.ram_var_mib, args.lab_g4_x2, args.lab_ecm, args.lab_ip, args.lab_varstore, args.lab_meters, args.lab_gpueb, args.lab_gpu_id, args.lab_csf, args.lab_as0, args.lab_mcu, args.lab_compute, args.lab_gpu_hold, args.lab_display_ab, args.lab_ssh, args.lab_keys, args.lab_backlight, args.lab_low_log, args.lab_core_sample, args.lab_offscreen, args.lab_cpu_step, args.lab_ram_sweep, args.lab_gpu_tile, args.lab_gpu_air, args.lab_cpu_all, args.lab_gpu_release, args.lab_cpu_mid_900, args.lab_gpu_pair, args.lab_gpu_blend, args.lab_gpu_surface, args.lab_gpu_stream, args.lab_damage, args.lab_gpu_over, args.lab_gpu_client, args.lab_gpu_band, args.lab_gpu_all_cores, args.lab_gpu_recycle, args.lab_mali_csf, args.lab_mali_live, args.lab_mali_metal, args.resident)

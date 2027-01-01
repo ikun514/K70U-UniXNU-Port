@@ -1,0 +1,49 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -3053,6 +3053,7 @@
+ 		"/usr/libexec/lsd",
+ 		"/private/var/ngpu/rothko-over",
+ 		"/usr/libexec/rothko-mali-smoke",
++		"/usr/libexec/metal_surface",
+ 	};
+ 	for (unsigned j = 0; j < sizeof(app_paths) / sizeof(app_paths[0]); j++) {
+ 		if (!strcmp(excpath, app_paths[j])) {
+@@ -9425,6 +9426,24 @@
+ 		rothkoTrace35("SSHLOAD", i + 3, status, stage);
+ 		if (status || stage != 5) return;
+ 	}
++	if (expected == 8) {
++		static const struct rothko_var_dir ndirs[] = {
++			{501, 501, 0755, "mobile/nmm"},
++			{501, 501, 0755, "mobile/nmm/NativeMaliMetalV2.bundle"},
++			{501, 501, 0755, "mobile/nmm/NativeMaliMetalV2.bundle/_CodeSignature"},
++		};
++		for (unsigned k = 0; k < sizeof(ndirs) / sizeof(ndirs[0]); k++) {
++			(void)rothko_var_directory(p, scratch + 0x100, mp, &ndirs[k]);
++		}
++		volatile int mstage = 0, mstatus = -1;
++		static const char esrc[] = "/private/var/mobile/nmm";
++		static const char ept[] = "/System/Library/Extensions";
++		static const char evis[] = "/System/Library/Extensions";
++		static const char eown[] = "/System/Library/Extensions/NativeMaliMetalV2.bundle/Info.plist";
++		native_gpu_addon_mount(p, scratch, 0x400, esrc, sizeof(esrc), ept, sizeof(ept),
++		    evis, eown, &mstage, &mstatus);
++		rothkoTrace35("MTLMNT", mstage, mstatus, 0);
++	}
+ }
+ #endif
+ 
+diff --git a/security/mac_process.c b/security/mac_process.c
+--- a/security/mac_process.c
++++ b/security/mac_process.c
+@@ -945,6 +945,9 @@
+ 			} else if (!strcmp(ssh_path, "/usr/libexec/rothko-mali-smoke") ||
+ 			    !strcmp(ssh_path, "/private/var/ngpu/bin/rothko-mali-smoke")) {
+ 				ssh_slot = 3;
++			} else if (!strcmp(ssh_path, "/usr/libexec/metal_surface") ||
++			    !strcmp(ssh_path, "/private/var/ngpu/bin/metal_surface")) {
++				ssh_slot = 4;
+ 			}
+ 		}
+ 		if (ssh_slot != 0) {
