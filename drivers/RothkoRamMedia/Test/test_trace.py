@@ -731,6 +731,12 @@ int main(void) {
 
 
 def run(compiler):
+    # The build resolver independently pins the device patch order.
+    resolver = runpy.run_path(str(ROOT / "scripts/resolve-iphone.py"))
+    series = ROOT / "patches/xnu/series"
+    entries = tuple("patches/xnu/" + name for name in series.read_text().splitlines()
+                    if name.strip() and not name.startswith("#"))
+    assert entries == resolver["DEVICE_PATCHES"] and all((ROOT / path).is_file() for path in entries)
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
         spawn_test(compiler, d)

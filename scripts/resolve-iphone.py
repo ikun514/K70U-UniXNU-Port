@@ -80,6 +80,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0063-rothko-ls-v2.patch",
     "patches/xnu/ios27/0064-rothko-mali-surface-trace.patch",
     "patches/xnu/ios27/0065-rothko-full-staged-apps.patch",
+    "patches/xnu/ios27/0066-rothko-resident-ui.patch",
 )
 
 
