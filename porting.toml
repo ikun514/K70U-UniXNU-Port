@@ -2052,6 +2052,7 @@ next_action = [
   "Package and test the standalone C++ marker with normal lab signing, compile and link NativeMaliMetalV2.bundle for Valhall v12 against RothkoMaliCsfTransport.hpp, and verify live MTLDevice compute/render before wiring IOSurface and IOAcceleratorES.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/rothko-lab.md", command = "test_surface_failures.py NM zig cc -x c++ -fno-exceptions -fno-rtti -fsanitize=undefined -fno-sanitize-recover=undefined", revision = "b428f2873ec7e8106a57e70ae807439e09e2d286", result = "Zig 0.14.1 Clang, C++20, all three mock combinations passed. Objective-C loop replaced by a counter. No real surface."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46em2 boot.lab.bin mobile rothko-mali-smoke --metal-triangle", revision = "6526439029b2ca9081ca30d220324fabd90fd1b3", result = "RothkoCPUDisplay type 0x4147 IOServiceOpen 0xe00002e2, rc 66. No typed submission."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46el mobile --metal-triangle, --triangle, --submit, --layer, --icon", revision = "39f7e7d98d331b9e51f2e9d6e43980c923de9100", result = "CSF triangle VT 376 FRAG 152 covered 4608 wrong 0, full mmap plane 34807 us and scoped layer 979 us. Accelerator open failed. Gray8 nil reproduced on 10/70 synthetic cases."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_resident.py WATCH --layer-log LAYER --cache-log CACHE and USB snapshots", revision = "6bc4f0952e51a13d1e37f4a888a4ad86de49fc07", result = "K70U-F46ef/boot.lab.bin. Independent WB layer 90x89 passed scoped and whole-plane audits at 762 us client wait. Six --cache checks also passed. Offscreen only."},
@@ -2301,6 +2302,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Pinned NativeMaliMetal staging now requires patches 0001 through 0008. All eight applied cleanly to 7445c69. This revision selects 30 native and four Objective-C++ sources. No bundle signed or installed.",
   "--lab-ls-refresh requires dedicated Data, CA sync, app view, v2 and 0071 markers, excludes publication and v1/v2 requests. Five argument tests passed.",
   "Only the seven target hosts absent from the desired layout without an explicit ignore contain PosterKit providers, ten extensions in all. Keep the 52-app staging set intact.",
   "F46em diagnostics require a matching kernel and usb_debug.py tur operation. A TURUA string alone in the image cannot prove the first LU2 status or ASC.",
@@ -2749,6 +2751,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "The 0008 host replay covers failed surface import, failed drawable completion and two non-target controls. Keep separate from guest framework behavior.",
   "Cold F46em2 twice reported 52 LS placeholders, 0 installed at OS paths, while the layout still had 41 targets. APPLS and LSRENAME can now report via ACM on bounded boots.",
   "Combined staged-apps and app-paths audit counts PosterKit extension points per verified bundle, with no private names. test_varstore.py 20 passed.",
   "rothkoHex32 retains three tag bytes. Legacy TUR is ambiguous. Decode TUC, TUF, TUA separately and use TURUA on successful completion for the exact preceding UNIT ATTENTION count. Never infer ASC from the first GPT read alone.",
