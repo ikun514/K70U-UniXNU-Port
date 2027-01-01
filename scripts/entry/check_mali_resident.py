@@ -20,7 +20,7 @@ def session(raw, reuse=False):
     return check_session(raw, (0,1)*4, (2,3,2) if reuse else None)
 
 
-def check_session(raw, queues, map_counts):
+def check_session(raw, queues, map_counts, *, require_wb=False):
     count = len(queues)
     start = list(START.finditer(raw))
     require(len(start)==1 and start[0][1]==b"F44", "expected one F44 boot")
@@ -39,7 +39,12 @@ def check_session(raw, queues, map_counts):
                 f"missing, out of order or invalid {tag} {values}")
         return row[-1]
 
-    take("MALISVC",1,11,1)
+    # GPU_WB is optional on older services. A cache comparison must use it.
+    base, wb = 0x0b, 1 << 6
+    flags = records[0][2] if records and len(records[0]) == 4 else 0
+    require(flags == (base | wb) or (flags == base and not require_wb),
+            f"unexpected MALISVC flags {flags:#x}")
+    take("MALISVC", 1, flags, 1)
     times = []
     for i,queue in enumerate(queues):
         take("MLIVE",1,1 | (queue<<16),168)

@@ -22,7 +22,9 @@ def profile(backing):
 
 
 def verify(raw, text, backing):
-    times = check_session(raw, (0, 0) + (1,)*6, (0, 0, 0) if backing == "cache" else (2, 9, 2))
+    cache = backing == "cache"
+    times = check_session(raw, (0, 0) + (1,)*6, (0, 0, 0) if cache else (2, 9, 2),
+                          require_wb=cache)
     stages = list(latency(raw, times, entry=True, count=8))
     io = surface_io(raw)
     require(backing != "cache" or not io, "unexpected IOSurface activity")

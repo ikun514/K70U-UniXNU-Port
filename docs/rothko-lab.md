@@ -3043,3 +3043,46 @@ python scripts/entry/check_staged_apps.py PMSG --full --volatile --services
 python scripts/entry/window_summary.py PMSG
 python scripts/entry/check_varstore.py --space
 ~~~
+
+## F46ec 真机触控与 G720 缓存对照
+
+源码 `4689dee65c2bec6a1b82f72bad7aec5139569bec`，K70U B 槽 `K70U-F46ec/boot.lab.bin`，SHA-256 `588ae538348961cebff9e0da7592c1c9ada20f389c5bbad8b75c8c66609353b9`。沿用 F46dz 的 2 GiB 持久卷和 180 秒窗口，USB SSH 固定主机密钥，mobile 运行 `rothko-mali-smoke --cache`。
+
+### 触控
+
+HID 至少 258 条报告，采到按下和抬起各 28 次，无采样错误。MTOUCH 的 48 个记录覆盖 8 组按下后的首次提交，按下时刻取成功发送 HID 后的时间戳。提交结束不代表屏幕已完成扫描，也不能认定该帧内容由这次按下触发。
+
+| 首帧序号 | 按下至复制入口 (ms) | 按下至提交完成 (ms) |
+| --- | ---: | ---: |
+| 214 | 52.248 | 60.702 |
+| 219 | 13.628 | 22.487 |
+| 264 | 2.704 | 11.119 |
+| 271 | 69.834 | 83.954 |
+| 277 | 252.941 | 266.511 |
+| 282 | 12.985 | 26.432 |
+| 283 | 207.116 | 221.140 |
+| 287 | 216.127 | 224.658 |
+
+按下至提交完成中位数 72.328 ms。三组超过 200 ms 的间隔中，进入显示复制后的耗时只有 13.570、14.024、8.531 ms。需要检查输入投递、主线程处理和合成调度。第 2–48 帧启动样本的 CPU 复制中位数 2.886 ms，不能用作触控延迟。送显采样 53/53 非黑且 pulse=3，USB 预览第 647 帧 104027 个非零像素，状态计数后续到 653。
+
+### G720
+
+MALISVC 能力 0x4b 含 GPU_WB，旧 0x0b 仅适用于无需写回的测试。检查器要求缓存模式携带该位，继续拒绝未知位。两个标记后，独立分配的 NC 和 WB 缓冲均用 4928 字节步长、X 增量 4。每次验证 3308640 个像素和 130176 个行尾字节，无差异，sync=1。未走 IOSurface，也未改动桌面合成器。
+
+| Fence | 缓存 | 区域 | 执行 (µs) | 客户端等待 (µs) |
+| --- | --- | --- | ---: | ---: |
+| 3 | NC | 全屏 | 34743 | 35048 |
+| 4 | WB | 全屏 | 30544 | 31017 |
+| 5 | WB | 全屏 | 30558 | 31380 |
+| 6 | NC | 全屏 | 34755 | 35209 |
+| 7 | WB | 1220×128 | 1893 | 2134 |
+| 8 | WB | 122×125 | 639 | 2021 |
+
+全屏每组仅两次，平均执行时间减少 12.1%，客户端平均等待减少 11.2%。局部更新沿用第 5 次结果。MALICLOSE 0/8/8，MSYNCMAP 0/0/0。窗口 180.056079 秒，单条 F44 110351 字节，CRC 正确。末次 SpringBoard 30、backboardd 65。一次早期 UFSERR 0x60102，无 K70PAN、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR 或 NOSPACE。399 秒 ADB 返回，411 秒 Android A 就绪，Enforcing，boot_b 回读匹配。Data xid 21870 → 22046，余 628.48 MiB。
+
+~~~sh
+python scripts/entry/check_compute_regions.py PMSG CLIENT_LOG --backing cache
+python scripts/entry/window_summary.py PMSG
+python scripts/entry/check_scanout_copy.py PMSG --steady
+python scripts/entry/check_varstore.py --space --after 21870
+~~~

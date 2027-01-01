@@ -41,6 +41,8 @@ class ResidentTests(unittest.TestCase):
         rows = list(events())
         self.assertEqual(session(sealed(rows), True), list(range(800,808)))
         self.assertEqual(session(sealed(rows[:-1])), list(range(800,808)))
+        upgraded = [("MALISVC", 1, 75, 1), *rows[1:]]
+        self.assertEqual(session(sealed(upgraded), True), list(range(800,808)))
         for raw, flag in [(sealed(rows), False), (sealed(rows[:-1]), True),
                           (sealed(rows)+b"x", True), (sealed(rows)*2, True),
                           (sealed(rows).replace(b"0x3", b"0x2", 1), True)]:

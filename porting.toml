@@ -469,6 +469,7 @@ next_action = [
   "Validate new firmware regions against the live device tree, GCD and final EFI map before changing the two published ranges.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ec/boot.lab.bin. Returned to Android A, Enforcing at 411s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f", result = "K70U-F46eb/boot.lab.bin. Returned to Android A after B, Enforcing at 433s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "52699fd698801651d7472868042e8bb2a62008e9", result = "K70U-F46dz/boot.lab.bin. 399 s to ADB, 411 s Android A ready and enforcing. boot_b readback matches."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "0895b9fe36025c5278116291439d6ccef87060c4", result = "K70U-F46dy/boot.lab.bin. 180.057 s, F44 CRC valid, Android A ready 411 s, B readback matched."},
@@ -1118,6 +1119,7 @@ next_action = [
   "Characterize LBA 1 error 0x60102. Verify 4096-byte logical sectors and tail data preservation in an offline scratch environment, then encrypted recovery and rollback before changing the dual-boot layout.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --space --after 21870", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ec/boot.lab.bin. Data xid 22046, 628.48 MiB free."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_staged_apps.py PMSG --full --volatile --services", revision = "46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f", result = "K70U-F46eb/boot.lab.bin. Full 52-bundle RAM tree, 6016 files, 1243458174 bytes, zero failures. Old 2 GiB and marker identical at xid 21870. Registration unverified."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --space --after 21666", revision = "52699fd698801651d7472868042e8bb2a62008e9", result = "K70U-F46dz/boot.lab.bin. 2 GiB xid 21870 with 160889 free blocks. One early UFSERR 0x60102 at LBA 1."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --space --after 21491", revision = "0895b9fe36025c5278116291439d6ccef87060c4", result = "K70U-F46dy/boot.lab.bin. Legacy Data reopened, xid 21666 and 165287 free blocks. One early UFSERR on LBA 1."},
@@ -1570,6 +1572,7 @@ next_action = [
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_scanout_copy.py PMSG --steady", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ec/boot.lab.bin. Startup frames 2-48 median copy 2886 us, 53 nonblack samples."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f", result = "K70U-F46eb/boot.lab.bin. 49 of 53 samples nonblack with pulse, frames 5 to 640. SpringBoard and Setup restarted near 171s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_scanout_copy.py PMSG --steady", revision = "52699fd698801651d7472868042e8bb2a62008e9", result = "K70U-F46dz/boot.lab.bin. 49 nonblack pulse=3 samples. Frames 2-48 median copy 2923 us vs 19285 us on F46dw. Median gap 17854 us, max 217449 us. No touch sample."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_scanout_copy.py PMSG --maps", revision = "0895b9fe36025c5278116291439d6ccef87060c4", result = "K70U-F46dy/boot.lab.bin. 22 of 24 retained frames reused a mapping. Copy median 2910 us on hits versus 21407 us for 23 baseline frames after initial fill. All 48 nonblack pulses passed."},
@@ -1786,6 +1789,7 @@ next_action = [
   "Verify key registration and one press/release pair per physical key, then check edge gestures.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ec/boot.lab.bin. 28 sampled down/up pairs. Eight post-down windows, median to next submit end 72.328 ms. Three exceed 200 ms before display copy entry."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "290bb97ca5ebc53b70d79d8f778c9cdde05c94af", result = "K70U-F46cp/boot.lab.bin. At least 342 HID reports, 32 sampled downs and ups each, no sampled errors. Source previews reached App Library."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "720f4ef6b500a4b4048ca13166bf7c4ae1417740", result = "K70U-F46cl/boot.lab.bin. 103 HID reports with 12 sampled down and up pairs, no sample errors. Preferences image activated at 157.925518 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "7146f9f64ebe1198b117df0609748f3867e95824", result = "K70U-F46ck/boot.lab.bin. HID client and polls, zero touch reports. No unlock verification in this window."},
@@ -1927,6 +1931,7 @@ next_action = [
   "Package and test the standalone C++ marker with normal lab signing, compile and link NativeMaliMetalV2.bundle for Valhall v12 against RothkoMaliCsfTransport.hpp, and verify live MTLDevice compute/render before wiring IOSurface and IOAcceleratorES.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_regions.py PMSG CLIENT_LOG --backing cache", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ec/boot.lab.bin. G720 owned planes NC/WB/WB/NC full execution 34743/30544/30558/34755 us. Two WB rectangles, all 8 completions verified."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_regions.py PMSG CLIENT_LOG --backing mmap", revision = "52699fd698801651d7472868042e8bb2a62008e9", result = "K70U-F46dz/boot.lab.bin. 8/8 completed. Four fullscreen and two region results match pixels and padding. IOSurfaceRoot open 0xe00002e2."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_regions.py PMSG CLIENT_LOG --backing mmap", revision = "41a0beb751427be286e3715c05bf422872f35736", result = "K70U-F46dw/boot.lab.bin. Eight completions including four fullscreen and two subrectangles. All pixels and padding matched."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap --require-io", revision = "080d30f51b57e9220d2070a58bd64ffd29ef069a", result = "K70U-F46dv/boot.lab.bin. Owned backend with imported page alias readback. All three completions [843, 529, 34864] us. Full mmap blend wait 35740 us. No pixel or padding errors."},
@@ -2054,6 +2059,7 @@ findings = [
   "WinUSB ipcheck sends ARP and ICMP with 32, 900 and 1472 byte payloads to kue0. Console is a local diagnostic client.",
   "Use the BSD kpi_interface compile record for the new kue0 XNU Ethernet path. It multiplexes ARP and IPv4 alongside the private screenshot and status frames.","No radio service selected.", "F46al enables XNU IPv4 separately from private Ethernet diagnostics. F46al had no shell."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ec/boot.lab.bin. Pinned USB SSH mobile client completed cache probe."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f", result = "K70U-F46eb/boot.lab.bin. ECM RX 61 TX 69 zero drops. Fresh host key rejected, no SSH client test."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py watch --processes --health", revision = "52699fd698801651d7472868042e8bb2a62008e9", result = "K70U-F46dz/boot.lab.bin. Complete 1654320-byte preview at frame 47, 10817 nonzero pixels, later frame 215."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/usb_debug.py watch --processes --health", revision = "0895b9fe36025c5278116291439d6ccef87060c4", result = "K70U-F46dy/boot.lab.bin. ECM reported 109 frames and both UI services through the 172 second sample."},
@@ -2412,6 +2418,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ec/boot.lab.bin. boot_b full readback matched 588ae538348961cebff9e0da7592c1c9ada20f389c5bbad8b75c8c66609353b9."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f", result = "K70U-F46eb/boot.lab.bin. Signed boot_b full readback matched 6a6e8bf4a32dfe4214aa0de663c12de9bfa2a6f62e969104ee6843cc28fd392b."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "52699fd698801651d7472868042e8bb2a62008e9", result = "K70U-F46dz/boot.lab.bin. Timed 2 GiB Data with display reuse and incremental USB previews. No resident test."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "0895b9fe36025c5278116291439d6ccef87060c4", result = "K70U-F46dy/boot.lab.bin. Signed boot_b verified and tested. No new Data provisioning."},
@@ -2854,6 +2861,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ec/boot.lab.bin. CRC valid 110351 bytes. One early LBA 1 UFSERR."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f", result = "K70U-F46eb/boot.lab.bin. Single CRC-valid 109681-byte F44, 180.055287 s. SpringBoard 30 and Setup 371 killed with namespace 10 reason 0x5bc1ea44."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "52699fd698801651d7472868042e8bb2a62008e9", result = "K70U-F46dz/boot.lab.bin. One 105154-byte F44 trace with valid CRC, 180.056557 seconds. PID 30 SpringBoard and 65 backboardd at 180 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_scanout_copy.py PMSG --maps", revision = "0895b9fe36025c5278116291439d6ccef87060c4", result = "K70U-F46dy/boot.lab.bin. 48 complete map and commit records. No touch input captured."},

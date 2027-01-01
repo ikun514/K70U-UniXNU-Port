@@ -27,6 +27,12 @@ class RegionTests(unittest.TestCase):
         lines = [r.replace("inc=1", "inc=4") for r in log.splitlines() if not r.startswith("SURFACE ")]
         log = "\n".join(r.replace("backing=mmap", "backing="+next(policies))
                          if r.startswith("PASS linear") else r for r in lines)
+        service = next(i for i, row in enumerate(rows) if row[0] == "MALISVC")
+        for invalid in (11, 64, 75 | 128):
+            rows[service] = ("MALISVC", 1, invalid, 1)
+            with self.assertRaisesRegex(ValueError, "MALISVC flags"):
+                verify(sealed(rows), log, "cache")
+        rows[service] = ("MALISVC", 1, 75, 1)
         self.assertEqual(verify(sealed(rows), log, "cache")[0], list(range(800, 808)))
         for a, b in (("backing=nc", "backing=wb"), ("inc=4", "inc=1"), ("sync=1", "sync=0")):
             with self.assertRaises(ValueError):
