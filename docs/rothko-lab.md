@@ -3136,3 +3136,43 @@ F46ed 退出前观察到第 1094 帧，人工进入 fastboot，切回 Android A�
 第二段 USB 连续 128585 ms，33 个完整周期，SpringBoard 30 与 backboardd 65 的采样推进 120 秒。常驻区间 116537 ms 内扫描 13016 次，平均 8.953 ms，无零增量周期。收到 84 条 HID 报告，帧号增加 86。两者不能逐一对应。apptrap 从 2 增至 4，appfault 始终为 0。启动时已有单次 ufserr，未增加。384.695 秒首次采到设置请求 28×28 pt，431.533 秒再读相同，apptrap 已达 5。按 bootSessionUUID 分组，Preferences PID 345、428、482、484、489 均为 159 帧 SIGTRAP，前三帧偏移 0x5eec、0x553c、0x240c，X19 非零而 X20、X21、X0 全零。常驻后的尺寸落在合成矩阵已覆盖范围内，仍缺实际图像的颜色空间和倍率。
 
 通过固定主机密钥 USB SSH 以 mobile 单独运行 --layer 和 --cache。G720 报告 0xc8700008、12 核。90×89 贴图局部读回、整屏逐像素校验和行尾保护均为零差异，客户端等待 762 µs。--cache 两项标记和六轮均通过，依次等待 34940、30587、31601、35626、2304、1042 µs。两者均未提交屏幕。主机核对命令为 `python scripts/entry/check_resident.py WATCH --layer-log LAYER --cache-log CACHE`。各次客户端输出须带独立的 MALI_RC 行。
+
+## F46eh 首次持久 4 GiB 全量暂存与真机 G720 彩色三角形
+
+源码 d81684ba229bce35d09cf22b3d0e095d7a38dd39。K70U-F46eh/boot.lab.bin，
+SHA-256 faa895a4a168ee187c1e51896b30c98b8dcb574bd52162a8682087c9ba2701b9。
+签名 arm64e 客户端 61948e40e6799710e773844eb6aec2731fa0e5aee12f4eaa627286cc8a80fdb2。
+解包复核同一固件、8 核、7744 MiB、rothko-apps=2、RESIDE、持久卷 v2 和客户端。
+F46eg 旧容量候选未上机。F46eh 不含后续独立 256 GiB 入口或 LU2 就绪检查。
+
+在指定 Android A 上核对旧卷 13 个有效检查点，xid 22779，余 538.28 MiB。
+新卷覆盖范围内的前后空隙全零。清空 sdc93 相对 [17408,19457) MiB
+的旧 iOS 标记和 Data，未留副本，读回确认 [16383,20480) MiB 全零。
+只刷 boot_b，不改 Android 数据、GPT 或 LK。旧 2 GiB 镜像不能重用当前布局。
+
+启动 22.76 秒 USB 连通。约 74 秒 vst=1 stage=8 error=0 dirs=197。
+在新卷独立固定直连 USB 主机密钥。mobile 只读确认完整标记及
+/private/var/staged_system_apps 中 52 个目录名与 FULL_SYSTEM_APPS 完全一致。
+尚未验证二进制摘要、迁移、LaunchServices 注册及桌面可见数量。
+约 269 秒第 159 帧，278.34 秒第 502 帧为黑底首次设置页，有底部上滑提示。
+315 秒第 758 帧，SpringBoard 30、backboardd 65、lsd 114、Setup 382。
+早期 LBA 1 仍为 UFSERR 0x60102，VRERR、BIOERR、NOSPACE、APPTRAP、VMERR 均零。
+
+同次启动两个独立进程先后运行。--metal-triangle 取得 RothkoCPUDisplay，
+IOServiceOpen 失败，客户端返回 66，未返回具体 IOReturn。
+--triangle 经 RothkoMaliCsfService 成功完成一次顶点、分桶、光栅和片元提交。
+基于 Mesa 44945d7 的 v12 编译器生成 512 字节顶点和 128 字节片元着色器。
+BGRA8 目标初始全为 0xcc，清屏为不透明黑色，逐像素核对内部线性插值和外部清屏，
+边缘窄带只核对 alpha 和总覆盖数。没有计算着色器或 CPU 绘制回退。
+
+~~~text
+TRIANGLE FAIL path=IOAcceleratorES rc=66 IOServiceOpen failed
+MALI_RC=66
+TRIANGLE VT=376 FRAG=152 heap=fc0000000000
+TRIANGLE covered=4608 wrong=0 corner=0,0,0,255 center=126,66,63,255
+TRIANGLE PASS path=CSF rc=0
+MALI_RC=0
+~~~
+
+这是 BO 上的硬件渲染。F46eh 沿用 CPU 送显，没有安装 NativeMaliMetalV2.bundle，
+未验证系统进程的 IOSurface 导入或 CoreAnimation 合成。
