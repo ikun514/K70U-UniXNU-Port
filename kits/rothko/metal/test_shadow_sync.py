@@ -185,6 +185,11 @@ static void partial(bool advance_seed, bool enable_skip, bool fail_upload) {
 int main() {
     trial(28,28,4,0);
     trial(28,28,8,1);
+    // The GT7 client-backed icon cases use 232 and 240 active bytes
+    // per row. Also check a source that is already padded to 256.
+    trial(58,58,4,0);
+    trial(60,60,4,0);
+    trial(60,60,4,16);
     trial(84,84,4,12);
     trial(64,1,4,0);
     trial(137,135,8,7);

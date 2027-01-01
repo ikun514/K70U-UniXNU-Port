@@ -4460,3 +4460,65 @@ F46fg 将首个亮屏机会限定在启动采样 117、122、127 秒，满足条
 核对暂存头与原输入相同后仅移除此暂存副本再构建。后续 HID 编译统一
 暂存头文件，手势仅由显式开关启用。八文件构建改为只接受第四版插件，
 第三版验证按预期失败。维护版不挂载插件。
+
+### 真我 GT7 天玑 9400+ 参考范围
+
+对照 [6ddd719 的源码](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/tree/6ddd719779eae66210d6b30e01802710fe269f31)。
+真我为 MT6991/G925，本机为 MT6989/G720。两者都用联发科平台，
+硬件常量与二进制接口需要分别验证。仓库的
+[许可说明](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/blob/6ddd719/LICENSE)
+区分原始工具、XNU 派生文件及各上游组件。此次对照没有复制上游代码。
+
+| 真我模块 | K70U 可借鉴的部分 | 需要单独验证的部分 |
+| --- | --- | --- |
+| BoardMali.cpp 与 mt6991-gt7-klimt.patch | 客户内存快照、检测偏移与行距、逐行拷贝、导入端读取新参数 | G720 v12 核心范围、CSF 队列、缓存方向、IOSurface 生命周期 |
+| userland/scripts/build_mali_* | 编译单元、导出类与依赖检查 | 编译目标、系统存根、SDK 和签名身份。added/components/metal 下只有五个辅助文件 |
+| usb_mtk.c | 复合设备、端点、断连处理 | MTU3 寄存器、PHY 与供电。保留现有 USB SSH 与 ACM |
+| ufs.c、ufshc.c 与 loader | UPIU 状态和重试对照 | 本机已用独立第 94 分区。保留 GPT、专用 APFS 卷及已验证的 LUN，不套用 F2FS 文件固定方案 |
+| mt6991-gt7-xnu.patch | ramfs_getxattr、ramfs_listxattr 的分配失败处理值得分开检查 | 对应 XNU 版本、锁、返回码与本机是否实际触发。凭据相关服务单独审查 |
+| cpufreq_mtk、lvts_mtk、mtk_i2c、mtk_pmif | 初始化顺序和诊断方法 | 控制器、通道、校准值、时钟和电压 |
+| gt7_xnu_display.c、klimt_panel.c 及外设 | 用实际几何与行距验证画面 | GT7 为 1280×2800，本机为 1220×2712。保留本机屏幕、触控和内存映射 |
+
+真我的 [BoardMali.cpp](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/blob/6ddd719/patches/xnu-12377/added/iokit/Kernel/BoardMali.cpp#L1244-L1278)
+处理 58×58、60×60 等客户提供的单平面图标。其
+[已知问题](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/blob/6ddd719/docs/KNOWN_ISSUES.md#L34)
+仍保留部分设置图标缺失。K70U 的 0010 复现的是局部替换前未刷新旧内容。
+还需要在同机复测合成结果，不能用上游移植说明代替实机证据。
+
+将上面两个尺寸加入真实替换与 shadow 方法的主机回归。紧密排列的
+232、240 字节行和预填充到 256 字节的 60×60 行，均检查显存与
+客户内存边界、写回和缓存失败处理。Zig 0.14.1 的 v12 24B156
+和两个对照配置通过。测试没有覆盖真机图标生产者及用户态框架。
+
+### F46fe 回退与 F46ff 切换插件
+
+F46fe 从 B 启动到确认 Android A 共 619 秒。桌面、root、ADB、
+Enforcing、主备 GPT、映射及 B 回读通过，XID 10747，两套 LS
+各 52 个目标路径。关机前后的 VMERR 应区分统计。F46fc、fd、fe
+的首个 VMERR 在各自 AUTORET 后约 4.7 秒，均为 type 4、prot 5、
+error 10。是虚拟页故障信息，不能据此推断 LBA 错误。K70ROOT
+已平衡，最终 VFS 返回且缓冲空闲，未记录 panic。
+
+F46ff 使用 4a873541ba12e8f922bb07e4fff876e06b5124ce 的七文件模式，
+保留 0074 和限时返回，关闭 Metal 发布与测试手势。严格预链接通过，
+0 缺失 0 存根，214 + 50 分支。解压检查四个身份及 MTLPLUG 缺席。
+F46ff.offline.bin 50814976 字节，SHA-256
+`ba4f3988cd6d051d2652393d99d1bba6cf9856adb81deb26e92dc451f8f7bff4`。
+K70U-F46ff/boot.lab.bin 67108864 字节，SHA-256
+`35244f3377c3925d92554bf26af82191411e8abf2bbd3886bb536727d4d6af62`。
+核对设备、主备 GPT、映射、AVB、旧版、写入扇区后只写 boot_b，
+64 MiB 回读一致。B 试启 5 次剩余，ring=0、armed=5、VST=2。
+
+固定主机密钥的手机 USB SSH 确认插件路径未挂载且系统视图中没有
+同名程序。第三版主程序和两个配套元数据均逐字节匹配。设备端没有
+mv、chmod、stat，原位更换停用的主程序，非原子操作。75 秒内完成旧版
+验证与新版传输，完整回读 8348544 字节匹配第四版。旧版 B 的插件身份
+与当前数据不匹配，恢复第三版时先在关闭 Metal 发布的环境中还原匹配程序。
+
+物理触摸后采得首页，CPU 合成，GPU 提交为零。第 939 帧对照
+F46en 首页，按 610×1356 预览各取 14 个桌面图标和 4 个 Dock 图标
+中心 62×62 的 RGB，除时钟外其他 17 处平均绝对误差四舍五入到一位小数
+均为 0.0。F46ey 第 300 帧同一组位置中 9 处全黑。F46ff 实际布局与
+F46fe 锁屏时的 IconState 逐字节相同，DesiredIconState 仅 metadata
+不同。更换后常驻检查覆盖 103775 毫秒、72 轮，UI 时钟推进 100 秒，
+帧号增加 1039，未见应用异常。
