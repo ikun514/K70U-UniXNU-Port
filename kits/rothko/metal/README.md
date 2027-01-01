@@ -373,8 +373,8 @@ The temporary libraries contain a single data byte with exported names.
 Never install them. The probe checks imports and architecture only. On Linux
 ld64-956.6 a first pass with flattened weak definitions produced a 33344-byte
 bundle with subtype 0x80000002 and all nine expected install names.
-The script preserves weak names and rejects TLS. All ten assembly inputs
-passed locally. The revised script still needs the full Linux link check.
+The script preserves weak names and rejects TLS. It linked a 33320-byte
+arm64e bundle on Linux with all nine install names verified.
 No Objective-C++ driver code was loaded.
 
 ### Offscreen NativeMaliMetal compute
@@ -406,3 +406,20 @@ hand-encoded v12 shader and preserves FAU address bits above 4 GiB. The
 hash-pinned C client remains unchanged. Testing this entry point does not
 exercise AIR translation or the Objective-C Metal bundle. Render, chained
 batches, host imports and scanout are unavailable in this backend.
+
+To reproduce the unsigned 24B156 link with the staged Zig Darwin and libc++
+headers, use LLVM clang++ for C++ and the Apple-targeting tools for assembly
+and linking. The ABI namespace for the cache's libc++ is __1. An unconfigured
+libc++ header tree produced unresolved _LIBCPP_ABI_NAMESPACE symbols.
+
+```sh
+python kits/rothko/metal/build_compute_probe.py \
+  --nm "$NM" --stubs NEW_CLASSIC_ROOT --libcxx "$HDRS/libcxx/include" \
+  --darwin "$HDRS/libc/any-macos-any" --clang "$TOOLS/clang" \
+  --cxx "$LLVM/clang++" --ld "$TOOLS/ld" --output /tmp/rothko-backend.arm64e
+```
+
+The initial Linux link produced an 81360-byte PIE. The inspector checks
+the arm64e subtype, entry point, iOS 27.2 version and two load paths.
+This output still needs signing and device testing. It cannot be substituted
+for the C client in the existing seven-file owner package.
