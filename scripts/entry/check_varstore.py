@@ -61,6 +61,52 @@ def inspect(read):
     return len(xids), max(xids)
 
 
+def space_blocks(read, xid):
+    """Read free blocks from the main device of this checkpoint's space manager."""
+    head = read(FIRST, 1)
+    if not superblock(head):
+        raise ValueError("invalid APFS header")
+    count, _, base = struct.unpack_from("<IIQ", head, 104)
+    if not 0 < count <= 4096 or not 0 < base <= BLOCKS-count:
+        raise ValueError("invalid descriptor ring")
+    data = read(FIRST+base, count)
+    pages = [data[i*SIZE:(i+1)*SIZE] for i in range(count)]
+    nx = [p for p in pages if superblock(p) and struct.unpack_from("<Q", p, 16)[0] == xid]
+    if len(nx) != 1:
+        raise ValueError("missing or duplicate checkpoint")
+    desc, blocks, start, addr = struct.unpack_from("<IIQQ", nx[0], 104)
+    index, length, first, used, oid = struct.unpack_from("<IIIIQ", nx[0], 136)
+    if (desc != count or base != start or not 2 <= length <= count or index >= count
+            or pages[(index+length-1) % count] != nx[0] or not oid
+            or not 0 < used <= blocks <= BLOCKS or first >= blocks
+            or addr < base+count or addr > BLOCKS-blocks):
+        raise ValueError("invalid checkpoint geometry")
+    matches = []
+    for i in range(length-1):
+        page = pages[(index+i) % count]
+        tx, kind = struct.unpack_from("<QI", page, 16)
+        flags, entries = struct.unpack_from("<II", page, 32)
+        if (not valid(page) or tx != xid or kind & 0xffff != 12
+                or entries > (SIZE-40)//40 or flags != int(i == length-2)):
+            raise ValueError("invalid checkpoint mapping")
+        for j in range(entries):
+            obj, subtype, size, _, fs, key, pos = struct.unpack_from("<IIIIQQQ", page, 40+j*40)
+            if key == oid and not fs:
+                if (obj & 0xffff != 5 or subtype or size != SIZE or not addr <= pos < addr+blocks
+                        or (pos-addr-first) % blocks >= used):
+                    raise ValueError("unsupported space manager mapping")
+                matches.append(pos)
+    if len(matches) != 1:
+        raise ValueError("missing or duplicate space manager")
+    sm = read(FIRST+matches[0], 1)
+    key, tx, kind, subtype, block_size = struct.unpack_from("<QQIII", sm, 8)
+    total, free, tier2 = struct.unpack_from("<Q16xQ16xQ", sm, 48)
+    if (not valid(sm) or key != oid or tx != xid or kind & 0xffff != 5 or subtype
+            or block_size != SIZE or total != BLOCKS or tier2 or free > total):
+        raise ValueError("invalid space manager")
+    return free
+
+
 def adb(*args):
     p = subprocess.run(["adb", *args], capture_output=True, timeout=45)
     if p.returncode:
@@ -434,6 +480,7 @@ def compare(baseline, current):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--space", action="store_true", help="read the APFS main-device free block count")
     parser.add_argument("--after", type=int, help="require a newer checkpoint than this xid")
     parser.add_argument("--diting", type=Path, help="pinned APFS reader repository")
     parser.add_argument("--preferences-pmsg", type=Path, help="match Preferences trap stacks to Data crash reports")
@@ -463,6 +510,9 @@ def main():
     print(f"varstore marker, NXSB and UUID OK, valid checkpoints={count} newest_xid={xid}")
     if args.after is not None and xid <= args.after:
         raise ValueError("checkpoint did not advance")
+    if args.space:
+        free = space_blocks(read, xid)
+        print(f"APFS free_blocks={free}/{BLOCKS} free_bytes={free*SIZE} free_MiB={free/256:.2f}")
     if args.diting:
         records = fingerprints(args.diting, xid, args.validate_plists, args.staged_apps,
                                args.migration_state, args.preferences_pmsg, args.app_paths, args.over_program)

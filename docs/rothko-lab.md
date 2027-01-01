@@ -2958,3 +2958,20 @@ python scripts/entry/window_summary.py PMSG
 ~~~
 
 默认图标检查要求 70/70，本轮会失败。复现模式仅确认与上述故障一致。
+
+## F46dw 存储与交互实测
+
+构建 41a0beb751427be286e3715c05bf422872f35736，客户端 2dff935，未包含后续 bd1f899。F46dw.offline.bin 的 SHA256 为 `b24b4df0a1fa19505d80e5516ee2db8c9f4312a4e9e16d5b1d35b9868551a64b`，K70U-F46dw/boot.lab.bin 为 `1cea4ecdd31e6558f9c7abc12effa2b9c7c74fe3a55118f450dfecf9a8db810d`。boot_b 64 MiB 回读一致。399 秒 ADB 返回，411 秒 Android A 就绪，Enforcing。一次 F44 记录 111262 字节，CRC 正确。早期 LBA 1 一次 UFSERR 0x60102。
+
+Data 共 13 个有效检查点。最新 xid 21491 的空间管理器报告空闲 149483/524288 块，612282368 字节。24B156 的全量暂存树逻辑长度 1243458174 字节。0049 已复用上游 zzy-staged-system-apps 的遍历器，限定 5 个包共 17818063 字节。剩余空间不足以直接复制全树，仍不能单独解释 F46da 中连已枚举的 5 个也缺失。先验证更大 Data 上的全量迁移，暂停修改 LS 缓存。Android A 只读扫描 sdc93 相对区间 [16383,17408) 与 [19457,20480) MiB，完整内容均与等长零流一致。
+
+180.056 秒窗口中 HID 按下及抬起各 14 次，错误为零。49 个非黑采样 pulse=3，前 48 帧 CPU 复制中位数 19.300 ms。触摸到提交抽样 621.085、86.983、104.498、69.331、81.258、213.162、172.346、212.157、67.508 ms。设置进程 361、368 均在 _IconServices_SwiftUI+0x5eec 触发 SIGTRAP，各自的系统报告均匹配 16/16 帧。独立图标测试 60/70，退出 4。DeviceGray 的 10 个上下文均为空，Alpha8 均成功。DeviceGray 转 BGRA 对照的两处采样精确匹配，29.5 pt ×3 产生 89×89 画布。真实崩溃的输入格式仍未知。
+
+移动用户 SSH 进程打开 IOSurfaceRoot 仍返回 0xe00002e2。mmap 上两次标记与六次混合执行时间依次为 832、381、34881、34611、34700、34873、2179、773 微秒。全屏 X Task Increment 按 1/4/4/1 测量，未见明显收益。最后一帧连续更新 (0,71,1220,128) 和 (1098,2587,122,125)，期间 CPU 未重写目标。六次均检查 3308640 像素与 130176 个填充元素，零差异。MALICLOSE 0/8/8，MSYNCMAP 2/9/2。尚未接入桌面送显。
+
+~~~sh
+python scripts/entry/check_varstore.py --space --diting DITING --preferences-pmsg PMSG
+python scripts/entry/check_compute_regions.py PMSG CLIENT_LOG --backing mmap
+python scripts/entry/check_icon_context.py CLIENT_LOG --gray-control
+python scripts/entry/window_summary.py PMSG
+~~~

@@ -19,6 +19,10 @@ def nx(xid, base=16, count=4, uuid=vs.UUID_BYTES):
     struct.pack_into("<4sIQ", data, 32, b"NXSB", vs.SIZE, vs.BLOCKS)
     data[72:88] = uuid
     struct.pack_into("<IIQ", data, 104, count, 0, base)
+    return seal(data)
+
+
+def seal(data):
     words = struct.unpack_from("<1022I", data, 8)
     mod = 0xffffffff
     total = sum(words)
@@ -244,6 +248,35 @@ class CheckpointTests(unittest.TestCase):
         files[1].size = len(data)
         with self.assertRaises(ValueError):
             vs.migration_state(vol)
+
+    def test_space_manager(self):
+        sb = bytearray(nx(33))
+        struct.pack_into("<IIQQ", sb, 104, 4, 8, 16, 28)
+        struct.pack_into("<IIIIQ", sb, 136, 3, 2, 7, 3, 42)
+        cp = bytearray(vs.SIZE)
+        struct.pack_into("<QII", cp, 16, 33, 0x4000000c, 0)
+        struct.pack_into("<II", cp, 32, 1, 1)
+        struct.pack_into("<IIIIQQQ", cp, 40, 0x80000005, 0, vs.SIZE, 0, 0, 42, 29)
+        sm = bytearray(vs.SIZE)
+        struct.pack_into("<QQIII", sm, 8, 42, 33, 0x80000005, 0, vs.SIZE)
+        struct.pack_into("<Q16xQ", sm, 48, vs.BLOCKS, 10123)
+
+        def read(block, count):
+            if block == vs.FIRST:
+                return nx(1)
+            if (block, count) == (vs.FIRST+16, 4):
+                return seal(sb) + bytes(2*vs.SIZE) + seal(cp)
+            self.assertEqual((block, count), (vs.FIRST+29, 1))
+            return seal(sm)
+        self.assertEqual(vs.space_blocks(read, 33), 10123)
+        for page, pos, value in ((sb, 140, 5), (cp, 16, 30), (cp, 36, 102),
+                                 (cp, 72, 30), (cp, 72, vs.BLOCKS), (cp, 48, 8192),
+                                 (sm, 16, 32), (sm, 72, vs.BLOCKS+1), (sm, 96, 2)):
+            saved = page[pos:pos+4]
+            struct.pack_into("<I", page, pos, value)
+            with self.subTest(pos=pos), self.assertRaises(ValueError):
+                vs.space_blocks(read, 33)
+            page[pos:pos+4] = saved
 
     def test_read_guard(self):
         with patch.object(vs, "root") as root:

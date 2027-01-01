@@ -226,6 +226,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Read validated checkpoint space manager with --space. F46dw has only 583.92 MiB free for 1185.85 MiB staged apps. 13 host checks passed. Test a larger Data before any further LS experiments.",
   "The F46dw synthetic DeviceGray control distinguishes a monochrome source from an alpha mask and requires an 89x89 converted result. Independent exit 4 remains a failure in normal verification. 75 entry tests passed.",
   "check_compute_regions.py requires two marker checks and six full-plane validations, eight ordered fences, exact rectangles, alias mappings 2/9/2 and completed power teardown. 74 entry tests passed.",
   "F46dv synthetic gray8 yielded ten nil wrappers. Explicit reproduction requires exactly 60/70 and exit 4. Next source adds image descriptors and a separate DeviceGray to BGRA control. Both iOS arm64 C entry modes compiled with warnings as errors. 73 entry tests passed. Control pending device test.",
@@ -447,6 +448,7 @@ next_action = [
   "Validate new firmware regions against the live device tree, GCD and final EFI map before changing the two published ranges.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "41a0beb751427be286e3715c05bf422872f35736", result = "K70U-F46dw/boot.lab.bin. B full readback matched, A ready 411 s, one F44 record."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_memory_window.py PMSG --window-mib 7744", revision = "fc24a5ee13fe7b7424f74fc69bfb38ca2c775df3", result = "K70U-F46bx/boot.lab.bin. 23052cf FD. 64 MiB DRAMC exclusion, XNU max_bytes=8053063680 and available_pages=1886687. No full-pressure test."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_memory_window.py PMSG --window-mib 6208", revision = "10f1e41de62337e82c80159b74783f02876d86e1", result = "K70U-F46bw/boot.lab.bin. Clean aa80428 FD. Single 64 MiB DRAMC hole. XNU max_bytes=6442450944 and available_pages=1498522 at call 1."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_memory_window.py PMSG --window-mib 4160", revision = "4a79dce88bd18a2151db0cab050edcbe6e25dc0c", result = "K70U-F46bu/boot.lab.bin. Clean 13bc5be FD. Single 64 MiB DRAMC exclusion. XNU max_bytes=4294967296, available_pages=982916, eight CPUs and Data reopen passed."},
@@ -843,6 +845,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Read validated checkpoint space manager with --space. F46dw has only 583.92 MiB free for 1185.85 MiB staged apps. 13 host checks passed. Test a larger Data before any further LS experiments.",
   "Restored the F46dt CPU display and panel test sources after the F46du ABBA test won only 6 of 11 groups with 22 us between medians. Historical F46du sources are at 6efb8a5 and its decoder remains available. Current phone boot_b still holds F46du.",
   "RothkoPanel fast comparison checks all 64 bytes before the differential copy on normal mappings. MDIRTY and MDCOMP cover four warm-up frames and 11 ABBA groups. Zig 0.14.1 C++17 UBSan panel replay passed all 4096 bit/offset cases, dual layers, 16-byte tail and rollback. Arm64 scalar -Os assembly used paired loads. F46du original/quick medians 18370.5 and 18348.5 us.",
   "0064 keeps six IOKit result sites for the named Mali probe in the 24B156 DEVELOPMENT boot trace plus USB owner low-log profile. The live Mali build and graphics window gate MSURFIO. F46ds was built without this patch and --lab-low-log suppresses the earlier hooks. Host replay passed. Applied IOUserClient.cpp on the pinned XNU base and checked cache, low, release, no SSH and no trace preprocessor branches. F46dt captured a successful Mali open followed by a denied IOSurfaceRoot open.",
@@ -1077,6 +1080,7 @@ next_action = [
   "Characterize LBA 1 error 0x60102. Verify 4096-byte logical sectors and tail data preservation in an offline scratch environment, then encrypted recovery and rollback before changing the dual-boot layout.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --space --diting DITING --preferences-pmsg PMSG", revision = "41a0beb751427be286e3715c05bf422872f35736", result = "K70U-F46dw/boot.lab.bin. Xid 21491, 149483 of 524288 blocks free. Preferences traps matched 16/16 twice."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "080d30f51b57e9220d2070a58bd64ffd29ef069a", result = "K70U-F46dv/boot.lab.bin. Boot B readback matched. ADB returned at 399 s, Android A ready at 411 s. Enforcing. UFSERR remains."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap --require-io", revision = "6efb8a5de0b4d697fb9b357237689d481120f449", result = "K70U-F46du/boot.lab.bin. ADB at 399 s and Android A ready at 412 s. Enforcing, boot_b full readback matched. LBA 1 UFSERR 0x60102 remains."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap --require-io", revision = "7488a2f08690d60a4c512034c2af332f3340c6b4", result = "K70U-F46dt/boot.lab.bin. Android A ADB returned after 396 s, ready after 412 s, Enforcing. boot_b full 64 MiB readback matched."},
@@ -1514,6 +1518,7 @@ next_action = [
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "41a0beb751427be286e3715c05bf422872f35736", result = "K70U-F46dw/boot.lab.bin. CPU copy 19.300 ms median, slowest sampled input to commit 621.085 ms."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "080d30f51b57e9220d2070a58bd64ffd29ef069a", result = "K70U-F46dv/boot.lab.bin. 48 nonblack commits with complete pulses, CPU copy median 19.133 ms. No GPU desktop handoff."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_scanout_copy.py PMSG", revision = "6efb8a5de0b4d697fb9b357237689d481120f449", result = "K70U-F46du/boot.lab.bin. 48 complete pulses. 11 ABBA blocks. Original vs quick median copy 18370.5 vs 18348.5 us. Quick won 6/11 blocks. CPU scanout copies only."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap --require-io", revision = "7488a2f08690d60a4c512034c2af332f3340c6b4", result = "K70U-F46dt/boot.lab.bin. 1220x2712 mmap matched 3308640 pixels and 130176 padding bytes. Both IOSurfaceCreate calls returned null. Mali IOOPEN succeeded. IOSurfaceRoot type 0 returned kIOReturnNotPermitted (0xe00002e2) in the mobile SSH diagnostic. No IOSurface method was recorded."},
@@ -1863,6 +1868,7 @@ next_action = [
   "Package and test the standalone C++ marker with normal lab signing, compile and link NativeMaliMetalV2.bundle for Valhall v12 against RothkoMaliCsfTransport.hpp, and verify live MTLDevice compute/render before wiring IOSurface and IOAcceleratorES.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_regions.py PMSG CLIENT_LOG --backing mmap", revision = "41a0beb751427be286e3715c05bf422872f35736", result = "K70U-F46dw/boot.lab.bin. Eight completions including four fullscreen and two subrectangles. All pixels and padding matched."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap --require-io", revision = "080d30f51b57e9220d2070a58bd64ffd29ef069a", result = "K70U-F46dv/boot.lab.bin. Owned backend with imported page alias readback. All three completions [843, 529, 34864] us. Full mmap blend wait 35740 us. No pixel or padding errors."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap --require-io", revision = "6efb8a5de0b4d697fb9b357237689d481120f449", result = "K70U-F46du/boot.lab.bin. 3/3 completions in one power cycle. Execution [802, 404, 34893] us. Standalone mmap user wait 35676 us."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap --require-io", revision = "7488a2f08690d60a4c512034c2af332f3340c6b4", result = "K70U-F46dt/boot.lab.bin. 3/3 completions, 1 GPUEB cycle. Execute intervals [763, 475, 22620] us, full-screen client wait 33527 us."},
@@ -1982,6 +1988,7 @@ findings = [
   "WinUSB ipcheck sends ARP and ICMP with 32, 900 and 1472 byte payloads to kue0. Console is a local diagnostic client.",
   "Use the BSD kpi_interface compile record for the new kue0 XNU Ethernet path. It multiplexes ARP and IPv4 alongside the private screenshot and status frames.","No radio service selected.", "F46al enables XNU IPv4 separately from private Ethernet diagnostics. F46al had no shell."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_regions.py PMSG CLIENT_LOG --backing mmap", revision = "41a0beb751427be286e3715c05bf422872f35736", result = "K70U-F46dw/boot.lab.bin. Mobile SSH delivered complete region and icon reports."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap --require-io", revision = "080d30f51b57e9220d2070a58bd64ffd29ef069a", result = "K70U-F46dv/boot.lab.bin. One mobile SSH session, compute exit 0 and independent icon exit 4."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap --require-io", revision = "6efb8a5de0b4d697fb9b357237689d481120f449", result = "K70U-F46du/boot.lab.bin. USB SSH mobile client exited 0."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap --require-io", revision = "7488a2f08690d60a4c512034c2af332f3340c6b4", result = "K70U-F46dt/boot.lab.bin. USB mobile SSH connected on attempt 14. Signed probe exited 0."},
@@ -2083,6 +2090,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Read validated checkpoint space manager with --space. F46dw has only 583.92 MiB free for 1185.85 MiB staged apps. 13 host checks passed. Test a larger Data before any further LS experiments.",
   "The F46dw synthetic DeviceGray control distinguishes a monochrome source from an alpha mask and requires an 89x89 converted result. Independent exit 4 remains a failure in normal verification. 75 entry tests passed.",
   "NativeMaliMetal scoped import sync defaults on. Accept 0x400 as a runtime flag without passing it to KMD. Patch 0005 checks arena clean and scoped BO upload/readback. Five patches applied to 7445c697, both affected TUs compiled for arm64 iOS and x86_64 Linux. Host loopback rejected chains and blocked work on sync failure. Full runtime device validation pending.",
   "check_compute_regions.py requires two marker checks and six full-plane validations, eight ordered fences, exact rectangles, alias mappings 2/9/2 and completed power teardown. 74 entry tests passed.",
@@ -2320,6 +2328,7 @@ next_action = [
   "Require the same strict prelink and image checks on any future kernel build.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "41a0beb751427be286e3715c05bf422872f35736", result = "K70U-F46dw/boot.lab.bin. Signed B image booted, returned to enforcing Android A."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "546f4e602f68042563594bf09748f262739ac106", result = "K70U-F46bm/boot.lab.bin. All 12 spawns passed image activation. Pre-signature MAC error was zero. Launch constraint violation during process_signature. No SSH session."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "fbbfaa2b7f8767e733f62ea70b5577accd45d276", result = "K70U-F46ab/boot.lab.bin. Verified decompressed 8-core arguments, 12 GiB DRAM description and matching first three firmware blocks."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/boot_trace.py PMSG", revision = "280d779b7531ecabf11ca07488757f4f7b2afeb4", result = "K70U-F46x/boot.lab.bin. All 264 strict branches. 18 matching IIG copies and 10 compiled per-core slot calculations. Payload cpus=8 verified."},
@@ -2487,6 +2496,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Read validated checkpoint space manager with --space. F46dw has only 583.92 MiB free for 1185.85 MiB staged apps. 13 host checks passed. Test a larger Data before any further LS experiments.",
   "The F46dw synthetic DeviceGray control distinguishes a monochrome source from an alpha mask and requires an 89x89 converted result. Independent exit 4 remains a failure in normal verification. 75 entry tests passed.",
   "check_compute_regions.py requires two marker checks and six full-plane validations, eight ordered fences, exact rectangles, alias mappings 2/9/2 and completed power teardown. 74 entry tests passed.",
   "F46dv synthetic gray8 yielded ten nil wrappers. Explicit reproduction requires exactly 60/70 and exit 4. Next source adds image descriptors and a separate DeviceGray to BGRA control. Both iOS arm64 C entry modes compiled with warnings as errors. 73 entry tests passed. Control pending device test.",
@@ -2742,6 +2752,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_icon_context.py CLIENT_LOG --gray-control", revision = "41a0beb751427be286e3715c05bf422872f35736", result = "K70U-F46dw/boot.lab.bin. DeviceGray 10/10 nil, BGRA control exact, 60/70. Preferences trapped twice."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_icon_context.py CLIENT_LOG --reproduce-gray8", revision = "080d30f51b57e9220d2070a58bd64ffd29ef069a", result = "K70U-F46dv/boot.lab.bin. 60/70. All ten synthetic DeviceGray wrappers nil despite direct bitmap success. Independent icon process exit 4. Preferences input unknown."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap --require-io", revision = "6efb8a5de0b4d697fb9b357237689d481120f449", result = "K70U-F46du/boot.lab.bin. One F44, 112038 bytes. All MDIRTY, MDCOMP, MCOMMIT triplets present. Clean GPU teardown. Separate mobile IOSurfaceRoot open still returned 0xe00002e2."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_varstore.py --diting ../UniXNU-diting --preferences-pmsg PMSG", revision = "6efb8a5de0b4d697fb9b357237689d481120f449", result = "F46du Data xid 21115. Both Preferences SIGTRAP reports matched 16/16 frames and _IconServices_SwiftUI+0x5eec. Same first location as F46cq."},
