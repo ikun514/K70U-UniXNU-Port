@@ -1,0 +1,43 @@
+diff --git a/objc/NativeMaliMetalV2/NMMDeviceQueue.mm b/objc/NativeMaliMetalV2/NMMDeviceQueue.mm
+--- a/objc/NativeMaliMetalV2/NMMDeviceQueue.mm
++++ b/objc/NativeMaliMetalV2/NMMDeviceQueue.mm
+@@ -263,3 +263,7 @@
+         [_presentDrawables removeAllObjects];
+-        _impl->add_completed_handler([drawables](NmMaliCommandBuffer &) {
++        _impl->add_completed_handler([drawables]([[maybe_unused]] NmMaliCommandBuffer &cb) {
++#if defined(NM_TARGET_IOS_24B156) && PAN_ARCH == 12
++            // Completion handlers also run on submission and readback errors.
++            if (cb.status() != NmCommandBufferStatus::Completed) return;
++#endif
+             for (id<MTLDrawable> d in drawables) [d present];
+@@ -1741,3 +1745,8 @@
+
++#if defined(NM_TARGET_IOS_24B156) && PAN_ARCH == 12
++    // Do not inspect or import an unlocked mapping after a failed lock.
++    if (IOSurfaceLock(iosurface, kIOSurfaceLockReadOnly, nullptr) != KERN_SUCCESS) return nil;
++#else
+     (void)IOSurfaceLock(iosurface, kIOSurfaceLockReadOnly, nullptr);
++#endif
+     void *root_base = IOSurfaceGetBaseAddress(iosurface);
+@@ -1752,3 +1761,7 @@
+     uint32_t sid = IOSurfaceGetID(iosurface);
++#if defined(NM_TARGET_IOS_24B156) && PAN_ARCH == 12
++    if (IOSurfaceUnlock(iosurface, kIOSurfaceLockReadOnly, nullptr) != KERN_SUCCESS) return nil;
++#else
+     (void)IOSurfaceUnlock(iosurface, kIOSurfaceLockReadOnly, nullptr);
++#endif
+
+@@ -1756,2 +1769,5 @@
+     if (!bpr && plane < 2u && root_base && b3a8PlanesFallback(iosurface, alloc_sz, b3a8)) {
++#if defined(NM_TARGET_IOS_24B156) && PAN_ARCH == 12
++        if (b3a8[plane * 2u] >= alloc_sz) return nil;
++#endif
+         plane_addr = static_cast<uint8_t *>(root_base) + b3a8[plane * 2u];
+@@ -1759,2 +1775,7 @@
+     }
++#if defined(NM_TARGET_IOS_24B156) && PAN_ARCH == 12
++    // The planar import ABI uses 32-bit row strides and dimensions.
++    if (bpr > UINT32_MAX || plane_w > UINT32_MAX || plane_h > UINT32_MAX ||
++        descriptor.width > UINT32_MAX || descriptor.height > UINT32_MAX) return nil;
++#endif
+     if (!root_base || !plane_addr || bpr == 0u || alloc_sz == 0u) {

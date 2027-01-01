@@ -644,7 +644,7 @@ a composed frame can establish system acceleration.
 ### NativeMaliMetalV2 for 24B156
 
 Use build_metal_bundle.py with an existing NativeMaliMetal Git repository.
-It reads 7445c697 into a temporary tree and applies patches 0001 through 0007
+It reads 7445c697 into a temporary tree and applies patches 0001 through 0008
 without changing the source checkout. The upstream build_bundle_ios27.py in
 that revision expects old monolithic source files and v13 libraries.
 

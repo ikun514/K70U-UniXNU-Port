@@ -112,3 +112,24 @@ second define publishes both discovery keys before registerService. A missing
 render endpoint fails initialization. CPU scanout remains the display path.
 Patch replay and the C++ transport tests do not establish that the Objective-C++
 bundle links, loads or renders in backboardd.
+
+## 0008 • IOSurface access and presentation failures
+
+The 24B156 v12 linear import path now rejects failed read locks and unlocks.
+It checks the fallback plane offset before forming a pointer and verifies that
+the stride and dimensions fit the 32-bit planar API. The runtime still checks
+the complete span and format. This change does not cover the separate YCbCr
+conversion callbacks.
+
+The runtime calls completion handlers for error states as well. Only a
+completed command buffer may present its queued drawables on this target.
+Application completion handlers still receive errors. The runtime retains
+its surface-use cleanup on both outcomes.
+
+Run `python3 -B kits/rothko/metal/test_surface_failures.py "$NM" clang++`
+from the device repository. The test extracts the two patched branches,
+substitutes a counter for the Objective-C loop and runs mocked surface
+calls. It also runs two controls without the target flag combination.
+The controls model isolated branches, not supported plugin builds.
+This test cannot measure framework behavior, ownership of real surfaces
+or CoreAnimation presentation.
