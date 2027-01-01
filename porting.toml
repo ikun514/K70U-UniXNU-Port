@@ -224,6 +224,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "check_mali_resident.py --entry validates all eight MENTRY/MPOST/MRUN/MRETURN sequences and reports duration differences against client CLOCK_MONOTONIC waits. Four replay tests passed including missing, duplicated and nonmonotonic entry records. Existing F46dp --reuse replay passed.",
   "MENTRY records submit entry and post-lock times for the first eight fences. The F44 test_trace.py normal and low-log fixtures exhausted generic and resident event quotas while retaining all eight submit timelines and four pairs of close counters (346183 and 45008 bytes). No changes to the firmware or owner payload.",
   "Post-F46dp MPOST, MRUN and MRETURN trace the first eight resident submissions from publication to first matching successful wait. --latency checks fence order, monotonic clock and agreement with MLIVE execution. Synthetic traces passed, F46dp correctly lacks this timeline. Pending device.",
   "check_mali_resident.py validates a single CRC-sealed boot, eight ordered fences on alternating logical subqueues, a single GPUEB cycle and both mmap passes from the smoke log. F46do replay passed. --reuse requires 2 retained mappings, 3 hits and 2 releases. Synthetic missing, damaged, repeated and stale records failed.",
@@ -2006,6 +2007,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "check_mali_resident.py --entry validates all eight MENTRY/MPOST/MRUN/MRETURN sequences and reports duration differences against client CLOCK_MONOTONIC waits. Four replay tests passed including missing, duplicated and nonmonotonic entry records. Existing F46dp --reuse replay passed.",
   "MENTRY records submit entry and post-lock times for the first eight fences. The F44 test_trace.py normal and low-log fixtures exhausted generic and resident event quotas while retaining all eight submit timelines and four pairs of close counters (346183 and 45008 bytes). No changes to the firmware or owner payload.",
   "Resident CSF close now waits for worker acknowledgement or final drain, pins the IOUserClient independently of pending jobs and blocks IDLE after an unacknowledged L2 reset. test_live_slot.cpp passed 256 publish/drain races plus cancellation, close ownership and quarantine checks on host. Device shutdown remains to be checked.",
   "Post-F46dp MPOST, MRUN and MRETURN trace the first eight resident submissions from publication to first matching successful wait. --latency checks fence order, monotonic clock and agreement with MLIVE execution. Synthetic traces passed, F46dp correctly lacks this timeline. Pending device.",
@@ -2396,6 +2398,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "check_mali_resident.py --entry validates all eight MENTRY/MPOST/MRUN/MRETURN sequences and reports duration differences against client CLOCK_MONOTONIC waits. Four replay tests passed including missing, duplicated and nonmonotonic entry records. Existing F46dp --reuse replay passed.",
   "MENTRY records submit entry and post-lock times for the first eight fences. The F44 test_trace.py normal and low-log fixtures exhausted generic and resident event quotas while retaining all eight submit timelines and four pairs of close counters (346183 and 45008 bytes). No changes to the firmware or owner payload.",
   "F46dq exhausted the generic trace budget during the seventh fence. BootTrace now budgets resident events (80) and client shutdown (8) separately from generic events (64) and GPUEB teardown (16). Retest all eight timing triples and 2/3/2 map counts.",
   "Resident CSF close now waits for worker acknowledgement or final drain, pins the IOUserClient independently of pending jobs and blocks IDLE after an unacknowledged L2 reset. test_live_slot.cpp passed 256 publish/drain races plus cancellation, close ownership and quarantine checks on host. Device shutdown remains to be checked.",

@@ -58,26 +58,29 @@ def session(raw, reuse=False):
     return times
 
 
-def latency(raw, hardware):
+def latency(raw, hardware, entry=False):
     """Correlate worker and completion times only after session validation."""
     stamps = []
+    tags = (b"MPOST",b"MRUN",b"MRETURN")
+    if entry:
+        tags = (b"MENTRY",) + tags
     for tag, fields in EVENT.findall(raw):
-        if tag in (b"MPOST",b"MRUN",b"MRETURN"):
+        if tag in tags:
             stamps.append((tag, *(int(x,16) for x in fields.split()[1:])))
-    require(len(stamps)==24 and len(hardware)==8, "incomplete timing trace")
+    require(len(stamps)==8*len(tags) and len(hardware)==8, "incomplete timing trace")
     last = 0
     for i,hw in enumerate(hardware):
-        group = stamps[3*i:3*i+3]
-        require([r[:2] for r in group]==[(t,i+1) for t in (b"MPOST",b"MRUN",b"MRETURN")],
+        group = stamps[len(tags)*i:len(tags)*(i+1)]
+        require([r[:2] for r in group]==[(t,i+1) for t in tags],
                 "incorrect fence timing order")
         ts = [v for row in group for v in row[2:]]
-        require(ts[0]>0 and ts[0]>=last and ts==sorted(ts) and ts[3]-ts[2]==hw,
+        require(ts[0]>0 and ts[0]>=last and ts==sorted(ts) and ts[-3]-ts[-4]==hw,
                 "inconsistent worker clock or hardware time")
         last = ts[-1]
         yield tuple(b-a for a,b in zip(ts,ts[1:]))
 
 
-def smoke(text):
+def smoke(text, *, with_waits=False):
     lines = text.splitlines()
     require(not any(s.startswith(("FAIL","MISS","HMISS")) for s in lines),
             "client reported a failure")
@@ -108,6 +111,12 @@ def smoke(text):
         m = re.fullmatch(re.escape(prefix)+rf"sync_to_us=(\d+) {wait}_us=(\d+) sync_from_us=(\d+)",rows[8+i])
         require(m and all(int(n)>0 for n in m.groups()), "incomplete full-screen mmap pass")
         passes.append(tuple(map(int,m.groups())))
+    if with_waits:
+        waits = [int(r.rsplit("=",1)[1]) for r in rows[3:7]]
+        waits.extend(map(int,rows[7].rsplit("(",1)[1][:-1].split(",")))
+        waits.extend(p[1] for p in passes)
+        require(len(waits)==8 and min(waits)>0, "invalid client wait")
+        return passes, waits
     return passes
 
 
@@ -117,19 +126,28 @@ if __name__=="__main__":
     parser.add_argument("client", type=Path)
     parser.add_argument("--reuse", action="store_true", help="require retained mapping counts 2/3/2")
     parser.add_argument("--latency", action="store_true", help="require eight worker timelines")
+    parser.add_argument("--entry", action="store_true",
+                        help="require eight MENTRY records as well as the worker timelines")
     args = parser.parse_args()
     try:
         raw = args.pmsg.read_bytes()
         hw = session(raw, args.reuse)
-        intervals = list(latency(raw,hw)) if args.latency else []
+        intervals = list(latency(raw,hw,args.entry)) if args.latency or args.entry else []
         data = args.client.read_bytes()
-        phases = smoke(data.decode("utf-16" if data.startswith(b"\xff\xfe") else "utf-8-sig"))
+        text = data.decode("utf-16" if data.startswith(b"\xff\xfe") else "utf-8-sig")
+        phases, waits = smoke(text, with_waits=True)
     except (ValueError, OSError) as error:
         parser.error(str(error))
     print("8 completions, one power cycle, close clean", "maps 2/3/2" if args.reuse else "")
-    for i,(queue,setup,run,finish,observe) in enumerate(intervals,1):
-        print(f"fence={i} queue_us={queue} setup_us={setup} run_us={run} "
-              f"finish_us={finish} observe_us={observe}")
+    for i,spans in enumerate(intervals,1):
+        queue,setup,run,finish,observe = spans[-5:]
+        extra = f"entry_to_lock_us={spans[0]} dispatch_us={spans[1]} " if args.entry else ""
+        # Compare durations only. CLOCK_MONOTONIC and the kernel clock can
+        # round differently. This residual is not a direct syscall measurement.
+        wait = waits[i-1]
+        print(f"fence={i} {extra}queue_us={queue} setup_us={setup} run_us={run} "
+              f"finish_us={finish} observe_us={observe} client_us={wait} "
+              f"residual_us={wait-sum(spans)}")
     for i,(to, wait, back) in enumerate(phases):
         print(f"fence={7+i} sync_to_us={to} wait_us={wait} hw_us={hw[6+i]} "
               f"sync_from_us={back} three_phases_us={to+wait+back}")

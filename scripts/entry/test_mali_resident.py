@@ -60,6 +60,21 @@ class ResidentTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 times(bad)
 
+    def test_entry_timing(self):
+        rows = []
+        for i in range(8):
+            t = 100 + i*2000
+            rows.extend([("MENTRY",i+1,t-40,t-15), ("MPOST",i+1,t,t+100),
+                         ("MRUN",i+1,t+120,t+920+i), ("MRETURN",i+1,t+950,t+1000)])
+        def spans(items):
+            return list(latency(sealed(items),range(800,808),True))
+        self.assertEqual(spans(rows)[7],(25,15,100,20,807,23,50))
+        for mutation in [rows[1:], rows+rows[:1], [("MENTRY",2,60,85)]+rows[1:],
+                         [("MENTRY",1,60,101)]+rows[1:],
+                         rows[:4]+[("MENTRY",2,1050,2085)]+rows[5:]]:
+            with self.assertRaises(ValueError):
+                spans(mutation)
+
     def test_loss_and_corruption(self):
         rows = list(events())
         for i in range(len(rows)):
