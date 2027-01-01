@@ -170,7 +170,7 @@ struct Ecm {
 #if defined(ROTHKO_LAB_CSF)
         if (op == 46) return true;
 #if defined(ROTHKO_LAB_MALI_LIVE)
-        if (op >= 153 && op <= 155) return true;
+        if (op >= 153 && op <= 157) return true;
 #endif
 #if defined(ROTHKO_LAB_AS0)
         if (op == 47) return true;

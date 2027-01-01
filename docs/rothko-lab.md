@@ -4060,3 +4060,29 @@ F46ew 手动进硬件 fastboot 后经校验切回 A，桌面、主备 GPT 及原
 摘要通过。检查点 8997 用户库 11489280、系统库 11461864 字节，
 各有 52 个目标路径，布局和 Setup 项保留。未找到 pmsg，无法据此
 回推硬件执行失败的内部阶段。
+
+### F46ex 捕获 CS_FATAL，F46ey 验证环尾余量
+
+构建源码 c3ef618，F46ex.offline.bin 50819072 字节，
+SHA-256 `5eddfab2c44cf1ae769f74b4ab0fe37455d181e152fded5e3c296d149b13d0d5`。
+K70U-F46ex/boot.lab.bin 67108864 字节，
+SHA-256 `1c809774f9555f0f11007a86c5865916d8707781b6bbe7c443d301d428db76e1`。
+B 回读通过，tries=5 ring=0 armed=5，独立 Data 挂载 197 目录。
+初段采集在 173.8 秒中断，重新接入时已经失败，不能据此定位失败时刻。
+约 240 秒读到 146 个任务、145 成功、1 失败、59 个大流，最大 32096 字节。
+最后 8168 字节的命令流返回 3，phase=6，extract=0，
+group_ack=0x20000001，stream_ack=0x40000001，MMU IRQ=0。
+耗时 250 微秒，最长 19552 微秒，extended=recovered=0。
+按 [Linux Panthor CSF 接口](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/panthor/panthor_fw.h)
+位 30 为 CS_FATAL。这次无需等到旧轮询上限就已失败。extract 是上次轮询值，
+不能据此断言首条指令失败。帧号仍增至 841，手机现场确认卡死。
+硬件 fastboot 回到 A，启动器和 GPT 正常。检查点 9267 两库各有 52 个
+目标路径，Setup 位、41+2 布局和两级轮换保留。未取到本轮在线 LS 或 pmsg。
+TUR 仍为一次 29/02 后就绪，四项存储错误均为 0。
+
+F46ew 和 F46ex 的失败流距离各自环尾 56 和 24 字节。F46ey 试验在
+8、16、32 KiB 环只剩不足 64 字节时扩大一档，插入位置和指令不变。
+完整新跨度仍须在同一可读 VMA 内且逐页翻译通过。保留单页客户端和
+64 KiB 上限。csfedge 分开计数试验命中与成功。csfexcept 仅取首个
+执行失败的异常字、流长及环大小，不输出命令、指针或异常地址。
+此处是待验证的边界假设，50,000 轮仍作为耗时对照。

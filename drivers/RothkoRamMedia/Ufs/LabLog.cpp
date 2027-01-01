@@ -124,6 +124,7 @@ unsigned csfResult[4]{};
 #if defined(ROTHKO_LAB_MALI_LIVE)
 RothkoMaliXnu::LiveStats liveStats{};
 RothkoMaliXnu::StreamTiming liveTiming{};
+RothkoMaliXnu::StreamBoundary liveBoundary{};
 #endif
 #if defined(ROTHKO_LAB_COMPUTE)
 #if !defined(ROTHKO_LAB_GPU_CLIENT)
@@ -1210,6 +1211,16 @@ static void answer(Ecm &e, uint8_t *image)
             Ecm::store(e.reply+48, liveTiming.extended);
             Ecm::store(e.reply+52, liveTiming.recovered);
             Ecm::store(e.reply+56, liveTiming.failureUs);
+        } else if (e.command == 156) {
+            Ecm::store(e.reply+44, liveBoundary.tested);
+            Ecm::store(e.reply+48, liveBoundary.passed);
+            Ecm::store(e.reply+52, liveBoundary.lastBytes);
+            Ecm::store(e.reply+56, liveBoundary.lastSpan);
+        } else if (e.command == 157) {
+            Ecm::store(e.reply+44, liveBoundary.fatal);
+            Ecm::store(e.reply+48, liveBoundary.fault);
+            Ecm::store(e.reply+52, liveBoundary.failureBytes);
+            Ecm::store(e.reply+56, liveBoundary.failureSpan);
 #else
             __builtin_memcpy(e.reply+44, csfResult, 16);
 #endif
@@ -1332,6 +1343,7 @@ struct LiveMcuBus {
     uint32_t lastSo = 0;
     uint32_t lastGo = 0;
     unsigned phase = 1;
+    unsigned fatalWord = 0, faultWord = 0;
     bool extended = false;
     bool streamOk = false;
     bool terminated = false;
@@ -1569,7 +1581,15 @@ struct LiveMcuBus {
                 if (i == 50000u) extended = true;
                 lastSo = load(so);
                 lastGo = load(go);
-                if (status() != 1 || fault() || (lastSo >> 30)) { phase = 6; break; }
+                if (status() != 1 || fault() || (lastSo >> 30)) {
+                    // CSF 3.6 CS output, see panthor_fw_cs_output_iface.
+                    // Only the exception words are needed. Never export
+                    // pointers, *_INFO words, or command-buffer contents.
+                    if (lastSo & (1u << 30)) fatalWord = load(so + 0x84);
+                    if (lastSo & (1u << 31)) faultWord = load(so + 0x80);
+                    phase = 6;
+                    break;
+                }
                 const unsigned rdy = reg(0x140) & present;
                 if (rdy != peakCores && __builtin_popcount(rdy) > __builtin_popcount(peakCores)) {
                     peakCores = rdy;
@@ -1992,6 +2012,7 @@ static uint32_t runMaliLiveJob(const MaliLiveWork &work) {
     const bool ok = mcu.executeStream(work.core_mask, work.render);
     const uint64_t hwEnd = rothkoTraceUsec();
     const uint64_t hwExecUs = hwEnd - tHw0;
+    liveBoundary.record(work.stream_size, ringSize, ok, mcu.fatalWord, mcu.faultWord);
     liveTiming.record(ok, mcu.extended, hwExecUs > 0xffffffffULL ? 0xffffffffU : unsigned(hwExecUs),
                       mcu.phase, mcu.extract, mcu.lastGo, mcu.lastSo);
     // Log after execution so diagnostic writes do not inflate dispatch time.

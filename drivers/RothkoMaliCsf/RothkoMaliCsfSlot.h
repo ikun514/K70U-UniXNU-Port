@@ -21,6 +21,25 @@ struct LiveStats {
 };
 
 // Worker-only first-failure snapshot. Captured before reset and teardown.
+struct StreamBoundary {
+    unsigned tested = 0, passed = 0, lastBytes = 0, lastSpan = 0;
+    unsigned fatal = 0, fault = 0, failureBytes = 0, failureSpan = 0;
+    void record(unsigned bytes, unsigned span, bool ok, unsigned fatalWord, unsigned faultWord) {
+        if (span > 4096 && bytes <= span / 2 && tested != ~0u) {
+            ++tested;
+            if (ok) ++passed;
+            lastBytes = bytes;
+            lastSpan = span;
+        }
+        if (!ok && !failureBytes) {
+            failureBytes = bytes;
+            failureSpan = span;
+            fatal = fatalWord;
+            fault = faultWord;
+        }
+    }
+};
+
 struct StreamTiming {
     unsigned phase = 0, extract = 0, groupAck = 0, streamAck = 0;
     unsigned slowest = 0, extended = 0, recovered = 0, failureUs = 0;

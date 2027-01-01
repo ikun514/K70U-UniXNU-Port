@@ -45,7 +45,7 @@ int main() {
     if (e.command == 2) Ecm::store(e.reply + 44, 123);
     if (e.command >= 146 && e.command <= 149) {
         Ecm::store(e.reply + 44, e.command);
-    } else if (e.command == 154 || e.command == 155) {
+    } else if (e.command >= 154 && e.command <= 157) {
         Ecm::store(e.reply + 44, e.command);
     } else if (e.command == 153) {
         const unsigned values[4] = {70001, 70000, 1, 65538};
@@ -205,7 +205,7 @@ def main():
         subprocess.run([*compiler, "-std=c++17", "-I", ROOT / "drivers/RothkoRamMedia/Ufs",
                         src, "-o", exe], check=True)
         link = Loopback(exe)
-        for name, op in (("csffail", 154), ("csftime", 155)):
+        for name, op in (("csffail", 154), ("csftime", 155), ("csfedge", 156), ("csfexcept", 157)):
             assert debug.command(link, debug.OPS[name]) == (56, 1234, (op, 0, 0, 0))
         assert debug.command(link, debug.OPS["csflive"]) == (56, 1234, (70001, 70000, 1, 65538))
         assert debug.command(link, debug.OPS["iconsize"]) == (56, 1234, (1, 7552, 7680, 0))

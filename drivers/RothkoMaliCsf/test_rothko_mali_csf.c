@@ -287,6 +287,12 @@ static void test_stream_bounds_and_deferred_retire(void) {
     assert(!rothko_mali_stream_span(0U) && !rothko_mali_stream_span(7U));
     assert(rothko_mali_stream_span(4096U) == 4096U);
     assert(rothko_mali_stream_span(4104U) == 8192U);
+    assert(rothko_mali_stream_span(8128U) == 8192U);
+    assert(rothko_mali_stream_span(8136U) == 16384U);
+    assert(rothko_mali_stream_span(8168U) == 16384U);
+    assert(rothko_mali_stream_span(8192U) == 16384U);
+    assert(rothko_mali_stream_span(16328U) == 32768U);
+    assert(rothko_mali_stream_span(32752U) == 65536U);
     assert(rothko_mali_stream_span(43808U) == 65536U);
     assert(rothko_mali_stream_span(65536U) == 65536U);
     assert(!rothko_mali_stream_span(65544U));

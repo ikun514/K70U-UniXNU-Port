@@ -28,6 +28,15 @@ int main() {
     assert(timing.phase == 5 && timing.extract == 2048 && timing.groupAck == 17 && timing.streamAck == 1);
     assert(timing.slowest == 560000 && timing.failureUs == 560000);
     assert(timing.extended == 2 && timing.recovered == 1);
+    RothkoMaliXnu::StreamBoundary edge{};
+    edge.record(8128, 8192, true, 0, 0);
+    assert(!edge.tested);
+    edge.record(8168, 16384, true, 0, 0);
+    edge.record(16328, 32768, false, 0x42, 0);
+    edge.record(6784, 8192, false, 0, 1);
+    assert(edge.tested == 2 && edge.passed == 1);
+    assert(edge.lastBytes == 16328 && edge.lastSpan == 32768);
+    assert(edge.failureBytes == 16328 && edge.failureSpan == 32768 && edge.fatal == 0x42 && !edge.fault);
     using Ep = RothkoMaliXnu::Endpoints;
     constexpr auto compute = Ep::select(0x7700bb, false);
     static_assert(compute.request == 12 && !compute.fragment && !compute.other);
