@@ -168,7 +168,9 @@ COMPUTE_SHA256 = "0db3330125fc4f8489d26495e23b0d145c0d09b95390744bbe5a2975cbb175
 
 # Same signed owner probe with the explicit NC/WB data-plane comparison.
 COMPUTE_CACHE_SHA256 = "d404b1598acde215a57d339a110fad9d9d97ae73bdc5114dc353352887a1bb1b"
-COMPUTE_DIGESTS = (COMPUTE_SHA256, COMPUTE_CACHE_SHA256)
+# Independent foreground and scoped readback, same ad-hoc arm64e identity.
+COMPUTE_LAYER_SHA256 = "f0e1059353fdd429924dab73c01d40580a1185591d288638f76d6868cdadd042"
+COMPUTE_DIGESTS = (COMPUTE_SHA256, COMPUTE_CACHE_SHA256, COMPUTE_LAYER_SHA256)
 
 
 def verify_mali(binary):
