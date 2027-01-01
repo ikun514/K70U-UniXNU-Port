@@ -753,6 +753,12 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     }
 #endif
 #if defined(ROTHKO_FAST_RESET)
+#if defined(ROTHKO_DEDICATED_DATA) && defined(ROTHKO_RESIDENT) && defined(ROTHKO_LAB_ECM)
+    // A resident without a log cannot commit a reset trailer. On PID 1
+    // exit stop all reloads and let the original hardware timer expire.
+    if (residentActive() && same(kind, "CLEAN") && !b && c == 1 && firstWithoutLog())
+        __atomic_store_n(&sealed, 1u, __ATOMIC_RELEASE);
+#endif
     static bool timed;
     if (same(kind, "WINDOW") && !c && rothkoWindow()) timed = true;
     if ((same(kind, "CLEAN") && !b && c == 1) || (same(kind, "WINDOW") && c == 1) ||

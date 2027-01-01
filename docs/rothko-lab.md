@@ -3988,3 +3988,23 @@ ring=3、armed=0、timed=0、gear=1。设备时标 151.209 和 157.241 秒
 不能单独确定所有提交者身份，也没有记录 ring、armed 或 UI 采样时钟。
 不能仅凭日志结束时间区分常驻失败、硬件复位和 USB 断开。下一轮保持
 相同引导和插件，联合读取启动、显示服务、CSF、存储和异常计数。
+
+### F46ev 原镜像复测与独立 Data 常驻判定
+
+Android A 自动恢复桌面，GPT 主备和 B 摘要均通过。检查点 8489 回读
+v2 与上述 SHA-256 一致，两个备份分别为 10158080 和 11489280 字节。
+同一 B 镜像再次启动，tries=5 ring=2 armed=0 wdt_ready=1 timed=1，
+vst=2 stage=8 dirs=197。在线 LS 52/52、占位 0、挂载只读，
+IconState 两页 41 个目标加两个核心项，与 F46en 对照逐字节相同。
+DesiredIconState 有 43 个目标。无触控上报，只能确认第 6 帧锁屏。
+截至 266.293 秒共 7 次任务、6 次大流、最大 13464 字节，末次返回 1，
+MMU IRQ 及存储错误全零，TUR UA 29/02 一次后 ready。UI 采样 177 秒，
+此后 USB 断开。原 enterResident 要求 armedTries=5，这一轮不可能通过。
+窗口结束会停 USB，不能直接把断开时间当作硬件复位时间。
+
+仅在 dedicated Data、resident、ECM 同时启用时，允许经槽位校验的首次
+B 在没有 DBGC 或合法满环已回绕时使用原 UI 常驻判据。保持日志区禁写，
+不伪造 armed 及复位尾标，不续期重试槽。仍要求原看门狗参数、完整启动
+证据及近期 PID 1 事件。此模式下 PID 1 退出停止续期。主机 test_trace
+覆盖不可用日志、满环、损坏头、重试、启动错误和退出。check_resident.py
+新增显式 --dedicated-no-log，仍需连续 90 秒和两个 UI 采样时钟推进。

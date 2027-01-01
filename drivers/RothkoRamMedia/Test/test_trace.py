@@ -1242,6 +1242,82 @@ int main(int argc, char **) {
         subprocess.run([exe, "touch-failure"], check=True)
         subprocess.run([exe], check=True)
         print("Resident admission, fallback, 24h simulated event progress and PID 1 exit passed")
+        # Exercise inspection and slot decoding, not a fabricated armed count.
+        source.write_text("#define ROTHKO_FAST_RESET 1\n#define ROTHKO_RESIDENT 1\n"
+                          "#define ROTHKO_DEDICATED_DATA 1\n#define ROTHKO_MOBILE_DISPLAY 1\n"
+                          "#define ROTHKO_CPU_COMPOSITOR 1\n#define ROTHKO_GRAPHICS_SECONDS 180\n"
+                          + HOST + resident_log + RESET.split("int main()")[0] + r"""
+int main(int argc, char **argv) {
+    assert(argc == 2);
+    const char mode = argv[1][0];
+    page[0] = 0;
+    boot(4);
+    assert(!timedPilot() && !residentPilot());
+    page[0] = 0x43474244;
+    page[1] = 4; page[2] = 8;
+    boot(5);
+    assert(!residentPilot() && !timedPilot() && ringState == 3);
+    page[1] = page[2] = kPmsgCap + 1;
+    boot(5);
+    assert(!residentPilot() && ringState == 4);
+    page[0] = mode == '2' ? 0 : 0x43474244;
+    page[1] = 4; page[2] = kPmsgCap;
+    boot(5);
+    assert(!armedTries && !gHeader && timedPilot() && residentPilot());
+    const unsigned state = ringState;
+    const unsigned blocked[] = {1, 4, 5, 6};
+    for (unsigned other : blocked) {
+        ringState = other;
+        assert(!residentPilot());
+    }
+    ringState = state;
+    priorTries = 5;
+    assert(!residentPilot());
+    priorTries = 0;
+    regs[1] = 1;
+    assert(!residentPilot());
+    regs[1] = 51200;
+    finalHeader = now / 1000;
+    rothkoTrace35("RAMVAR", 8, 0, 197);
+    rothkoTrace35("WINDOW", 180, 4096, 0);
+    rothkoTrace35("FTHID", 4, 15, 0);
+    rothkoTrace35("MCOMMIT", 2, 100, 3);
+    for (unsigned i = 1; i <= 18; ++i) {
+        now += 10000000000ULL;
+        rothkoEventReturn(4096+i, 1);
+        assert(regs[2] == 0x1971);
+        regs[2] = 0;
+    }
+    rothkoTrace35("LIVE", (180 << 8) | 1, 30, 0);
+    assert(!enterResident());
+    rothkoTrace35("LIVE", (180 << 8) | 2, 65, 0);
+    now += 21000000000ULL;
+    assert(!enterResident());
+    now -= 21000000000ULL;
+    if (mode == 'E') rothkoTrace35("NOSPACE", 1, 0, 0);
+    rothkoTrace35("WINDOW", 180, 9000, 1);
+    assert(rothkoResidentPolling() == (mode != 'E'));
+    if (mode != 'E') {
+        now += 10000000000ULL;
+        rothkoEventProgress(8100, 1);
+        rothkoEventReturn(8100, 0);
+        assert(!regs[2]);
+        rothkoEventReturn(8101, 1);
+        assert(regs[2] == 0x1971);
+        regs[2] = 0;
+        rothkoTrace35("CLEAN", 0, 0, 1);
+        assert(!rothkoResidentPolling() && frozen());
+        now += 10000000000ULL;
+        rothkoEventReturn(8102, 1);
+    }
+    assert(!regs[2] && !requests && !armedTries && !gHeader);
+    assert(page[0] == (mode == '2' ? 0 : 0x43474244) && page[1] == 4 && page[2] == kPmsgCap);
+}
+""")
+        subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
+        for mode in ("2", "3", "E"):
+            subprocess.run([exe, mode], check=True)
+        print("Dedicated resident without writable pmsg, failure and PID 1 exit passed")
         for seconds in (55, 80, 110, 180, 210, 300, 301, 420):
             cpu = "#define ROTHKO_CPU_COMPOSITOR 1\n" if seconds >= 80 else ""
             if seconds == 180:

@@ -835,6 +835,9 @@ static unsigned priorTries, armedTries;
 // The diagnostic channel does not own the watchdog or the pmsg buffer.
 // It must be possible to report an unavailable ring without overwriting it.
 static unsigned observedTries, ringState;
+#if defined(ROTHKO_DEDICATED_DATA) && defined(ROTHKO_RESIDENT)
+static bool wrappedLog;
+#endif
 #endif
 static constexpr unsigned trailerBytes = 16;
 static const char digits[] = "0123456789abcdef";
@@ -873,6 +876,12 @@ static void inspectPrevious()
 #if defined(ROTHKO_LAB_ECM) || defined(ROTHKO_TEST_RESET)
     ringState = !gHeader ? 1 : gHeader[0] != 0x43474244U ? 2 :
         gHeader[1] != gHeader[2] ? 3 : gHeader[1] > kPmsgCap ? 4 : 0;
+#endif
+#if defined(ROTHKO_DEDICATED_DATA) && defined(ROTHKO_RESIDENT) && \
+    (defined(ROTHKO_LAB_ECM) || defined(ROTHKO_TEST_RESET))
+    // A full Android circular buffer can have start != size. Never append
+    // to it. Do not classify a torn or oversized header as a wrapped log.
+    wrappedLog = ringState == 3 && gHeader[1] < kPmsgCap && gHeader[2] == kPmsgCap;
 #endif
     if (!validLog()) { gHeader = nullptr; return; }
     const auto *words = gHeader + 3;
@@ -922,6 +931,17 @@ static void requestReset()
 #endif
 }
 
+#if defined(ROTHKO_LAB_ECM) || defined(ROTHKO_TEST_RESET)
+static bool firstWithoutLog()
+{
+    if (observedTries != 5 || gHeader || armedTries || priorTries) return false;
+#if defined(ROTHKO_DEDICATED_DATA) && defined(ROTHKO_RESIDENT)
+    if (ringState == 3 && wrappedLog) return true;
+#endif
+    return ringState == 2;
+}
+#endif
+
 extern "C" void rothkoObserveSlot(const uint8_t *ctl)
 {
     // CRC checked by the UFS caller. Require active, unconfirmed B and healthy A.
@@ -934,7 +954,7 @@ extern "C" void rothkoObserveSlot(const uint8_t *ctl)
     observedTries = tries;
     // A missing DBGC signature disables every retained-log write. Keep
     // the existing bounded pilot available on the first verified B boot.
-    if (tries == 5 && ringState == 2 && !cacheWdt)
+    if (firstWithoutLog() && !cacheWdt)
         cacheWdt = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x1c00b000, 0x100));
 #endif
     if (priorTries && tries < priorTries) {
@@ -965,8 +985,7 @@ static __attribute__((unused)) bool timedPilot()
 {
     if (frozen() || !resetReady()) return false;
 #if defined(ROTHKO_LAB_ECM) || defined(ROTHKO_TEST_RESET)
-    if (observedTries == 5 && ringState == 2 && !gHeader && !priorTries)
-        return true;
+    if (firstWithoutLog()) return true;
 #endif
     return armedTries == 5;
 }
@@ -2466,11 +2485,23 @@ static bool residentActive()
     return __atomic_load_n(&residentMode, __ATOMIC_ACQUIRE) != 0;
 }
 
+// The watchdog policy is independent of pmsg output only for the
+// explicitly selected dedicated-data ECM image. Never synthesize a trailer
+// or extend a subsequent bootloader retry.
+static bool residentPilot()
+{
+    if (observedTries != 5 || !timedPilot()) return false;
+#if defined(ROTHKO_DEDICATED_DATA) && (defined(ROTHKO_LAB_ECM) || defined(ROTHKO_TEST_RESET))
+    if (firstWithoutLog()) return true;
+#endif
+    return armedTries == 5;
+}
+
 static bool enterResident()
 {
     if (__atomic_exchange_n(&watchdogBusy, 1u, __ATOMIC_ACQUIRE)) return false;
     const uint64_t now = rothkoTraceUsec();
-    const bool ok = armedTries == 5 && observedTries == 5 && timedPilot() &&
+    const bool ok = residentPilot() &&
         __atomic_load_n(&residentEvidence, __ATOMIC_ACQUIRE) == readyMask &&
         lastLaunchdReload && now - lastLaunchdReload <= 20000000ULL;
     if (ok) __atomic_store_n(&residentMode, 1u, __ATOMIC_RELEASE);
@@ -2547,7 +2578,7 @@ static void rothkoEventProgress(unsigned call, unsigned sysRequests = 0)
     bool eligible = progress && now - finalHeader <= (cap * 10000000ULL + 15000000ULL) && reloads < cap;
 #if defined(ROTHKO_RESIDENT)
     const bool resident = residentActive();
-    if (resident) eligible = !sysRequests && call && armedTries == 5 && timedPilot();
+    if (resident) eligible = !sysRequests && call && residentPilot();
 #endif
     if (eligible && cacheWdt && finalHeader && now - (last ? last : finalHeader) >= 10000000) {
         const uint32_t mode = cacheWdt[0], length = cacheWdt[1];

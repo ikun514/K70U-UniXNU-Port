@@ -27,7 +27,7 @@ def scan_report(samples):
             f"zero_poll_intervals={stalled}, HID_reports={reports}, frame_delta={frames}")
 
 
-def check(lines):
+def check(lines, *, dedicated_no_log=False):
     required = {"boot", "data", "progress", "ioerrors", "spring", "backboard"}
     previous = start = identity = None
     cycles = elapsed = 0
@@ -49,9 +49,13 @@ def check(lines):
                 if min(phases) >= 180:
                     boot, data, progress, io = (row[n] for n in ("boot", "data", "progress", "ioerrors"))
                     pids = tuple(int(p["pid"]) for p in ui)
-                    current = (data["vst"], *pids)
-                    if (boot["tries"] != "5" or boot["armed"] != "5" or boot["wdt_ready"] != "1"
-                            or boot["ring"] != "0" or min(pids) < 2 or pids[0] == pids[1]
+                    current = (data["vst"], *pids, boot["ring"])
+                    valid_log = boot["armed"] == "5" and boot["ring"] == "0"
+                    if dedicated_no_log:
+                        valid_log = (data["vst"] == "2" and boot["armed"] == "0"
+                                     and boot["ring"] in {"2", "3"})
+                    if (boot["tries"] != "5" or not valid_log or boot["wdt_ready"] != "1"
+                            or min(pids) < 2 or pids[0] == pids[1]
                             or data["vst"] not in {"1", "2"} or data["stage"] != "8"
                             or data["error"] != "0" or data["dirs"] != "197"
                             or progress["timed"] != "1" or progress["mismatches"] != "0"
@@ -118,6 +122,8 @@ def check(lines):
     if advanced < 80:
         raise ValueError("need recurring SpringBoard and backboardd samples")
     summary = f"USB live {elapsed} ms, UI sampling advanced {advanced} s, {cycles} cycles, VST={identity[0]}"
+    if dedicated_no_log:
+        summary += f", no retained log (ring={identity[-1]})"
     if len(ui_signals) == cycles:
         (t0, f0), (t1, f1) = ui_signals[0], ui_signals[-1]
         summary += (f"\nUSB apptrap={t0}->{t1} appfault={f0}->{f1}"
@@ -132,11 +138,13 @@ if __name__ == "__main__":
     parser.add_argument("watch_log", type=Path)
     parser.add_argument("--cache-log", type=Path, help="separate post-window G720 --cache client output")
     parser.add_argument("--layer-log", type=Path, help="standalone --layer output including MALI_RC")
+    parser.add_argument("--dedicated-no-log", action="store_true",
+                        help="require dedicated Data and unavailable pmsg on a fresh B selection")
     args = parser.parse_args()
     try:
         raw = args.watch_log.read_bytes()
         encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
-        report = check(raw.decode(encoding).splitlines())
+        report = check(raw.decode(encoding).splitlines(), dedicated_no_log=args.dedicated_no_log)
         if args.cache_log:
             from check_compute_regions import verify_client
             from check_mali_resident import read_client_log

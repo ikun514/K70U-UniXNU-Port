@@ -2280,6 +2280,7 @@ inputs = ["Battery gauge, charger, thermal and CPU clocks"]
 configuration = ["Old fixed frequency requests are disabled."]
 procedure = ["Map power domains and sensor interfaces before enabling policy."]
 findings = [
+  "F46ev reselection had tries=5, ring=2, armed=0 and timed=1. The old resident gate necessarily rejects it. USB stops at the end of the sample window independently of hardware reset.",
   "The host can convert a measured MCU row using chip-specific Android coefficients. Invalid channels are reported separately.",
   "Optional --lab-meters reads fixed MT6989 SPM, CPU firmware and MCU LVTS offsets only for specific ECM requests. Host-checked register offsets.",
   "All 32 LVTS coefficients matched the Android driver. F46bn sampled 16 valid MCU channels at 32.539 to 38.961 C under XNU. No clock changes.",
@@ -2765,6 +2766,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Dedicated ECM resident pilot can run without writable pmsg on a verified first B selection only. Keep ring=2 or a verified wrapped full ring=3 unarmed, no trailer, original PID 1 and UI admission and fallback. Host test_trace and six test_resident tests passed.",
   "F46ev overloads CSF stage telemetry in the live Metal image. Interpret its values as job, maximum byte, packed failure and large job counts and packed last status. A separate boot and UI census is still required.",
   "The 0008 host replay covers failed surface import, failed drawable completion and two non-target controls. Keep separate from guest framework behavior.",
   "Cold F46em2 twice reported 52 LS placeholders, 0 installed at OS paths, while the layout still had 41 targets. APPLS and LSRENAME can now report via ACM on bounded boots.",
@@ -3052,6 +3054,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "F46ev boot.lab.bin reselect, ACM, ECM and read-only app-state", revision = "cfc2dc06f16fb2ae4b190bc45b828d0ec5da8eff", result = "52 confirmed and zero placeholders, 41 targets plus two core icons in saved layout. Ring 2 armed 0, UI 177 s at 266.293 s then USB disconnected. No input, lock frame 6 only."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "test_ufs_ready.py, test_trace.py and test_usb_debug.py with Zig C++", revision = "23019e969e1facecf7d5c3a1374e3252e5d384b8", result = "15 simulated UPIU paths including consecutive distinct UNIT ATTENTION pairs, legacy and new pmsg decode, boot sample retained into resident mode, ECM loopback and malformed tuples passed."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python -B drivers/RothkoRamMedia/Test/test_varstore.py and F46ej icon_layout replay", revision = "39f7e7d98d331b9e51f2e9d6e43980c923de9100", result = "19 tests passed. TVRemote explicitly ignored on both layouts, 43 actual and 45 desired entries including Preferences and Phone."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python drivers/RothkoRamMedia/Test/test_varstore.py", revision = "6a13996f61e45d9a1879fa76bae4dc773e629317", result = "18 tests passed, including Data v3 marker, 2 MiB reservation, last block, alternate table and stale sysfs checks."},

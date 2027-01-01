@@ -79,6 +79,22 @@ class Resident(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check([r.replace("apptrap=0", f"apptrap={value}") for r in rows])
 
+    def test_dedicated_without_log(self):
+        for ring in ("2", "3"):
+            rows = [r.replace("ring=0 armed=5", f"ring={ring} armed=0").replace("vst=1", "vst=2")
+                    for r in capture()]
+            self.assertIn("no retained log", check(rows, dedicated_no_log=True))
+            with self.assertRaises(ValueError):
+                check(rows)
+            for field, bad in [("vst=2", "vst=1"), ("tries=5", "tries=4"), ("armed=0", "armed=5"),
+                               ("wdt_ready=1", "wdt_ready=0"), ("timed=1", "timed=0"),
+                               (f"ring={ring}", "ring=5"), ("sample_s=240", "sample_s=210")]:
+                with self.assertRaises(ValueError):
+                    check([r.replace(field, bad) for r in rows], dedicated_no_log=True)
+            rows[-6] = rows[-6].replace(f"ring={ring}", f"ring={5-int(ring)}")
+            with self.assertRaises(ValueError):
+                check(rows, dedicated_no_log=True)
+
     def test_fallback(self):
         for field in ("wdt_ready=1", "armed=5", "sample_s=180", "pid=30", "vst=1",
                       "bioerr=0", "nospace=0", "mismatches=0"):
