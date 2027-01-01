@@ -3126,3 +3126,13 @@ python scripts/entry/check_resident.py WATCH.log --cache-log CLIENT_LOG
 同一次启动的五份报告匹配 24B156 的 _IconServices_SwiftUI，UUID 为 `f4a6a477-1b2e-3459-95bc-d42ba3ef3f38`。PC 在 +0x5eec，LR 在 +0x5e5c，ESR 为 0xf2000001。五次 X19 都非零，X20、X21、X0 都为零。源图非空，创建上下文已经返回空。对照该映像的调用顺序，+0x5dd8 和 +0x5ddc 保存请求宽高至 D8 和 D9，+0x5df0 和 +0x5df4 在调用工厂前取回。后续抵达断点的路径未覆盖这两个被调用者保存的值。系统报告没有相应浮点寄存器，不能从报告恢复实际尺寸。
 
 0068 只在本机开发版进入常驻、进程名为 Preferences 且异常及寄存器特征相符时记录最近一次候选尺寸。USB 151 通过 `python scripts/entry/usb_debug.py iconsize` 读取。sampled=0 表示尚无采样，数值按点向下取整到 1/256，零单独保留，超出范围显示 invalid。无新定时器，不读取用户内存，不改写异常或持久日志。需要同时核对同次启动的系统报告才能归因。尺寸不包含倍率、色彩空间或位图格式。F46ed 和 F46ee 均不含此改动。
+
+## F46ef 常驻触控、设置和独立图层
+
+F46ed 退出前观察到第 1094 帧，人工进入 fastboot，切回 Android A。旧 Data 13 个有效检查点，xid 22489，余 137802 块（538.29 MiB）。系统缓存仍有 Calculator、Contacts、Files、MobileCal、MobileTimer 路径，用户缓存这五项均为零。布局与期望布局各有七个条目。未改写 LaunchServices。F46ee 未上机，已清除产物。
+
+源码 `6bc4f0952e51a13d1e37f4a888a4ad86de49fc07`，K70U-F46ef/boot.lab.bin，SHA-256 `07b885c783efea23d2b7bbedaa89b477c1e0987f984088bf40e41eb9581f8471`。沿用 F46ed 常驻、原 2 GiB 持久卷、只读 app view。新增常驻触控计数、0067、0068 和签名的独立图层客户端。只写 boot_b，确认 A 成功且可启动，B 未标成功。真机 USB 22.95 秒 tries=5 armed=5 ring=0，VST=2 stage=8 error=0 dirs=197。第 343 和 466 帧预览都是黑色背景、设置和电话。不能由这两帧推断新卷的 Setup 流程。
+
+第二段 USB 连续 128585 ms，33 个完整周期，SpringBoard 30 与 backboardd 65 的采样推进 120 秒。常驻区间 116537 ms 内扫描 13016 次，平均 8.953 ms，无零增量周期。收到 84 条 HID 报告，帧号增加 86。两者不能逐一对应。apptrap 从 2 增至 4，appfault 始终为 0。启动时已有单次 ufserr，未增加。384.695 秒首次采到设置请求 28×28 pt，431.533 秒再读相同，apptrap 已达 5。按 bootSessionUUID 分组，Preferences PID 345、428、482、484、489 均为 159 帧 SIGTRAP，前三帧偏移 0x5eec、0x553c、0x240c，X19 非零而 X20、X21、X0 全零。常驻后的尺寸落在合成矩阵已覆盖范围内，仍缺实际图像的颜色空间和倍率。
+
+通过固定主机密钥 USB SSH 以 mobile 单独运行 --layer 和 --cache。G720 报告 0xc8700008、12 核。90×89 贴图局部读回、整屏逐像素校验和行尾保护均为零差异，客户端等待 762 µs。--cache 两项标记和六轮均通过，依次等待 34940、30587、31601、35626、2304、1042 µs。两者均未提交屏幕。主机核对命令为 `python scripts/entry/check_resident.py WATCH --layer-log LAYER --cache-log CACHE`。各次客户端输出须带独立的 MALI_RC 行。
