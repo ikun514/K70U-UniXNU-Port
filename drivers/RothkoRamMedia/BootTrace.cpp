@@ -88,6 +88,28 @@ extern "C" unsigned rothkoWindow()
 #endif
 }
 
+extern "C" unsigned rothkoResidentPolling()
+{
+#if defined(ROTHKO_RESIDENT) && defined(ROTHKO_LAB_ECM)
+    return residentActive() && !frozen();
+#else
+    return 0;
+#endif
+}
+
+extern "C" void rothkoResidentSample(unsigned seconds, unsigned spring, unsigned backboard)
+{
+#if defined(ROTHKO_RESIDENT) && defined(ROTHKO_LAB_ECM)
+    if (!rothkoResidentPolling() || seconds <= ROTHKO_GRAPHICS_SECONDS) return;
+    // Publish zero for a missing process instead of keeping its last PID.
+    const uint64_t stamp = uint64_t(seconds) << 8;
+    labSamples.census(stamp | 1, spring, UINT64_MAX);
+    labSamples.census(stamp | 2, backboard, UINT64_MAX);
+#else
+    (void)seconds; (void)spring; (void)backboard;
+#endif
+}
+
 extern "C" unsigned rothkoMaliWindow()
 {
 #if defined(ROTHKO_LAB_MALI_LIVE)

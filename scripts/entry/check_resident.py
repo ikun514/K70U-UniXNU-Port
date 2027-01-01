@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
-"""Check continuous USB replies after the F46dx 180 s final UI census."""
+"""Check USB continuity and recurring UI service samples after 180 s."""
 import argparse
 from pathlib import Path
 
@@ -8,6 +8,8 @@ def check(lines):
     required = {"boot", "data", "progress", "ioerrors", "spring", "backboard"}
     previous = start = identity = None
     cycles = elapsed = 0
+    progress_at = [None, None]
+    initial = latest = None
     row = {}
     for line in [*lines, "status"]:
         fields = line.split()
@@ -17,7 +19,8 @@ def check(lines):
         if name == "status":
             if required <= row.keys():
                 ui = [row[n] for n in ("spring", "backboard")]
-                if all(p["sample_s"] == "180" for p in ui):
+                phases = tuple(int(p["sample_s"]) for p in ui)
+                if min(phases) >= 180:
                     boot, data, progress, io = (row[n] for n in ("boot", "data", "progress", "ioerrors"))
                     pids = tuple(int(p["pid"]) for p in ui)
                     current = (data["vst"], *pids)
@@ -29,18 +32,29 @@ def check(lines):
                             or any(io[key] != "0" for key in ("vrerr", "bioerr", "nospace"))):
                         raise ValueError("invalid startup or storage evidence")
                     if identity and identity != current:
-                        raise ValueError("inconsistent final census or Data mode")
+                        raise ValueError("UI service restarted or Data mode changed")
                     identity = current
                     first = int(row["status"]["uptime_ms"])
                     last = max(int(p["uptime_ms"]) for p in row.values())
                     if first < 180000 or last - first > 10000:
                         raise ValueError("invalid census timing")
+                    if any(t % 10 or t*1000 > last for t in phases) or abs(phases[0]-phases[1]) > 10:
+                        raise ValueError("inconsistent UI sample clocks")
                     if start is None:
                         start = last
+                        initial = phases
+                    for i, phase in enumerate(phases):
+                        if latest and not 0 <= phase-latest[i] <= 20:
+                            raise ValueError("UI sample clock regressed or jumped")
+                        if not latest or phase != latest[i]:
+                            progress_at[i] = last
+                        elif first - progress_at[i] > 20000:
+                            raise ValueError("stale UI process sample")
+                    latest = phases
                     cycles += 1
                     elapsed = first - start
                 elif start is not None:
-                    raise ValueError("final UI census changed")
+                    raise ValueError("UI census regressed")
             elif start is not None:
                 raise ValueError("incomplete resident cycle")
             row = {}
@@ -55,8 +69,11 @@ def check(lines):
         previous = now
         row[name] = values
     if start is None or cycles < 3 or elapsed < 90000:
-        raise ValueError("need 90 continuous seconds of USB evidence after both final UI samples")
-    return f"USB live {elapsed} ms after final census, {cycles} complete samples, VST={identity[0]}"
+        raise ValueError("need 90 continuous seconds of USB evidence after the startup census")
+    advanced = min(b-a for a, b in zip(initial, latest))
+    if advanced < 80:
+        raise ValueError("need recurring SpringBoard and backboardd samples")
+    return f"USB live {elapsed} ms, UI sampling advanced {advanced} s, {cycles} cycles, VST={identity[0]}"
 
 
 if __name__ == "__main__":

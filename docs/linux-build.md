@@ -1291,11 +1291,15 @@ python scripts/entry/check_varstore.py --data-mib 4096 --diting DITING --staged-
 
 本轮未刷写。真机仍为 F46dw 的 2 GiB Data。主机模拟 24 小时只验证了进度续期和日志抑制。下一次实测需核对实际容量、首次发布、原生迁移、桌面交互和跨过启动窗口后的存活情况。常驻运行时应从在线通道观察，封存 pmsg 的检查脚本仅适用于有完整 CRC 的复位记录。
 
-常驻检查使用同一次 WinUSB 连接，在目标启动后运行。不要与 USB SSH 同时占用该接口。
+### 常驻运行检查
+
+从补丁 0066 起，低日志内核进入常驻后复用原有定时器，每 10 秒检查一次 SpringBoard 和 backboardd 的 PID。仅覆盖 USB 内存中的两项读数，进程缺失则写 0，不读取线程或栈，不输出周期日志，不参与看门狗续期。只有启动时的 180 秒检查会决定是否进入常驻。F46dx 镜像只提供静态末次读数，无法通过下面的新版检查。
+
+使用同一次 WinUSB 连接，在目标启动后运行。不要与 USB SSH 同时占用该接口。
 
 ~~~sh
 python -B scripts/entry/usb_debug.py watch --wait 180 --seconds 600 --processes --health > WATCH.log
 python -B scripts/entry/check_resident.py WATCH.log
 ~~~
 
-检查器要求 SpringBoard、backboardd 的末次采样都到达 180 秒，之后至少 90 秒持续收到同一次启动的完整状态。末次进程采样保存在设备内存里，不代表这两个进程在之后每次查询时仍有进度。应另测触摸到画面更新的延迟。
+检查器要求两个进程的采样都达到 180 秒，之后至少 90 秒持续收到同一次启动的完整状态，两个采样计数各自至少再推进 80 秒。PID 变化、消失或采样停滞超过 20 秒均失败。进程存在不能说明主线程仍能响应。应另测触摸到画面更新的延迟。

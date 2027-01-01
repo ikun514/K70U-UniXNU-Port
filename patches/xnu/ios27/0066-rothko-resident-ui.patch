@@ -1,0 +1,51 @@
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -377,7 +377,7 @@
+ static unsigned graphics_elapsed;
+ 
+ struct rothko_census {
+-	unsigned phase, processes, proxies;
++	unsigned phase, processes, proxies, spring, backboard;
+ };
+ 
+ static int
+@@ -387,6 +387,9 @@
+ 	unsigned pid = (unsigned)proc_pid(p), role = rothko_role(p);
+ 	scan->processes++;
+ #if !defined(ROTHKO_CACHE_TRACE)
++	if (role == 1) scan->spring = pid;
++	if (role == 2) scan->backboard = pid;
++	if (!scan->phase) return PROC_RETURNED;
+ 	/* Keep liveness without walking user stacks or enumerating threads. */
+ 	if (role == 1 || role == 2 || role == 19 || role == 20)
+ 		rothkoTrace35("LIVE", (scan->phase << 8) | role, pid, UINT64_MAX);
+@@ -442,6 +445,18 @@
+ 	(void)a;
+ 	(void)b;
+ 	unsigned limit = rothkoWindow();
++#if !defined(ROTHKO_CACHE_TRACE)
++	/* Sample only after admission. No service dump, logging or watchdog feed. */
++	extern unsigned rothkoResidentPolling(void);
++	extern void rothkoResidentSample(unsigned, unsigned, unsigned);
++	if (!limit && rothkoResidentPolling()) {
++		struct rothko_census current_ui = { 0 };
++		proc_iterate(PROC_ALLPROCLIST | PROC_NOWAITTRANS, rothko_inspect, &current_ui, NULL, NULL);
++		rothkoResidentSample(graphics_elapsed, current_ui.spring, current_ui.backboard);
++		rothko_schedule(10);
++		return;
++	}
++#endif
+ 	if (!limit) return;
+ 	struct rothko_census scan = { .phase = graphics_elapsed };
+ 	proc_iterate(PROC_ALLPROCLIST | PROC_NOWAITTRANS, rothko_inspect, &scan, NULL, NULL);
+@@ -450,6 +465,9 @@
+ 	rothkoServiceSnapshot(call);
+ 	if (scan.phase >= limit) {
+ 		rothkoTrace35("WINDOW", scan.phase, call, 1);
++#if !defined(ROTHKO_CACHE_TRACE)
++		if (rothkoResidentPolling()) rothko_schedule(10);
++#endif
+ 	} else {
+ 		rothko_schedule(MIN(5U, limit - scan.phase));
+ 	}

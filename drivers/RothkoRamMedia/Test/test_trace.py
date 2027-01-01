@@ -734,7 +734,7 @@ def run(compiler):
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
         spawn_test(compiler, d)
-        compiler = [*compiler, "-I", ROOT / "drivers/RothkoMaliCsf"]
+        compiler = [*compiler, "-I", ROOT / "drivers/RothkoMaliCsf", "-I", ROOT / "drivers/RothkoRamMedia/Ufs"]
         key = d / "fixture"
         key.write_bytes(b"VROOTKEY" + bytes(384) + b"\x01\x00\x01")
         media = STAGE(d / "media", key, True, True, "trust").parent
@@ -1015,10 +1015,18 @@ int main() {
 """)
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         subprocess.run([exe], check=True)
+        resident_log = log.replace('#include "BootTrace.cpp"', """
+#include "Mtu3Ecm.h"
+static Rothko::LabSamples labSamples{};
+#define ROTHKO_LAB_ECM 1
+#include "BootTrace.cpp"
+#undef ROTHKO_LAB_ECM
+""")
         source.write_text("#define ROTHKO_FAST_RESET 1\n#define ROTHKO_RESIDENT 1\n"
                           "#define ROTHKO_MOBILE_DISPLAY 1\n#define ROTHKO_CPU_COMPOSITOR 1\n"
-                          "#define ROTHKO_GRAPHICS_SECONDS 180\n" + HOST + log + r"""
+                          "#define ROTHKO_GRAPHICS_SECONDS 180\n" + HOST + resident_log + r"""
 int main(int argc, char **) {
+    assert(!rothkoResidentPolling());
     regs[0] = 125; regs[1] = 51200; cacheWdt = regs;
     rothkoMapLabLog();
     ROTHKO_MARK("UFSIN!");
@@ -1051,7 +1059,16 @@ int main(int argc, char **) {
     }
     assert(residentActive() && !requests && !rothkoWindow() && !rothkoSampleCommit(3));
     const auto size = page[1];
+    assert(rothkoResidentPolling());
+    unsigned v[4];
+    rothkoResidentSample(180, 0, 0);
+    assert(labSamples.read(4, v) && v[0] == 180 && v[1] == 30);
+    rothkoResidentSample(190, 0, 65);
+    assert(labSamples.read(4, v) && v[0] == 190 && !v[1]);
+    assert(labSamples.read(5, v) && v[0] == 190 && v[1] == 65 && v[2] == 65535);
     for (unsigned i=0; i<8640; ++i) {
+        rothkoResidentSample(200 + i*10, 42, 65);
+        assert(labSamples.read(4, v) && v[0] == 200 + i*10 && v[1] == 42);
         now += 10000000000ULL;
         auto call = rothkoTrace35("CALL", 375, 0, 0);
         assert(call);
@@ -1070,7 +1087,7 @@ int main(int argc, char **) {
     assert(!regs[2]);
     regs[0] = 125;
     rothkoTrace35("CLEAN", 0, 0, 1);
-    assert(requests == 1 && frozen());
+    assert(requests == 1 && frozen() && !rothkoResidentPolling());
 }
 """)
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
