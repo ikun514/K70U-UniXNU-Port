@@ -31,6 +31,28 @@ class PublisherTests(unittest.TestCase):
             pair = driver(RAM, version, b"mblock_info") + driver(BOOT, version, b"rothko-map")
             check_publishers(section(pair), size)
 
+    def test_metal_pairing(self):
+        import struct
+        from unittest.mock import patch
+        from check_window_image import check_metal_fileset
+        digests = [bytes([i]*20) for i in range(1, 7)]
+        owner = {"verify_metal_bundle": lambda folder: digests[-1].hex(),
+                 "validate": lambda addon, **flags: [d.hex() for d in digests]}
+        header = struct.pack("<5I", 4, 20, 44, 68, 92) + bytes(72) + struct.pack("<I16sI", 2, bytes(16), 6)
+        records = [h + bytes((2, 0, 0, 0)) for h in digests]
+        cache = header + b"".join(records)
+        addon = b"test-addon"
+        kernel = b"MTLPLUG\0MTLMNT\0/usr/libexec/metal_surface\0" + addon
+        with patch("check_window_image.runpy.run_path", return_value=owner):
+            check_metal_fileset(kernel, cache, addon, "external")
+            for bad in (cache[:-1], cache+b"extra", cache[:-24]+records[0],
+                        cache[:-4]+bytes(4), cache[:-1]+b"\1", cache[:19]):
+                with self.assertRaises(ValueError):
+                    check_metal_fileset(kernel, bad, addon, "external")
+            for bad in (kernel[:-1], kernel[1:]):
+                with self.assertRaises(ValueError):
+                    check_metal_fileset(bad, cache, addon, "external")
+
     def test_stale_and_malformed(self):
         from check_window_image import check_publishers
         ram = driver(RAM, 62, b"mblock_info")

@@ -80,8 +80,10 @@ def check_metal_fileset(kernel, cache, addon, bundle_dir):
             "unexpected owner module extent")
     version, _, entries = struct.unpack_from("<I16sI", cache, d)
     require(version == 2 and entries == len(expected), "unexpected owner module header")
-    actual = [cache[pos:pos+20].hex() for pos in range(d+24, len(cache), 24)]
-    require(sorted(actual) == sorted(expected), "Metal owner module differs")
+    # The pinned builder emits SHA-256 records with three zero flags.
+    actual = [cache[pos:pos+24] for pos in range(d+24, len(cache), 24)]
+    records = [bytes.fromhex(digest) + bytes((2, 0, 0, 0)) for digest in expected]
+    require(sorted(actual) == sorted(records), "Metal owner module differs")
 
 
 def check(image, window_mib, fd_sha256, cpus, *, lab_ssh=None, metal_bundle=None):

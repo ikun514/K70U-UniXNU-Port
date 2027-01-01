@@ -245,6 +245,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46fc exact 24-byte owner records were verified after the paired 23052cf firmware check. The validator rejects missing kernel markers and a mismatched addon.",
   "F46fc 972ff75 matched 23052cf in the final FAT image. boot_trace now reports the fixed K70ROOT, K70VFS and K70BUF strings without exposing arbitrary pmsg details.",
   "F46fa and F46fb window checks matched independent 23052cf RELEASE FD and the expected two publisher interfaces. The optional Metal fileset check reads the decoded FAT after the firmware checks.",
   "F46ez uses the normal reboot_kernel path after admission. The existing verified B retry path resets before Data on lower attempts, including missing trailers, only for the timed build. Bootloader accounting determines fallback. No direct slot writes.",
@@ -805,6 +806,7 @@ configuration = [
 ]
 procedure = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
 findings = [
+  "The 7744 MiB window image passed a final decoded FAT check including hash type and flags. Synthetic malformed cache extent and marker checks run alongside the existing publisher geometry tests.",
   "F46fa and F46fb offline images passed 12 GiB ADT, 7744 MiB span and eight CPUs. The Metal pairing test runs after decoding fifteen bounded 8 MiB extents.",
   "Use ae66897 only with --window-mib 2816 --lab-dram-12g on the measured 12 GiB board. Keep e759131 for 2560 MiB. Verify the selected span and final exclusion against max_bytes.",
   "F46bl replay with scripts/entry/check_memory_window.py confirms one 64 MiB DRAMC exclusion and 156 samples at 2496 MiB. Firmware e759131 requires the fixed 2560 MiB span.",
@@ -905,6 +907,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46fc reached K70ROOT balanced, K70VFS final pass returned, K70BUF idle with no panic or fast-reset CRC trailer. Android A ready after 624 s, mirrored GPT matched, APFS 10053 to 10296. Three KERN_MEMORY_ERROR reports at shutdown in PID 112 and PID 1, different virtual pages, no storage errors. Individual unmount results and hardware reset source still unknown.",
   "0074 takes the missing original root use reference before checkdirs disposes the cwd and global root references. The extracted C test models copyout, iocount, use reference and mount failures separately.",
   "F46fa Android A ready after 597 s, launch, root, both GPT copies, checkpoint 10053 and 52 paths in both databases passed. Retained log shows a negative vnode use count panic after VMERR during shutdown. Hold F46fb pending a fix to root lifetime.",
   "F46ez observed TUR UA 29/02 once then ready, no storage errors. After autonomous return to A the primary and backup GPT matched, APFS checkpoint advanced from 9556 to 9776 with about 257137 MiB free.",
@@ -1188,6 +1191,7 @@ next_action = [
   "Check v3 checkpoint advancement and app persistence across slot changes, and correlate TURUA with LBA 1 errors in multiple cold starts.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fc/boot.lab.bin boot_trace.py and passive ADB return with GPT and checkpoint inspection", revision = "972ff758854693947ae4fa2a263a323b18ecbc6d", result = "Final unmount pass returned, buffers idle, no K70PAN, three VMERR, zero UFSERR VRERR BIOERR NOSPACE. Android A launcher and root restored after 624 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46en/boot.lab.bin 58dbd87371be607151a30749d29df87f2adcec7557d357f30a3c4f178a3663e8, readback and USB status", revision = "dc5afa48db7b73a8c8b3777fdbb21c8acfcb36ae", result = "Full 64 MiB boot_b matched. Selected B ring=0 armed=5, 256 GiB stage 8 with zero storage errors. lsd renamed system and user stores at 182471 and 182657 ms."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46em2 boot.lab.bin automatic return to Android, APFS v3 read-only inspection", revision = "6526439029b2ca9081ca30d220324fabd90fd1b3", result = "xid 4351, 259279.77 MiB free, retained LS v2 distinct, user 1/52, system 52/52. Both layouts identical to live reads. Ten PosterKit providers in seven target hosts."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46em2 boot.lab.bin whole boot_b readback, USB tur, boot, data, ioerrors", revision = "6526439029b2ca9081ca30d220324fabd90fd1b3", result = "Verified F46em2 with view + LS generation 2. At 22693 ms ready=1 ua_count=1 ua1=29/02. Data stage 8, error 0, 197 directories. ring 2, armed 0, bounded only."},
@@ -1449,6 +1453,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46fc reached the seventh lock frame. check_resident.py passed a separate 99443 ms sample within the 228873 ms GPU capture. No touch reports or redraws during the steady part. No direct scanout evidence.",
   "F46fa with no Metal publication reached six lock frames and zero live jobs. The 8348544-byte v3 program was copied while the overlay was absent and read back byte for byte.",
   "F46fa stages the external bundle while Metal publication is off. F46fb will pair the read-only extension view with the verified v3 main file and unchanged Info.plist and CodeResources. Visual output needs independent device checks.",
   "F46ez lock screen sample covered 6 frames and 7/7 GPU submissions with v2. No touch reports. The skewed calendar from F46ey still needs a comparable capture with v3.",
@@ -1973,6 +1978,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "F46fc deployed plugin revision 3 with 0074. Live USB measured 8/8 completed G720 submissions, 7 large, maximum 13464 bytes and 11954 us. No ring guard exercised and no gesture. Skewed icons and the two earlier stalls remain unverified.",
   "F46fb preparation pins v3 for the shadow transfer test. The staging boot deliberately omits Metal publication and leaves v2 recoverable off-device.",
   "NativeMaliMetalV2 patch 0009 validates both shadow row ranges, propagates failed transfers through all command buffer paths and invalidates stale seeds. UBSan extracted-method tests and a 34-unit arm64e build passed. Third binary 88ecc085955e100cfd3a45ec6d01e1a43de0bb999330b3812ead3a7a62f9363e has no device result yet.",
   "F46ey reached 2977/2977 submitted jobs without a worker error. Both segments had zero guarded increments, so the earlier CS_FATAL remains unresolved. Maximum 32096 bytes and 27189 us. Compare the G925 client-row refresh with the existing G720 64-byte shadow path.",
@@ -2102,6 +2108,7 @@ next_action = [
   "Package and test the standalone C++ marker with normal lab signing, compile and link NativeMaliMetalV2.bundle for Valhall v12 against RothkoMaliCsfTransport.hpp, and verify live MTLDevice compute/render before wiring IOSurface and IOAcceleratorES.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fc/boot.lab.bin check_metal_live.py and check_resident.py", revision = "972ff758854693947ae4fa2a263a323b18ecbc6d", result = "8/8 G720 jobs, 7 frames through lock screen, no guard hit, no touch. Third bundle files matched via read-only system view. Interactive stability not tested."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46ey/boot.lab.bin on B, check_metal_live.py and check_resident.py separately before and after USB SSH", revision = "d99678a3dfd8523965ed82f571280632802c8772", result = "2977 completions, 169 large, no worker failure. No ring-end guard exercised. Visual corruption and one user trap persist."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46ex boot.lab.bin, csffail and csftime", revision = "c3ef618f716183d98a06ccb44c09dd7c7c73bc25", result = "145 of 146 successful. CS ACK 0x40000001, phase 6, 250 us, no extended drain, 8168 bytes. Display frozen with continuing frame counter."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46ew boot.lab.bin, csflive, csfstage, csfpower, ECM previews", revision = "c203aa37123764fff4b9b988d2ebcffba1d65d42", result = "Job 253 returned 3 after 252 successes. 16328 bytes, MMU IRQ 0. Previews did not visibly recover despite advancing HID and UI clocks."},
@@ -2203,6 +2210,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "F46fc two pinned mobile USB sessions read back the third plugin in the union view and confirmed 52 installed system application paths, zero placeholders and two layout pages.",
   "F46fa pinned mobile USB session confirmed the dormant plugin files, then the v3 transfer. LaunchServices reported 52 installed with no placeholders, 41 targets plus two core icons persisted.",
   "The seven-file USB addon and eight-file variant both passed validation. Supplying a Metal bundle directory now checks the external signature identity and resource files.",
   "F46ez pinned USB SSH confirmed 52/52 applications and a two-page IconState with 41 target identifiers plus Settings and Phone. ADB and root came back after the timer.",
@@ -2367,6 +2375,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Compare each decoded 24-byte entry against the expected identity, SHA-256 type and zero flags. F46fc passed. Truncation, tails, duplicate identities, wrong hash type or flags, missing addon and missing publication marker are rejected.",
   "F46fc 50823168-byte offline image passed decoded FAT verification including the six identities. Pinned USB SSH read the exact third bundle from the system extension view. Only boot_b was updated and read back.",
   "0074 applied cleanly in a dry run against the generated F46fb XNU tree. Check K70ROOT, K70VFS and K70BUF in the final prelink before device testing.",
   "F46fb offline image 20a1ee27ee2f79456b3f50f5e7c78b4ff3b006ef21f1dfa422e74161913ba614 passed decoded FAT checks against the signed v3 plugin and exact six owner entries. F46ez + v3 rejected. Searching compressed bytes had incorrectly rejected F46fb.",
@@ -2831,6 +2840,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "F46fc AUTORET(360,1) at 447790 ms, GPU shutdown steps 0x3f at 449533 ms, three VMERR events by 453068 ms and both UI PIDs zero by 458395 ms. All 221 storage samples across three independent windows were clean. 42 regression tests passed.",
   "F46fc trace decoding accepts only the explicit root and unmount milestones and idle or busy buffer outcomes. Multiple boots are separated using the existing latest-start rule.",
   "K70ROOT records success of the balanced union mount. K70VFS and K70BUF mark return from the final unmount pass and the busy buffer outcome. Low-log builds omit 0039. No reset or panic semantics changed.",
   "F46fa passed 97661 ms while resident. AUTORET at 447959 ms preceded a VMERR transition from zero at 451596 to one at 453371. WinUSB disconnected. No coincident UFSERR, BIOERR, VRERR or NOSPACE. Do not treat the resident sample as a clean shutdown.",
