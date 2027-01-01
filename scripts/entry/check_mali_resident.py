@@ -17,6 +17,11 @@ def require(ok, msg):
 
 
 def session(raw, reuse=False):
+    return check_session(raw, (0,1)*4, (2,3,2) if reuse else None)
+
+
+def check_session(raw, queues, map_counts):
+    count = len(queues)
     start = list(START.finditer(raw))
     require(len(start)==1 and start[0][1]==b"F44", "expected one F44 boot")
     require(next(decode(raw)).endswith("crc=ok trailing=0"), "expected intact reset trailer")
@@ -36,8 +41,8 @@ def session(raw, reuse=False):
 
     take("MALISVC",1,11,1)
     times = []
-    for i in range(8):
-        take("MLIVE",1,1 | ((i%2)<<16),168)
+    for i,queue in enumerate(queues):
+        take("MLIVE",1,1 | (queue<<16),168)
         if not i:
             require(0 < take("MLIVE",3,196,None) < 1<<28, "invalid PGD page")
             take("GREF",40,1,1)
@@ -49,16 +54,16 @@ def session(raw, reuse=False):
         times.append(us)
         take("MLIVECMP",0,i+1,0)
     for row in [("GQUIET",31,7,0),("GRESET",256,0,0),("GASEND",1,0,0),
-                ("MLIVE",7,1,7),("GREF",41,1,0),("GREF",42,0,0),("MLIVE",8,1,8),
-                ("MLIVE",9,0,15),("MALICLOSE",0,8,8)]:
+                ("MLIVE",7,1,7),("GREF",41,1,0),("GREF",42,0,0),("MLIVE",8,1,count),
+                ("MLIVE",9,0,15),("MALICLOSE",0,count,count)]:
         take(*row)
-    if reuse:
-        take("MSYNCMAP",2,3,2)
+    if map_counts is not None:
+        take("MSYNCMAP",*map_counts)
     require(next(it,None) is None, "extra session records or wrong mapping profile")
     return times
 
 
-def latency(raw, hardware, entry=False):
+def latency(raw, hardware, entry=False, *, count=8):
     """Correlate worker and completion times only after session validation."""
     stamps = []
     tags = (b"MPOST",b"MRUN",b"MRETURN")
@@ -67,7 +72,7 @@ def latency(raw, hardware, entry=False):
     for tag, fields in EVENT.findall(raw):
         if tag in tags:
             stamps.append((tag, *(int(x,16) for x in fields.split()[1:])))
-    require(len(stamps)==8*len(tags) and len(hardware)==8, "incomplete timing trace")
+    require(len(stamps)==count*len(tags) and len(hardware)==count, "incomplete timing trace")
     last = 0
     for i,hw in enumerate(hardware):
         group = stamps[len(tags)*i:len(tags)*(i+1)]
@@ -78,6 +83,11 @@ def latency(raw, hardware, entry=False):
                 "inconsistent worker clock or hardware time")
         last = ts[-1]
         yield tuple(b-a for a,b in zip(ts,ts[1:]))
+
+
+def read_client_log(path):
+    data = path.read_bytes()
+    return data.decode("utf-16" if data.startswith(b"\xff\xfe") else "utf-8-sig")
 
 
 def smoke(text, *, with_waits=False):
@@ -133,9 +143,7 @@ if __name__=="__main__":
         raw = args.pmsg.read_bytes()
         hw = session(raw, args.reuse)
         intervals = list(latency(raw,hw,args.entry)) if args.latency or args.entry else []
-        data = args.client.read_bytes()
-        text = data.decode("utf-16" if data.startswith(b"\xff\xfe") else "utf-8-sig")
-        phases, waits = smoke(text, with_waits=True)
+        phases, waits = smoke(read_client_log(args.client), with_waits=True)
     except (ValueError, OSError) as error:
         parser.error(str(error))
     print("8 completions, one power cycle, close clean", "maps 2/3/2" if args.reuse else "")

@@ -2843,3 +2843,26 @@ python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse --entry
 第 7 次同步至设备、等待、同步至 CPU 分别为 54574、36024、420 µs，合计 91018 µs。第 8 次分别为 667、50144、1179 µs，合计 51990 µs。两次执行段只差 9 µs。第 8 次从进入 externalMethod 至观察完成是 35824 µs，用户态单次 WAIT_SYNC 等待还有 14320 µs 在这个区间之外。无法据此区分进入内核前和返回用户态后的时间，也不能回推 F46dp 的 195011 µs。下一轮用同一时间基准同时测用户态调用前后和内核边界。上述合计不含 CPU 填充与校验，不能作为桌面帧率。
 
 严格验收通过。单次 F44 启动，105010 字节，CRC 正确，无尾部数据。MSYNCMAP 保留 2 次、命中 3 次、释放 2 次。MALICLOSE 0/8/8，单次 GREF 40 → 41 → 42，复位、AS0 恢复和关电成功。仍有 LBA 1 UFSERR 0x60102。Android A 在 397 秒重新连接，413 秒就绪，Enforcing，boot_b 全量回读一致。正常关闭不覆盖强制中断时的竞争情况。
+
+### F46ds 首次在真机运行 arm64e C++ 计算后端
+
+内核与打包源码 `49d165f577d666e449e7f80b37010b9c424f57a6`，用户态探针 `55f704e`。实验机使用原有 USB 服务中的第七个程序，签名与构建方法见 [计算后端](../kits/rothko/metal/README.md#offscreen-nativemalimetal-compute)。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| F46ds.offline.bin | `e026e26ba4ca390a034f80c9edcbee2ae5860ae306326385f6f936ad846d4455` |
+| K70U-F46ds/boot.lab.bin | `1295205e728baddd312c56fcdc40f49a101a16ed84fcf817ded8b916022374bc` |
+
+USB SSH 第 14 次连接成功，mobile 运行 `rothko-mali-smoke --submit`，返回 0。设备 ID 为 0xc8700008，12 核，核心编号范围 23，CS 寄存器 128。先后使用驱动分配和进程导入的页，两次标记值与同步字均正确。第三次在逻辑子队列 1 提交 1220×2712 BGRA 混合，步幅 4928。3308640 个像素和 130176 个行尾填充字节全部一致，同步字为 1。
+
+两次 IOSurfaceCreate 分别使用 4 项和 6 项属性，均返回空，max_width=0。实际后备为 mmap。F46ds 使用 --lab-low-log，0014 中的 IOKit 记录依赖 ROTHKO_CACHE_TRACE，故本轮没有 MSURFIO。仅凭这一点无法判断是否存在访问限制。后续用 0064 验证，先确认 RothkoMaliCsfService 的 IOOPEN 成功，再解释同一客户端的 IOSurfaceRoot 结果。
+
+| fence | 子队列 | 测试 | 执行段 µs |
+| --- | --- | --- | --- |
+| 1 | 0 | 驱动分配页 | 826 |
+| 2 | 0 | 导入页 | 414 |
+| 3 | 1 | 全屏混合 | 35000 |
+
+第三次从进入内核到观察完成共 36068 µs，其中排队 1003 µs。用户态提交至等待返回 36140 µs，差额 72 µs。未计 CPU 填充、导入或结果回读，未接入应用 Metal 和桌面送显。
+
+验收命令为 `python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap`。期望使用 IOSurface 时必须指定 `--backing iosurface`，两种结果不可互换。单次 F44 启动，106130 字节，CRC 正确，无尾部数据。一次 GPUEB 周期，3 次完成，无故障，MALICLOSE 0/3/3，MSYNCMAP 2/1/2，复位、AS0 恢复和关电均通过。仍有 LBA 1 的 UFSERR 0x60102。仅刷 boot_b。ADB 在 396 秒重连，Android A 在 411 秒就绪，Enforcing，boot_b 64 MiB 全量回读一致。

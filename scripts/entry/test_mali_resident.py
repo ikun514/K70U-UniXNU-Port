@@ -12,10 +12,11 @@ def sealed(rows):
     return data + f"F44:R5:{zlib.crc32(data):08x}\n".encode()
 
 
-def events():
+def events(queues=(0,1)*4, hits=3):
+    count = len(queues)
     yield "MALISVC",1,11,1
-    for i in range(8):
-        yield "MLIVE",1,1+65536*(i%2),168
+    for i,queue in enumerate(queues):
+        yield "MLIVE",1,1+65536*queue,168
         if i==0:
             yield "MLIVE",3,196,1
             yield "GREF",40,1,1
@@ -29,10 +30,10 @@ def events():
     yield "MLIVE",7,1,7
     yield "GREF",41,1,0
     yield "GREF",42,0,0
-    yield "MLIVE",8,1,8
+    yield "MLIVE",8,1,count
     yield "MLIVE",9,0,15
-    yield "MALICLOSE",0,8,8
-    yield "MSYNCMAP",2,3,2
+    yield "MALICLOSE",0,count,count
+    yield "MSYNCMAP",2,hits,2
 
 
 class ResidentTests(unittest.TestCase):

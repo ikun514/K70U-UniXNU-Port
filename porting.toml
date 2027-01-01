@@ -4,7 +4,7 @@ schema_version = 1
 name = "rothko"
 soc = "MT6989"
 os_profile = "ios-27.2.1-24B156"
-summary = "Redmi K70 Ultra, iPhone iOS 27.2.1 (24B156). F46dr verified 8/8 G720 resident submissions across two logical subqueues in one power cycle. Both 1220x2712 offscreen mmap passes matched all pixels and padding. Execution 35.121/35.112 ms, user waits 36.024/50.144 ms. Desktop composition remains CPU-based. NativeMaliMetal C++ backend verified on host only."
+summary = "Redmi K70 Ultra, iPhone iOS 27.2.1 (24B156). F46ds verified the arm64e C++ NativeMaliMetal compute backend on G720 with two markers and a 1220x2712 mmap blend. 3/3 completions, full-frame execution 35.000 ms, user wait 36.140 ms. IOSurface creation failed. Desktop remains CPU-based."
 
 [[area]]
 id = "configuration"
@@ -225,6 +225,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "check_compute_backend.py verifies the arm64e three-submit device trace and explicit backing. All 65 entry tests passed and F46dr still passes the eight-submit C client replay.",
   "MSURFIO reserves 24 diagnostic records for the existing Mali smoke client. It records numeric provider/operation IDs and arguments/results for IOSurface and the Mali service open control. F44 test_trace.py replay passed normal and low log with short and full actor names, unknown names dropped and independent quota. Not in F46dr. A null IOSurfaceCreate and zero maximum alone do not establish denial.",
   "check_mali_resident.py --entry validates all eight MENTRY/MPOST/MRUN/MRETURN sequences and reports duration differences against client CLOCK_MONOTONIC waits. Four replay tests passed including missing, duplicated and nonmonotonic entry records. Existing F46dp --reuse replay passed.",
   "MENTRY records submit entry and post-lock times for the first eight fences. The F44 test_trace.py normal and low-log fixtures exhausted generic and resident event quotas while retaining all eight submit timelines and four pairs of close counters (346183 and 45008 bytes). No changes to the firmware or owner payload.",
@@ -1066,6 +1067,7 @@ next_action = [
   "Characterize LBA 1 error 0x60102. Verify 4096-byte logical sectors and tail data preservation in an offline scratch environment, then encrypted recovery and rollback before changing the dual-boot layout.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap", revision = "49d165f577d666e449e7f80b37010b9c424f57a6", result = "K70U-F46ds/boot.lab.bin. ADB returned after 396 s. Android A ready at 411 s, Enforcing. Full boot_b readback matched. LBA 1 UFSERR 0x60102 persists."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse --entry", revision = "deb7fbbd08a9323f760c55efdb3960904bf1be28", result = "K70U-F46dr/boot.lab.bin. Booted slot B and returned to Android A, ADB at 397 s and ready at 413 s. Enforcing, complete boot_b readback matched. Existing LBA 1 UFSERR 0x60102 remains."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse --latency", revision = "8f8c63e6da1e9e15087dd120c44f33140e997fd4", result = "K70U-F46dq/boot.lab.bin. LBA 1 UFSERR 0x60102. Android A online at 396 s and ready at 411 s. Enforcing. Full boot_b readback matched."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse", revision = "fb0e30675ec6a6a6a5a930ba086277f37959571a", result = "K70U-F46dp/boot.lab.bin. 103594-byte PMSG, LBA 1 UFSERR 0x60102. Android A ready at 411 s, Enforcing. Full boot_b readback matched."},
@@ -1484,6 +1486,7 @@ next_action = [
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap", revision = "49d165f577d666e449e7f80b37010b9c424f57a6", result = "K70U-F46ds/boot.lab.bin. 1220x2712 mmap matched all 3308640 pixels and 130176 padding bytes. Both IOSurfaceCreate attempts returned null. No MSURFIO on this pre-0064 low-log build."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse --entry", revision = "deb7fbbd08a9323f760c55efdb3960904bf1be28", result = "K70U-F46dr/boot.lab.bin. Both 1220x2712 mmap passes matched 3308640 pixels and 130176 padding bytes. IOSurfaceCreate returned null. No Metal desktop result."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse --latency", revision = "8f8c63e6da1e9e15087dd120c44f33140e997fd4", result = "K70U-F46dq/boot.lab.bin. Two mmap 1220x2712 outputs verified all pixels and padding. IOSurfaceCreate returned NULL. No Metal desktop."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse", revision = "fb0e30675ec6a6a6a5a930ba086277f37959571a", result = "K70U-F46dp/boot.lab.bin. Both mmap passes matched all pixels and padding. Second sync pair 1255 us, three phases 230728 us. No IOSurface or display result."},
@@ -1816,6 +1819,7 @@ next_action = [
   "Package and test the standalone C++ marker with normal lab signing, compile and link NativeMaliMetalV2.bundle for Valhall v12 against RothkoMaliCsfTransport.hpp, and verify live MTLDevice compute/render before wiring IOSurface and IOAcceleratorES.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap", revision = "49d165f577d666e449e7f80b37010b9c424f57a6", result = "K70U-F46ds/boot.lab.bin. Arm64e C++ RothkoComputeBackend completed 3/3 with no faults in one GPUEB cycle. Execution 826, 414 and 35000 us. Full-frame user wait 36140 us."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse --entry", revision = "deb7fbbd08a9323f760c55efdb3960904bf1be28", result = "K70U-F46dr/boot.lab.bin. 8/8 completions, no faults, clean close and one GPUEB cycle. MSYNCMAP 2/3/2. Fences 7/8 executeStream 35121/35112 us. Wait 36024/50144 us. Fence 8 has 14320 us outside the entry-to-observation interval."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse --latency", revision = "8f8c63e6da1e9e15087dd120c44f33140e997fd4", result = "K70U-F46dq/boot.lab.bin. 8/8 client completions with no faults, two full mmap passes and wait 35061/35044 us. Strict replay FAILED at fence 7 MLIVE step 6. Only six timestamp triples and no close or map counts."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse", revision = "fb0e30675ec6a6a6a5a930ba086277f37959571a", result = "K70U-F46dp/boot.lab.bin. Two mappings, three reuses, two releases. Eight fences passed. Two 1220x2712 compute intervals 34429 and 34462 us. Second WAIT_SYNC took 229473 us."},
@@ -1929,6 +1933,7 @@ findings = [
   "WinUSB ipcheck sends ARP and ICMP with 32, 900 and 1472 byte payloads to kue0. Console is a local diagnostic client.",
   "Use the BSD kpi_interface compile record for the new kue0 XNU Ethernet path. It multiplexes ARP and IPv4 alongside the private screenshot and status frames.","No radio service selected.", "F46al enables XNU IPv4 separately from private Ethernet diagnostics. F46al had no shell."]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap", revision = "49d165f577d666e449e7f80b37010b9c424f57a6", result = "K70U-F46ds/boot.lab.bin. USB SSH attempt 14 ran the signed C++ diagnostic as mobile, MALI_RC=0."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse --entry", revision = "deb7fbbd08a9323f760c55efdb3960904bf1be28", result = "K70U-F46dr/boot.lab.bin. USB SSH connected on attempt 14. Standalone C client MALI_RC=0."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse --latency", revision = "8f8c63e6da1e9e15087dd120c44f33140e997fd4", result = "K70U-F46dq/boot.lab.bin. USB SSH attempt 14 ran the C client to MALI_RC=0."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse", revision = "fb0e30675ec6a6a6a5a930ba086277f37959571a", result = "K70U-F46dp/boot.lab.bin. USB SSH attempt 14 completed with eight ordered fences, zero faults and a single power cycle in PMSG."},
@@ -2026,6 +2031,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "check_compute_backend.py verifies the arm64e three-submit device trace and explicit backing. All 65 entry tests passed and F46dr still passes the eight-submit C client replay.",
   "0064 keeps six IOKit result sites for the named Mali probe in the 24B156 DEVELOPMENT boot trace plus USB owner low-log profile. The live Mali build and graphics window gate MSURFIO. F46ds was built without this patch and --lab-low-log suppresses the earlier hooks. Host replay passed. Applied IOUserClient.cpp on the pinned XNU base and checked cache, low, release, no SSH and no trace preprocessor branches. Device result pending.",
   "MSURFIO reserves 24 diagnostic records for the existing Mali smoke client. It records numeric provider/operation IDs and arguments/results for IOSurface and the Mali service open control. F44 test_trace.py replay passed normal and low log with short and full actor names, unknown names dropped and independent quota. Not in F46dr. A null IOSurfaceCreate and zero maximum alone do not establish denial.",
   "check_mali_resident.py --entry validates all eight MENTRY/MPOST/MRUN/MRETURN sequences and reports duration differences against client CLOCK_MONOTONIC waits. Four replay tests passed including missing, duplicated and nonmonotonic entry records. Existing F46dp --reuse replay passed.",
@@ -2419,6 +2425,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "check_compute_backend.py verifies the arm64e three-submit device trace and explicit backing. All 65 entry tests passed and F46dr still passes the eight-submit C client replay.",
   "0064 keeps six IOKit result sites for the named Mali probe in the 24B156 DEVELOPMENT boot trace plus USB owner low-log profile. The live Mali build and graphics window gate MSURFIO. F46ds was built without this patch and --lab-low-log suppresses the earlier hooks. Host replay passed. Applied IOUserClient.cpp on the pinned XNU base and checked cache, low, release, no SSH and no trace preprocessor branches. Device result pending.",
   "MSURFIO reserves 24 diagnostic records for the existing Mali smoke client. It records numeric provider/operation IDs and arguments/results for IOSurface and the Mali service open control. F44 test_trace.py replay passed normal and low log with short and full actor names, unknown names dropped and independent quota. Not in F46dr. A null IOSurfaceCreate and zero maximum alone do not establish denial.",
   "check_mali_resident.py --entry validates all eight MENTRY/MPOST/MRUN/MRETURN sequences and reports duration differences against client CLOCK_MONOTONIC waits. Four replay tests passed including missing, duplicated and nonmonotonic entry records. Existing F46dp --reuse replay passed.",
@@ -2666,6 +2673,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap", revision = "49d165f577d666e449e7f80b37010b9c424f57a6", result = "K70U-F46ds/boot.lab.bin. One F44 boot, CRC valid, 106130 bytes, no tail. Three ordered entry/post/run/return timelines and clean close. MSYNCMAP 2/1/2."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse --entry", revision = "deb7fbbd08a9323f760c55efdb3960904bf1be28", result = "K70U-F46dr/boot.lab.bin. Strict replay passed all eight entry, post, run, return timelines. Single F44, 105010 bytes, CRC OK, no trailing bytes. MALICLOSE 0/8/8 and MSYNCMAP 2/3/2."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse --latency", revision = "8f8c63e6da1e9e15087dd120c44f33140e997fd4", result = "K70U-F46dq/boot.lab.bin. Single F44, 103571 bytes, intact CRC and zero trailing bytes. Missing MLIVE after fence 7 start despite retained shutdown GREF 41/42. Strict replay FAILED."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_mali_resident.py PMSG CLIENT_LOG --reuse", revision = "fb0e30675ec6a6a6a5a930ba086277f37959571a", result = "K70U-F46dp/boot.lab.bin. Single sealed PMSG, MALISVC 11, INFO 63, MSYNCMAP 2/3/2. Need queue and wake timing to isolate 195011 us outside executeStream."},

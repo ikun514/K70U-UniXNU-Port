@@ -4,9 +4,9 @@
 
 ## 当前进度
 
-**[F46dr 全屏离屏计算](docs/rothko-lab.md#f46dr-常驻队列分段计时)**　独立用户态客户端通过 RothkoMaliCsfService 连续提交 8 次，G720 在同一次上电期间完成两次 1220×2712 全屏混合，像素和行尾填充均通过校验。两次等待分别为 36.024 和 50.144 毫秒。
+**[F46ds 真机验证](docs/rothko-lab.md#f46ds-首次在真机运行-arm64e-c-计算后端)**　[NativeMaliMetal v12 计算后端](kits/rothko/metal/README.md#offscreen-nativemalimetal-compute)的 arm64e C++ 客户端通过两次标记测试和一次全屏混合。G720 在一次上电期间完成全部 3 次提交。1220×2712 离屏混合的全部像素和行尾填充均正确，执行段 35.000 毫秒，用户态提交等待 36.140 毫秒。
 
-**桌面仍由 CPU 合成。** 当前全屏测试使用 mmap 导入缓冲。IOSurfaceCreate 返回空，原因待查。[NativeMaliMetal v12 计算后端](kits/rothko/metal/README.md#offscreen-nativemalimetal-compute)已通过主机回环，独立探针完成过 arm64e 链接，应用通过 Metal 送显尚未验证。
+**桌面仍由 CPU 合成。** 两种 IOSurfaceCreate 参数均返回空，本轮使用 mmap。尚未验证应用通过 Metal 送显。
 
 ### 早期实验记录
 

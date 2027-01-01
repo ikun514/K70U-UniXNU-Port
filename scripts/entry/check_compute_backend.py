@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+"""Check one RothkoComputeBackend --submit run with an explicit destination."""
+import argparse
+from pathlib import Path
+import re
+
+from check_mali_resident import check_session, latency, read_client_log, require
+
+
+def client(text, backing):
+    lines = [line.strip() for line in text.splitlines()
+             if line.strip().startswith(("BEGIN ", "INFO ", "PASS ", "FAIL", "SURFACE ", "MALI_RC="))]
+    require(lines[:4] == [
+        "BEGIN RothkoComputeBackend 24B156",
+        "INFO gpu=0xc8700008 cores=12 range=23 regs=128",
+        "PASS RothkoComputeBackend offscreen marker and sync",
+        "PASS RothkoComputeBackend imported marker and sync",
+    ], "missing backend capabilities or marker results")
+    require(len(lines) >= 8 and lines[-1] == "MALI_RC=0", "missing client exit status")
+    surface = lines[4:-2]
+    if backing == "mmap":
+        require(surface[:2] == ["SURFACE keys=4 created=0", "SURFACE keys=6 created=0"]
+                and len(surface) == 3
+                and re.fullmatch(r"SURFACE max_width=\d+ backing=mmap", surface[-1]),
+                "missing mmap fallback")
+        stride = 4928
+    else:
+        require(backing == "iosurface" and surface[:-1] in (
+            ["SURFACE keys=4 created=1"],
+            ["SURFACE keys=4 created=0", "SURFACE keys=6 created=1"]),
+            "missing IOSurface allocation")
+        size = re.fullmatch(r"SURFACE bytes=(\d+) bpr=(\d+) aligned=1", surface[-1])
+        require(size, "missing IOSurface layout")
+        length, stride = map(int, size.groups())
+        require(4880 <= stride <= 16384 and stride % 8 == 0 and length % 4096 == 0
+                and stride*2712 <= length <= 64*1024*1024, "invalid IOSurface layout")
+    match = re.fullmatch(
+        rf"PASS linear backing={backing} bpr={stride} pixels=3308640 bad=0 "
+        rf"padding={(stride-4880)*2712} corrupt=0 sync=1 wait_us=(\d+)", lines[-2])
+    require(match and int(match[1]) > 0, "bad full frame or wait")
+    return int(match[1])
+
+
+def verify(raw, text, backing):
+    wait = client(text, backing)
+    times = check_session(raw, (0, 0, 1), (2, 1, 2))
+    stages = list(latency(raw, times, entry=True, count=3))
+    require(wait >= sum(stages[-1]), "wait shorter than kernel interval")
+    return times, stages, wait
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("pmsg", type=Path)
+    parser.add_argument("log", type=Path)
+    parser.add_argument("--backing", choices=("mmap", "iosurface"), required=True)
+    args = parser.parse_args()
+    try:
+        hw, stages, wait = verify(args.pmsg.read_bytes(), read_client_log(args.log), args.backing)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    print(f"PASS backend=RothkoComputeBackend backing={args.backing} hardware_us={hw} "
+          f"linear_stages_us={stages[-1]} wait_us={wait}")
