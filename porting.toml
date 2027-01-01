@@ -236,6 +236,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Resident checks use post-180 s UI samples for digitizer timing. The first-trial admission and hardware watchdog checks remain independent of whether a user touches the phone.",
   "Build and pin the 106720-byte unsigned arm64e probe after ad-hoc signing (d404b159). New --cache compares driver-allocated NC/WB/WB/NC at constant increment 4 then two WB regions. Both signed probe variants verified, altered binaries rejected. Five Python cases and C++ backend passed. Device timings pending.",
   "Add check_staged_apps --full --volatile for RAM first boots. Require RAM4G and 1048576 logical pages, reject any persistent Data record and reused publication markers. All 13 host staging tests pass.",
   "Allow a 4 GiB sparse RAM first-boot rehearsal with the same full staging and signed owner package. Require the 180 s timed profile without persistent Data. Packer rejects a mixed RAM4G and persistent signature. Host test_vario passed sparse 2 and 4 GiB last block, bounds and allocation failure tests. Not a persistence test.",
@@ -2179,6 +2180,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The resident checker uses the existing USB status fields from both old and new images. A frozen F46ed FTSCAN snapshot gives no input cadence result.",
   "Build and pin the 106720-byte unsigned arm64e probe after ad-hoc signing (d404b159). New --cache compares driver-allocated NC/WB/WB/NC at constant increment 4 then two WB regions. Both signed probe variants verified, altered binaries rejected. Five Python cases and C++ backend passed. Device timings pending.",
   "Add check_staged_apps --full --volatile for RAM first boots. Require RAM4G and 1048576 logical pages, reject any persistent Data record and reused publication markers. All 13 host staging tests pass.",
   "Allow a 4 GiB sparse RAM first-boot rehearsal with the same full staging and signed owner package. Require the 180 s timed profile without persistent Data. Packer rejects a mixed RAM4G and persistent signature. Host test_vario passed sparse 2 and 4 GiB last block, bounds and allocation failure tests. Not a persistence test.",
