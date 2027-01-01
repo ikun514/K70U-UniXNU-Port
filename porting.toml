@@ -244,6 +244,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46fa and F46fb window checks matched independent 23052cf RELEASE FD and the expected two publisher interfaces. The optional Metal fileset check reads the decoded FAT after the firmware checks.",
   "F46ez uses the normal reboot_kernel path after admission. The existing verified B retry path resets before Data on lower attempts, including missing trailers, only for the timed build. Bootloader accounting determines fallback. No direct slot writes.",
   "F46ey host validation: check_metal_live.py --require-guard requires a positive guarded delta and a later sample with corresponding large completions. Five test methods cover stale counts, legacy captures, missing follow-up and a successful increment. A generic worker pass alone does not establish that the ring-end change ran.",
   "The F46ey host audit distinguishes an exercised near-tail ring from a run with zero matching submissions. It rejects a recorded execution failure even when the final stream later succeeds.",
@@ -802,6 +803,7 @@ configuration = [
 ]
 procedure = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
 findings = [
+  "F46fa and F46fb offline images passed 12 GiB ADT, 7744 MiB span and eight CPUs. The Metal pairing test runs after decoding fifteen bounded 8 MiB extents.",
   "Use ae66897 only with --window-mib 2816 --lab-dram-12g on the measured 12 GiB board. Keep e759131 for 2560 MiB. Verify the selected span and final exclusion against max_bytes.",
   "F46bl replay with scripts/entry/check_memory_window.py confirms one 64 MiB DRAMC exclusion and 156 samples at 2496 MiB. Firmware e759131 requires the fixed 2560 MiB span.",
   "F46bh and F46bi report max_bytes=2617245696 (2496 MiB). --lab-dram-12g changes the DRAM description only.",
@@ -901,6 +903,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46fa Android A ready after 597 s, launch, root, both GPT copies, checkpoint 10053 and 52 paths in both databases passed. Retained log shows a negative vnode use count panic after VMERR during shutdown. Hold F46fb pending a fix to root lifetime.",
   "F46ez observed TUR UA 29/02 once then ready, no storage errors. After autonomous return to A the primary and backup GPT matched, APFS checkpoint advanced from 9556 to 9776 with about 257137 MiB free.",
   "F46ey cold boot mounted 197 directories on VST=2. TUR reported 29/02 once then ready, no UFSERR, BIOERR, VRERR or NOSPACE. LS rename events at 175428/175639 ms. A timed return must not fast-reset on PID 1 exit during normal unmount.",
   "Returning from F46ex, checkpoint 9267 had both 52-path stores, 41+2 layout and all Setup bits. TUR UA 29/02 once then ready with no UFS, Data or space error observed.",
@@ -1443,6 +1446,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46fa with no Metal publication reached six lock frames and zero live jobs. The 8348544-byte v3 program was copied while the overlay was absent and read back byte for byte.",
   "F46fa stages the external bundle while Metal publication is off. F46fb will pair the read-only extension view with the verified v3 main file and unchanged Info.plist and CodeResources. Visual output needs independent device checks.",
   "F46ez lock screen sample covered 6 frames and 7/7 GPU submissions with v2. No touch reports. The skewed calendar from F46ey still needs a comparable capture with v3.",
   "F46ey frame 62 contained gray icons, frame 300 lacked some icons, and frame 1178 had diagonal streaks on Calendar while worker errors stayed at zero. Both pinned LS queries confirmed all 52, saved layout 41 targets plus two core apps.",
@@ -1683,6 +1687,7 @@ next_action = [
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fa/boot.lab.bin pinned USB staging and check_resident.py", revision = "5c4edb372509a0756f0ac98c7d4b592317af4af3", result = "Seven-file staging image read back, plugin view absent, v3 file read back byte for byte. No Metal jobs expected."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46en boot.lab.bin, check_resident.py on two USB intervals and pinned mobile report inspection", revision = "dc5afa48db7b73a8c8b3777fdbb21c8acfcb36ae", result = "212588 ms with UI progress 210 s, APPTRAP 0 to 1 near 404s and 28 pt. New Preferences SIGTRAP report at about 400s. Another 226091 ms, APPTRAP stable at 1. Both home pages captured locally."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46en boot.lab.bin, --app-state and check_app_state.py, icon_layout with FULL_SYSTEM_APPS", revision = "dc5afa48db7b73a8c8b3777fdbb21c8acfcb36ae", result = "52 exact installed proxies at first boot, 0 placeholders, 41 layout targets, 43 desired. Frame 204 lock screen. No claim of 52 visible icons."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46em2 unchanged boot.lab.bin cold restart, --app-state twice, live mobile layouts and USB", revision = "6526439029b2ca9081ca30d220324fabd90fd1b3", result = "All 52 identifiers matched, installed=0 and placeholder=1 on both samples. Desired 43/52 and current 41/52 persisted. No unlock observed."},
@@ -2195,6 +2200,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "F46fa pinned mobile USB session confirmed the dormant plugin files, then the v3 transfer. LaunchServices reported 52 installed with no placeholders, 41 targets plus two core icons persisted.",
   "The seven-file USB addon and eight-file variant both passed validation. Supplying a Metal bundle directory now checks the external signature identity and resource files.",
   "F46ez pinned USB SSH confirmed 52/52 applications and a two-page IconState with 41 target identifiers plus Settings and Phone. ADB and root came back after the timer.",
   "F46ey pinned USB mobile SSH confirmed all 52 applications before and after the 400 s trap. The service has no root login. No executable reboot, shutdown or launchctl found on standard paths. The opt-in timer works independently of SSH.",
@@ -2358,6 +2364,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46fb offline image 20a1ee27ee2f79456b3f50f5e7c78b4ff3b006ef21f1dfa422e74161913ba614 passed decoded FAT checks against the signed v3 plugin and exact six owner entries. F46ez + v3 rejected. Searching compressed bytes had incorrectly rejected F46fb.",
   "F46fa seven-file staging payload 6109b852ad058880bc831b2ba7228051a0b683c88247f9a6bb920df4c33cd12b keeps AUTORET without Metal publication. The eight-file package now pins the separately supplied v3 plugin. verify_metal_bundle validated all three files and rejected v2 and independent metadata and executable mutations.",
   "F46ez boot.lab.bin 58774cb7907afd062bf4e7e036e14c3840e518938676abd5a9a5f57e3834f501 read back in full. Separately the v3 Metal bundle linked with the external iPhoneOS 27.2 SDK and 24B156 stubs. 2021 signed pages and 3 special slots checked.",
   "K70U-F46ey/boot.lab.bin signed 64 MiB SHA256 5dd20963faf1701bc212f0d373f146e48622314af02d04eeb62ccb49030ecaff, verified by whole boot_b readback. F46ez adds a build-only timed return flag to the dedicated lab configuration.",
@@ -2819,6 +2826,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "F46fa passed 97661 ms while resident. AUTORET at 447959 ms preceded a VMERR transition from zero at 451596 to one at 453371. WinUSB disconnected. No coincident UFSERR, BIOERR, VRERR or NOSPACE. Do not treat the resident sample as a clean shutdown.",
   "F46ez timed resident mode reached AUTORET(360,1) at 448125 ms. Android A returned at 617 s without host intervention. Reset source and full unmount sequence are unobserved. No guarantee on a wedged kernel. Default daily mode stays resident.",
   "F46ey prior and post-SSH captures have independent continuous UI intervals of 98144 and 482354 ms. At 400264 ms apptrap increased to 1 with a sampled 28 pt extent. AUTORET is an outbound numeric diagnostic for the timed lab only.",
   "F46ey guard evidence now separates boot totals from work observed during a capture. The optional --require-guard also requires the next USB completion snapshot, so a last-row increment alone cannot certify recovery.",

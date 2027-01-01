@@ -64,7 +64,28 @@ def check_publishers(fd, window_mib):
         require(interface in driver and token in driver, f"stale or mismatched {name}")
 
 
-def check(image, window_mib, fd_sha256, cpus):
+def check_metal_fileset(kernel, cache, addon, bundle_dir):
+    """Compare the final FAT files with the separately provisioned plugin."""
+    owner = runpy.run_path(str(ROOT / "kits/rothko/ssh/package.py"))
+    identity = owner["verify_metal_bundle"](bundle_dir)
+    expected = owner["validate"](addon, with_mali=True, with_metal=True)
+    require(len(expected) == len(set(expected)) == 6 and expected[-1] == identity,
+            "unexpected Metal owner set")
+    require(addon in kernel and all(marker in kernel for marker in
+            (b"MTLPLUG\0", b"MTLMNT\0", b"/usr/libexec/metal_surface\0")),
+            "Metal addon or publication markers missing")
+    require(len(cache) >= 20, "truncated trust cache")
+    count, a, b, c, d = struct.unpack_from("<5I", cache)
+    require(count == 4 and 20 <= a < b < c < d and len(cache) - d == 24 + 24 * len(expected),
+            "unexpected owner module extent")
+    version, _, entries = struct.unpack_from("<I16sI", cache, d)
+    require(version == 2 and entries == len(expected), "unexpected owner module header")
+    actual = [cache[pos:pos+20].hex() for pos in range(d+24, len(cache), 24)]
+    require(sorted(actual) == sorted(expected), "Metal owner module differs")
+
+
+def check(image, window_mib, fd_sha256, cpus, *, lab_ssh=None, metal_bundle=None):
+    require((lab_ssh is None) == (metal_bundle is None), "supply both --lab-ssh and --metal-bundle")
     version = SPAN_FIRMWARE[window_mib]
     label = f"k70u.uefi={version}:f44".encode()
     require(image[:8] == b"ANDROID!" and image[44:PAGE] == label.ljust(PAGE-44, b"\0"),
@@ -89,6 +110,10 @@ def check(image, window_mib, fd_sha256, cpus):
     if PROFILES[window_mib].protocol:
         check_publishers(raw[PAGE:PAGE+2*MIB], window_mib)
     with PyFatBytesIOFS(unpack_fat(memoryview(raw)[24*MIB:])) as fs:
+        if metal_bundle is not None:
+            check_metal_fileset(fs.readbytes(BASE + "Payloads/kernel.macho"),
+                                fs.readbytes(BASE + "Payloads/kernel.macho.trustcache"),
+                                lab_ssh.read_bytes(), metal_bundle)
         adt = fs.readbytes(BASE + "Payloads/kernel.macho.adt")
         config = tomllib.loads(fs.readbytes(BASE + "unixnu.toml").decode())
     args = config["entry"][0]["args"].split()
@@ -111,5 +136,10 @@ if __name__ == "__main__":
     parser.add_argument("--window-mib", type=int, required=True, choices=tuple(SPAN_FIRMWARE))
     parser.add_argument("--fd-sha256", required=True, help="digest from the independent RELEASE build")
     parser.add_argument("--cpus", type=int, choices=(2, 4, 8), required=True)
+    parser.add_argument("--lab-ssh", type=Path, help="private eight-file addon for Metal verification")
+    parser.add_argument("--metal-bundle", type=Path, help="matching external signed plugin directory")
     args = parser.parse_args()
-    print(check(args.image.read_bytes(), args.window_mib, args.fd_sha256, args.cpus))
+    print(check(args.image.read_bytes(), args.window_mib, args.fd_sha256, args.cpus,
+                lab_ssh=args.lab_ssh, metal_bundle=args.metal_bundle))
+    if args.metal_bundle is not None:
+        print("Verified Metal addon, six owner identities and external bundle")
