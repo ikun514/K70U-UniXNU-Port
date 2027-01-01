@@ -8,15 +8,29 @@ from boot_trace import EVENT
 from check_mali_resident import check_session, latency, read_client_log, require
 
 
+HEADER = [
+    "BEGIN RothkoComputeBackend 24B156",
+    "INFO gpu=0xc8700008 cores=12 range=23 regs=128",
+    "PASS RothkoComputeBackend offscreen marker and sync",
+]
+
+
+def layer_client(text):
+    """Validate one standalone --layer run, including the separate full audit."""
+    lines = [s.strip() for s in text.splitlines() if s.strip()]
+    require(len(lines) == 5 and lines[:3] == HEADER and lines[-1] == "MALI_RC=0",
+            "expected one complete layer session")
+    match = re.fullmatch(r"PASS layer src=2,2 dst=1050,189,90,89 scoped_bad=0 bad=0 "
+                         r"corrupt=0 wait_us=([1-9][0-9]*)", lines[3])
+    require(match, "failed layer placement, readback, guards or completion")
+    return int(match[1])
+
+
 def client(text, backing):
     lines = [line.strip() for line in text.splitlines()
              if line.strip().startswith(("BEGIN ", "INFO ", "PASS ", "FAIL", "SURFACE ", "MALI_RC="))]
-    require(lines[:4] == [
-        "BEGIN RothkoComputeBackend 24B156",
-        "INFO gpu=0xc8700008 cores=12 range=23 regs=128",
-        "PASS RothkoComputeBackend offscreen marker and sync",
-        "PASS RothkoComputeBackend imported marker and sync",
-    ], "missing backend capabilities or marker results")
+    require(lines[:4] == HEADER + ["PASS RothkoComputeBackend imported marker and sync"],
+            "missing backend capabilities or marker results")
     require(len(lines) >= 6 and lines[-1] == "MALI_RC=0", "missing client exit status")
     surface = lines[4:-2]
     if backing in ("nc", "wb"):

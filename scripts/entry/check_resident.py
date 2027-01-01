@@ -131,6 +131,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("watch_log", type=Path)
     parser.add_argument("--cache-log", type=Path, help="separate post-window G720 --cache client output")
+    parser.add_argument("--layer-log", type=Path, help="standalone --layer output including MALI_RC")
     args = parser.parse_args()
     try:
         raw = args.watch_log.read_bytes()
@@ -141,6 +142,11 @@ if __name__ == "__main__":
             from check_mali_resident import read_client_log
             waits = verify_client(read_client_log(args.cache_log), "cache")
             report += f"\nG720 client only: two markers and six plane checks, wait_us={waits}"
+        if args.layer_log:
+            from check_compute_backend import layer_client
+            from check_mali_resident import read_client_log
+            wait = layer_client(read_client_log(args.layer_log))
+            report += f"\nG720 offscreen layer 90x89 and full-plane audit passed, wait_us={wait}"
         print(report)
     except (ValueError, OSError, KeyError) as exc:
         parser.error(str(exc))

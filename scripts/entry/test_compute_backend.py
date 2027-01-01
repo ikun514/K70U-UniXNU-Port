@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 import unittest
 
-from check_compute_backend import client, surface_io, verify
+from check_compute_backend import client, layer_client, surface_io, verify
 from test_mali_resident import events, sealed
 
 LOG = """BEGIN RothkoComputeBackend 24B156
@@ -27,6 +27,18 @@ def backend_events():
 
 
 class BackendTests(unittest.TestCase):
+    def test_layer(self):
+        log = "\n".join(LOG.splitlines()[:3]) + (
+            "\nPASS layer src=2,2 dst=1050,189,90,89 scoped_bad=0 bad=0 corrupt=0 wait_us=702\nMALI_RC=0\n")
+        self.assertEqual(layer_client(log), 702)
+        for token in ("scoped_bad=0", " bad=0", "corrupt=0", "MALI_RC=0", "src=2,2", "90,89",
+                      "cores=12", "wait_us=702"):
+            with self.assertRaises(ValueError):
+                layer_client(log.replace(token, token[:-1]+"1" if token != "wait_us=702" else "wait_us=0"))
+        for broken in (LOG, log+log, log+"FAIL", log.split("MALI_RC")[0]):
+            with self.assertRaises(ValueError):
+                layer_client(broken)
+
     def test_mmap(self):
         rows = list(backend_events())
         raw = sealed(rows)
