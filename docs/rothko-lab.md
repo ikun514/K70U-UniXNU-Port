@@ -3710,3 +3710,25 @@ lsd 116、Setup 0。帧号 361，触控报告 336，轮询 6635 次。
 TUR 仍为一次 29/02，UFSERR、VRERR、BIOERR、NOSPACE、APPFAULT、
 APPTRAP 和 VMERR 均为零。未进入常驻。下一项核实保留缓存和第二次启动，
 区分开机重建成功与跨重启保持。
+
+### F46em2 返回 A 后的缓存和海报提供方
+
+自动回退后 Android A 前台桌面、用户解锁、ADB、root、Enforcing 及
+两份 GPT、映射卷和 boot_b 复核通过。第 94 项 140 个有效检查点，
+xid 4351，空闲 259279.77 MiB。布局逐字节等同本轮实时读数，
+13 个 Setup 键保留。v2 缓存备份已出现，和活动缓存内容不相同，
+二者均为 10158080 字节，仅命中 MobileSMS。系统缓存仍为
+11461864 字节，52/52。此前实时代理有 52 个，说明不能把缓存里的路径
+数直接当作代理数。自动回退包含后续 B 尝试，缺少缓存写入的确切时刻。
+
+逐个只读检查 52 个包内 Extensions 和 PlugIns 的 .appex 声明，
+恰好只有未列入期望布局的七个宿主声明 `com.apple.posterkit.provider`。
+UnityPosterApp 有 4 个，AegirProxyApp、EmojiPoster、GradientPoster、
+KaleidoscopePosterApp、PridePosterApp、WeatherPosterApp 各有 1 个。
+共 10 个海报提供方。TVRemote 声明意图服务和小组件，另有显式 ignored。
+这些是用途和布局证据，尚未观察到 SpringBoard 内部作出筛选决定的代码。
+
+`check_varstore.py --staged-apps --app-paths` 联合检查增加同一统计，
+只打印通过原身份及主程序校验的宿主和计数，不输出扩展路径。
+20 项 test_varstore.py 通过，覆盖两种声明、同一扩展去重、别名、错误类型、
+超限和无效元数据。上述真机数据由提交前的独立读取取得。

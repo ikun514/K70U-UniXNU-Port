@@ -246,7 +246,45 @@ def full_layout():
     return BLOCKS in (4096 * 256, DEDICATED_MIB * 256)
 
 
-def system_apps(volume):
+def poster_providers(volume, bundle):
+    """Count embedded PosterKit providers without disclosing extension identities."""
+    count = 0
+    directories, seen = set(), set()
+    for name, directory, kind in volume.dir_entries(bundle):
+        if name not in ("Extensions", "PlugIns"):
+            continue
+        if kind != 4 or name in directories or directory in directories:
+            raise ValueError("invalid extension directory")
+        directories.update((name, directory))
+        for leaf, child, child_kind in volume.dir_entries(directory):
+            if not leaf.endswith(".appex"):
+                continue
+            if child_kind != 4 or child in seen or len(seen) >= 64:
+                raise ValueError("invalid embedded extension")
+            seen.add(child)
+            nodes = [(oid, typ) for tag, oid, typ in volume.dir_entries(child)
+                     if tag == "Info.plist"]
+            if len(nodes) != 1 or nodes[0][1] != 8:
+                raise ValueError("missing or invalid extension metadata")
+            node = volume.inode(nodes[0][0])
+            if not 0 < node.size <= 1 << 20:
+                raise ValueError("unexpected extension metadata size")
+            data = node.contents()
+            if len(data) != node.size:
+                raise ValueError("short extension metadata")
+            try:
+                info = plistlib.loads(data)
+                points = [info.get(section, {}).get(key) for section, key in (
+                    ("EXAppExtensionAttributes", "EXExtensionPointIdentifier"),
+                    ("NSExtension", "NSExtensionPointIdentifier"))]
+            except Exception:
+                raise ValueError("unreadable extension metadata") from None
+            if "com.apple.posterkit.provider" in points:
+                count += 1
+    return count
+
+
+def system_apps(volume, *, providers=None):
     """Locate only selected Apple bundles. Never report unrelated names or UUIDs."""
     expected = FULL_SYSTEM_APPS if full_layout() else SYSTEM_APPS
     marker = volume.lookup("/db/.rothko-24B156-apps-full" if full_layout()
@@ -278,6 +316,10 @@ def system_apps(volume):
                     hashlib.sha256(binary.contents()).hexdigest() != digest):
                 raise ValueError(f"unexpected {app} identity or executable")
             found[app] = location
+            if providers is not None:
+                count = poster_providers(volume, bundle)
+                if count:
+                    providers[app] = count
 
     staged = volume.lookup("/staged_system_apps")
     if staged and staged[1] == 4:
@@ -515,12 +557,16 @@ def fingerprints(diting, xid, validate=False, apps=False, migration=False, prefe
             print("Cache paths and stored icon entries do not prove visibility or launch.")
         print("Presence or removal of a trigger alone cannot establish migration success.")
     if apps:
-        found_apps = system_apps(volume)
+        providers = {} if app_paths else None
+        found_apps = system_apps(volume, providers=providers)
         staged = sum(v == "staged" for v in found_apps.values())
         print(f"Verified bundles staged={staged} container={len(found_apps)-staged}")
         for name, location in sorted(found_apps.items()):
             print(f"{name} {location}, 24B156 bundle identity and executable SHA-256 OK")
         print("Bundle presence alone does not verify registration or launch.")
+        if providers is not None:
+            print("Embedded PosterKit provider counts by verified host", providers)
+            print("A provider does not establish the host's SpringBoard visibility.")
     found = {}
     for name in PREFERENCES:
         entry = volume.lookup(name)

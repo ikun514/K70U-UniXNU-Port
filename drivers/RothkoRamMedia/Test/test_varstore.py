@@ -238,6 +238,34 @@ class CheckpointTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 vs.system_apps(vol)
 
+    def test_poster_provider_roles(self):
+        provider = "com.apple.posterkit.provider"
+        modern = {"EXAppExtensionAttributes": {"EXExtensionPointIdentifier": provider}}
+        legacy = {"NSExtension": {"NSExtensionPointIdentifier": provider}}
+        files = {10: plistlib.dumps({**modern, **legacy}), 11: plistlib.dumps(legacy),
+                 12: plistlib.dumps({"unrelated": provider})}
+        dirs = {1: [("Extensions", 2, 4), ("PlugIns", 3, 4)],
+                2: [("one.appex", 4, 4), ("two.appex", 5, 4)],
+                3: [("private.appex", 6, 4), ("ignored", 7, 8)],
+                4: [("Info.plist", 10, 8)], 5: [("Info.plist", 11, 8)],
+                6: [("Info.plist", 12, 8)]}
+        vol = SimpleNamespace(dir_entries=dirs.get, inode=lambda i:
+                              SimpleNamespace(size=len(files[i]), contents=lambda: files[i]))
+        self.assertEqual(vs.poster_providers(vol, 1), 2)
+        for invalid in (b"", b"broken", b"x" * 1048577, plistlib.dumps({"NSExtension": 1})):
+            files[11] = invalid
+            with self.assertRaises(ValueError):
+                vs.poster_providers(vol, 1)
+        files[11] = plistlib.dumps(legacy)
+        for entry in (("alias.appex", 4, 4), ("link.appex", 9, 10)):
+            dirs[2].append(entry)
+            with self.assertRaises(ValueError):
+                vs.poster_providers(vol, 1)
+            dirs[2].pop()
+        dirs[5].append(("Info.plist", 12, 8))
+        with self.assertRaises(ValueError):
+            vs.poster_providers(vol, 1)
+
     def test_icon_entries(self):
         record = {"buttonBar": ["com.apple.mobilephone"],
                   "iconLists": [[{"displayIdentifier": "com.apple.Preferences"},
