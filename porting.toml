@@ -243,6 +243,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46ey host validation: check_metal_live.py --require-guard requires a positive guarded delta and a later sample with corresponding large completions. Five test methods cover stale counts, legacy captures, missing follow-up and a successful increment. A generic worker pass alone does not establish that the ring-end change ran.",
   "The F46ey host audit distinguishes an exercised near-tail ring from a run with zero matching submissions. It rejects a recorded execution failure even when the final stream later succeeds.",
   "F46ex boot_b readback matched 1c809774f9555f0f11007a86c5865916d8707781b6bbe7c443d301d428db76e1. Hardware fastboot selected healthy A after the observed stall.",
   "F46ex built with the original five-second synchronous wait. Firmware-side stream polling is bounded and the worker reports the old 50000-iteration boundary separately.",
