@@ -4,6 +4,8 @@
 
 ## 当前进度
 
+**[F46du 系统画面与设置](docs/rothko-lab.md#f46du-真实-iosurface-双层复制对照)**　48 帧完成双层送显。新旧 CPU 复制路径的中位数只差 22 微秒，没有稳定提速。设置两次启动均在图标重绘期间触发 SIGTRAP，已逐帧核对系统报告。G720 独立离屏回归完成 3 次提交。
+
 **[F46dt 真机结果](docs/rothko-lab.md#f46dt-低日志模式下的-iosurface-调用)**　[NativeMaliMetal v12 计算后端](kits/rothko/metal/README.md#offscreen-nativemalimetal-compute)的 arm64e C++ 客户端完成 3 次 G720 提交。1220×2712 的 mmap 离屏混合通过全部像素和行尾填充校验，执行段 22.620 毫秒，用户态提交等待 33.527 毫秒。
 
 **桌面仍由 CPU 合成。** 通过 USB SSH 启动的 mobile 测试进程成功打开 Mali 服务，但打开 IOSurfaceRoot 时返回 `kIOReturnNotPermitted`（`0xe00002e2`）。该结果仅适用于本次测试进程。应用通过 Metal 送显仍待验证。

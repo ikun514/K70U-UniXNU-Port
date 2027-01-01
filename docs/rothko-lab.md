@@ -2891,3 +2891,38 @@ MSURFIO provider=IOSurfaceRoot operation=IOOPEN argument=0 result=0xe00002e2
 原始记录中，Mali 查找与打开均成功。第二次提交后，IOSurfaceRoot 类型 0 打开返回 `0xe00002e2`。[锁定版本的 IOReturn.h](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/iokit/IOKit/IOReturn.h) 对应 `kIOReturnNotPermitted`。没有记录到 IOSurface 用户客户端方法调用。两次创建尝试只观察到一次打开失败。当前证据限于通过 USB SSH 启动的 mobile 进程，不能据此确定是哪项策略，也不能推断所有应用同样失败。下一轮应使用正常具备 IOSurface 访问条件的图形客户端或由已有显示路径管理的表面，保留原有权限检查。
 
 第三次执行段为 22.620 ms，用户态等待 33.527 ms，内核记录覆盖 23.413 ms，区间外仍有 10.114 ms。这一次计时未包含前两次标记之后到全屏提交前的约 7.1 秒，不能换算为桌面帧率。LBA 1 的 UFSERR 0x60102 仍在。
+
+### F46du 真实 IOSurface 双层复制对照
+
+源码 6efb8a5de0b4d697fb9b357237689d481120f449，实验画像与 F46dt 相同。仅刷 boot_b。固件、页面大小与 SSH 测试程序均保持不变。MDCOMP 记录是否启用了新的 64 字节比较，以及上帧画面和 RGB 计数是否可复用。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| F46du.offline.bin | fa651a07c571e96a3a9db82916677eb1328ad785f6b0cd6f7192ba7557121d1f |
+| K70U-F46du/boot.lab.bin | 0adc11b4b1aebfd0a08b3b6c3f11b6776371103fb1c364500231cfa46f78e364 |
+
+显示侧由 NativeLegacyDisplay 持有并只读映射系统原本提交的 IOSurface。前 48 帧全部有非黑像素且 pulse=3。首帧写满两层，第 2 帧起有有效的历史画面。前 4 帧预热，5 至 48 帧按原版、新版、新版、原版重复 11 组。两种路径都检查全部可见像素，行尾 16 字节沿用同一处理。
+
+| 路径 | 样本 | 复制中位数 µs | 每层写入中位数 B | 提交间隔中位数 µs |
+| --- | ---: | ---: | ---: | ---: |
+| 原版 | 22 | 18370.5 | 1120 | 40598.5 |
+| 新版 | 22 | 18348.5 | 960 | 40814.5 |
+
+按每组原版两帧均值减去新版两帧均值，差值中位数为 1494 µs，6/11 组用时下降。相邻帧内容和调度可能不同，提交间隔包含应用与系统等待，不能直接视为面板刷新率。这里改动的是 CPU 向两层扫描缓冲复制的路径。
+
+独立 G720 测试完成 3/3，执行段 802、404、34893 µs，用户态全屏提交等待 35676 µs。mmap 目标的 3308640 个像素与 130176 个填充字节全部通过。此镜像未使用后续的共享所有权工厂或别名回读代码。
+
+单次 F44，112038 字节，CRC 正确，无尾部。Android A 在 399 秒重连、412 秒就绪，Enforcing，64 MiB boot_b 全量回读一致。
+
+~~~sh
+python scripts/entry/check_scanout_copy.py PMSG
+python scripts/entry/check_compute_backend.py PMSG CLIENT_LOG --backing mmap --require-io
+~~~
+
+这次新路径的复制中位数仅减少 22 µs，11 组中只有 6 组更快，最差一组反而增加 14025.5 µs。没有稳定收益，后续源码恢复原有复制路径。此结果只适用于本轮前 48 帧，不能用来推断其他应用的性能。
+
+### F46du 设置图标重绘故障
+
+用 `python scripts/entry/check_varstore.py --diting ../UniXNU-diting --preferences-pmsg PMSG` 只读核对 Data，最新事务为 21115。Preferences 的 PID 346 和 360 均成功 exec，随后出现 ESR 0xf2000001，CHILD status=5，namespace=2，reason32=5。各自的系统 SIGTRAP 报告与退出栈前 16 帧逐帧一致。两份报告前三帧均为 _IconServices_SwiftUI +0x5eec、+0x553c、+0x240c，随后进入 SwiftUICore 与 AttributeGraph。该故障点在 F46cq 已出现。仍缺少真实输入图像格式、请求的重绘尺寸及 IFGraphicsContext 失败原因。不能由此断定与独立进程打开 IOSurfaceRoot 失败存在因果关系。
+
+独立 mobile 进程仍然在打开 IOSurfaceRoot 时得到 0xe00002e2。系统本身持有的 IOSurface 与该客户端的 mmap 路径是两个独立测试。仍有 LBA 1 UFSERR 0x60102。
