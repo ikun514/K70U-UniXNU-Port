@@ -245,7 +245,8 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned ioReloads;
         if (next(ioReloads) > 6) return 0;
     } else if (same(kind, "WDT") || same(kind, "RELOAD") || same(kind, "SYSIO")) {
-#if defined(ROTHKO_SPARSE_VAR) && defined(ROTHKO_CPU_COMPOSITOR) && defined(ROTHKO_FAST_RESET)
+#if (defined(ROTHKO_SPARSE_VAR) || defined(ROTHKO_DEDICATED_DATA)) && \
+    defined(ROTHKO_CPU_COMPOSITOR) && defined(ROTHKO_FAST_RESET)
         // SYSIO counts successful requests under the SystemOS device lock.
         // A timer tick or a repeated census alone cannot renew the watchdog.
         if (same(kind, "SYSIO") && a >= 32768 && !(a % 16384)) {

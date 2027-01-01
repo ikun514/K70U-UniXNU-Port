@@ -647,7 +647,7 @@ int main() {
 #if ROTHKO_GRAPHICS_SECONDS > 300
         before = page[1];
 #endif
-#if defined(ROTHKO_SPARSE_VAR)
+#if defined(ROTHKO_SPARSE_VAR) || defined(ROTHKO_DEDICATED_DATA)
         if (i == 1 || i == 6) {
             calls = 15782;
             const auto start = page[1];
@@ -658,7 +658,7 @@ int main() {
         }
 #endif
         rothkoEventReturn(i + 1, 1);
-#if defined(ROTHKO_SPARSE_VAR)
+#if defined(ROTHKO_SPARSE_VAR) || defined(ROTHKO_DEDICATED_DATA)
         if (i == 1) { assert(!regs[2]); continue; }
 #endif
         assert(regs[2] == (i < cap ? 0x1971 : 0));
@@ -1230,8 +1230,10 @@ int main(int argc, char **) {
         subprocess.run([exe, "touch-failure"], check=True)
         subprocess.run([exe], check=True)
         print("Resident admission, fallback, 24h simulated event progress and PID 1 exit passed")
-        for seconds in (55, 80, 110, 210, 300, 301, 420):
+        for seconds in (55, 80, 110, 180, 210, 300, 301, 420):
             cpu = "#define ROTHKO_CPU_COMPOSITOR 1\n" if seconds >= 80 else ""
+            if seconds == 180:
+                cpu += "#define ROTHKO_DEDICATED_DATA 1\n"
             if seconds == 210:
                 cpu += "#define ROTHKO_LAB_MALI_LIVE 1\n"
             if seconds == 300:
@@ -1242,7 +1244,7 @@ int main(int argc, char **) {
             lsdata = subprocess.check_output([exe]).replace(b"\r\n", b"\n")
             assert b"private-name" not in lsdata
             ls = list(DECODE(lsdata))
-            if seconds == 300:
+            if seconds in (180, 300):
                 assert sum(l.startswith("IOFEED ") for l in ls) == 1
                 assert any(l.startswith("IOFEED reload=2 requests=81920 ") for l in ls)
             assert "SPAWNLIM pid=118 bytes=256 crashes=7 throttle=1 soft=128 hard=256" in ls

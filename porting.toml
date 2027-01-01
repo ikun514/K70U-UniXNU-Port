@@ -886,6 +886,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46ek first boot on v3 reached SpringBoard and backboardd with 197 directories, gear 4 and zero observed UFSERR/VRERR/BIOERR/NOSPACE through 145 s. USB disappeared before a measured frame. The old SYSIO progress gate compiled only with sparse RAM Data. F46el also includes dedicated Data under the same bounded CPU display rules.",
   "K70U Android A completed a live F2FS shrink to 53834752 blocks and rebooted with the new 94-entry mirrored GPT. Data at 56798464, reservation 512 blocks, APFS size 67108864 blocks. Existing 93 checkpoint 4206 preserved. User data retained, no Android image backup.",
   "F46ek removes the old generated RamVar.h from the incremental build inputs. The independent sparse APFS volume passed apfsck and seed_pages, with 35 pages and one checkpoint.",
   "The original 93-entry reference still has eight empty tail blocks. For v3 require three empty blocks followed by a matching GPT replica at capacity-5 through capacity-1. The two header CRCs are checked independently. C++17 dedicated_data and both Python verifier suites passed.",
@@ -1146,9 +1147,10 @@ limits = [
   "F46eh uses persistent 4 GiB v2. The overlapping legacy 2 GiB volume was erased. A recurring LBA 1 transport error remains. The 256 GiB layout is offline only. No device repartitioning has been tested.",
 ]
 next_action = [
-  "Characterize LBA 1 error 0x60102. Verify 4096-byte logical sectors and tail data preservation in an offline scratch environment, then encrypted recovery and rollback before changing the dual-boot layout.",
+  "Check v3 checkpoint advancement and app persistence across slot changes, and correlate TURUA with LBA 1 errors in multiple cold starts.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "F46ek v3 seed readback, boot_b SHA-256, usb_debug.py watch and live ACM", revision = "8b15d928a9f8efc191e53a0214f6e9466be499d7", result = "Fresh xid 1 with 67074692 free blocks. WINDOW, ACTIVE 1 then successful SYSIO 147456 without another observed feed. Ring 2, armed 0, no observed resident entry."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "Android A F2FS_IOC_RESIZE_FS, dual_boot_budget.check_projection mirrored, check_varstore.check_dedicated", revision = "5827b7c0fc2f65f33f8555ab100fc37a2d37f4f1", result = "After Android reboot the physical GPT matched both copies exactly, mapper size 220507144192 and sdc94 size 274880004096 bytes. Original unixnu still at xid 4206."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "dual_boot_budget.py --segments and check_varstore.py read-only probes on Android A after F46ej", revision = "9df55ef5b6145b86c45f30b2c853f3a9ccb86ed2", result = "K70U-F46ej/boot.lab.bin returned to Android A with the same 93-entry GPT. Both LS caches held 52 OS paths, the retained v1 cache matched F46ei. Whole unixnu backup verified independently. No partition writes."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "dual_boot_budget.py --check-roundtrip with --sector-bytes 4096 on disposable Linux loop devices", revision = "87f283157d8f806802bac4a56b5c032b82943c7e", result = "120944128 to 53834752 and back. A test file with 1024 blocks in the removed tail passed content comparison after relocation and regrowth. No Android encryption or power loss coverage."},
@@ -1620,7 +1622,7 @@ limits = [
   "CPU desktop composition. F46cp reduced writes but did not establish faster presentation. Submission intervals do not establish scanout rate or input latency. Command completion does not confirm physical brightness.",
 ]
 next_action = [
-  "Read the actual 4 GiB user csstore byte size on Android A, extend 0062/0063 to trigger a one-shot LaunchServices rebuild alongside --lab-full-apps without wiping sdc93, and pursue NativeMaliMetalV2 GPU compositing.",
+  "Compare v3 LaunchServices registration, DesiredIconState and IconState with the F46ej baseline after 0070, then measure NativeMaliMetalV2 GPU compositing.",
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [

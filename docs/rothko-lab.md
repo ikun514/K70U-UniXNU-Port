@@ -3477,3 +3477,24 @@ F46ej 的内核没有 TURUA 字符串，F46ek 有该标记。需结合新启动�
 | --- | --- |
 | F46ek.offline.bin | `89446d40f48729904fb0818f7827ef3609918223c9ac57a835a419195549f0b5` |
 | K70U-F46ek/boot.lab.bin | `494e90171c1975db42b81852c709c946becc62755e0bd8d9153fc0b85001e90b` |
+
+### F46ek 初次引导与 F46el 续期范围
+
+在第 94 项全长读零后，先写入 35 个非零页，逐页回读、核对容器和卷标识、
+末块以及主备 GPT。最后提交相对块 0 的 v3 标志。
+有效检查点 1，xid 1，空闲 67074692 块。仅把签名引导镜像写入
+64 MiB 的 boot_b，全长回读匹配上表。切 B 后重读槽位和重试预算。
+
+F46ek 首次实测启用 0070 和独立 Data。USB 诊断见 gear 4、VST2、
+197 个目录，SpringBoard 和 backboardd 启动。到 145 秒的
+UFSERR、VRERR、VMERR、BIOERR、NOSPACE、APPFAULT、APPTRAP 均为零。
+本次 ring=2、armed=0，仅限时运行，没有常驻资格。尚未捕获桌面帧。
+最后 RELOAD 在约 111 秒，121 秒 ACTIVE 1，随后 SYSIO 从 81920
+推进到 147456，未再观察到 ACTIVE，约 145 秒 USB 消失。时间与看门狗
+到期相符，缺少复位原因，不能断言。
+
+BootTrace 原来只在稀疏 RAM Data 构建中允许 SystemOS 成功读取触发
+限时续期。F46el 将同一条件扩展到独立 Data，保留 CPU 合成、快速复位、
+PID 1 进度门槛、初期 60 秒、最小间隔 10 秒、共用次数和常驻准入。
+不改看门狗硬件超时。主机 test_trace.py 用 180 秒独立卷和 300 秒
+稀疏卷各验证一次 IOFEED、同周期去重及超时拒绝，常驻模拟也通过。
