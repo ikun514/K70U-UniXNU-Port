@@ -1272,7 +1272,10 @@ attempts 表示最后一轮重试中调用 vn_rename 的次数。零次且返回
 ~~~sh
 python scripts/entry/check_staged_apps.py PMSG --full
 python scripts/entry/check_varstore.py --data-mib 4096 --space
+python scripts/entry/check_varstore.py --data-mib 4096 --diting DITING --staged-apps
 ~~~
+
+最后一项在 Android A 只读核对 52 个 bundle 的位置、标识、可执行文件大小和 SHA256，汇总暂存和已进入容器的数量。缺失、重复或二进制不符均报错。
 
 ## 常驻启动配置
 

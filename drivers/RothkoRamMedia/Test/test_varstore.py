@@ -117,6 +117,33 @@ class CheckpointTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     vs.compare({name: [1, 2, "a"]}, other)
 
+    def test_large_application_read(self):
+        self.addCleanup(vs.select_layout, 2048)
+        vs.select_layout(4096)
+        image = vs.DataImage.__new__(vs.DataImage)
+        image.start, image.ring, image.size = 4096, b"", 4096 << 20
+        with patch.object(vs, "read", side_effect=lambda off, n: bytes(n * vs.SIZE)) as read:
+            n = 4096 * vs.SIZE + 17
+            self.assertEqual(len(image.read(8192, n)), n)
+            self.assertEqual([c.args for c in read.call_args_list],
+                             [(vs.FIRST + 2, 4096), (vs.FIRST + 4098, 1)])
+            with self.assertRaises(ValueError):
+                image.read(image.size-4096, 4097)
+
+    def test_full_app_scope(self):
+        self.assertEqual(len(vs.FULL_SYSTEM_APPS), 52)
+        self.assertEqual(len({item[0] for item in vs.FULL_SYSTEM_APPS.values()}), 52)
+        self.assertTrue(vs.SYSTEM_APPS.items() <= vs.FULL_SYSTEM_APPS.items())
+        self.addCleanup(vs.select_layout, 2048)
+        vs.select_layout(4096)
+        roots = {"/db/.rothko-24B156-apps-v1": (0, 8)}
+        vol = SimpleNamespace(lookup=roots.get)
+        with self.assertRaisesRegex(ValueError, "completion marker"):
+            vs.system_apps(vol)
+        roots["/db/.rothko-24B156-apps-full"] = (1, 8)
+        with self.assertRaisesRegex(ValueError, "WeatherPosterApp"):
+            vs.system_apps(vol)
+
     def test_system_app_locations(self):
         binary = b"test executable"
         manifest = {"Test": ("com.example.Test", len(binary), hashlib.sha256(binary).hexdigest())}

@@ -159,7 +159,9 @@ class DataImage:
         pos = off - self.start
         if 0 <= pos and pos + length <= len(self.ring):
             return self.ring[pos:pos+length]
-        return read(FIRST + off // SIZE, (length + SIZE - 1) // SIZE)[:length]
+        blocks = (length + SIZE - 1) // SIZE
+        return b"".join(read(FIRST + off // SIZE + i, min(blocks-i, 4096))
+                        for i in range(0, blocks, 4096))[:length]
 
     def close(self):
         pass
@@ -185,8 +187,61 @@ SYSTEM_APPS = {
 }
 
 
+FULL_SYSTEM_APPS = {
+    **SYSTEM_APPS,
+    "AegirProxyApp": ("com.apple.NanoUniverse.AegirProxyApp", 73104, "40d3e8509a45c262483aa7ede433a7f1ad38eca2748e7f86c9b43b1463166350"),
+    "AppStore": ("com.apple.AppStore", 12323280, "adc6fb242ec7b813ab914e33fb742dfa3bac45ec759e48ebd1c3c13bf20ddcd9"),
+    "AppleTV": ("com.apple.tv", 199488, "0df7d609e612293862335925c2263bc5c944959057bbd788f185277236ada38f"),
+    "AppleVisionProApp": ("com.apple.visionproapp", 2278176, "e3934d422a6ec86edc560993925e883c0d1d8335740189d7967764adbfd9cdb8"),
+    "Books": ("com.apple.iBooks", 13274656, "72371ef0a8abcb1ff2e319a890820cb55d7bd7c96621e05657356bef139d5b8d"),
+    "Bridge": ("com.apple.Bridge", 4473312, "c337e87e4840b1ee8e012fd777d67b45b52a78f2947c8e8bffa7b2b95e7b6348"),
+    "Camera": ("com.apple.camera", 115632, "627df654ec71562535a31b069e47a66dfba0ad917fb9bf40ec853eeea6cf1dd5"),
+    "Compass": ("com.apple.compass", 208880, "1b5c878cbe9c32e6655b0e46ca19b3163e78567f4e49e55315c183ddc9fa5056"),
+    "EmojiPoster": ("com.apple.EmojiPoster", 90320, "baf7c000ac370121cac16b2b9d46aec0a545c962c099f54cac957616d3c66306"),
+    "FaceTime": ("com.apple.facetime", 1475808, "d3b1cc7d66843b26a7f921798ae3c9f339b6cf39b64db50cb115d95a457dd413"),
+    "FindMy": ("com.apple.findmy", 9591312, "b0c5e5ce91305d1fbf84f502e2718d2339b07e81815b5bce4ba4b14dcfb91bce"),
+    "Fitness": ("com.apple.Fitness", 11797776, "8f8697c2b890b29dadfe4e2967472f42f7ddd0e155d7ed4fc88a321826fc6576"),
+    "Freeform": ("com.apple.freeform", 30267088, "e4bbd1e2623de9e169c8dde32eaca6581387fd15cdaf06960bb5580a2a3f1069"),
+    "Games": ("com.apple.games", 414512, "bc500679ccf5d0e474d9de48e907f276f97f9bfbd68cff3c3175ae3642ec5d42"),
+    "GradientPoster": ("com.apple.GradientPoster", 73408, "02ebe4af33e3f481db13600c1bc6cea956cb5db7597ec560c489d188365ed0e5"),
+    "Health": ("com.apple.Health", 5170928, "ffcae5b04eb91707de846b7c2c1b6f920af01f68e7f29e4605ccd66e0c081d10"),
+    "Home": ("com.apple.Home", 1683504, "5bf522e2f3d5b72b3989c927eaa58318e393335e2c6e37d89a27eb2ba3eb11b9"),
+    "Image Playground": ("com.apple.GenerativePlaygroundApp", 263600, "1311959e2cd1945a029187fd393028dbe9b7ff3dfe895d3668768ae84f333200"),
+    "Journal": ("com.apple.journal", 13619440, "87548998497fb2e711f35caba2383d40a93c4270d0027c9d8b6f84ef5def095c"),
+    "KaleidoscopePosterApp": ("com.apple.Posters.KaleidoscopePosterApp", 74416, "e0bfd6500579b461c6a2fc48f3b9ee8ee236b10931899603093e8d49231c9b84"),
+    "Magnifier": ("com.apple.Magnifier", 83024, "669acf12f15a43316c585f18132d0cd39b2a865051fcec5ae84b18c1f5b132b2"),
+    "Maps": ("com.apple.Maps", 31768320, "ffd33e787868e1249013ccceca11d137a5142c8244688d32752c429dc9b9bf31"),
+    "Measure": ("com.apple.measure", 5280704, "c6c3cf9200a9d4254fb5e11cd99587529639d1019918a5c99d49a4926c02ed7c"),
+    "MobileMail": ("com.apple.mobilemail", 10145152, "86a5bf1ade7f94614d6d932ec3f7582d18ab8546af4533ddaa2a15cfca50b0e4"),
+    "MobileNotes": ("com.apple.mobilenotes", 8164880, "5fb89ae51a52288e78514e4145546405d13361727f16ea46533371a852642716"),
+    "MobileSMS": ("com.apple.MobileSMS", 357216, "aef0b272e57568c663457692133b8938cbe5e23f4c34e1eb3d0f48e66502bfe0"),
+    "MobileSafari": ("com.apple.mobilesafari", 95120, "55254d6e66f174211885b6bfe9dff44d696762257fdecb877dd1a3a5b0bfe999"),
+    "MobileStore": ("com.apple.MobileStore", 136688, "fae4aa52ade51665c8472ccff077ffbb60f218cde33effabfae871be09d38346"),
+    "Music": ("com.apple.Music", 23930000, "c9ef76e0674b785fcebec515c643eec4f325f2d5b87698c796c8cbd22578259b"),
+    "News": ("com.apple.news", 1011840, "ffec1d0bb2ec6ca7009502e5f22fb0ed4ca5512235570a7d83b529bc1d92f072"),
+    "Passbook": ("com.apple.Passbook", 238240, "cdbb51a28800a3fe6665b37800027fca87d86bd6a106853e51b67b2c4edc08d9"),
+    "Passwords": ("com.apple.Passwords", 157200, "b1acda2ae49c4dbe50c2c844579e29bbd3fd187a8c0093e44989e23ef8d0de90"),
+    "Photos": ("com.apple.mobileslideshow", 587872, "a47b78d695923325aaecd87bc469a785521f93b669632450cfb2d2eae54df927"),
+    "Podcasts": ("com.apple.podcasts", 6991040, "451b17b4fe5fb78ba8c418e415b3bb48f7894097fc1f135fed3d4d818364970b"),
+    "Preview": ("com.apple.Preview", 2778992, "74d441551a80b546f552729b92565f4176a1c8aab2ee83f925401ded750eed7d"),
+    "PridePosterApp": ("com.apple.PridePoster", 74352, "96782f68a6c9cd231efcebccf91559a6ca29f557ac0c6b002eb7fdfaa6dc6d31"),
+    "Reminders": ("com.apple.reminders", 9112096, "833650c37ab97e7521949506885cbf70f1919e9006fec7e0e2bc3dc537026cb8"),
+    "SequoiaTranslator": ("com.apple.Translate", 4945008, "4c714916549bbc7e2b231011c10a442ca132b5e09d25680a091aac2c11f4e4d0"),
+    "Shortcuts": ("com.apple.shortcuts", 1545168, "eaefe2937a94104ed6eaf67e61e84eb30a95f43a33b3abd47f3d46791467c10f"),
+    "SiriApp": ("com.apple.SiriApp", 97440, "a16562bafb89b31fda2e190ddae1566a6ef96511e45d54c8e91b4437e436fd06"),
+    "Stocks": ("com.apple.stocks", 549024, "ba03a3db120c3f9a7298de4ded9723533123dd898e553ef81c5027533db14d1f"),
+    "TVRemote": ("com.apple.TVRemoteApp", 198112, "5c88fa25ee90b0a7edabfc636e9d3d8fc3c2a7f3fb05ccfdb08b09f212f10255"),
+    "Tips": ("com.apple.tips", 1226336, "6a840a0cf6bf442102157a7d054ef85a9f32896d7c24be6636472513298aacf9"),
+    "UnityPosterApp": ("com.apple.Posters.UnityPosterApp", 74128, "9760755c4077f4f0d95936131ea1ffa543bfd8e59f7498cf901342ae03846a22"),
+    "VoiceMemos": ("com.apple.VoiceMemos", 3850576, "9571da9b6793a07f0f276bd52b5b3b5a5d627dba487b2f9d12ab7ac8dad52796"),
+    "Weather": ("com.apple.weather", 17719952, "173e4e426077a920ed9013c087535e954d778754f2a5a1459195cde027282bbf"),
+    "WeatherPosterApp": ("com.apple.Posters.WeatherPosterApp", 73584, "b42f41ad90b381b16bc54d97d1eac5eb1e14f8fa80e161c34d033d2b9b99f481"),
+}
+
+
 def system_apps(volume):
     """Locate only selected Apple bundles. Never report unrelated names or UUIDs."""
+    expected = FULL_SYSTEM_APPS if BLOCKS == 4096 * 256 else SYSTEM_APPS
     marker = volume.lookup("/db/.rothko-24B156-apps-full" if BLOCKS == 4096 * 256
                            else "/db/.rothko-24B156-apps-v1")
     if not marker or marker[1] != 8 or volume.lookup("/.rothko-24B156-apps.tmp"):
@@ -196,11 +251,11 @@ def system_apps(volume):
     def inspect_dir(oid, location):
         for name, bundle, kind in volume.dir_entries(oid):
             app = name.removesuffix(".app")
-            if app not in SYSTEM_APPS or name != app+".app":
+            if app not in expected or name != app+".app":
                 continue
             if kind != 4 or app in found:
                 raise ValueError(f"duplicate or invalid {app} bundle")
-            identifier, size, digest = SYSTEM_APPS[app]
+            identifier, size, digest = expected[app]
             entries = {n: obj for n, obj, t in volume.dir_entries(bundle) if t == 8}
             if not {app, "Info.plist"} <= entries.keys():
                 raise ValueError(f"incomplete {app} bundle")
@@ -226,8 +281,8 @@ def system_apps(volume):
             for _, oid, kind in volume.dir_entries(parent[0]):
                 if kind == 4:
                     inspect_dir(oid, "container")
-    if found.keys() != SYSTEM_APPS.keys():
-        raise ValueError("missing selected bundles: " + ", ".join(sorted(SYSTEM_APPS.keys()-found.keys())))
+    if found.keys() != expected.keys():
+        raise ValueError("missing selected bundles: " + ", ".join(sorted(expected.keys()-found.keys())))
     return found
 
 
@@ -437,7 +492,10 @@ def fingerprints(diting, xid, validate=False, apps=False, migration=False, prefe
             print("Cache paths and stored icon entries do not prove visibility or launch.")
         print("Presence or removal of a trigger alone cannot establish migration success.")
     if apps:
-        for name, location in sorted(system_apps(volume).items()):
+        found_apps = system_apps(volume)
+        staged = sum(v == "staged" for v in found_apps.values())
+        print(f"Verified bundles staged={staged} container={len(found_apps)-staged}")
+        for name, location in sorted(found_apps.items()):
             print(f"{name} {location}, 24B156 bundle identity and executable SHA-256 OK")
         print("Bundle presence alone does not verify registration or launch.")
     found = {}
@@ -496,7 +554,7 @@ def main():
     parser.add_argument("--app-paths", action="store_true", help="compare selected LS cache paths and SpringBoard icon entries")
     parser.add_argument("--migration-state", action="store_true",
                         help="inspect trigger, saved preferences and installation cache counts")
-    parser.add_argument("--staged-apps", action="store_true", help="check selected 24B156 bundle locations and executables")
+    parser.add_argument("--staged-apps", action="store_true", help="check 5 legacy or 52 full 24B156 bundle locations and executables")
     parser.add_argument("--validate-plists", action="store_true",
                         help="parse present settings dictionaries without printing any contents")
     mode = parser.add_mutually_exclusive_group()
