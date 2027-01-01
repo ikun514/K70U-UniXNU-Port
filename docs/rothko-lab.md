@@ -3086,3 +3086,25 @@ python scripts/entry/window_summary.py PMSG
 python scripts/entry/check_scanout_copy.py PMSG --steady
 python scripts/entry/check_varstore.py --space --after 21870
 ~~~
+
+## F46ed 首次真机常驻验证
+
+源码 `4689dee65c2bec6a1b82f72bad7aec5139569bec`。相对 F46ec 仅在内核配置增加 `--resident`，保留 `--graphics-seconds 180 --lab-low-log --ram-var-mib 2048 --lab-varstore`，打包仍用 `--lab-app-view`。未改动分区布局，未启用全量暂存或 LS 重建。原卷启动前 xid 22046。
+
+严格预链接 0 缺失、0 存根，214 + 50 分支匹配。检查 systemcalls.o 引用 rothkoResidentSample 和 rothkoResidentPolling，预链接前后均有 RESIDE。F46ed.offline.bin 共 50794496 字节，SHA-256 `8fca622cc166fb714d57379f194a881492daa44e28ced3e901bb3dfaaa91d2c1`。本地签名和 AVB 校验通过，核对真机 b17201 父布局及上一版后只写 boot_b。K70U-F46ed/boot.lab.bin 共 67108864 字节，SHA-256 `f9d07480c5d5fa9ada60f3b30398fdf0362d2d2fef2510a32d09358fd74f93d6`。B 为试启动，未标成功，未复位回读。
+
+| 观察 | 真机结果 |
+| --- | --- |
+| 启动 | USB tries=5 armed=5 ring=0 wdt_ready=1，Data vst=2 stage=8 error=0 dirs=197 |
+| 窗口结束 | 设备计时约 271.76 秒，SpringBoard PID 30、backboardd PID 65 同时采到 sample_s=180 |
+| 常驻 | 同一 USB 连接 39 组连续检查，历时 152483 ms，两项采样从 180 推进至 330，PID 未变，vrerr、bioerr、nospace 均为 0。ufserr 启动时已为 1 |
+| 后续复查 | 重新连接 USB，设备计时 465.79 秒时两项采样均为 370，PID 保持。预览第 218 帧共 1654320 字节，10401 个非零像素。越过启动窗口后未观察到新的帧号 |
+| 常驻后 G720 | 首次连接已固定主机密钥的 SSH 即成功，mobile 运行 --cache。两次标记、四次全屏和两次局部更新客户端均通过，MALI_RC=0。六次等待 35625、30985、30977、35380、2434、1032 µs，每次像素和行尾均无差异 |
+
+常驻不产生定时复位的 CRC 记录，不能由客户端结果推出内核执行时间、完成数寄存器或关电顺序。下列检查分别核对同一次观察中的连续进程采样和另存的 USB SSH 输出。两份日志的先后关系由采集过程确认。常驻会抑制 FTSCAN 等高频记录。进程存在和既有画面均无法证明主线程响应，仍需常驻后的实际交互和长时间温控验证。
+
+~~~sh
+python scripts/entry/usb_debug.py watch --wait 200 --seconds 405 --processes --health > WATCH.log
+# Release the USB interface before starting the pinned SSH client.
+python scripts/entry/check_resident.py WATCH.log --cache-log CLIENT_LOG
+~~~

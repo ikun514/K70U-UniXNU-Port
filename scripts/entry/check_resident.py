@@ -79,10 +79,17 @@ def check(lines):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("watch_log", type=Path)
+    parser.add_argument("--cache-log", type=Path, help="separate post-window G720 --cache client output")
     args = parser.parse_args()
     try:
         raw = args.watch_log.read_bytes()
         encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
-        print(check(raw.decode(encoding).splitlines()))
+        report = check(raw.decode(encoding).splitlines())
+        if args.cache_log:
+            from check_compute_regions import verify_client
+            from check_mali_resident import read_client_log
+            waits = verify_client(read_client_log(args.cache_log), "cache")
+            report += f"\nG720 client only: two markers and six plane checks, wait_us={waits}"
+        print(report)
     except (ValueError, OSError, KeyError) as exc:
         parser.error(str(exc))

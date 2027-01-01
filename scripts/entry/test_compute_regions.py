@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 import unittest
 
-from check_compute_regions import PASSES, verify
+from check_compute_regions import PASSES, verify, verify_client
 from test_compute_backend import LOG
 from test_mali_resident import events, sealed
 
@@ -27,6 +27,11 @@ class RegionTests(unittest.TestCase):
         lines = [r.replace("inc=1", "inc=4") for r in log.splitlines() if not r.startswith("SURFACE ")]
         log = "\n".join(r.replace("backing=mmap", "backing="+next(policies))
                          if r.startswith("PASS linear") else r for r in lines)
+        self.assertEqual(verify_client(log, "cache"), [1000]*6)
+        for invalid in (log + "\n" + log, log.replace("bad=0", "bad=1", 1),
+                        log.replace("MALI_RC=0", "MALI_RC=1"), log.replace("fence=7", "fence=8")):
+            with self.assertRaises(ValueError):
+                verify_client(invalid, "cache")
         service = next(i for i, row in enumerate(rows) if row[0] == "MALISVC")
         for invalid in (11, 64, 75 | 128):
             rows[service] = ("MALISVC", 1, invalid, 1)

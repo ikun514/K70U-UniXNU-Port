@@ -28,6 +28,14 @@ def verify(raw, text, backing):
     stages = list(latency(raw, times, entry=True, count=8))
     io = surface_io(raw)
     require(backing != "cache" or not io, "unexpected IOSurface activity")
+    waits = verify_client(text, backing)
+    for fence, wait in enumerate(waits, 3):
+        require(wait >= sum(stages[fence-1]), f"short wait at fence {fence}")
+    return times, stages, waits
+
+
+def verify_client(text, backing):
+    """Check userspace results alone when resident mode suppresses timing traces."""
     rows = [line.strip() for line in text.splitlines() if line.strip().startswith(
         ("BEGIN ", "INFO ", "PASS ", "FAIL", "SURFACE ", "REGION ", "MALI_RC="))]
     require(len(rows) >= 17 and rows[-1] == "MALI_RC=0", "incomplete region session")
@@ -40,9 +48,8 @@ def verify(raw, text, backing):
         require(rows[start] == f"REGION fence={fence} inc={inc} rect={rect}",
                 f"wrong region or increment at fence {fence}")
         wait = client("\n".join(prefix + [rows[start+1], rows[-1]]), mode)
-        require(wait >= sum(stages[fence-1]), f"short wait at fence {fence}")
         waits.append(wait)
-    return times, stages, waits
+    return waits
 
 
 if __name__ == "__main__":
