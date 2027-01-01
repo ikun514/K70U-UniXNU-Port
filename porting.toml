@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "0072 retains a second full-size LaunchServices store. The optional 0073 plugin view is enabled for the Metal experiments. Keep the normal boot path separate.",
   "XNU series and iPhone resolver append 0071 after the 0070 view policy. Optional rothko-ls=3 selects owner-only recovery of the recurring 24B156 placeholder state on dedicated Data.",
   "0070 is listed in both patch sequences and applied to the F46ei XNU preimage on Linux. Host C policy tests exercised 2, 4 and 256 GiB plus invalid sizes. The new combined mode has not been built into a device image.",
   "--lab-dedicated-data selects 262144 MiB only with persistent fast-reset profiles and excludes --ram-var-mib. No APFS seed or RAM allocation is generated.",
@@ -241,6 +242,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The F46ev device report identifies the 64 MiB boot_b digest and the separately installed v2 bundle. The SDK and generated artifacts are private external inputs.",
   "0071 follows 0070. The optional view-only refresh is gated by the dedicated, selected first B trial. No slot writes or change to retry handling.",
   "F46em2 at xid 4351 retained Setup preferences and both live layouts. Boot image and dual GPT replicas match after automatic return.",
   "The F46em trace decoder distinguishes legacy ambiguous TUR words from transport, status and UNIT ATTENTION. F46el has the old three-byte transport record only.",
@@ -890,6 +892,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46en xid 6057 verifies both 52-path stores and the original and rolling backups. A later reboot regressed to one user path at xid 6153. F46ev reached frame 43 on dedicated Data with no storage errors sampled through 265.549s.",
   "F46en first selected boot ran beyond 728s with zero UFSERR, VRERR, BIOERR or NOSPACE in the captured samples. Two resident windows are not a cold restart.",
   "F46en selects ls=3 with the 256 GiB layout. xID 5158 before selection had only MobileSMS in both 10158080-byte user stores and no rolling destination. First F46en startup reached VST=2, 197 directories, TUR UA 29/02 once then ready and zero I/O error counters through 276s. Verify original and rolling digests separately on return to A.",
   "0071 permits one bounded ls-last rotation for the exact 10158080-byte v2 user store with the original backup retained. No SystemDataOnly change. Host GCC/UBSan actual function tests passed, device trial pending.",
@@ -1424,6 +1427,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46er backboardd submits on G720. F46ev reads RGhA through the native legacy display and converts via the integer sRGB table. Frame 43 shows a populated home screen, not proof of scanout ordering or sustained refresh.",
   "NativeMaliMetalV2Device is exported by the linked plugin. The current scanout write callbacks still do not establish display ownership. No plugin discovery or scanout change in F46en.",
   "NativeMaliMetalV2 0008 submits queued drawable presentation only for Completed command buffers on v12 24B156. Completion and retirement still run on errors. Extracted code passed host tests, no guest bundle installed.",
   "F46en unlocked frames 325 and 3807 show the two populated home pages, with a utilities folder. Settings frame 443 shows missing glyphs. After one 28 pt trap a second live query still matched all 52 and both layout files were unchanged. A new 111-frame Preferences report repeats the 0x5eec / 0x553c / 0x240c prefix, LR 0x5e5c and nil context registers.",
@@ -1937,6 +1941,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "F46ev CSF status exposed 44 jobs, 38 over one page, maximum 43808 bytes, last rc=1 and no counted failures. Check trace coverage separately from device queue identity and visual output.",
   "F46ep loaded the signed NativeMaliMetalV2.bundle (8347680 B, mounted read-only over /System/Library/Extensions from /private/var/mobile/nmm on 256 GiB sdc94) via MTLCreateSystemDefaultDevice(), returned NativeMaliMetalV2Device, and succeeded at [dev newCommandQueue] (rc=10..12 passed). metal_surface stopped at rc=13 (IOSurfaceCreate NULL; rothko-mali-smoke --submit printed SURFACE max_width=0 backing=mmap, matching F46dt IOSurfaceRoot 0xe00002e2 denial for unentitled mobile SSH). Desktop stayed healthy (frame=276, faults=0, ioerrors=0).",
   "F46eo passed the first real IOAcceleratorES 0x4147 render triangle on G720 (TRIANGLE VT=376 FRAG=152 heap=fc0000000000 covered=4608 wrong=0 center=126,66,63,255 rc=0) after setting NativeSandboxGrantProcess=rothko-mali-smok,metal_surface on RothkoCPUDisplay and NativeSandboxGrant=kOSBooleanTrue on RothkoMaliUserClient. metal_surface cleared trust cache, AMFI and launch constraint slot 4 (rc=10 before bundle upload). Thin 8-file owner package stays within the 110 MiB FAT32 slot.",
   "First full 24B156 NativeMaliMetalV2 MH_BUNDLE built using the external iPhoneOS 27.2 SDK, 34 arm64e objects and 462 Mesa archive members. The classic ld64 path reproduced the exact 8277016-byte executable. Device loading and GPU composition remain unverified.",
@@ -2056,6 +2061,7 @@ next_action = [
   "Package and test the standalone C++ marker with normal lab signing, compile and link NativeMaliMetalV2.bundle for Valhall v12 against RothkoMaliCsfTransport.hpp, and verify live MTLDevice compute/render before wiring IOSurface and IOAcceleratorES.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "F46ev boot.lab.bin 0feb164383fd40cc36b0732f3a43818d9e273ddc9c2a7c06cba0886987fae56c, review of watch46ev.txt", revision = "cfc2dc06f16fb2ae4b190bc45b828d0ec5da8eff", result = "At 264906 ms frame 43, stage 44, allocation 43808, shared_offset 38, shared_bytes 16821024. No sample after disconnect in this run."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "34-unit build using iPhoneOS 27.2 headers, 16 Mesa archives, classic ld64 and 24B156 stubs", revision = "8f317dd663e5066a710f6d13f1e667af41a06733", result = "NativeMaliMetalV2.bundle unsigned executable SHA256 8ace6fd8d4a00eddf9e5b4d2161cccab99f3baa256957ef3235db9f63cf9261a, nine install names, principal class export. Identical build_bundle replay."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "test_surface_failures.py NM zig cc -x c++ -fno-exceptions -fno-rtti -fsanitize=undefined -fno-sanitize-recover=undefined", revision = "b428f2873ec7e8106a57e70ae807439e09e2d286", result = "Zig 0.14.1 Clang, C++20, all three mock combinations passed. Objective-C loop replaced by a counter. No real surface."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46em2 boot.lab.bin mobile rothko-mali-smoke --metal-triangle", revision = "6526439029b2ca9081ca30d220324fabd90fd1b3", result = "RothkoCPUDisplay type 0x4147 IOServiceOpen 0xe00002e2, rc 66. No typed submission."},
@@ -2153,6 +2159,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "F46ev uses the eight-file lab package and the same paired USB channel. The last logged sample is at 265.549s with no transport cause recorded.",
   "F46em pins the new arm64e diagnostic as the seventh owner file with no entitlements. First six entries compare equal to F46el, including the SSH server, shell, public key and job cache.",
   "Read-only USB tur op 152 reports pending or a completed TEST UNIT READY with zero to two ASC/ASCQ pairs. The first I/O error sample and its counters remain separate.",
   "The opt-in USB owner package pins triangle client 61948e40 as a seventh file. Its signature has no entitlement slot and the six preceding files are unchanged.",
@@ -2307,6 +2314,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46eo through F46ev use a thin owner package. The separate versioned NativeMaliMetalV2 bundle is on Data. Match the signed plugin to the selected boot image before device claims.",
   "Full external SDK headers plus classic ld64 and private 24B156 install-name stubs resolve the 34-unit arm64e target. Local ad hoc signature page hashes and 3 special slots verified independently. No SDK, stubs or compiled plugin committed.",
   "Pinned NativeMaliMetal staging now requires patches 0001 through 0008. All eight applied cleanly to 7445c69. This revision selects 30 native and four Objective-C++ sources. No bundle signed or installed.",
   "--lab-ls-refresh requires dedicated Data, CA sync, app view, v2 and 0071 markers, excludes publication and v1/v2 requests. Five argument tests passed.",
@@ -2757,6 +2765,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "F46ev overloads CSF stage telemetry in the live Metal image. Interpret its values as job, maximum byte, packed failure and large job counts and packed last status. A separate boot and UI census is still required.",
   "The 0008 host replay covers failed surface import, failed drawable completion and two non-target controls. Keep separate from guest framework behavior.",
   "Cold F46em2 twice reported 52 LS placeholders, 0 installed at OS paths, while the layout still had 41 targets. APPLS and LSRENAME can now report via ACM on bounded boots.",
   "Combined staged-apps and app-paths audit counts PosterKit extension points per verified bundle, with no private names. test_varstore.py 20 passed.",
