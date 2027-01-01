@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Explicit offscreen bring-up probe for the patched NativeMaliMetal interface.
-#include "RothkoComputeBackend.hpp"
+#include "RothkoComputeDevice.hpp"
 #include "ComputeMarker.h"
 
 using namespace nm::mali::rt;
@@ -156,7 +156,8 @@ int linear(INmMaliBackend &be, Plane &dst, Plane &fg) {
         return 26;
     }
     uint64_t wait = now_us()-t0;
-    if (!be.sync_gpu_to_cpu(out,0,dst.bytes) || !be.sync_gpu_to_cpu(data,0,64)) return 27;
+    const uint64_t output_alias = reinterpret_cast<uintptr_t>(dst.ptr);
+    if (!be.sync_written_aliases(&output_alias,1) || !be.sync_gpu_to_cpu(data,0,64)) return 27;
     uint64_t sync;
     std::memcpy(&sync,data.cpu_ptr+8,sizeof(sync));
     be.free_bo(in);
@@ -225,17 +226,13 @@ int main(int argc, char **argv) {
     std::setvbuf(stdout,nullptr,_IONBF,0);
     std::puts("BEGIN RothkoComputeBackend 24B156");
     Plane dst,fg;
-    rothko::mali::RothkoIoKitTransport io;
-    const char *why = nullptr;
-    if (!io.open_service(0, &why)) {
-        std::fprintf(stderr, "FAIL %s\n", why ? why : "IOKit");
+    std::string reason;
+    auto owned = open_rothko_backend(reason);
+    if (!owned) {
+        std::fprintf(stderr, "FAIL open %s\n", reason.c_str());
         return 1;
     }
-    RothkoComputeBackend backend(io,io);
-    if (!backend.open()) {
-        std::fprintf(stderr,"FAIL open %s\n",backend.last_alloc_error().c_str());
-        return 2;
-    }
+    auto &backend = *owned;
     auto &hw = backend.hw_props();
     std::printf("INFO gpu=0x%x cores=%u range=%u regs=%u\n",
                 hw.gpu_id,hw.core_count,hw.core_id_range,hw.cs_reg_count);

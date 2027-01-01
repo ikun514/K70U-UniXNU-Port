@@ -487,3 +487,20 @@ The binaries and compiler executables live in a temporary directory.
 | --- | --- |
 | over_linear | 011ba7e86f9c49d9bd721a1198d6dd6373d36c2f6ef5807603d73a50228f9074 |
 | over_bo | 827c7331059d39c312cf87ddfbef5e8f005435570ce3cdd21ec3b641d4ce86d6 |
+
+### Runtime device lifetime
+
+Include RothkoComputeDevice.hpp after applying the four v12 patches.
+A standalone client can call open_rothko_backend(error). When linking
+the v12 runtime, open_rothko_compute_device(cache_dir, error) constructs
+NmMaliDevice with an owned connection to RothkoMaliCsfService. An empty
+result signals failure. The last backend reference tears down mappings
+and queues before closing the IOKit connection. Imported CPU pages still
+belong to the caller.
+
+This factory opts out of hot chaining, render pipelining and idle
+IOSurface retention. It does not register a Metal display device.
+The new probe source uses the same connection factory and requests output
+readback by host page address. The signed diagnostic used through F46du
+was built from 55f704e and retains the original handle-based readback.
+The new source requires a separate build and verification before packaging.

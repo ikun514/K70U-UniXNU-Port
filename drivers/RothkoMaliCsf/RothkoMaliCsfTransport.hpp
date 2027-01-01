@@ -122,9 +122,19 @@ class RothkoIoKitTransport final : public ITransport, public IMemoryMapper {
     }
 
 public:
-    ~RothkoIoKitTransport() override { close_service(); }
+    RothkoIoKitTransport() = default;
+    RothkoIoKitTransport(const RothkoIoKitTransport &) = delete;
+    RothkoIoKitTransport &operator=(const RothkoIoKitTransport &) = delete;
+    ~RothkoIoKitTransport() override {
+        close_service();
+        if (lib_) dlclose(lib_);
+    }
 
     bool open_service(io_obj_t existing_service = 0u, const char **out_err = nullptr) {
+        if (conn_) {
+            if (out_err) *out_err = "IOKit connection already open";
+            return false;
+        }
         if (!lib_) {
             lib_ = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW | RTLD_LOCAL);
             if (!lib_) { if (out_err) *out_err = "dlopen(IOKit) failed"; return false; }
@@ -138,6 +148,8 @@ public:
             fn_unmap64_  = reinterpret_cast<decltype(fn_unmap64_)>(dlsym(lib_, "IOConnectUnmapMemory64"));
             if (!fn_matching_ || !fn_get_svc_ || !fn_open_ || !fn_close_ || !fn_release_ ||
                 !fn_call_ || !fn_map64_ || !fn_unmap64_) {
+                dlclose(lib_);
+                lib_ = nullptr;
                 if (out_err) *out_err = "IOKit symbol lookup failed";
                 return false;
             }

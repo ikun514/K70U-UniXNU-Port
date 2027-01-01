@@ -2,7 +2,7 @@
 #ifdef NDEBUG
 #error "Backend checks require assertions"
 #endif
-#include "RothkoComputeBackend.hpp"
+#include "RothkoComputeDevice.hpp"
 #include "TransportFixture.hpp"
 #include "ComputeMarker.h"
 #include "ComputeLinear.h"
@@ -194,6 +194,31 @@ int main() {
         assert(!retry.sync_written_aliases(&alias, 1));
         worker.reject_sync = false;
         assert(!retry.sync_dirty_aliases(&alias, 1) && !retry.open());
+    }
+    {
+        auto transport = std::make_shared<Worker>(kmd, aops);
+        auto maps = std::make_shared<FakeMapper>();
+        std::weak_ptr<Worker> io_ref = transport;
+        std::weak_ptr<FakeMapper> map_ref = maps;
+        std::string error;
+        assert(!make_rothko_backend({}, maps, error) && !error.empty());
+        assert(!make_rothko_backend(transport, {}, error) && !error.empty());
+        auto device_ref = make_rothko_backend(transport, maps, error);
+        assert(device_ref && error.empty() && maps->maps.size() == 1);
+        NmGpuAllocation buffer{};
+        auto queue_ref = device_ref;
+        device_ref.reset();
+        transport.reset();
+        maps.reset();
+        assert(!io_ref.expired() && !map_ref.expired());
+        assert(queue_ref->alloc_bo(4096, 64, false, buffer));
+        assert(map_ref.lock()->maps.size() == 2);
+        // Keep just the mapper to check teardown of an outstanding BO.
+        maps = map_ref.lock();
+        queue_ref.reset();
+        assert(io_ref.expired() && maps->maps.empty() && maps->map_calls == maps->unmap_calls);
+        maps.reset();
+        assert(map_ref.expired());
     }
     assert(mapper.maps.empty() && mapper.map_calls == mapper.unmap_calls);
     assert(rothko_mali_client_close(&kmd) == ROTHKO_MALI_OK);
