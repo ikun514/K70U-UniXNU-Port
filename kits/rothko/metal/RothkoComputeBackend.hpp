@@ -141,7 +141,7 @@ public:
             info.cs_reg_count != NM_MALI_CSF_REG_COUNT_V13 ||
             info.gpu_variant != NM_MALI_CSF_VARIANT_ROTHKO_G720 ||
             !tr_.create_group(2) || !tr_.create_tiler_heap(2097152U, 2U, 8U) ||
-            !tr_.alloc_bo(65536U, false, ring_)) {
+            !tr_.alloc_bo(ROTHKO_MALI_DEFAULT_RING, false, ring_)) {
             tr_.close();
             return false;
         }

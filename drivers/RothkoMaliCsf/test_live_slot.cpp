@@ -4,10 +4,22 @@
 #include <cstdio>
 #include <thread>
 #include <atomic>
+#include <initializer_list>
 
 using Slot = RothkoMaliXnu::LiveSlot;
 
 int main() {
+    RothkoMaliXnu::LiveStats stats{};
+    stats.record(648, 1);
+    stats.record(43808, 1);
+    stats.record(65536, 6);
+    assert(stats.entered == 3 && stats.succeeded == 2 && stats.failed == 1);
+    assert(stats.maximum == 65536 && stats.last == 0x06010000 && stats.packed() == 0x10002);
+    for (unsigned i = 0; i < 70000; ++i) stats.record(8192, 1);
+    assert(stats.large == 70002 && stats.packed() == 0x1ffff && stats.failed == 1);
+    for (unsigned i = 0; i < 70000; ++i) stats.record(8, 3);
+    assert(stats.packed() == ~0u && stats.failed == 70001);
+    assert(stats.succeeded + stats.failed == stats.entered);
     using Ep = RothkoMaliXnu::Endpoints;
     constexpr auto compute = Ep::select(0x7700bb, false);
     static_assert(compute.request == 12 && !compute.fragment && !compute.other);

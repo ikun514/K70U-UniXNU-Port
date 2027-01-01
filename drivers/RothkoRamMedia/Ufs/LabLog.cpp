@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "LabLog.h"
 #if defined(ROTHKO_LAB_MALI_LIVE)
+#include "RothkoMaliCsfABI.h"
 #include "RothkoMaliCsfSlot.h"
 #endif
 #if defined(ROTHKO_USB_SERVER)
@@ -120,6 +121,9 @@ const uint8_t csfBlob[] = {
 };
 static_assert(sizeof(csfBlob) == 303104, "unexpected K70U firmware size");
 unsigned csfResult[4]{};
+#if defined(ROTHKO_LAB_MALI_LIVE)
+RothkoMaliXnu::LiveStats liveStats{};
+#endif
 #if defined(ROTHKO_LAB_COMPUTE)
 #if !defined(ROTHKO_LAB_GPU_CLIENT)
 RothkoCsf::Compute csfJob{};
@@ -1185,7 +1189,19 @@ static void answer(Ecm &e, uint8_t *image)
             Ecm::store(e.reply+56, asTrial.faults);
 #endif
         } else if (e.command == 46) {
+#if defined(ROTHKO_LAB_MALI_LIVE)
+            Ecm::store(e.reply+44, liveStats.entered);
+            Ecm::store(e.reply+48, liveStats.maximum);
+            Ecm::store(e.reply+52, liveStats.packed());
+            Ecm::store(e.reply+56, liveStats.last);
+        } else if (e.command == 153) {
+            Ecm::store(e.reply+44, liveStats.entered);
+            Ecm::store(e.reply+48, liveStats.succeeded);
+            Ecm::store(e.reply+52, liveStats.failed);
+            Ecm::store(e.reply+56, liveStats.large);
+#else
             __builtin_memcpy(e.reply+44, csfResult, 16);
+#endif
 #endif
         } else if (e.command == 44 || e.command == 45) {
             __builtin_memcpy(e.reply+44, e.command == 44 ? gpuTrial.as0 : gpuTrial.smmu, 16);
@@ -1504,9 +1520,7 @@ struct LiveMcuBus {
             put(off + 4, static_cast<uint32_t>(a >> 32));
         };
         addr(si + 0x10, streamAddr);
-        uint32_t ringSize = 4096u;
-        while (ringSize < streamSize && ringSize < 65536u) ringSize <<= 1;
-        put(si + 0x18, ringSize);
+        put(si + 0x18, rothko_mali_stream_span(streamSize));
         addr(si + 0x30, 0x0401e000ULL);
         addr(si + 0x38, 0x0401f000ULL);
         put(si + 4, 1u << 8);
@@ -1906,25 +1920,20 @@ static bool openMaliLiveSession(void *client, uint64_t pgd_pa) {
 static uint32_t runMaliLiveJob(const MaliLiveWork &work) {
     const uint64_t pickedUs = rothkoTraceUsec();
     rothkoTrace35("MLIVE", 1, work.group_id | (uint64_t(work.subq_idx) << 16), work.stream_size);
-    csfResult[0] = csfResult[0] + 1U;
-    if (work.stream_size > csfResult[1]) csfResult[1] = work.stream_size;
-    if (work.stream_size > 4096U) csfResult[2] = csfResult[2] + 1U;
-    csfResult[3] = work.stream_size & 0x00FFFFFFU;
-    uint32_t ringSize = 4096u;
-    while (ringSize < work.stream_size && ringSize < 65536u) ringSize <<= 1;
+    const uint32_t ringSize = rothko_mali_stream_span(work.stream_size);
+    const auto record = [&](unsigned code) { liveStats.record(work.stream_size, code); };
     uint64_t streamPa = 0, streamPte = 0;
     int trc = 0;
     rothkoMaliLiveLock(work.client);
-    for (uint32_t off = 0u; off < ringSize && trc == 0; off += 4096u) {
+    for (uint32_t off = 0u; off < ringSize && trc == 0; off += ROTHKO_MALI_PAGE_SIZE) {
         trc = rothkoMaliLiveTranslate(work.client, work.stream_addr + off, &streamPa, &streamPte);
     }
     rothkoMaliLiveUnlock(work.client);
     if (trc != 0 || !work.pgd_pa || (work.pgd_pa & 4095ULL) || work.pgd_pa >= (1ULL << 40) ||
         work.stream_addr < 0x10000000ULL || (work.stream_addr & 4095ULL) ||
-        !work.stream_size || work.stream_size > 65536U || (work.stream_size & 7U) ||
+        !ringSize ||
         !gpuBus.ready() || gpuBus.exchange.phase != G::Phase::completed) {
-        csfResult[2] = csfResult[2] + (1U << 16);
-        csfResult[3] = (work.stream_size & 0x00FFFFFFU) | (4U << 24);
+        record(4U);
         rothkoTrace35("MLIVE", 10, static_cast<unsigned>(trc < 0 ? -trc : 0),
                       gpuBus.shared ? gpuBus.shared[0x1c/4] : 99);
         return kMaliFaultFatal;
@@ -1933,13 +1942,15 @@ static uint32_t runMaliLiveJob(const MaliLiveWork &work) {
     if (gMaliSession.active &&
         (gMaliSession.client != work.client || gMaliSession.pgd_pa != work.pgd_pa)) {
         const uint32_t crc = closeMaliLiveSession();
-        if (crc != 0U) return crc;
+        if (crc != 0U) {
+            record(6U);
+            return crc;
+        }
     }
 
     const bool wasCold = !gMaliSession.active;
     if (wasCold && !openMaliLiveSession(work.client, work.pgd_pa)) {
-        csfResult[2] = csfResult[2] + (1U << 16);
-        csfResult[3] = (work.stream_size & 0x00FFFFFFU) | (5U << 24);
+        record(5U);
         const auto &s = gMaliSession;
         return kMaliFaultFatal | ((s.lpaePinned || s.gpuebActive || s.gpuebOn)
                                   ? kMaliFaultQuarantine : 0U);
@@ -1961,12 +1972,11 @@ static uint32_t runMaliLiveJob(const MaliLiveWork &work) {
                   (wasCold ? 8u : 0u) | (mcu.terminated ? 4u : 0u) | (mcu.streamOk ? 2u : 0u) | (ok ? 1u : 0u),
                   hwExecUs);
     if (!ok) {
-        csfResult[2] = csfResult[2] + (1U << 16);
-        csfResult[3] = (work.stream_size & 0x00FFFFFFU) | (3U << 24);
+        record(3U);
         const uint32_t crc = closeMaliLiveSession();
         return kMaliFaultFatal | (crc & kMaliFaultQuarantine);
     }
-    csfResult[3] = (work.stream_size & 0x00FFFFFFU) | (1U << 24);
+    record(1U);
     gMaliSession.submitCount++;
     __atomic_add_fetch(&gMaliLatestFlush, 1U, __ATOMIC_RELEASE);
     return 0U;

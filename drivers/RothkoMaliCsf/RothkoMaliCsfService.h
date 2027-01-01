@@ -137,8 +137,7 @@ class RothkoMaliUserClient final : public IOUserClient {
 
     static bool permitted(task_t task) {
         return task && task == current_task() &&
-            (clientHasPrivilege(task, kIOClientPrivilegeForeground) == kIOReturnSuccess ||
-             clientHasPrivilege(task, kIOClientPrivilegeAdministrator) == kIOReturnSuccess);
+            clientHasPrivilege(task, kIOClientPrivilegeForeground) == kIOReturnSuccess;
     }
 
     static IOReturn to_io_return(int rc) {
@@ -780,10 +779,9 @@ static inline IOReturn rothkoOpenMaliClient(IOService *provider, RothkoMaliXnu::
         return kIOReturnNotPrivileged;
     }
     const bool fg = IOUserClient::clientHasPrivilege(task, kIOClientPrivilegeForeground) == kIOReturnSuccess;
-    const bool adm = IOUserClient::clientHasPrivilege(task, kIOClientPrivilegeAdministrator) == kIOReturnSuccess;
     rothkoTrace35("MLIVE", 90ULL, static_cast<unsigned long long>(proc_selfpid()),
-                  (static_cast<unsigned long long>(type) << 8) | (fg ? 1ULL : 0ULL) | (adm ? 2ULL : 0ULL));
-    if (!fg && !adm) {
+                  (static_cast<unsigned long long>(type) << 8) | (fg ? 1ULL : 0ULL));
+    if (!fg) {
         return kIOReturnNotPrivileged;
     }
     auto *client = new RothkoMaliUserClient;
@@ -798,7 +796,7 @@ static inline IOReturn rothkoOpenMaliClient(IOService *provider, RothkoMaliXnu::
         return kIOReturnError;
     }
 #if defined(ROTHKO_LAB_MALI_METAL)
-    client->setProperty("NativeSandboxGrant", kOSBooleanTrue);
+    if (type == ROTHKO_MALI_METAL_CONNECT) client->setProperty("NativeSandboxGrant", kOSBooleanTrue);
 #endif
     *out = client;
     return kIOReturnSuccess;

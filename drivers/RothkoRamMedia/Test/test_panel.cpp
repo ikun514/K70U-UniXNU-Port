@@ -187,7 +187,9 @@ static void mappingLifetime()
     assert(maps.finish(d.map(),true) == 1 && !b.refs);
     assert(maps.finish(d.map(),true) == 2 && d.refs == 1);
     assert(maps.finish(nullptr,true) == 0 && !a.refs && !c.refs && !d.refs);
-    a.length = (16U << 20) + 1;
+    a.length = 32U << 20;
+    assert(maps.finish(a.map(),true) == 1 && a.refs == 1);
+    ++a.length;
     assert(!maps.finish(a.map(),true) && !a.refs);
     assert(maps.finish(c.map(),true) == 1);
     assert(!maps.finish(c.map(),false) && !c.refs);
@@ -444,5 +446,20 @@ int main()
     rows[1+128]=1;
     assert(draw()==128 && ink==1);
     assert(draw()==0 && ink==1);
-    puts("Panel geometry, DSI pulses, full and incremental N12 layer copies passed");
+    // Padded, unaligned RGhA, including the final 16-byte scanout burst.
+    static uint8_t fp[2*bytes+1];
+    const uint16_t color[] = {0x3c00, 0x3800, 0xbc00, 0x3800};
+    const uint16_t edge[] = {0x7e00, 0xfc00, 0x7c00, 0x3c00};
+    memcpy(fp+1, color, sizeof(color));
+    memcpy(fp+1+2*pitch*(height-1)+8*(width-1), edge, sizeof(edge));
+    assert((!copyLayers<true,false,true>(p,q,fp+1,2*bytes-1,2*pitch,ink)));
+    assert((!copyLayers<true,false,true>(p,q,fp+1,2*bytes,2*packed-1,ink)));
+    delta.valid = false;
+    assert((copyLayers<true,true,true>(p,q,fp+1,2*bytes,2*pitch,ink,&delta)));
+    assert(ink == 2 && p[0] == 0x80ffbc00 && q[0] == p[0]);
+    assert(q[width*height-1] == 0xff0000ff && p[(height-1)*pitch/4+width-1] == 0xff0000ff);
+    delta.finish(3,0);
+    assert((copyLayers<true,true,true>(p,q,fp+1,2*bytes,2*pitch,ink,&delta)));
+    assert(!delta.written && ink == 2);
+    puts("Panel geometry, DSI pulses, full and incremental N12 BGRA and RGhA copies passed");
 }

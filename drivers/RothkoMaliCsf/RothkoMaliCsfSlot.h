@@ -2,6 +2,24 @@
 #pragma once
 
 namespace RothkoMaliXnu {
+// Only the firmware worker mutates these counters and serves USB snapshots.
+// Keep command 46 compatible without aliasing the MCU staging allocation.
+struct LiveStats {
+    unsigned entered = 0, succeeded = 0, failed = 0, large = 0;
+    unsigned maximum = 0, last = 0;
+    static unsigned clamp16(unsigned n) { return n > 65535u ? 65535u : n; }
+    void record(unsigned bytes, unsigned rc) {
+        if (entered == ~0u) return;
+        ++entered;
+        if (rc == 1u) ++succeeded;
+        else ++failed;
+        if (bytes > 4096u) ++large;
+        if (bytes > maximum) maximum = bytes;
+        last = (bytes & 0xffffffu) | (rc << 24);
+    }
+    unsigned packed() const { return (clamp16(failed) << 16) | clamp16(large); }
+};
+
 // CSF 3.6 group input. ALLOW_OTHER bit zero selects the single tiler.
 // The 32-bit EP_REQ fields are compute[7:0], fragment[15:8], tiler[19:16].
 // Keep the firmware request for every existing compute client unchanged.

@@ -284,6 +284,14 @@ static void test_stream_bounds_and_deferred_retire(void) {
     sub.stream_addr = 0x10200004ULL; sub.stream_size = 64U;
     assert(rothko_mali_group_submit(&c, &sub, NULL, 0U, &srep) == ROTHKO_MALI_ERR_UNALIGNED);
 
+    assert(!rothko_mali_stream_span(0U) && !rothko_mali_stream_span(7U));
+    assert(rothko_mali_stream_span(4096U) == 4096U);
+    assert(rothko_mali_stream_span(4104U) == 8192U);
+    assert(rothko_mali_stream_span(43808U) == 65536U);
+    assert(rothko_mali_stream_span(65536U) == 65536U);
+    assert(!rothko_mali_stream_span(65544U));
+    sub.stream_addr = 0x10200008ULL;
+    assert(rothko_mali_group_submit(&c, &sub, NULL, 0U, &srep) == ROTHKO_MALI_ERR_RANGE);
     /* Valid submit referencing data_bo. */
     uint64_t refs[1] = { data_bo.handle };
     sub.stream_addr = 0x10200000ULL; sub.stream_size = 64U;

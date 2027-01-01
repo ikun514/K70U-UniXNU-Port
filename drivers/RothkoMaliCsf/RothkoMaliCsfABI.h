@@ -24,6 +24,15 @@ extern "C" {
 #define ROTHKO_MALI_ACCELERATOR_NAME     "RothkoCPUDisplay"
 #define ROTHKO_MALI_METAL_CONNECT        0x4147U
 #define ROTHKO_MALI_PAGE_SIZE            4096U
+#define ROTHKO_MALI_DEFAULT_RING         65536U
+
+/* CSF consumes a power-of-two span, even for a partial final page. */
+static inline uint32_t rothko_mali_stream_span(uint32_t bytes) {
+    if (!bytes || bytes > ROTHKO_MALI_DEFAULT_RING || (bytes & 7U)) return 0U;
+    uint32_t span = ROTHKO_MALI_PAGE_SIZE;
+    while (span < bytes) span <<= 1;
+    return span;
+}
 #define ROTHKO_MALI_PAGE_MASK            ((uint64_t)(ROTHKO_MALI_PAGE_SIZE - 1U))
 
 /* Verified MT6989 / G720 hardware constants (kits/rothko/{BoardMeters,CsfAs0,CsfLayout}.h) */

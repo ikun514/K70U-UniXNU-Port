@@ -610,7 +610,7 @@ public:
         return all_ok;
     }
 
-    bool create_group(uint32_t subqueues = 2U, uint32_t ring_bytes = 65536U) {
+    bool create_group(uint32_t subqueues = 2U, uint32_t ring_bytes = ROTHKO_MALI_DEFAULT_RING) {
         if (!opened_) return false;
         if (group_.group_id) return true;
         RothkoMaliAbiGroupCreate req{ subqueues, 0U, info_.shader_present, ring_bytes, 0U };

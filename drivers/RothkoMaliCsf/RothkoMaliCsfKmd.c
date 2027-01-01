@@ -596,7 +596,12 @@ int rothko_mali_group_submit(RothkoMaliClient *c,
     RothkoMaliVma *stream_vma = NULL;
     RothkoMaliBo *stream_bo = NULL;
     if (req->stream_size > 0U) {
-        stream_vma = find_stream_vma(c, req->stream_addr, req->stream_size);
+        uint32_t span = req->stream_size;
+        if (c->hw_flags & ROTHKO_MALI_DEV_FLAG_HW_LIVE) {
+            span = rothko_mali_stream_span(req->stream_size);
+            if (!span || (req->stream_addr & ROTHKO_MALI_PAGE_MASK)) return ROTHKO_MALI_ERR_RANGE;
+        }
+        stream_vma = find_stream_vma(c, req->stream_addr, span);
         if (!stream_vma) return ROTHKO_MALI_ERR_RANGE;
         stream_bo = find_bo(c, stream_vma->bo_handle, 0);
         if (!stream_bo) return ROTHKO_MALI_ERR_NOT_FOUND;

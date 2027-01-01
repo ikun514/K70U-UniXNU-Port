@@ -24,9 +24,9 @@ int main(int argc, char **argv) {
     if (argc != 2) return 64;
     std::vector<uint8_t> text(65536), data(4 << 20);
     NmMaliGpuArena code{}, arena{};
-    // First client. Ring consumes exactly one page at data VA base.
+    // First client. Reserve the same command ring as RothkoComputeBackend.
     if (nm_mali_arena_init(&code, text.data(), 0x100000000ULL, text.size()) ||
-        nm_mali_arena_init(&arena, data.data(), 0x200001000ULL, data.size())) return 1;
+        nm_mali_arena_init(&arena, data.data(), 0x200000000ULL + ROTHKO_MALI_DEFAULT_RING, data.size())) return 1;
     auto v = build_vs_color_triangle();
     auto f = build_fs_color_passthrough();
     NmMaliCompileOptions opts{};

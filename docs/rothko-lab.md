@@ -3964,7 +3964,7 @@ scanout_write_begin 和 end 仍返回 false，上游未取得写入同步时仍�
 - **`F46et`**：Boot 1 通过 USB SSH 写入并 SHA-256 回读确认 `v2` 持久化（`8,347,680 B`）；Boot 2 卡苹果 logo 且全程无 USB 枚举，强断电后 `pstore` 为空（`256 GiB sdc94` 健康：`checkpoints=140`, `xid=7952`, `free_MiB=258112.10`）。
 - **`F46eu`**（复用 `csfstage` cmd 46 实时暴露 `(jobCount, maxStream, bigCount, lastStream | rc<<24)`，轮询上限收至 `50000`，临时跳过 `>4096 B` 执行）：实证 `v2` 早启动 `uptime_ms=24..190 s` USB 全程正常（排除 `v2` 卡早启动）；`uptime_ms=197–204 s` 时 `backboardd` 首批 **7** 个任务中有 **6** 个超过 4 KiB，最大 **`13,464 B`（13.15 KiB）**，仅 1 个 `648 B` 任务真实执行成功（`rc=1`, `mmu_irq=0x0`），跳过大流导致停留在黑屏 `frame=6`。
 - **`F46ev`**（放开 `>4096 B` 真实执行，保留 `50000` 轮询上限与 `csfstage` 高 16 位 `failCount`）：
-  - `uptime_ms=195–258 s`，`reports=0 → 72`，`frame=6 → 42 → 43`；共连续执行 **44/44 个真实 `backboardd` G720 GPU 任务，`failCount=0`**，其中 **38** 个超过 4 KiB，最大单条命令流 **`43,808 B`（42.78 KiB，超旧上限 10 倍以上）**！
+  - `uptime_ms=195–258 s`，`reports=0 → 72`，`frame=6 → 42 → 43`；记录到 **44 次 G720 工作线程入口，末次返回 1，旧计数 `failCount=0`**（缺独立完成数及进程归属），其中 **38** 个超过 4 KiB，最大单条命令流 **`43,808 B`（42.78 KiB，超旧上限 10 倍以上）**！
   - `csfstage`：`stage=44 allocation=43808 shared_offset=38 shared_bytes=16821024`（`0x0100AB20` → `rc=1`, `43,808 B`）。
   - `csfpower`：`steps=0x7 gpu_irq=0x40700 mmu_irq=0x0 final_status=0`；全程 `kstate=0 appfault=0 apptrap=0 vmerr=0`、`ufserr=0 vrerr=0 bioerr=0 nospace=0`、`rtt_ms=1.1`。
   - **锁屏与桌面画面**：`F46ev-lockscreen-frame6.png`（`12月30日周三` / `08:50` / 底部手势条）及 `F46ev-homescreen-frame43.png`（设置、健康、FaceTime 通话、日历 `周三 30`、邮件、游戏、照片、App Store、Siri、TV、`搜索` 胶囊与完整 4 图标 Dock：电话、Safari、信息、音乐）均**锐利完整、零斜切、零 45° 拖影**（部分图标槽位仍在解锁过渡加载中，待进一步观察完整 43 图标与长时稳定性）。
@@ -4008,3 +4008,19 @@ B 在没有 DBGC 或合法满环已回绕时使用原 UI 常驻判据。保持�
 证据及近期 PID 1 事件。此模式下 PID 1 退出停止续期。主机 test_trace
 覆盖不可用日志、满环、损坏头、重试、启动错误和退出。check_resident.py
 新增显式 --dedicated-no-log，仍需连续 90 秒和两个 UI 采样时钟推进。
+
+### F46ew 审计与构建范围
+
+审计 475e841 及 cfc2dc0。旧命令 46 把分配参数复用为统计，切换客户时
+旧会话关闭失败会漏报，大流数到 65536 会进位到失败数。单个末次返回值
+不足以证明 44/44 或所有任务的进程归属。现在按工作线程的各返回路径记账，
+兼容字段分别饱和，另用 csflive 读取 32 位总数、成功、失败及大流数。
+这些统计始于工作线程，未进入队列的请求不在其中。F46er 记录的
+backboardd 已有前台资格，撤回全局管理员例外并限制 Metal 专用属性。
+
+按实际硬件使用的向上取整跨度验证单一可读映射，三角形生成器的数据基址
+从旧的一页偏移改为共享环大小。先前内嵌的诊断程序与它自身的地址配套，
+本轮不替换。KMD 在 Linux GCC UBSan 通过，Clang 通过 256 次发布竞争。
+Windows Zig 面板回放覆盖 RGhA，65536 项表逐一对照无差异。显示端仍有
+CPU 转换与复制，未验证异步写互锁或直扫。F46ev 自动回 A 后检查点
+8763 保留 52 个目录和系统路径，用户库又只剩 1 条，故仍保留 0072。

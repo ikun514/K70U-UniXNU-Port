@@ -4,7 +4,7 @@ schema_version = 1
 name = "rothko"
 soc = "MT6989"
 os_profile = "ios-27.2.1-24B156"
-summary = "Redmi K70 Ultra, iPhone iOS 27.2.1 (24B156). F46er executed the first real backboardd G720 draw (3.635 ms, 'RGhA'). F46es added integer-LUT RGhA->BGRA8888 (frame=298). F46et/eu/ev expanded the CSF ring cap to 64 KiB and rebuilt v2 NativeMaliMetalV2.bundle: F46ev ran 44/44 real backboardd GPU jobs (38 > 4 KiB, max 43,808 B, failCount=0, mmu_irq=0x0) rendering crisp lockscreen (frame=6) and homescreen+Dock (frame=43) with zero diagonal clipping or smear."
+summary = "Redmi K70 Ultra, iOS 27.2.1 (24B156). F46er recorded a backboardd G720 draw. F46ev reported 44 worker entries, last rc=1, max 43808 bytes. A reselected B trial confirmed 52 live proxies but could not stay resident with ring=2. F46ew tests independent completion counters and dedicated Data admission."
 
 [[area]]
 id = "configuration"
@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "The 64 KiB live ring constant is now shared between the KMD, backend, transport and offline triangle producer. Device images still take the same external SDK and private inputs.",
   "0072 retains a second full-size LaunchServices store. The optional 0073 plugin view is enabled for the Metal experiments. Keep the normal boot path separate.",
   "XNU series and iPhone resolver append 0071 after the 0070 view policy. Optional rothko-ls=3 selects owner-only recovery of the recurring 24B156 placeholder state on dedicated Data.",
   "0070 is listed in both patch sequences and applied to the F46ei XNU preimage on Linux. Host C policy tests exercised 2, 4 and 256 GiB plus invalid sizes. The new combined mode has not been built into a device image.",
@@ -242,6 +243,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46ew targets the existing F46ev slot layout and v2 plug-in. check_resident --dedicated-no-log requires stable unarmed ring 2/3, VST 2, fresh B selection, original watchdog and advancing UI processes.",
   "The F46ev device report identifies the 64 MiB boot_b digest and the separately installed v2 bundle. The SDK and generated artifacts are private external inputs.",
   "0071 follows 0070. The optional view-only refresh is gated by the dedicated, selected first B trial. No slot writes or change to retry handling.",
   "F46em2 at xid 4351 retained Setup preferences and both live layouts. Boot image and dual GPT replicas match after automatic return.",
@@ -892,6 +894,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46ev after the second automatic return to Android A, APFS xid 8763: 52 staged paths and 52 system paths, one user-cache target, persisted 41 target icons. Online LS and layout must be measured separately.",
   "F46ev APFS xid 8489 retained v2 and both LS backups. Dedicated resident startup still requires stage=8 error=0 dirs=197 and rejects NOSPACE or failed app seeding before admission.",
   "F46en xid 6057 verifies both 52-path stores and the original and rolling backups. A later reboot regressed to one user path at xid 6153. F46ev reached frame 43 on dedicated Data with no storage errors sampled through 265.549s.",
   "F46en first selected boot ran beyond 728s with zero UFSERR, VRERR, BIOERR or NOSPACE in the captured samples. Two resident windows are not a cold restart.",
@@ -1428,6 +1431,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Panel host replay passed padded unaligned RGhA including the row tail, short buffers, differential history and exact 32 MiB map ceiling. All 65536 sRGB table entries match the binary16 reference.",
   "F46er backboardd submits on G720. F46ev reads RGhA through the native legacy display and converts via the integer sRGB table. Frame 43 shows a populated home screen, not proof of scanout ordering or sustained refresh.",
   "NativeMaliMetalV2Device is exported by the linked plugin. The current scanout write callbacks still do not establish display ownership. No plugin discovery or scanout change in F46en.",
   "NativeMaliMetalV2 0008 submits queued drawable presentation only for Completed command buffers on v12 24B156. Completion and retirement still run on errors. Extracted code passed host tests, no guest bundle installed.",
@@ -1942,6 +1946,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "F46ew requires foreground again on open and use, checks the whole rounded live stream VMA, and shares the 64 KiB size with the triangle producer. Host KMD, worker races and saturation tests passed.",
   "F46ev CSF status exposed 44 jobs, 38 over one page, maximum 43808 bytes, last rc=1 and no counted failures. Check trace coverage separately from device queue identity and visual output.",
   "F46ep loaded the signed NativeMaliMetalV2.bundle (8347680 B, mounted read-only over /System/Library/Extensions from /private/var/mobile/nmm on 256 GiB sdc94) via MTLCreateSystemDefaultDevice(), returned NativeMaliMetalV2Device, and succeeded at [dev newCommandQueue] (rc=10..12 passed). metal_surface stopped at rc=13 (IOSurfaceCreate NULL; rothko-mali-smoke --submit printed SURFACE max_width=0 backing=mmap, matching F46dt IOSurfaceRoot 0xe00002e2 denial for unentitled mobile SSH). Desktop stayed healthy (frame=276, faults=0, ioerrors=0).",
   "F46eo passed the first real IOAcceleratorES 0x4147 render triangle on G720 (TRIANGLE VT=376 FRAG=152 heap=fc0000000000 covered=4608 wrong=0 center=126,66,63,255 rc=0) after setting NativeSandboxGrantProcess=rothko-mali-smok,metal_surface on RothkoCPUDisplay and NativeSandboxGrant=kOSBooleanTrue on RothkoMaliUserClient. metal_surface cleared trust cache, AMFI and launch constraint slot 4 (rc=10 before bundle upload). Thin 8-file owner package stays within the 110 MiB FAT32 slot.",
@@ -2160,6 +2165,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "F46ew adds live-only ECM operation 153 for successful, failed and large job counts, leaving command 46 compatible and separating both from MCU staging addresses.",
   "F46ev ECM sampling ended at 266.293 s after a ring=2 first selection. The dedicated resident path now retains USB only after the final UI census and all startup checks; ordinary retries stay bounded.",
   "F46ev uses the eight-file lab package and the same paired USB channel. The last logged sample is at 265.549s with no transport cause recorded.",
   "F46em pins the new arm64e diagnostic as the seventh owner file with no entitlements. First six entries compare equal to F46el, including the SSH server, shell, public key and job cache.",
@@ -2317,6 +2323,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The F46ew trial uses v2 already verified on the dedicated volume. No SDK, signed image, guest data, or raw capture is part of the device sources.",
   "F46eo through F46ev use a thin owner package. The separate versioned NativeMaliMetalV2 bundle is on Data. Match the signed plugin to the selected boot image before device claims.",
   "Full external SDK headers plus classic ld64 and private 24B156 install-name stubs resolve the 34-unit arm64e target. Local ad hoc signature page hashes and 3 special slots verified independently. No SDK, stubs or compiled plugin committed.",
   "Pinned NativeMaliMetal staging now requires patches 0001 through 0008. All eight applied cleanly to 7445c69. This revision selects 30 native and four Objective-C++ sources. No bundle signed or installed.",
@@ -2768,6 +2775,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Command 153 counts worker returns including failure to close the previous session. Operation 46 packs saturated halves. Neither identifies the caller or certifies panel presentation.",
   "Dedicated ECM resident pilot can run without writable pmsg on a verified first B selection only. Keep ring=2 or a verified wrapped full ring=3 unarmed, no trailer, original PID 1 and UI admission and fallback. Host test_trace and six test_resident tests passed.",
   "F46ev overloads CSF stage telemetry in the live Metal image. Interpret its values as job, maximum byte, packed failure and large job counts and packed last status. A separate boot and UI census is still required.",
   "The 0008 host replay covers failed surface import, failed drawable completion and two non-target controls. Keep separate from guest framework behavior.",
