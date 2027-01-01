@@ -887,6 +887,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46el xid 3399 user LaunchServices fell from 52 to 1 target path (MobileSMS only), matched the exact 10158080-byte 0063 generation. SystemDataOnly retained 52. F46em2 first LU2 TEST UNIT READY observation 29/02 once before success, zero UFSERR and NOSPACE at 22.7 s.",
   "F46el resident reboot still exposes the 52 read-only /Applications directories. The 3576-byte persisted layout does not predict live visibility. No NOSPACE through 1486 s.",
   "F46el switched A to B without reflashing at v3 xid 2211. USB at 22.93 s had ring 0, armed 5, VST 2, stage 8, gear 4. Lock screen reached with zero UFS errors. F46em separates truncated TUR tags and publishes confirmed LU2 readiness with up to two preceding ASC/ASCQ pairs.",
   "F46el mounted v3 at xid 153, re-entered Android A with launcher, CE, root, SELinux enforcing, verified B and unchanged mirrored GPT. 140 checkpoints at xid 2211, 259610.35 MiB free. No retained pmsg. Both LS caches contain 52/52 expected paths with no request to rebuild an old cache.",
@@ -1155,6 +1156,7 @@ next_action = [
   "Check v3 checkpoint advancement and app persistence across slot changes, and correlate TURUA with LBA 1 errors in multiple cold starts.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "F46em2 boot.lab.bin whole boot_b readback, USB tur, boot, data, ioerrors", revision = "6526439029b2ca9081ca30d220324fabd90fd1b3", result = "Verified F46em2 with view + LS generation 2. At 22693 ms ready=1 ua_count=1 ua1=29/02. Data stage 8, error 0, 197 directories. ring 2, armed 0, bounded only."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46el/boot.lab.bin, USB SSH, ADB v3 check_varstore.migration_state and paired GPT readback", revision = "39f7e7d98d331b9e51f2e9d6e43980c923de9100", result = "User cache 11489280 bytes, system cache 11461864 bytes, 52/52 known paths each. Both icon files matched live reads. Setup keys 6/6 and 7/7 persisted after fastboot return to A."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46ek boot_b and mirrored GPT readback followed by check_varstore.system_apps on 256 GiB Data", revision = "8b15d928a9f8efc191e53a0214f6e9466be499d7", result = "140 valid checkpoints at xid 153, 52/52 in staged_system_apps, seven of eleven absent F46ej icons have PosterKit provider extensions. No new user/system LS database yet."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46ek v3 seed readback, boot_b SHA-256, usb_debug.py watch and live ACM", revision = "8b15d928a9f8efc191e53a0214f6e9466be499d7", result = "Fresh xid 1 with 67074692 free blocks. WINDOW, ACTIVE 1 then successful SYSIO 147456 without another observed feed. Ring 2, armed 0, no observed resident entry."},
@@ -1413,6 +1415,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46el v3 now has a Preferences report at _IconServices_SwiftUI+0x5eec, 186 frames and the null context signature. 28x28 pt sample, input color space still unknown.",
   "F46el unlocked frame 264 shows only Settings and Phone despite the persisted 41/52 layout. Live user SpringBoard and lsd restarts leave the same two icons. Inspect current LS proxies and compare both caches after restart.",
   "F46el reached the lock screen on the second v3 boot with no Setup, post-window UI samples advanced 90 seconds. F46em adds a separate allowlisted LSApplicationProxy probe to measure the 52 exact identities and visibility flags.",
   "F46el read-only bindfs with 52/52 targets, 41 present in IconState plus Settings and Phone. The expected and actual known sets match F46ej, including the explicit TVRemote exclusion. Setup age page observed before writing both preference files. Home screen verification on the following boot remains separate.",

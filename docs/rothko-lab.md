@@ -3634,3 +3634,47 @@ ADT 仅变更种子，原有三个信任模块相同。仅变更实验模块内�
 | --- | --- | --- |
 | F46em.offline.bin | 50814976 | `69986119d59822c788b9c06de52d022e1683093bc3e3219e92115270eba0720e` |
 | K70U-F46em/boot.lab.bin | 67108864 | `c5d85dbdcfded08f19c94dd5d640d4340d687d9e17205ae9ee036493f57e94c2` |
+
+### F46el 回到 Android A 后的实证与 F46em2
+
+再次经硬件 fastboot 返回，Android A 桌面及用户解锁正常，ADB、root、
+SELinux Enforcing、GPT 双表、F2FS 长度及 boot_b 整体摘要均匹配。
+仍无 pmsg。第 94 项最新检查点从 2211 推进至 3399，
+空闲 259422.29 MiB。52 个暂存包、完整标志和跳过 Setup 的 13 项键均在。
+
+| 记录 | xid 2211 | xid 3399 |
+| --- | --- | --- |
+| SystemDataOnly | 11461864 字节，52/52 | 11461864 字节，52/52 |
+| 用户 csstore | 11489280 字节，52/52 | 10158080 字节，1/52，仅 MobileSMS |
+| IconState 中的目标 | 41 | 0 |
+| DesiredIconState 中的目标 | 43 | 43 |
+
+前两项仅按包路径计数。已定位到用户缓存退化，仍需排除安装服务过滤、
+重建时机及只读联合挂载在复启时的识别差异。磁盘上的单份用户缓存
+为普通文件，501:501、0660、单链接，无保留的 v1 或 v2。符合 0063 的
+第二代重建条件。0062 只取消指定 /Applications 挂载的 nobrowse，
+不会重建数据库。使用 0070 的视图，重建与全量复制分开启动。
+
+独立卷上首次取得一份 Preferences 系统报告，uptime 约 1300 秒，
+故障线程 186 帧，匹配目标镜像。ESR 0xf2000001，PC +0x5eec、
+LR +0x5e5c，前 3 帧偏移 0x5eec、0x553c、0x240c。X19 非零，
+X0、X20、X21 均为零。与本轮 28×28 pt 样本一致。尚无实际色彩空间证据。
+
+F46em 原始制品未上机。基于同一 `6526439` 制品在本地重封 F46em2，
+沿用原 Android v4 头并重算压缩长度。唯一的内部文件变化是 unixnu.toml
+将 `rothko-full-view=2` 改为 `rothko-ls=2`，保留视图和 CA 同步。
+校验所有载荷、签名、B 父链、GPT 与写入端点后，仅写 boot_b，
+64 MiB 整体回读成功，临时文件已删除。硬件 fastboot 复核 A 可用、
+B 剩余 6 次后启动。
+
+| 制品 | SHA-256 |
+| --- | --- |
+| F46em2.offline.bin | `b53caa8e98fa3121e00e3b882a7e1f6c9b2a8454912b4951d920788f44ec0ed1` |
+| K70U-F46em2/boot.lab.bin | `1b18f2259d41634e59c1067b2dce535fc67faefd6190f2e84c188d9e97937e62` |
+
+启动 22.693 秒的首组采样见 tries=5、ring=2、armed=0、wdt_ready=1，
+只允许限时运行。VST=2、stage=8、error=0、197 目录，gear=4。
+USB 152 首次在本机观测到 ready=1、ua_count=1、ua1=29/02。
+[T10 ASC/ASCQ 定义](https://www.t10.org/lists/asc-num.htm)中该值对应
+SCSI 总线复位。TEST UNIT READY 先收到一次 UNIT ATTENTION 再就绪。
+这一轮没有 LBA 1 读错。无法回填历史 0x60102 的具体 ASC/ASCQ。
