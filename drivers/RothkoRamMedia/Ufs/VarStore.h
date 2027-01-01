@@ -25,10 +25,17 @@ struct VarExtent {
     }
 };
 
-// Shipping driver remains confined to the legacy 2 GiB inside unixnu.
-// No device path accepts externally supplied geometry.
+// Mutually exclusive, overlapping layouts. Never infer a writable extent
+// from media or boot arguments. A blank marker still requires a zero scan.
+#if defined(ROTHKO_VAR_BYTES) && ROTHKO_VAR_BYTES == 4294967296ULL
+struct VarStore : VarExtent<kApprovedUnixnuFirst, kApprovedUnixnuLast + 1,
+                            16383U * 256, 16384U * 256, 4096U * 256> {
+    inline static constexpr char signature[4096] = "K70U-VAR-2/16384/4096/24B156";
+#else
 struct VarStore : VarExtent<kApprovedUnixnuFirst, kApprovedUnixnuLast + 1,
                             17408U * 256, 17409U * 256, 2048U * 256> {
+    inline static constexpr char signature[4096] = "K70U-VAR-1/17409/2048/24B156";
+#endif
     static bool blank(const uint8_t *p, unsigned n) {
         for (unsigned i = 0; i < n; ++i) if (p[i]) return false;
         return true;

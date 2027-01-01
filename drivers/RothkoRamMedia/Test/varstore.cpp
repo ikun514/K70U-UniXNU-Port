@@ -32,6 +32,12 @@ static void check(uint32_t marker, uint32_t start, uint32_t end) {
 }
 
 int main() {
+#if defined(ROTHKO_VAR_BYTES) && ROTHKO_VAR_BYTES == 4294967296ULL
+    check<Rothko::VarStore>(128101888, 128102144, 129150720);
+    assert(Rothko::VarStore::signature[10] == '2');
+#else
     check<Rothko::VarStore>(128364288, 128364544, 128888832);
+    assert(Rothko::VarStore::signature[10] == '1');
+#endif
     check<Projected>(56798464, 56798976, 123907840);
 }

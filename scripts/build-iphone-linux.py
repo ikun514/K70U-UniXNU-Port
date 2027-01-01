@@ -277,9 +277,10 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
         require(lab_ecm, "--lab-meters requires --lab-ecm")
     if lab_ip:
         require(lab_ecm, "--lab-ip requires --lab-ecm")
+    require(ram_var_mib != 4096 or lab_varstore, "4096 MiB requires persistent --lab-varstore")
     if lab_varstore:
-        require(ram_var and live_acm and lab_g4_x2 and ram_var_mib == 2048,
-                "--lab-varstore requires G4 lab, live ACM and a 2048 MiB Data seed")
+        require(ram_var and live_acm and lab_g4_x2 and ram_var_mib in (2048, 4096),
+                "--lab-varstore requires G4 lab, live ACM and a 2048 or 4096 MiB Data seed")
     if lab_ecm:
         require(live_acm and cpu_compositor and boot_frame,
                 "--lab-ecm requires live ACM and the CPU display path")
@@ -718,7 +719,7 @@ if __name__ == "__main__":
     parser.add_argument("--fast-reset", action="store_true",
                         help="F44 lab only, guarded MT6989 reset on panic, PID 1 exit or 8192 calls")
     parser.add_argument("--ram-var-mib", type=int, choices=MEDIA["RAM_VAR_MIB"], default=128,
-                        help="capacity of the volatile --ram-var APFS container (default 128 MiB, 512 and 1024 MiB use sparse backing)")
+                        help="Data seed in MiB (4096 requires --lab-varstore and overlaps the legacy 2048 layout)")
     parser.add_argument("--ram-var", action="store_true", help="build an empty volatile APFS volume with mkapfs and apfsck")
     parser.add_argument("--audit-crypto", choices=("source", "prelinked"), default="source")
     media.add_argument("--trace-wake", type=Path, metavar="PUBLIC_ANCHOR",

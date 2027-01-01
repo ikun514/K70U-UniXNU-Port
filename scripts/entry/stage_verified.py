@@ -10,7 +10,7 @@ import tempfile
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
-RAM_VAR_MIB = (128, 192, 256, 512, 1024, 2048)
+RAM_VAR_MIB = (128, 192, 256, 512, 1024, 2048, 4096)
 DRIVER = ROOT / "drivers/RothkoRamMedia"
 MODES = {"sync": "F39", "sample": "F40", "wake": "F41", "audit": "F42", "trust": "F44"}
 
@@ -69,7 +69,7 @@ def seed_pages(path, size, container, volume):
 
 
 def ram_var(media, mib=128):
-    """Store only nonzero pages of the fresh volatile volume in the build."""
+    """Store only nonzero pages of the fresh Data volume in the build."""
     # Large persistent Data images use seed_pages independently. A sparse
     # 256 GiB RAM volume alone would need a 512 MiB pointer table on arm64.
     if type(mib) is not int or mib not in RAM_VAR_MIB:
@@ -86,7 +86,7 @@ def ram_var(media, mib=128):
         pages = seed_pages(path, size, container, volume)
     with (media / "UfsConfig.h").open("a", encoding="ascii", newline="\n") as config:
         config.write(f"#define ROTHKO_VAR_BYTES {size}ULL\n")
-        if mib in (512, 1024, 2048):
+        if mib >= 512:
             config.write("#define ROTHKO_SPARSE_VAR 1\n")
     with (media / "RamVar.h").open("x", encoding="ascii", newline="\n") as out:
         out.write("static const struct { unsigned index; unsigned char data[4096]; } ramPages[] = {\n")

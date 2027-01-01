@@ -33,6 +33,19 @@ def seal(data):
 
 
 class CheckpointTests(unittest.TestCase):
+    def test_large_geometry(self):
+        old = nx(7)
+        self.addCleanup(vs.select_layout, 2048)
+        vs.select_layout(4096)
+        self.assertFalse(vs.superblock(old))
+        self.assertTrue(vs.superblock(nx(7)))
+        self.assertEqual(vs.FIRST + vs.BLOCKS, 20480 * 256)
+        self.assertEqual(vs.MARKER.rstrip(b"\0"), b"K70U-VAR-2/16384/4096/24B156")
+        with self.assertRaises(ValueError):
+            vs.read(vs.FIRST + vs.BLOCKS, 1)
+        with self.assertRaises(ValueError):
+            vs.read(17408 * 256 - 1025 * 256, 2)
+
     def test_owner_program(self):
         data = b"program"
         digest = hashlib.sha256(data).hexdigest()

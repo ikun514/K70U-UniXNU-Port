@@ -140,9 +140,8 @@ PREFERENCES = (
 
 class DataImage:
     """Bound APFS reads to the existing volume, including file extents."""
-    size = SIZE * BLOCKS
-
     def __init__(self, unused):
+        self.size = SIZE * BLOCKS
         self.head = read(FIRST, 1)
         if not superblock(self.head):
             raise ValueError("unexpected APFS header")
@@ -478,8 +477,16 @@ def compare(baseline, current):
         raise ValueError("settings changed, check whether user space updated them")
 
 
+def select_layout(mib):
+    global BLOCKS, FIRST, MARKER
+    version, start = {2048: (1, 17409), 4096: (2, 16384)}[mib]
+    BLOCKS, FIRST = mib * 256, start * 256
+    MARKER = f"K70U-VAR-{version}/{start}/{mib}/24B156".encode().ljust(SIZE, b"\0")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-mib", type=int, choices=(2048, 4096), default=2048)
     parser.add_argument("--space", action="store_true", help="read the APFS main-device free block count")
     parser.add_argument("--after", type=int, help="require a newer checkpoint than this xid")
     parser.add_argument("--diting", type=Path, help="pinned APFS reader repository")
@@ -495,6 +502,7 @@ def main():
     mode.add_argument("--save", type=Path, help="new private settings fingerprint file")
     mode.add_argument("--compare", type=Path, help="compare against private fingerprints")
     args = parser.parse_args()
+    select_layout(args.data_mib)
     if bool(args.diting) != bool(args.save or args.compare or args.validate_plists or args.staged_apps
                                 or args.migration_state or args.preferences_pmsg or args.app_paths or args.over_program):
         parser.error("use --diting with --save, --compare, --staged-apps, --validate-plists, --migration-state, --app-paths, --over-program or --preferences-pmsg")

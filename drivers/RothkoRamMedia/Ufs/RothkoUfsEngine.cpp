@@ -1062,7 +1062,7 @@ static bool transferStore(bool write, bool meta, uint64_t block, unsigned n, voi
 bool rothkoStoreOpen(unsigned char *scratch)
 {
     if (storeMounted || !gEngine.lock || !gEngine.layoutValid || !scratch) return false;
-    static const char signature[4096] = "K70U-VAR-1/17409/2048/24B156";
+    const auto &signature = VarStore::signature;
     if (!transferStore(false, true, 0, 1, scratch)) return false;
     const bool fresh = VarStore::blank(scratch, 4096);
     if (fresh) {
