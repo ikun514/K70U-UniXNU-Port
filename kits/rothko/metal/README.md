@@ -320,6 +320,9 @@ twice the requested point size. At 29.5 points and 3x, compare both 88 and
 actual input and output bitmap flags and bit depths. Exit 4 includes missing
 source formats, failed direct calls and unexpected wrapper dimensions.
 A missing source alone cannot establish a wrapper failure.
+Capture the arm64e probe's `--icon` output followed by `echo ICON_RC=$?`
+and run `python scripts/entry/check_icon_context.py CLIENT_LOG`. The replay
+checks all 70 pairs and reports any output depth or flag conversions.
 A passing matrix leaves the actual Preferences descriptor and process
 environment untested.
 
@@ -507,4 +510,4 @@ IOSurface retention. It does not register a Metal display device.
 The new probe source uses the same connection factory and requests output
 readback by host page address. The signed diagnostic used through F46du
 was built from 55f704e and retains the original handle-based readback.
-The new source requires a separate build and verification before packaging.
+The F46dv client incorporates the factory and alias callback.
