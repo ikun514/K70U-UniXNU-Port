@@ -79,6 +79,7 @@ int main() {
         RothkoComputeBackend backend(worker, mapper);
         INmMaliBackend &be = backend;
         assert(backend.open() && backend.open());
+        assert(!backend.render_supported());
         assert(be.hw_props().core_count == 12 && be.hw_props().core_id_range == 23);
         assert(be.hw_props().cs_reg_count == 128 && be.hw_props().gpu_id == NM_MALI_CSF_GPU_ID_ROTHKO_G720);
         assert(be.tiler_heap_ctx_va() == ROTHKO_MALI_KERN_TILER_VA_BASE);
@@ -207,7 +208,7 @@ int main() {
         Worker io(kmd,aops);
         io.render = true;
         RothkoComputeBackend be(io,mapper);
-        assert(be.open());
+        assert(be.open() && be.render_supported());
         auto *ring = mapper.maps.begin()->second;
         NmGpuAllocation buf{};
         assert(be.alloc_bo(8192,64,false,buf));

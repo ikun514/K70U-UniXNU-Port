@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// Match the existing 24B156 IOGPUFamily base. No Metal/GL plug-in, GPU
-// resources or command submission on this class. CPU scanout stays in
-// NativeLegacyDisplay. This is a service discovery endpoint only.
+// Preserve the 24B156 IOAcceleratorES layout. NativeLegacyDisplay owns scanout.
+// Only the opt-in Metal build advertises a plug-in to system processes.
 #include "UfsConfig.h"
 #include <IOKit/IOService.h>
 #if defined(ROTHKO_LAB_GPU_CLIENT)
@@ -19,8 +18,28 @@ class IOAcceleratorES : public IOService {
 };
 static_assert(sizeof(IOAcceleratorES) == 136 && sizeof(IOService) == 136, "24B156 accelerator extent");
 
+#if defined(ROTHKO_LAB_MALI_METAL) && !defined(ROTHKO_LAB_MALI_LIVE)
+#error "NativeMaliMetalV2 requires a live G720 bridge"
+#endif
+#if defined(ROTHKO_LAB_MALI_LIVE)
+static RothkoMaliXnu::HwBridge rothkoLiveBridge();
+#endif
+
 class RothkoCPUDisplay final : public IOAcceleratorES {
     OSDeclareDefaultStructors(RothkoCPUDisplay)
+#if defined(ROTHKO_LAB_MALI_LIVE)
+public:
+    IOReturn newUserClient(task_t t, void *s, UInt32 type, OSDictionary *p, IOUserClient **out) override {
+        if (type != ROTHKO_MALI_METAL_CONNECT) {
+            if (out) *out = nullptr;
+            return kIOReturnUnsupported;
+        }
+        return rothkoOpenMaliClient(this, rothkoLiveBridge(), t, s, type, p, out);
+    }
+    IOReturn newUserClient(task_t t, void *s, UInt32 type, IOUserClient **out) override {
+        return newUserClient(t, s, type, nullptr, out);
+    }
+#endif
 };
 OSDefineMetaClassAndStructors(RothkoCPUDisplay, IOAcceleratorES)
 
@@ -45,6 +64,18 @@ static int rothkoMaliLiveCloseThunk(void *client)
 static uint32_t rothkoMaliLiveLatestFlushThunk(void)
 {
     return rothkoMaliLiveLatestFlush();
+}
+static RothkoMaliXnu::HwBridge rothkoLiveBridge()
+{
+    RothkoMaliXnu::HwBridge maliBridge{};
+    maliBridge.submit_live = rothkoMaliLiveSubmitThunk;
+    maliBridge.close_live = rothkoMaliLiveCloseThunk;
+    maliBridge.latest_flush_live = rothkoMaliLiveLatestFlushThunk;
+    // The live worker flushes GPU caches before and after every stream.
+    maliBridge.hw_flags = ROTHKO_MALI_DEV_FLAG_HW_LIVE | ROTHKO_MALI_DEV_FLAG_MCU_READY |
+                          ROTHKO_MALI_DEV_FLAG_GPU_WB | ROTHKO_MALI_DEV_FLAG_RENDER_EP |
+                          ROTHKO_MALI_DEV_FLAG_HOST_IMPORT;
+    return maliBridge;
 }
 #endif
 
@@ -71,6 +102,15 @@ void rothkoStartCPUDisplay(IOService *provider)
         if (cpu) cpu->release();
         return;
     }
+#if defined(ROTHKO_LAB_MALI_METAL)
+    const bool published = cpu->setProperty("MetalPluginClassName", "NativeMaliMetalV2Device") &&
+                           cpu->setProperty("MetalPluginName", "NativeMaliMetalV2");
+    if (!published) {
+        cpu->removeProperty("MetalPluginClassName");
+        cpu->removeProperty("MetalPluginName");
+    }
+    rothkoTrace35("MTLPLUG", 1, published, ROTHKO_MALI_METAL_CONNECT);
+#endif
     cpu->registerService();
     auto *query = IOService::serviceMatching("IOAcceleratorES");
     auto *match = query ? IOService::waitForMatchingService(query, 1000000000ULL) : nullptr;
@@ -83,14 +123,7 @@ void rothkoStartCPUDisplay(IOService *provider)
 #endif
 #if defined(ROTHKO_LAB_MALI_CSF)
 #if defined(ROTHKO_LAB_MALI_LIVE)
-    RothkoMaliXnu::HwBridge maliBridge{};
-    maliBridge.submit_live = rothkoMaliLiveSubmitThunk;
-    maliBridge.close_live = rothkoMaliLiveCloseThunk;
-    maliBridge.latest_flush_live = rothkoMaliLiveLatestFlushThunk;
-    // The live worker flushes GPU caches before and after every stream.
-    maliBridge.hw_flags = ROTHKO_MALI_DEV_FLAG_HW_LIVE | ROTHKO_MALI_DEV_FLAG_MCU_READY |
-                          ROTHKO_MALI_DEV_FLAG_GPU_WB | ROTHKO_MALI_DEV_FLAG_RENDER_EP;
-    rothkoStartMaliCsfService(provider, maliBridge);
+    rothkoStartMaliCsfService(provider, rothkoLiveBridge());
 #else
     // Phase-1 standalone RothkoMaliCsf sibling service (4 KiB LPAE, 15 selectors).
     rothkoStartMaliCsfService(provider);

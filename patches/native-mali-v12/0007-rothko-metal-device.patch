@@ -1,0 +1,136 @@
+diff --git a/objc/NativeMaliMetalV2/NMMInternal.h b/objc/NativeMaliMetalV2/NMMInternal.h
+--- a/objc/NativeMaliMetalV2/NMMInternal.h
++++ b/objc/NativeMaliMetalV2/NMMInternal.h
+@@ -69,5 +69,14 @@
+ #include "nm_mali_runtime.hpp"
+ #include "nm_mali_stitch_spec.hpp"
++#if defined(NM_TARGET_IOS_24B156)
++#if PAN_ARCH != 12
++#error "Rothko 24B156 requires PAN_ARCH=12"
++#endif
++#include "RothkoComputeDevice.hpp"
++using NmV2Backend = nm::mali::rt::RothkoComputeBackend;
++#else
+ #include "nm_mali_xring_backend.hpp"
++using NmV2Backend = nm::mali::rt::XringMaliLiveBackend;
++#endif
+ 
+ using namespace nm::mali;
+@@ -234,5 +243,5 @@
+ extern std::weak_ptr<NmMaliDevice> gBackboarddDev;
+ extern std::weak_ptr<NmMaliDevice> gProcessDev;
+-extern std::weak_ptr<XringMaliLiveBackend> gProcessBackend;
++extern std::weak_ptr<NmV2Backend> gProcessBackend;
+ extern std::atomic<uint64_t> gProfInitUs;
+ extern std::atomic<uint64_t> gProfPsoUs;
+@@ -243,5 +252,10 @@
+ 
+ inline uint64_t nmv2NowUs() {
++#if defined(NM_TARGET_IOS_24B156)
++    return std::chrono::duration_cast<std::chrono::microseconds>(
++        std::chrono::steady_clock::now().time_since_epoch()).count();
++#else
+     return XringMaliLiveBackend::now_us();
++#endif
+ }
+ 
+@@ -992,5 +1006,5 @@
+ @interface NativeMaliMetalV2Device : _MTLDevice {
+ @public
+-    std::shared_ptr<XringMaliLiveBackend> _backend;
++    std::shared_ptr<NmV2Backend> _backend;
+     std::shared_ptr<NmMaliDevice> _dev;
+     uint64_t _registryID;
+diff --git a/objc/NativeMaliMetalV2/NMMTelemetryPolicy.mm b/objc/NativeMaliMetalV2/NMMTelemetryPolicy.mm
+--- a/objc/NativeMaliMetalV2/NMMTelemetryPolicy.mm
++++ b/objc/NativeMaliMetalV2/NMMTelemetryPolicy.mm
+@@ -247,5 +247,5 @@
+ std::weak_ptr<NmMaliDevice> gBackboarddDev;
+ std::weak_ptr<NmMaliDevice> gProcessDev;
+-std::weak_ptr<XringMaliLiveBackend> gProcessBackend;
++std::weak_ptr<NmV2Backend> gProcessBackend;
+ std::atomic<uint64_t> gProfInitUs{0u};
+ std::atomic<uint64_t> gProfPsoUs{0u};
+diff --git a/objc/NativeMaliMetalV2/NMMDeviceQueue.mm b/objc/NativeMaliMetalV2/NMMDeviceQueue.mm
+--- a/objc/NativeMaliMetalV2/NMMDeviceQueue.mm
++++ b/objc/NativeMaliMetalV2/NMMDeviceQueue.mm
+@@ -339,4 +339,5 @@
+                 gDiagLink.streamText(msg, 0x7ffeu);
+ 
++#if !defined(NM_TARGET_IOS_24B156)
+                 const bool bbProf = isBB && (n == 100u || n == 300u || n == 800u || n == 1500u || n == 2500u ||
+                                              (n > 2500u && (n % 1000u) == 0u));
+@@ -425,4 +426,7 @@
+                     }
+                 }
++#else
++                (void)bePtr;
++#endif
+             }
+             (void)isErr;
+@@ -727,5 +731,7 @@
+     }
+ 
++#if !defined(NM_TARGET_IOS_24B156)
+     gDiagLink.init(port);
++#endif
+     if (isBackboarddProcess()) {
+         gDiagLink.mark(0x6800u);
+@@ -770,7 +776,12 @@
+ #endif
+ 
++    std::string err;
++#if defined(NM_TARGET_IOS_24B156)
++    auto backend = open_rothko_metal_backend(port, err);
++    if (!backend) {
++#else
+     auto backend = std::make_shared<XringMaliLiveBackend>();
+-    std::string err;
+     if (!backend->open_device(err, port)) {
++#endif
+         if (isBackboarddProcess()) {
+             gDiagLink.mark(0x68f2u);
+@@ -811,4 +822,12 @@
+     gProcessDev = _dev;
+     {
++#if defined(NM_TARGET_IOS_24B156)
++        const bool memCapEn = true;
++        _dev->set_mem_cap_opt_enabled(memCapEn);
++        _dev->set_chain_l2_hot_opt_enabled(false);
++        _dev->set_rp_pipeline_opt_enabled(false);
++        _dev->set_iosurface_idle_limits(0, 0);
++        _dev->set_scoped_import_sync_opt_enabled(true);
++#else
+         const NmV2BootPolicy &pol = nmv2BootPolicy();
+         _dev->set_comp_hazard_opt_enabled(pol.comp_hazard);
+@@ -951,4 +970,5 @@
+             }
+         }
++#endif
+         if (memCapEn) {
+             std::weak_ptr<NmMaliDevice> weakDev = _dev;
+@@ -1008,6 +1028,10 @@
+ - (NSString *)name {
+     
++#if defined(NM_TARGET_IOS_24B156)
++    return _dev ? [NSString stringWithUTF8String:_dev->name().c_str()] : @"ARM Immortalis-G720 MC12";
++#else
+     return _dev
+  ? [NSString stringWithUTF8String:_dev->name().c_str()] : @"ARM Immortalis-G925 MC16 (NativeMaliMetalV2)";
++#endif
+ }
+ - (id)architecture {
+@@ -1015,8 +1039,13 @@
+     return [super respondsToSelector:@selector(architecture)] ? ((id (*)(struct objc_super *, SEL))objc_msgSendSuper)(&sup, @selector(architecture)) : nil;
+ }
++#if defined(NM_TARGET_IOS_24B156)
++- (NSString *)familyName { return @"MaliG720"; }
++- (NSString *)productName { return @"Immortalis-G720 MC12"; }
++#else
+ - (NSString *)familyName {
+      return @"MaliG925"; }
+ - (NSString *)productName {
+      return @"Immortalis-G925 MC16"; }
++#endif
+ - (NSString *)vendorName {
+      return @"ARM"; }

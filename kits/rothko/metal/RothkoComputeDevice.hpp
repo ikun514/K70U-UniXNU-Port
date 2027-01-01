@@ -34,6 +34,28 @@ inline std::shared_ptr<RothkoComputeBackend> make_rothko_backend(
 }
 
 #if defined(__APPLE__)
+// Metal passes a borrowed io_service_t to initWithAcceleratorPort:.
+// A failed open must return nil to the framework, never a compute-only MTLDevice.
+inline std::shared_ptr<RothkoComputeBackend> open_rothko_metal_backend(
+    uint32_t accelerator, std::string &error) {
+    if (!accelerator) {
+        error = "missing Metal accelerator";
+        return {};
+    }
+    auto io = std::make_shared<rothko::mali::RothkoIoKitTransport>();
+    const char *reason = nullptr;
+    if (!io->open_service(accelerator, &reason)) {
+        error = reason ? reason : "Metal accelerator open failed";
+        return {};
+    }
+    auto backend = make_rothko_backend(io, io, error);
+    if (backend && !backend->render_supported()) {
+        error = "G720 render endpoints unavailable";
+        return {};
+    }
+    return backend;
+}
+
 // Discover only the dedicated compute service. Never pass an unrelated
 // accelerator port to the Rothko selector table.
 inline std::shared_ptr<RothkoComputeBackend> open_rothko_backend(std::string &error) {

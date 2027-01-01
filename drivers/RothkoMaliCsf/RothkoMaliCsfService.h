@@ -763,42 +763,43 @@ public:
 };
 OSDefineMetaClassAndStructors(RothkoMaliUserClient, IOUserClient)
 
+// Keep the caller identity and foreground checks common to both providers.
+static inline IOReturn rothkoOpenMaliClient(IOService *provider, RothkoMaliXnu::HwBridge bridge,
+        task_t task, void *security, UInt32 type, OSDictionary *properties, IOUserClient **out) {
+    if (!out) return kIOReturnBadArgument;
+    *out = nullptr;
+    if (type != 0U && type != ROTHKO_MALI_METAL_CONNECT) return kIOReturnBadArgument;
+    if (!task || task != current_task() ||
+        IOUserClient::clientHasPrivilege(task, kIOClientPrivilegeForeground) != kIOReturnSuccess) {
+        return kIOReturnNotPrivileged;
+    }
+    auto *client = new RothkoMaliUserClient;
+    if (!client) return kIOReturnNoMemory;
+    if (!client->bind(task, security, properties, bridge) || !client->attach(provider)) {
+        client->release();
+        return kIOReturnError;
+    }
+    if (!client->start(provider)) {
+        client->detach(provider);
+        client->release();
+        return kIOReturnError;
+    }
+    *out = client;
+    return kIOReturnSuccess;
+}
+
 class RothkoMaliCsfService final : public IOService {
     OSDeclareDefaultStructors(RothkoMaliCsfService)
     RothkoMaliXnu::HwBridge bridge_{};
-
-    IOReturn openClient(task_t task, void *security, UInt32 type, OSDictionary *properties,
-                        IOUserClient **out) {
-        if (!out) return kIOReturnBadArgument;
-        *out = nullptr;
-        if (type != 0U && type != 0x4147U) return kIOReturnBadArgument;
-        if (!task || task != current_task() ||
-            IOUserClient::clientHasPrivilege(task, kIOClientPrivilegeForeground) != kIOReturnSuccess) {
-            return kIOReturnNotPrivileged;
-        }
-        auto *client = new RothkoMaliUserClient;
-        if (!client) return kIOReturnNoMemory;
-        if (!client->bind(task, security, properties, bridge_) || !client->attach(this)) {
-            client->release();
-            return kIOReturnError;
-        }
-        if (!client->start(this)) {
-            client->detach(this);
-            client->release();
-            return kIOReturnError;
-        }
-        *out = client;
-        return kIOReturnSuccess;
-    }
 
 public:
     void setBridge(RothkoMaliXnu::HwBridge b) { bridge_ = b; }
 
     IOReturn newUserClient(task_t t, void *s, UInt32 type, OSDictionary *p, IOUserClient **out) override {
-        return openClient(t, s, type, p, out);
+        return rothkoOpenMaliClient(this, bridge_, t, s, type, p, out);
     }
     IOReturn newUserClient(task_t t, void *s, UInt32 type, IOUserClient **out) override {
-        return openClient(t, s, type, nullptr, out);
+        return rothkoOpenMaliClient(this, bridge_, t, s, type, nullptr, out);
     }
 };
 OSDefineMetaClassAndStructors(RothkoMaliCsfService, IOService)

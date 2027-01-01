@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// Offscreen NativeMaliMetal backend. The caller owns the open IOKit connection
+// G720 NativeMaliMetal backend. The caller owns the open IOKit connection
 // and mapper and must keep both alive until this object has been destroyed.
 #pragma once
 
@@ -154,6 +154,10 @@ public:
         return true;
     }
 
+    bool render_supported() {
+        std::lock_guard<std::mutex> guard(mutex_);
+        return ready_ && !failed_ && (tr_.device_info().flags & ROTHKO_MALI_DEV_FLAG_RENDER_EP);
+    }
     const NmMaliCsfHwProps &hw_props() const override { return hw_; }
     uint64_t tiler_heap_ctx_va() const override { return tr_.tiler_heap().ctx_gpu_va; }
     uint64_t tiler_first_chunk_va() const override { return tr_.tiler_heap().first_chunk_gpu_va; }

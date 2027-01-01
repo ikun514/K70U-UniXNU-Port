@@ -21,6 +21,8 @@ extern "C" {
 
 #define ROTHKO_MALI_ABI_VERSION          1U
 #define ROTHKO_MALI_SERVICE_NAME         "RothkoMaliCsfService"
+#define ROTHKO_MALI_ACCELERATOR_NAME     "RothkoCPUDisplay"
+#define ROTHKO_MALI_METAL_CONNECT        0x4147U
 #define ROTHKO_MALI_PAGE_SIZE            4096U
 #define ROTHKO_MALI_PAGE_MASK            ((uint64_t)(ROTHKO_MALI_PAGE_SIZE - 1U))
 

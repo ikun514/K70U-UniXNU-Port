@@ -162,7 +162,18 @@ public:
             own_svc = (svc != 0u);
         }
         if (!svc) { if (out_err) *out_err = "RothkoMaliCsfService absent"; return false; }
-        kern_return_t kr = fn_open_(svc, mach_task_self(), 0U, &conn_);
+        // An accelerator port belongs to Metal. Never release it, substitute
+        // a sibling service for it, or send selectors to a foreign provider.
+        if (existing_service) {
+            using Conforms = int (*)(io_obj_t, const char *);
+            auto conforms = reinterpret_cast<Conforms>(dlsym(lib_, "IOObjectConformsTo"));
+            if (!conforms || !conforms(svc, ROTHKO_MALI_ACCELERATOR_NAME)) {
+                if (out_err) *out_err = "foreign Metal accelerator";
+                return false;
+            }
+        }
+        uint32_t type = existing_service ? ROTHKO_MALI_METAL_CONNECT : 0U;
+        kern_return_t kr = fn_open_(svc, mach_task_self(), type, &conn_);
         if (own_svc) fn_release_(svc);
         if (kr != KERN_SUCCESS || !conn_) {
             conn_ = 0;

@@ -95,3 +95,20 @@ partial or invalid ranges. Zig 0.14.1 compiled the patched command buffer
 as C++20 with PAN_ARCH=12 and NM_TARGET_IOS_24B156 for aarch64-ios and
 x86_64-linux-gnu. These were object builds. Device linking, actual indirect
 commands and the separate staged and shadow paths remain unverified.
+
+## 0007 • Metal device on the Rothko accelerator
+
+Apply 0001 through 0007 in order at the pinned upstream revision. Compile the
+Objective-C++ target with PAN_ARCH=12, NM_TARGET_IOS_24B156=1 and include
+directories kits/rothko/metal and drivers/RothkoMaliCsf from this device tree.
+The borrowed accelerator port is checked with IOObjectConformsTo before opening
+type 0x4147. Both the hardware bridge and the foreground privilege check are
+shared with the CSF service. No Xring diagnostic connection is made on this path.
+
+ROTHKO_LAB_MALI_LIVE builds expose the typed client. Keep ROTHKO_LAB_MALI_METAL
+undefined until a signed /System/Library/Extensions/NativeMaliMetalV2.bundle
+with principal class NativeMaliMetalV2Device is installed in the guest. That
+second define publishes both discovery keys before registerService. A missing
+render endpoint fails initialization. CPU scanout remains the display path.
+Patch replay and the C++ transport tests do not establish that the Objective-C++
+bundle links, loads or renders in backboardd.
