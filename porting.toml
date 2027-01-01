@@ -1389,6 +1389,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46eh stalled on age range. After a targeted Setup TERM, backboardd 65 aborted in QuartzCore push_surface via AsynchronousNode::retain_surface. 0069 adds an opt-in synchronous render policy for backboardd only. Host UBSan passed. Device effect unknown.",
   "F46eh frame 787 highlighted Simplified Chinese. Appearance and privacy were reachable. The bottom action was invisible in both sampled pages and the privacy sheet title had colored stripes. SpringBoard PIDs changed, reason unknown.",
   "The 24B156 bundle builder checks the plugin executable and principal class against the discovery identity. The device still runs CPU scanout with no published Metal plugin.",
   "F46eh frame 502 shows Setup with a swipe prompt. At uptime 315 s SpringBoard PID 30, backboardd 65, lsd 114 and Setup 382 were sampled. No evidence of a full home screen or GPU scanout yet.",
@@ -1601,9 +1602,11 @@ limits = [
   "CPU desktop composition. F46cp reduced writes but did not establish faster presentation. Submission intervals do not establish scanout rate or input latency. Command completion does not confirm physical brightness.",
 ]
 next_action = [
+  "Test --lab-ca-sync with the existing 4 GiB v2 volume. Check Setup progression and backboardd restarts across the same screens.",
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "usb_debug.py status and local 24B156 crash report analysis", revision = "d81684ba229bce35d09cf22b3d0e095d7a38dd39", result = "K70U-F46eh/boot.lab.bin. Frame 2919 remained unchanged as reports increased. Later SIGABRT in QuartzCore +0x7ba68, assertion at ogl-context.cpp line 1309."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "usb_debug.py screen and watch --seconds 1 --health --processes", revision = "d81684ba229bce35d09cf22b3d0e095d7a38dd39", result = "F46eh/boot.lab.bin. Frames 912, 2275, 2858 show Setup in Chinese. Header corruption in 2275 and missing bottom controls are unresolved."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_resident.py WATCH --layer-log LAYER --cache-log CACHE and USB snapshots", revision = "6bc4f0952e51a13d1e37f4a888a4ad86de49fc07", result = "K70U-F46ef/boot.lab.bin. Frames 343 and 466 show a black background, Settings and Phone. UI PIDs 30 and 65 advanced samples by 120 s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "Read same-boot Preferences IPS and usb_debug.py watch --processes --health with LVTS calibration", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. Five traps with non-null original image and null context. At uptime 2675.6 s UI PIDs 30 and 65 retained. 15 valid LVTS channels 33.719 to 35.476 C."},
@@ -2233,6 +2236,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "--lab-ca-sync requires a resident 4 GiB F44 lab kernel with the 0069 policy, full staging and the owner package. It sets rothko-ca-sync=1 without changing the default.",
   "The signed d81684b F46eh boot_b image with full staging and the G720 triangle client booted the lab K70U. Image digest and captured outputs are in docs/rothko-lab.md under F46eh.",
   "The independent 256 GiB marker requires --lab-full-apps. Mixed legacy markers, app view and partial staging are rejected. Test builds F46eg and F46eh do not select this backend.",
   "The seven NativeMaliMetal patches replay in sequence at 7445c697. 0007 requires the device Metal and CSF include directories. The plugin itself is not bundled with the CPU display image.",

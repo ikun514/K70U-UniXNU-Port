@@ -1,0 +1,39 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -6897,6 +6897,35 @@
+ 		imgp->ip_envc++;
+ 	}
+ 
++#if DEVELOPMENT && defined(ROTHKO_BOOT_TRACE) && defined(ROTHKO_24B156)
++	/* F46eh, QuartzCore 24B156: AsynchronousNode::retain_surface
++	 * reached a surface list assertion in backboardd. Limit the opt-in
++	 * synchronous render policy to this executable, never argv[0]. */
++	if (new_ptr_size == 8 && !(imgp->ip_flags & IMGPF_INTERPRET) &&
++	    !strcmp(imgp->ip_strings, EXECUTABLE_KEY "/usr/libexec/backboardd")) {
++		int enabled = 0;
++		if (PE_parse_boot_argn("rothko-ca-sync", &enabled, sizeof(enabled)) && enabled == 1) {
++			static const char option[] = "CA_DISABLE_ASYNCHRONOUS=1";
++			const char *env = imgp->ip_endargv;
++			/* The normal envv loop has copied complete, terminated strings. */
++			while (env < imgp->ip_strendp && strncmp(env, option, sizeof(option) - 2)) {
++				env += strlen(env) + 1;
++			}
++			if (env == imgp->ip_strendp) {
++				extern unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
++				error = exec_add_user_string(imgp, CAST_USER_ADDR_T(option), UIO_SYSSPACE, TRUE);
++				if (error || imgp->ip_argspace < new_ptr_size) {
++					error = error ? error : E2BIG;
++					goto bad;
++				}
++				imgp->ip_argspace -= new_ptr_size;
++				imgp->ip_envc++;
++				rothkoTrace35("CASYNC", 1, 0, 0);
++			}
++		}
++	}
++#endif
++
+ 	/* Save space for envv[] NULL terminator */
+ 	if (imgp->ip_argspace < new_ptr_size) {
+ 		error = E2BIG;

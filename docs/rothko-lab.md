@@ -3190,3 +3190,25 @@ apptrap、appfault、kstate、vmerr、vrerr、bioerr 和 nospace 均零，
 ufserr 仍为 1。SpringBoard 采样 PID 从 30 变为 690，随后为 822，
 backboardd 仍为 65。计数只覆盖部分异常，不能据此断定进程更换原因。
 尚未确认首次设置完成或桌面图标数量。
+
+### F46eh 年龄段停帧和随后发生的合成进程退出
+
+机主确认进入年龄段，点击后停住。1049 到 1103 秒间帧号保持 2919，
+触控报告从 2670 增至 2963。mobile 下 ps 确认 Setup PID 849，启动阶段的
+USB setup 读数已过期。1103 秒核对可执行文件路径后仅向 849 发送 TERM。
+1107 秒 Setup 1109，帧号 3036。随后 backboardd 65 退出。
+1125 秒 backboardd 1117、SpringBoard 1122、Setup 1131，帧号 3179。
+没有重启整机或改写设置。后续崩溃不能直接证明先前停帧的原因。
+
+系统报告为 SIGABRT。com.apple.coreanimation.display.primary 线程从
+AsynchronousNode::retain_surface 经 Context::push_surface 进入 __assert_rtn。
+24B156 QuartzCore UUID 1fbacb38-cbcd-39cd-8d9a-d064392654f7，
+返回地址偏移 +0x7ba68，调用点 +0x7ba64。匹配本机共享缓存可定位到
+ogl-context.cpp 第 1309 行，条件为 `found != slist->end ()`。
+常驻 appfault、apptrap 未覆盖 SIGABRT。
+
+参考 UniXNU-violin 6e95d7e 的 PRJ-067，0069 在开发版打包时通过
+`--lab-ca-sync` 选择 `rothko-ca-sync=1`。仅为 /usr/libexec/backboardd
+请求 CA_DISABLE_ASYNCHRONOUS=1。已有同名设置优先，不修改系统库或断言。
+用 `python drivers/RothkoRamMedia/Test/test_ca_sync.py clang` 检查选择条件、
+参数空间和重复键。CASYNC 只证明传入环境，是否被框架采用及其影响须真机对照。
