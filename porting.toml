@@ -911,6 +911,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46fe samples the startup dataMounted and startupError bits without changing the storage or reset policy. A missing mount or earlier BIOERR, VRERR or NOSPACE disallows the gesture.",
   "F46fd XID 10502 after automatic return. Both LS caches contain 52 paths. One TUR 29/02 then ready, zero UFSERR, BIOERR, VRERR and NOSPACE.",
   "The timed resident display test retains first-selection gating and the 360-second shutdown. It uses the existing independent preview and never changes storage selection or watchdog retries.",
   "Read-only --icon-faults inspects bounded regular mobile IPS files on the selected APFS checkpoint. At XID 10296 it counted 246 candidates and skipped one. 52 application identities, sizes and executable hashes matched.",
