@@ -2998,3 +2998,27 @@ python scripts/entry/check_scanout_copy.py PMSG --maps
 python scripts/entry/window_summary.py PMSG
 python scripts/entry/check_varstore.py --space --after 21491
 ~~~
+
+## F46dz 持续复用显示映射
+
+构建 52699fd698801651d7472868042e8bb2a62008e9。F46dz.offline.bin 的 SHA256 为 `5b35632f45e3345252b4be6d43692a5706acbfeb85be2cf678a7442e66c50a66`，K70U-F46dz/boot.lab.bin 为 `111c4126c2ccd8a657d78d107f18630107aeb5cd4d862221b1830f9251ef6843`。boot_b 全量回读一致。继续用原有 Data、只读应用视图和 180 秒低日志采样。未开启常驻或改动 LS 缓存。
+
+两次启动按相同口径重放。除首帧外各列均统计第 2–48 帧。复制耗时是 CPU 处理双层送显的时间。每层写入量、提交间隔与帧内容和调度有关。
+
+| 构建 | 首帧全写 ms | 复制中位数 ms | 每层写入中位数 B | 提交间隔中位数 ms | 最长提交间隔 ms |
+|---|---:|---:|---:|---:|---:|
+| F46dw | 44.489 | 19.285 | 1536 | 42.012 | 949.062 |
+| F46dz | 14.376 | 2.923 | 960 | 17.854 | 217.449 |
+
+F46dz 同时引入映射保留与 USB 增量预览，已移除 MMAPIO，无法分离两项改动的贡献或单独计算映射命中率。49 个送显采样均非黑且 pulse=3，含第 128 帧。USB 收到第 47 帧完整的 1654320 字节预览，131 种 RGB565 值，10817 个非零像素，后续帧号到 215。HID 已绑定，未采到按下或抬起。本轮不代表触摸延迟、应用帧率或桌面已使用 GPU。
+
+移动用户打开 Mali 成功，打开 IOSurfaceRoot 仍返回 0xe00002e2。mmap 离屏提交两次标记、四次全屏及两次局部更新。后六次各检查 3308640 像素和 130176 个填充元素，均无差异。GPU 执行段依次为 35237、34973、35008、35222、2066、634 µs。MALICLOSE 0/8/8，MSYNCMAP 2/9/2。
+
+180.056557 秒，单条 F44 共 105154 字节，CRC 正确无尾部。末次 SpringBoard PID 30，backboardd PID 65。无 K70PAN、APPFAULT、APPTRAP、VMERR、VRERR、BIOERR、NOSPACE。早期 LBA 1 仍有一次 UFSERR 0x60102。399 秒 ADB 返回，411 秒 Android A 就绪，Enforcing。2 GiB Data 从 xid 21666 推进至 21870，13 个有效检查点，可用 160889/524288 块，628.47 MiB。补丁 0066 在本轮之后提交。
+
+~~~sh
+python scripts/entry/check_scanout_copy.py PMSG --steady
+python scripts/entry/check_compute_regions.py PMSG CLIENT_LOG --backing mmap
+python scripts/entry/window_summary.py PMSG
+python scripts/entry/check_varstore.py --space --after 21666
+~~~
