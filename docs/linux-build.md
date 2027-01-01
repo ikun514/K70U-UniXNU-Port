@@ -1345,3 +1345,34 @@ APFS 范围为 [56798976,123907840)，必须有预期的 NXSB 容量、UUID 和�
 实际手机仍为原始 93 项。没有经过离线加密卷迁移和恢复验证之前，此构建
 不能在当前分区表上挂载 Data。主机验证可用 C++17 编译和运行
 drivers/RothkoRamMedia/Test/dedicated_data.cpp，另运行 test_vario.py。
+
+### F46ej 的启动参数与独立卷验收
+
+已有 F46ei 4 GiB 卷的 52 个应用均已暂存。携带 0069 的原内核可以直接用
+`--lab-app-view --lab-ca-sync --lab-ls-rebuild` 打包，要求实测旧用户
+csstore 恰为 10108928 字节并满足 0056 的全部元数据条件。该选项只适用于
+一次性保留该缓存。后续视图启动省略重建选项。仅 10158080 字节的相应旧
+缓存可选 `--lab-ls-v2`。若其他条件或长度不匹配，先保留原状查证。
+
+针对已离线准备好的 256 GiB v3 新卷，构建阶段使用
+`--lab-dedicated-data --ram-var --lab-varstore --fast-reset`。
+在原 7744 MiB、8 核、常驻实验配置下，首次发布与视图同启需编入 0070，
+打包阶段使用 `--lab-full-apps --lab-app-view --lab-ca-sync`。
+禁止同时要求 LS 重建。该组合目前仅通过主机验证。
+详见 [F46ej 实机记录](rothko-lab.md#f46ej-从双图标恢复到两页桌面)。
+
+原表的 Android A 预检与本地候选比较可用以下命令。原件和候选均为
+LBA 1 至 5 后接末八块的只读片段，严禁当作整盘镜像使用。
+
+```sh
+python scripts/entry/dual_boot_budget.py --segments
+python scripts/entry/dual_boot_budget.py --compare-tables "$ORIGINAL_GPT" "$PROJECTION"
+python scripts/entry/check_varstore.py --data-mib 4096 --space --diting "$DITING" --app-paths
+```
+
+只在完成迁移、初始化和重新读取分区表后，才应期待下列检查成功。
+必须提供同一设备的原始 93 项 GPT 片段。未分区的实机会在读取 v3 前退出。
+
+```sh
+python scripts/entry/check_varstore.py --data-mib 262144 --original-gpt "$ORIGINAL_GPT" --space
+```

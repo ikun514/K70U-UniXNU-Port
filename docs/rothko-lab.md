@@ -3245,7 +3245,7 @@ SHA-256 为 `69e211d1eca6318434ec08ea35ef286f4c2fb42fc460a48a489230ddc7deca88`�
 （804 字节，补充 `UniXNU-diting` 的 7 项 `MiniBuddy`/`SilentICDPUpgrade=false` 键）。
 两份文件均已逐字节回读校验一致，随后冷启动 `F46ei` 验证。
 
-### F46ei 冷启动跳过 Setup 进入中文桌面与 2 图标根因
+### F46ei 冷启动跳过 Setup 进入中文桌面与 2 图标现象
 
 Android A 只读复核 `sdc93`（`xid` `2260 → 2450`，18 个检查点，剩余 `1834.73 MiB`）确认两份合并
 plist 已完整落盘（254 B 与 804 B）。随后 `device46ei.py boot` 免重刷冷启动 `F46ei`（槽位 B，不写 `sdc93`）：
@@ -3253,10 +3253,173 @@ plist 已完整落盘（254 B 与 804 B）。随后 `device46ei.py boot` 免重�
 - `setup pid=0`、`SpringBoard pid=30`、`backboardd pid=65`、`lsd pid=117`、`vst=2 stage=8 error=0 dirs=197`、`gear=4`、`kstate=0 appfault=0 vmerr=0 nospace=0`。
 - 第 118 帧与第 280 帧实机截图均为**中文桌面**（`设置`、`搜索`、Dock `电话`），`reports=346`。
 - `apptrap` 在 `frame=280` 时增至 `6`（`CrashReporter` 存在 4 份旧/新 `Preferences-2026-12-30-085022*.ips`；`iconsize` 当次采样 `sampled=0`）。
-- 桌面只显示 2 个图标的精确原因已定位：
+- 当时的暂存与桌面记录如下。
   - `/private/var/staged_system_apps` 已有全部 52 个暂存包（`STAGED_APPS=51` 加含空格的 `Image Playground.app`），`/Applications` 有 212+ 项；
-  - `DesiredIconState.plist`（2959 B）包含 Safari、信息、音乐、日历、天气、计算器、文件等全部系统应用；
+  - `DesiredIconState.plist`（2959 B）包含 Safari、信息、音乐、日历、天气、计算器、文件等，后续核对为 43 个目标应用加设置和电话；
   - `IconState.plist`（992 B）仍仅登记 `buttonBar=['com.apple.mobilephone']` 与 `iconLists=[['com.apple.Preferences']]`；
-  - 根因在于 `F46eh`/`F46ei` 仅启用了 `--lab-full-apps`（`rothko-apps=2`），未启用 `rothko-view=1` / `rothko-ls=2`（`fileset_volume.py` 当前禁止与 `--lab-full-apps` 组合，且 `0063` 的 `rothko_ls_rebuild()` 仅在 `app_view` 分支运行并硬编码了旧 2 GiB 卷的 `10158080` 字节缓存大小），因此 4 GiB 新卷尚未触发 LaunchServices 重建索引。
+  - `F46eh`/`F46ei` 仅启用了 `--lab-full-apps`（`rothko-apps=2`），未启用视图和 LaunchServices 重建。旧打包器禁止两条路径同时工作。具体缓存代次和后续实测见 F46ej。
 
-下一步（新对话直接从本提交继续）：在 4 GiB 卷上只读确认当前用户 `csstore` 实际字节数后，新增适配 `--lab-full-apps` 的 `0062`/`0063` 重建触发路径（解除互斥或支持当前 `csstore`），并在不重刷 `sdc93` 数据卷的前提下复测桌面图标注册；同步推进 `NativeMaliMetalV2` 接入。
+当时还需核实 4 GiB 卷的用户缓存长度并复测桌面。独立的 `NativeMaliMetalV2` 接入仍待推进。
+
+## F46ej 从双图标恢复到两页桌面
+
+### 4 GiB 实机路径与 0070 的区别
+
+以 `25fbe51` 的 F46ei 为基线，设备使用 Silicium-Rothko `k70u-ios27@23052cf`、
+8 核、7744 MiB 窗口、常驻模式和原 4096 MiB APFS v2。回到 Android A 读取
+检查点 3154，18 个有效检查点，空闲 1693.50 MiB。原有 52 个暂存包全部通过
+24B156 标识与可执行文件 SHA-256 核验。另保存相对 `sdc93` 的
+[16383,20480) MiB，包含 v2 标记，手机与本地摘要相同。
+
+修正上节推断。0055 在挂载 Data 前把系统卷原有的暂存目录作为
+`/Applications` 的只读联合挂载层。0062 只给这个启动挂载去掉
+`nobrowse`。0056 和 0063 仍要求启用视图、七个探针通过、原用户缓存的
+属主与权限、链接数和长度精确匹配。0063 同时保留了两种长度。
+这次实测用户缓存为 10108928 字节，501:501、0660、单链接，应选
+`rothko-ls=1`。10158080 字节只适用于第 2 代缓存。缓存代次与卷容量相互独立。
+
+本次只在 FAT 文件系统中的 `unixnu.toml` 把
+`rothko-ca-sync=1 rothko-apps=2` 换成
+`rothko-ca-sync=1 rothko-view=1 rothko-ls=1`。
+打包逻辑见 `9df55ef` 的 `app_arguments`。复用了原有文件，未再次暂存应用。
+与 F46ei 的内核、ADT、信任缓存、AppOS、固件和 shim 逐字节一致。
+F46ej **不含 0070**。AVB 验证通过，只刷 `boot_b`。通过硬件 fastboot
+选槽，Android A → iOS B → 人工回 fastboot → Android A。回 A 后读回
+整个 `boot_b` 与已签名镜像摘要一致。
+
+| 产物 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `F46ej.offline.bin` | 50798592 | `d69b445cca5b836286c8f918424043eeebe42cde1ff17f46812b49ab46bc7d74` |
+| `K70U-F46ej/boot.lab.bin` | 67108864 | `81d7314b94222bf7a7a92f7ac55e6f6f57d78ba5d3a29b1d8480cc068638fd1e` |
+
+### 实机与回读证据
+
+- 启动达到 `vst=2 stage=8 error=0 dirs=197 gear=4`，Setup 0，
+  SpringBoard 30，backboardd 65，lsd 117。早期 `ufserr=1` 仍需跟踪。
+  第二段独立常驻观察通过 `check_resident.py`，181605 ms、46 个周期、
+  帧号增加 369、HID 增加 243，未见 apptrap、appfault、VMERR、BIOERR、
+  VRERR 或 NOSPACE。未由此推断所有程序稳定。
+- 在设备上确认 `/Applications` 为只读 bindfs 联合挂载，不带 `nobrowse`，
+  可枚举 52 个目标目录。第 1764 和 2913 帧为两页桌面，第 3121 帧为计算器。
+- 回到 Android A，原 v2 卷仍有 18 个有效检查点，最新 xid 4206，剩余
+  1512.43 MiB。保留的 `.rothko-24B156-ls-v1` 与旧用户缓存逐字节相等，
+  没有覆盖原备份。两份新缓存均可见全部 52 个目标路径。
+  路径计数不证明每项都经 LaunchServices API 查询成功或能启动。
+
+| 记录 | F46ei | F46ej |
+| --- | --- | --- |
+| 用户 csstore | 10108928 B，1/52 | 11489280 B，52/52 |
+| SystemDataOnly | 10093912 B，1/52 | 11461864 B，52/52 |
+| IconState | 992 B，0/52 | 2245 B，41/52 |
+| DesiredIconState | 2959 B，43/52 | 2959 B，43/52 |
+
+桌面计数仅包括 Dock、页面和文件夹内的已知标识。加上设置和电话，实际共
+43 个。11 个未进入布局的目标分成三组。
+
+- Camera、Bridge、News 仅在期望布局出现。前两者的 `SBAppTags` 分别为
+  `still-camera`、`watch-companion`。News 的 `LSSupportedRegions`
+  仅列 US、GB、AU、CA。回读的系统地区不在此列表内。具体筛选路径仍待验证。
+- TVRemote 在两份布局的 `ignored` 里。
+- AegirProxyApp、EmojiPoster、GradientPoster、KaleidoscopePosterApp、
+  PridePosterApp、UnityPosterApp、WeatherPosterApp 均未列入期望布局。
+  除 WeatherPosterApp 外的五个 Poster 包未声明 `CFBundleIcons`。
+  尚未证明这些包支持独立的桌面入口。
+
+AppleVisionProApp 只在实际布局出现。没有伪造系统能力、变更地区或强写图标。
+下一项实机验证为保留视图的冷启动复测，逐项核对缺失应用的可见性及启动结果。
+
+### 新卷首启的代码边界
+
+旧打包器要求 CA 同步搭配全量暂存，又将全量暂存与视图互斥。0065 只在
+关闭视图时暂存，容量条件 `selected << 31` 也不能匹配 256 GiB。
+`9df55ef` 新增 0070，并更新两份补丁列表。使用
+`--lab-full-apps --lab-app-view` 须有新内核标记，生成
+`rothko-view=1 rothko-full-view=2`。持久 4 或 256 GiB 可选该组合，
+与 LS 移动严格分次。已有 4 GiB 卷可像 F46ej 一样仅开视图加 CA 同步，
+必要时单独选择与实际旧缓存匹配的一代重建开关。
+0070 在 Linux 对 F46ei 内核源文件通过预检和应用。主机 C 策略测试覆盖
+3584 个组合，并通过打包参数、轨迹、缓存回读测试。新组合未编入实机镜像。
+
+## 512 GiB 实验机的独立 Data 预检与回退
+
+### 保留原表的原因
+
+Android A 只读核对 LU2，4096 字节扇区共 129155072 个。首部和分区数组
+CRC 通过，原有 93 项。磁盘 GUID 为零，首个分区在 LBA 8，表头声明
+首个可用 LBA 34，最后八块全零且无可用备份 GPT。userdata 后仍有两个分区。
+本机不符合[通用双系统分区流程](https://unixnu.com/zh/porting/dual-system-partition)的前提。
+禁止通用修表或整盘重建。前后两次 LBA 1 至 5 与末八块内容相同。
+原始校验片段与离线候选均只留机主本地。
+
+下表采用 4 KiB LBA 和左闭右开区间。**仅为离线候选，未写入设备。**
+
+| 项 | 原范围 | 规划范围 |
+| --- | --- | --- |
+| 91 userdata | [2963712,123907840) | [2963712,56798464)，205.363281 GiB |
+| 94 unixnu_data 保留区 | 无 | [56798464,56798976)，2 MiB |
+| 94 APFS | 无 | [56798976,123907840)，256 GiB |
+| 93 unixnu | [123907840,129150968) | 保留 |
+| 92 flashinfo | [129150968,129155064) | 保留 |
+
+候选表只涉及 LBA 1 的两个 CRC 及 LBA 4 的第 91 项终点、第 94 项。
+新项用独立 GUID、与 93 相同的分区类型及零属性。
+`dual_boot_budget.py --compare-tables` 和 `VarStore.h` 的
+`DedicatedData::layout` 离线检查通过，后者拒绝原表。
+`6a13996` 的 `check_varstore.py --data-mib 262144 --original-gpt`
+要求原始 13 块片段，验证当前 GPT 及内核分区边界后才能读取第 94 项。
+实机原表按预期被拒，离线候选与模拟系统几何通过。18 项主机测试通过。
+
+`87f2831` 增加 `dual_boot_budget.py --segments`。首次实测映射 F2FS
+可用 457.297 GiB，待收回的主区段 [104561,235634) 有 73 个非空段、
+35828 个有效块。回 A 时可用 457.296 GiB，72 个非空段、36303 个有效块
+（141.81 MiB）。在线统计会变化，不能据此直接改分区终点。
+
+### 已完成的离线演练
+
+仅在指定构建机的临时 Linux 回环设备和合成文件上运行。
+使用 4096 字节逻辑扇区、F2FS 特性 0x1499 和相同段几何，
+`f2fs-tools 1.16.0-1` 安全缩容后再扩回，块数
+120944128 → 53834752 → 120944128。第二轮将 5091328 字节测试文件
+的前 1024 块移至 [63214080,63215104)，确认尾部内容后再缩容。
+缩后首块迁至 53834751。各阶段检查文件系统、只读挂载和内容比较均通过，
+`--check-roundtrip --sector-bytes 4096` 核验三对头部。
+另建稀疏 256 GiB APFS，固定容器与卷标识，执行 apfsck 与种子页检查通过。
+上述结果不覆盖 Android 加密、硬件密钥可用性或写表中断恢复。
+
+### 本地备份验收
+
+回到 A 后确认 `sdc93` 无挂载和持有者，按序读取 41 个分块。初次长传输发生
+短读，隔离残块并改用短请求补齐。重新解压全部分块共 21475852288 字节，
+本地整卷 SHA-256 与手机独立计算相同，备份前后均为 xid 4206。
+从备份另行提取含标记的 4097 MiB，独立打开 APFS，52 个包标识和执行文件
+摘要通过，缓存统计与回读相同，两份桌面布局与实机逐字节相同。
+未向手机恢复镜像。以上备份不含 Android 加密数据。
+
+### 放行条件、首启和回退顺序
+
+1. 保持 Android A 可用。先核实独立存储及恢复环境。成对保全 Android
+   映射卷、对应 metadata、文件级数据、原 GPT 片段和现有 iOS 分区，
+   校验长度及摘要。Android 映射卷单份 495387148288 字节。空闲段
+   12 个 1 MiB 抽样均无明显压缩收益。未读取 raw sdc91。
+2. 先在隔离副本上验证恢复环境可离线重建正确映射、保留密钥和文件策略、
+   解锁并校验文件。当前 `/data` 与 `/metadata` 在线挂载。仅有映射卷副本
+   不能证明可恢复，见 [Android 元数据加密](https://source.android.com/docs/security/features/encryption/metadata)。
+   还要验证主表两处写入中途失电后能独立恢复，不能依赖不存在的备表。
+3. 上述验证完成后，在已验证的离线环境重新取样，先迁移尾部并安全缩小
+   F2FS，验证文件、两份头和新边界。只要有一项不符就保留原表并回退。
+   仅在全部通过后提交最小 GPT 差异，重新读取表、内核几何和映射范围，
+   核对 Android 可解锁且文件完好。防止首次启动触发自动重建或格式化。
+4. 只初始化新 94 项。预留 512 块，APFS 从相对块 512 开始，容量
+   67108864 块。检查容器和卷标识、NXSB、检查点、apfsck、空闲区
+   及持久化回读，最后在相对块 0 提交补零至 4096 字节的
+   `K70U-VAR-3/unixnu_data/512/262144/24B156`。
+   XNU 只重开已验证的卷，不能创建分区、自动格式化或回退到原卷。
+5. 用 `--lab-dedicated-data --ram-var --lab-varstore --fast-reset`
+   构建，省略 `--ram-var-mib`。首启打包选择 0070 的视图加全量暂存及 CA
+   同步，核对镜像和签名后只刷 `boot_b`。仅迁移核实过的个人文件及设置，
+   不整卷覆盖或移植旧缓存。按 A → B → A → B 核验首次初始化、再次打开、
+   APFS 事务号、应用和 Android 解锁。
+6. B 启动异常时从硬件 fastboot 选回 A。需要旧 iOS 时只恢复与原 4 GiB
+   卷匹配的已验证 `boot_b`。如需撤回分区，先另存新 94 数据，离线恢复
+   原分区几何并回读，再扩回 F2FS 或按已验证的成对恢复流程还原。
+   只恢复 GPT 无法恢复被覆盖的数据。保留原 93 分区和 Android 启动链。
