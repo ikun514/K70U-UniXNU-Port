@@ -963,7 +963,15 @@ extern "C" void rothkoObserveSlot(const uint8_t *ctl)
     if (firstWithoutLog() && !cacheWdt)
         cacheWdt = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x1c00b000, 0x100));
 #endif
-    if (priorTries && tries < priorTries) {
+    // The lab-only retry path runs during GPT discovery, before Data opens.
+    // Only the bootloader consumes attempts. Do not modify any slot metadata.
+    // Reuse the retained-log reset even if the previous OS unmounted cleanly
+    // and there was no reset trailer. Never extend another B attempt.
+    bool retry = priorTries && tries < priorTries;
+#if defined(ROTHKO_LAB_TIMED_RETURN)
+    if (tries < 5) retry = true;
+#endif
+    if (retry) {
         cacheWdt = reinterpret_cast<volatile uint32_t *>(ml_io_map(0x1c00b000, 0x100));
         if (resetReady()) {
             __atomic_store_n(&sealed, 1u, __ATOMIC_RELEASE);

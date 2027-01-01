@@ -30,7 +30,7 @@ while($watch.Elapsed.TotalSeconds -lt $Timeout) {
         while($watch.Elapsed.TotalSeconds -lt $Timeout -and $port.IsOpen){
             try {
                 $line=$port.ReadLine().Trim()
-                if($line -match '^K70U (VROK OSPASS SYPASS ms=[0-9]{8}|(RELOAD|ACTIVE|CPUS|FTHID|FTSEND|FTSCAN|MREAD|MCOMMIT|WINDOW|SYSIO|VARPAGES|APPLS|LSRENAME|MCUSTEP|SSHLOAD|SSHSTART|SSHIMAGE|SSHEXIT|KEYHID|KEYSEND|DSILIGHT)( [0-9]{10}){3})$'){
+                if($line -match '^K70U (VROK OSPASS SYPASS ms=[0-9]{8}|(RELOAD|ACTIVE|CPUS|FTHID|FTSEND|FTSCAN|MREAD|MCOMMIT|WINDOW|SYSIO|VARPAGES|APPLS|LSRENAME|AUTORET|MCUSTEP|SSHLOAD|SSHSTART|SSHIMAGE|SSHEXIT|KEYHID|KEYSEND|DSILIGHT)( [0-9]{10}){3})$'){
                     Write-Output "$($watch.Elapsed.TotalSeconds) $line"
                     if ($line.StartsWith('K70U WINDOW 0000000001 ')) {
                         $windowEnded=$true

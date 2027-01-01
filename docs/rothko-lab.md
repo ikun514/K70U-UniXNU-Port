@@ -4086,3 +4086,58 @@ F46ew 和 F46ex 的失败流距离各自环尾 56 和 24 字节。F46ey 试验�
 64 KiB 上限。csfedge 分开计数试验命中与成功。csfexcept 仅取首个
 执行失败的异常字、流长及环大小，不输出命令、指针或异常地址。
 此处是待验证的边界假设，50,000 轮仍作为耗时对照。
+
+### F46ey 常驻、第二次在线注册核验和 GT7 对照
+
+实机使用 d99678a3dfd8523965ed82f571280632802c8772 的 F46ey.offline.bin，
+50819072 字节，SHA-256 `0cfc7f99ad529b17a25292088430a6b434430e927b70bd3a9167a805d8711db4`。
+K70U-F46ey/boot.lab.bin 67108864 字节，
+SHA-256 `5dd20963faf1701bc212f0d373f146e48622314af02d04eeb62ccb49030ecaff`。
+核对 A 的 GPT 主备表、设备、B 的父级验证数据和边界后只更新 boot_b，
+整分区回读一致。B 上 tries=5、ring=0、armed=5、VST=2、197 目录。
+TUR 一次 29/02 后就绪，UFSERR、BIOERR、VRERR 和 NOSPACE 均为零。
+
+系统和用户 LS 缓存改名分别在 175428、175639 毫秒，首次 MCOMMIT 在
+190732 毫秒。先录到 98144 毫秒常驻，再切 USB SSH，固定主机密钥的
+mobile 会话确认 /Applications 为一个可浏览的只读 bindfs 挂载。
+52 个包均匹配系统路径、installed=1、placeholder=0。保存布局有两页，
+41 个目标加两个核心应用。第二次查询在设置界面退出后，结果仍为 52/52。
+News 受限，两个能力值仍为零。现有 SSH 只绑定私有 USB，禁用 root。
+常用路径没有可执行的 reboot、shutdown 和 launchctl，未通过 SSH 重启。
+
+两次独立 USB 窗口各自检查，不跨 SSH 缺口计算连续时间。后段 482354
+毫秒常驻，UI 时钟前进 480 秒，240 个样本，SpringBoard 30、
+backboardd 65。约 400264 毫秒 apptrap 从 0 到 1，采到 28×28 点，
+appfault=0。需要故障报告确认栈。工作线程累计 2977/2977，169 次超过
+4096 字节，最大 32096，最长 27189 微秒。两段均未触发环尾试验，
+`check_metal_live.py --require-guard` 按预期拒绝。第 62 帧有灰图标，
+第 300 帧仍有文字无图标，第 1178 帧日历斜切。未证明 CS_FATAL 消失。
+任务数包括大量静止桌面的小提交，不能当作显示帧率。
+
+参考[真我 GT7 的 BoardMali.cpp](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/blob/6ddd719/patches/xnu-12377/added/iokit/Kernel/BoardMali.cpp)
+和 [Klimt 的纹理导入](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/blob/6ddd719/patches/hakios-klimt/mt6991-gt7-klimt.patch)。
+该 MT6991/G925 实现对部分客户内存逐行重排，导入端重新读取对齐后的行距和偏移。
+K70U 的 NativeMaliMetal 7445c69 在 new_texture_from_iosurface_planar
+中检查实际起点和行距的 64 字节对齐，未满足时走影子缓冲。下一步要对照
+刷新时使用的源行距、目标行距和局部矩形。尚未证实斜切发生在哪一层。
+
+回 A 实测启动器前台，root、ADB、强制访问控制、主备 GPT 和 F46ey
+回读通过。APFS v3 检查点 9556，两库 11489280 和 11461864 字节，
+目标路径各 52，Setup 两份配置分别 6/6 与 7/7。仍只有两份 Preferences
+报告，不能把当次 apptrap 直接归到旧崩溃栈。
+
+### F46ez 只在调试版限时返回
+
+日常版继续单独使用 `--resident`。调试版同时指定 `--lab-timed-return`，
+要求独立 Data 和 USB SSH/ECM 配置。沿用 180 秒准入和 0072。
+首次选择 B 的 UI 采样时钟达到 360 秒时，从独立内核线程向 BSD
+请求正常重启。计时从 UI 采样开始，开机至首采样的时间另计。
+保留同步和卸载流程，防止 PID 1 退出通知提前走旧快速重置。
+线程创建失败允许下一轮重试。USB 仅增加数值事件 AUTORET。
+没有新建远程控制接口，也没有给 SSH 提权。
+
+重启之后仍由引导程序管理槽位试启动。仅限调试版，在现有槽位校验
+确认 A 健康、B 尚未成功且剩余次数低于 5 后，尝试沿用既有 PSCI
+返回路径，在重新打开 Data 前处理重试。没有主动修改槽位元数据。
+需要实测从 B 断开、再次枚举为 Android A 及 APFS 检查点后再判断。
+启动计时器、调度和硬件看门狗都失去响应时，无法保证免按键。

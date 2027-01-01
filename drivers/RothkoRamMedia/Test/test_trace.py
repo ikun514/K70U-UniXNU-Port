@@ -1318,6 +1318,74 @@ int main(int argc, char **argv) {
         for mode in ("2", "3", "E"):
             subprocess.run([exe, mode], check=True)
         print("Dedicated resident without writable pmsg, failure and PID 1 exit passed")
+        # The opt-in timed image keeps the same admission gate. Simulate the
+        # thread launch and normal reboot only, never reset the test host.
+        source.write_text("""#define ROTHKO_FAST_RESET 1
+#define ROTHKO_RESIDENT 1
+#define ROTHKO_LAB_TIMED_RETURN 1
+#define ROTHKO_DEDICATED_DATA 1
+#define ROTHKO_MOBILE_DISPLAY 1
+#define ROTHKO_CPU_COMPOSITOR 1
+#define ROTHKO_GRAPHICS_SECONDS 180
+""" + HOST + r"""
+using wait_result_t = int;
+using thread_t = void *;
+static int jobs, shutdowns, released;
+static const int KERN_SUCCESS = 0;
+static void liveEvent(const char *, unsigned, unsigned) {}
+static thread_t current_thread() { return &jobs; }
+static void thread_terminate(thread_t t) { assert(t == &jobs); }
+static void thread_deallocate(thread_t t) { assert(t == &jobs); ++released; }
+extern "C" int reboot_kernel(int flags, char *message) {
+    assert(!flags && !message); ++shutdowns; return 16;
+}
+static int kernel_thread_start(void (*fn)(void *, int), void *arg, thread_t *thread) {
+    if (++jobs == 1) return 3;
+    *thread = &jobs; fn(arg, 0); return 0;
+}
+""" + resident_log + RESET.split("int main()")[0] + r"""
+int main(int argc, char **) {
+    if (argc == 2) page[0] = 0;
+    ctl[12] &= 0x7f;
+    boot(4);
+    assert(!requests && !frozen());
+    ctl[12] |= 0x80;
+    for (unsigned n = 0; n < 5; ++n) {
+        boot(n);
+        assert(requests == 1 && frozen() && !residentPilot());
+    }
+    if (argc == 1) {
+        boot(5);
+        assert(ringState == 5 && !residentPilot() && !requests);
+        // Model a new selection from Android with an empty synthetic pmsg.
+        page[1] = page[2] = 0;
+    }
+    boot(5);
+    assert(!requests && !frozen() && residentPilot());
+    rothkoResidentSample(360, 30, 65);
+    assert(!jobs);
+    lastLaunchdReload = now / 1000;
+    residentEvidence = readyMask;
+    assert(enterResident());
+    rothkoResidentSample(350, 30, 65);
+    assert(!jobs);
+    regs[0] = 127;
+    rothkoResidentSample(360, 30, 65);
+    assert(!jobs);
+    regs[0] = 125;
+    rothkoResidentSample(360, 30, 65);
+    assert(jobs == 1 && !returningToAndroid);
+    rothkoResidentSample(370, 30, 65);
+    rothkoResidentSample(380, 30, 65);
+    rothkoTrace35("CLEAN", 0, 0, 1);
+    assert(jobs == 2 && shutdowns == 1 && released == 1);
+    assert(returningToAndroid && !requests && !frozen());
+}
+""")
+        subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
+        subprocess.run([exe], check=True)
+        subprocess.run([exe, "no-pmsg"], check=True)
+        print("Timed return, retry, admission, thread allocation and clean shutdown guards passed")
         for seconds in (55, 80, 110, 180, 210, 300, 301, 420):
             cpu = "#define ROTHKO_CPU_COMPOSITOR 1\n" if seconds >= 80 else ""
             if seconds == 180:

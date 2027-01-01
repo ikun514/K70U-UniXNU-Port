@@ -127,6 +127,39 @@ extern "C" void rothkoResidentExit(unsigned kind)
 #endif
 }
 
+#if defined(ROTHKO_LAB_TIMED_RETURN)
+#if !defined(ROTHKO_RESIDENT) || !defined(ROTHKO_DEDICATED_DATA) || !defined(ROTHKO_LAB_ECM)
+#error "timed return requires a dedicated resident USB lab"
+#endif
+// Built into the same kernel. Use the ordinary BSD shutdown path on its own
+// thread, never a timer callback, USB receive handler or user-supplied command.
+extern "C" int reboot_kernel(int, char *);
+static unsigned returningToAndroid;
+static void labShutdown(void *, wait_result_t)
+{
+    liveEvent("AUTORET", 360, 1);
+    // RB_AUTOBOOT is zero. Preserve sync, process shutdown and unmounts.
+    const int error = reboot_kernel(0, nullptr);
+    liveEvent("AUTORET", 360, unsigned(error));
+    thread_terminate(current_thread());
+}
+
+static void requestLabReturn(unsigned seconds)
+{
+    if (seconds < 360 || !residentPilot() ||
+        __atomic_exchange_n(&returningToAndroid, 1u, __ATOMIC_ACQ_REL)) return;
+    thread_t worker = nullptr;
+    const auto rc = kernel_thread_start(labShutdown, nullptr, &worker);
+    if (rc == KERN_SUCCESS) {
+        thread_deallocate(worker);
+        return;
+    }
+    liveEvent("AUTORET", seconds, unsigned(rc));
+    // A failed allocation did not start shutdown. Retry on the next census.
+    __atomic_store_n(&returningToAndroid, 0u, __ATOMIC_RELEASE);
+}
+#endif
+
 extern "C" void rothkoResidentSample(unsigned seconds, unsigned spring, unsigned backboard)
 {
 #if defined(ROTHKO_RESIDENT) && defined(ROTHKO_LAB_ECM)
@@ -135,6 +168,9 @@ extern "C" void rothkoResidentSample(unsigned seconds, unsigned spring, unsigned
     const uint64_t stamp = uint64_t(seconds) << 8;
     labSamples.census(stamp | 1, spring, UINT64_MAX);
     labSamples.census(stamp | 2, backboard, UINT64_MAX);
+#if defined(ROTHKO_LAB_TIMED_RETURN)
+    requestLabReturn(seconds);
+#endif
 #else
     (void)seconds; (void)spring; (void)backboard;
 #endif
@@ -182,6 +218,11 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     unsigned ticket = 0;
 #if defined(ROTHKO_RESIDENT)
     if (residentActive()) {
+#if defined(ROTHKO_LAB_TIMED_RETURN)
+        // PID 1 may exit before vfs_unmountall. A fast reset here would
+        // interrupt the orderly shutdown already in progress.
+        if (same(kind, "CLEAN") && __atomic_load_n(&returningToAndroid, __ATOMIC_ACQUIRE)) return 0;
+#endif
         // PID 1 event returns still need a nonzero call ticket. Drop hot
         // trace records without touching the rolling pmsg slot or USB FIFO.
         if (same(kind, "CALL")) return next(calls);
