@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 DEVICE = HERE.parents[2]
 NAME = "NativeMaliMetalV2"
 REV = "7445c697949f8f70f412f2cf872188f00cb7413c"
+PATCH_COUNT = 10
 MESA_REV = "44945d704522ab12da29e6ab039c437337e2ee10"
 TARGET = "arm64e-apple-ios27.2"
 PARTS = ("air-to-nir", "compiler", "csf-mali", "cache", "runtime")
@@ -53,7 +54,7 @@ def stage(repo, root):
                        check=True, input=data, env=env)
     git("read-tree", REV)
     patches = sorted((DEVICE / "patches/native-mali-v12").glob("*.patch"))
-    require([int(p.name[:4]) for p in patches] == list(range(1, 10)), "unexpected v12 patch series")
+    require([int(p.name[:4]) for p in patches] == list(range(1, PATCH_COUNT + 1)), "unexpected v12 patch series")
     for patch in patches:
         git("apply", "--cached", "--whitespace=nowarn", "-", data=patch.read_bytes().replace(b"\r\n", b"\n"))
     git("checkout-index", "--all")
@@ -196,7 +197,7 @@ def main():
                 flags = compile_args(root, root, root, root, root, src)
                 require(TARGET in flags and "-DPAN_ARCH=12" in flags and "-DNM_TARGET_IOS_24B156=1" in flags and
                         ("-fobjc-arc" in flags) == (src.suffix == ".mm"), "target flags")
-            print("Source check only. Nine patches, 30 native and four Objective-C++ units, G720 v12.")
+            print(f"Source check only. {PATCH_COUNT} patches, 30 native and four Objective-C++ units, G720 v12.")
             return
         build_bundle(args, root, files)
 

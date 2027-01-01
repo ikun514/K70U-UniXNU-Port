@@ -1,0 +1,14 @@
+diff --git a/runtime/src/nm_mali_resources.cpp b/runtime/src/nm_mali_resources.cpp
+--- a/runtime/src/nm_mali_resources.cpp
++++ b/runtime/src/nm_mali_resources.cpp
+@@ -1603,5 +1603,9 @@
+-    if (is_shadow_alias_ && !rot_phys_state_ && shadow_host_ptr_ && !shadow_synced_once_ &&
++    if (is_shadow_alias_ && !rot_phys_state_ && shadow_host_ptr_ &&
++        (kRequireAliasSync || !shadow_synced_once_) &&
+         level == 0u && slice == 0u && z == 0u && !(x == 0u && y == 0u && w == mip_w && h == mip_h)) {
++        // Writeback copies every row. Another producer may have changed
++        // neighboring pixels since the last upload, even at the same seed.
++        if (kRequireAliasSync) shadow_synced_once_ = false;
+         if (!sync_shadow_in()) return false;
+     }
+     const uint8_t *sp_base = static_cast<const uint8_t *>(src);

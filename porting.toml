@@ -1993,6 +1993,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "0010 refreshes IOSurface shadow neighbors before partial replace_region_ex. 0009 failed the external writer test on 56x56 rows. Eight seed/skip/error cases now pass and the 34-unit v4 arm64e plugin links. No device evidence yet for this path.",
   "F46fe moves the same three HID sequences near the physical trials in F46ew and F46ey to measure real UI-triggered G720 work.",
   "F46fd 7/7 live jobs before AUTORET, max 13464 bytes, 11933 us, no ring guard. Both frame and job counts stayed flat after the synthetic gesture.",
   "F46fc deployed plugin revision 3 with 0074. Live USB measured 8/8 completed G720 submissions, 7 large, maximum 13464 bytes and 11954 us. No ring guard exercised and no gesture. Skewed icons and the two earlier stalls remain unverified.",
@@ -2393,6 +2394,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "NativeMaliMetalV2-v4 built using external SDK headers and private 24B156 link stubs. Signed locally and verified all 2021 pages and three special slots. F46fe retains v3.",
   "F46fe keeps --lab-swipe opt-in and retains all four required build options.",
   "F46fd 64 MiB signed boot_b readback matched before and after the timed B trial. Six owner entries matched v3.",
   "F46fd stages LabSwipe.h only with the timed Metal test switch. Normal resident builds have no scheduling or replay hooks.",

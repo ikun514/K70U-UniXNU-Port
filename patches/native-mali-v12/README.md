@@ -133,3 +133,25 @@ calls. It also runs two controls without the target flag combination.
 The controls model isolated branches, not supported plugin builds.
 This test cannot measure framework behavior, ownership of real surfaces
 or CoreAnimation presentation.
+
+## 0009 and 0010 • IOSurface shadows and partial replacement
+
+The v12 24B156 build propagates shadow synchronization failures to the
+command buffer and checks CPU and GPU spans before publishing a seed.
+A partial replace_region_ex still writes the whole shadow back. Patch 0010
+refreshes the remaining pixels from the host before that writeback, even
+when a different writer left the seed unchanged. The full-level fast path
+and GPU rotation path are unchanged.
+
+Run the host regression after staging all ten patches.
+
+~~~sh
+python3 -B kits/rothko/metal/test_shadow_sync.py "$NM" clang++
+~~~
+
+It extracts the actual runtime methods. A simulated producer updates a
+56 by 56 IOSurface with a 224-byte pitch after the first 256-byte-pitch
+shadow upload. A 5 by 3 rectangle then changes at (7, 11) with a 32-byte
+source pitch. Check every host byte, GPU row padding and failed refresh
+with and without changes to the seed. This regression uses a mock backend.
+It cannot identify which code path produced a particular SpringBoard icon.
