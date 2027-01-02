@@ -747,3 +747,33 @@ C++ units with the Darwin libc++ ABI namespace and links all objects with
 undefined symbols treated as errors. Its temporary bundle has no Metal device
 class. Never install it. To inspect just the archives, supply only
 `--mesa-ios "$MESA_IOS" --archives-only`.
+
+## Full-frame RGhA conversion for the N12 display
+
+The separate `rgha.ll` fixture converts 1220 by 2712 RGBA16Float input to
+BGRA8. It preserves the panel's sRGB lookup and linear alpha mapping,
+including the exact treatment of signed zeros, infinities and NaNs.
+Use llvmlite 0.43 with LLVM 14, a C++20 compiler and a new output path.
+
+~~~sh
+python3 -B kits/rothko/metal/test_rgha.py "$OUT/rgha.bc" clang++
+~~~
+
+The test assembles the AIR input, compiles its body for the host and compares
+three entire frames to `RothkoPanel::convertRghaRow`. It also checks guard
+bytes, overdispatch and invalid bindings. Source and destination pitches
+are independent. Each channel covers all 65536 binary16 encodings.
+
+| Buffer | Access | Contents |
+| --- | --- | --- |
+| 0 | Read | One uint2 per RGhA pixel |
+| 1 | Write | One uint per BGRA8 pixel |
+| 2 | Read | 65536 uints populated by RothkoRgha::makeTable |
+| 3 | Read | One uint2 from RothkoRgha::prepare, in pixels |
+
+Dispatch 153 by 678 groups of 8 by 4 threads. The last group in X masks
+four invocations per row. Validate all byte ranges before submission.
+The caller must retain four separate mappings, order producer writes and
+wait for conversion to finish before giving the result to the display.
+The host test leaves Panfrost lowering, CSF execution and that display
+handoff unverified. F46fl continues using the existing panel conversion.

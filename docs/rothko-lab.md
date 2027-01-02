@@ -4863,7 +4863,7 @@ Dock，UI 角色及原有状态检查通过。物理触摸仍会停止测试。
 F46fj 的保留日志按顺序复查，第 1、2、5 帧的 MQUEUE 与 MDIRTY 之间
 均有 MENTRY、MPOST、MRUN、MRETURN，第 3、4 帧没有。前者也是像素
 不一致的三帧。作业与帧没有共同 ID，不能据此认定是同一块正在写的表面。
-XID 12179 另查 52 个程序内容匹配。IconServices 历史报告统计 267 份可读，
+XID 12179 另查 52 个程序内容匹配。IconServices 历史报告统计 267 份候选，
 跳过 1 份，97 份占位路径记录中 SpringBoard 20、Preferences 15、其他 62。
 同一位置的 trap 仍有两份。这是累计记录，不能算作当次崩溃。
 
@@ -4884,7 +4884,7 @@ all_different、preview_history 均为 0。检查器正确报错。早读与历�
 晚读发生变化，优先检查显示取帧与生产者同步。预览为降采样，不能验证面板。
 
 205211 和 220211 毫秒开始两次上滑，之后仍为锁屏第 7 帧。两次横滑均跳过。
-ACM 没有完整 WINDOW，手势验收未通过。SSH 传输占用同一 USB 接口，
+ACM 记录 WINDOW 88169 毫秒，两次横滑没有完成，手势验收未通过。SSH 传输占用同一 USB 接口，
 中断了连续采样，未满足 90 秒连续观察。LS 52/52 无占位，IconState
 仍为目标 41 项加电话和设置。未采到首页。活动 nmm 为只读联合挂载，
 SSH 验证其三个文件等于 v5。备用 nmm-next 未挂载，逐级核对真实路径、
@@ -4911,3 +4911,31 @@ CDHash `167000ee984c40acc986376ee567bb3bfc5555bb`。
 核验 2021 个代码页、3 个特殊槽和无额外权限。打包只选 nmm-next 与 v6，
 实测接受 v6、拒绝 v5，test_window_image.py 四项通过。F46fk 仍执行 v5。
 后续 B 镜像需核实新挂载、作业完成和单包差异。
+
+### F46fk 自动返回和持久化
+
+VST2 stage=8，197 个目录，tries=5、ring=0、armed=5。WINDOW 88169，
+AUTORET 448248 毫秒，最后一次采样 466496 毫秒。保留日志中第 1 帧的
+MQUEUE 到 MDIRTY 间有 MENTRY，第 2、4、5 帧另有 MPOST、MRUN、
+MRETURN。第 3、6、7 帧均无上述重叠。退出时 VMERR 一次，
+452929213 微秒，PID 113，error=10。K70ROOT 平衡、K70VFS 返回、
+K70BUF 空闲，无 panic。15 份 USB 启动记录均为 TUR 一次 UA 29/02
+后就绪，UFSERR、VRERR、BIOERR、NOSPACE 全零，不能反推历史
+LBA 1 故障的 ASC/ASCQ。
+
+A 自动启动，启动器在前台，ADB、root、Enforcing、CE、GPT 主备、
+Android 映射和 B 回读正常。APFS v3 检查点 140，XID 12393，可用
+255593.55 MiB。两套插件的主程序、Info.plist、CodeResources
+皆为普通文件、501、0644、链接数 1，分别与两套签名文件完全一致。
+
+### 独立 RGhA 转换着色器的主机验证
+
+新增 rgha.ll 和 RothkoRgha.hpp，四个独立缓冲区，1220 × 2712，
+8 × 4 工作组，153 × 678 组。使用半精度原始位模式索引一次构建的
+256 KiB 颜色及透明度表。输入行距 9760、9792、9984，输出行距
+4880 或 4992。test_rgha.py 在 LLVM 14 组装后把相同函数体编译为
+主机目标，和真实 convertRghaRow 逐字节对照。三个整帧共 9925920
+像素，四个通道各覆盖 65536 种编码。行尾、额外工作组、源不变、
+地址溢出、对齐、短缓冲和虚拟地址重叠检查通过。未对面板地址分配
+GPU 访问权限。后续需验证 Panfrost 编译、CSF 独立缓冲和完成同步。
+该着色器未打入 F46fl，后者的末端转换仍由 CPU 执行。
