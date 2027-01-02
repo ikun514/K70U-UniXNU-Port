@@ -12,6 +12,7 @@ def audit(lines, commits=None):
     pending = None
     stamp = last = 0
     accepted = {}
+    replaced_ms, discarded_ms = [], []
     steps = Counter()
     for line in lines:
         if "K70U RGFRAME" not in line:
@@ -30,6 +31,8 @@ def audit(lines, commits=None):
             if step in (1, 14):
                 if bool(pending) != (step == 14):
                     raise ValueError("snapshot offer or replacement out of order")
+                if pending:
+                    replaced_ms.append(ms - pending[0])
                 pending = ms, value
         elif 2 <= step <= 11:
             if value:
@@ -39,6 +42,8 @@ def audit(lines, commits=None):
                 raise ValueError("unpaired result or repeated frame")
             if step == 20:
                 accepted[value] = (*pending, ms)
+            elif step == 22:
+                discarded_ms.append(ms - pending[0])
             last, pending = value, None
         else:
             raise ValueError("unexpected RGFRAME step")
@@ -67,6 +72,7 @@ def audit(lines, commits=None):
     return dict(attempts=attempts, steps=dict(sorted(steps.items())),
                 matched=list(accepted), pitch=[item[1] for item in accepted.values()],
                 elapsed_ms=[end-start for start, _, end in accepted.values()],
+                replaced_ms=replaced_ms, discarded_ms=discarded_ms,
                 full_pulse=full if commits is not None else None)
 
 

@@ -21,6 +21,8 @@ class RghaTest(unittest.TestCase):
         self.assertEqual(r["matched"], [6])
         self.assertEqual(r["full_pulse"], [6])
         self.assertEqual(r["elapsed_ms"], [90])
+        self.assertEqual(r["discarded_ms"], [100])
+        self.assertEqual(r["replaced_ms"], [])
         self.assertEqual(r["pitch"], [9792])
 
     def test_replace_unclaimed(self):
@@ -28,6 +30,8 @@ class RghaTest(unittest.TestCase):
         r = audit([OFFER, newer, MATCH], [PULSE])
         self.assertEqual(r["pitch"], [9984])
         self.assertEqual(r["elapsed_ms"], [30])
+        self.assertEqual(r["replaced_ms"], [60])
+        self.assertEqual(r["discarded_ms"], [])
         self.assertEqual(r["attempts"], 2)
         self.assertEqual(r["full_pulse"], [6])
         for log in ([newer, MATCH], [OFFER, newer], [OFFER] + [newer] * 8 + [MATCH]):
@@ -35,6 +39,14 @@ class RghaTest(unittest.TestCase):
                 audit(log)
         with self.assertRaises(ValueError):
             audit([OFFER, newer, MATCH], [PULSE.replace("2090999", "2059999")])
+
+    def test_stale_lock_frame(self):
+        log = [event(1, 9792, 201530), event(12, 9792, 421715), event(22, 4, 421878)]
+        self.assertEqual(audit(log)["discarded_ms"], [220348])
+        log[1] = event(14, 9792, 421715)
+        r = audit(log)
+        self.assertEqual(r["replaced_ms"], [220185])
+        self.assertEqual(r["discarded_ms"], [163])
 
     def test_nonzero_is_not_dual(self):
         self.assertIsNone(audit([OFFER, MATCH])["full_pulse"])
