@@ -247,6 +247,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The host ACM allowlist recognizes numeric MSCAN records from the timed build. Boot selection and firmware are unchanged.",
   "F46fg on 23052cf returned to enforcing rooted Android A with foreground launcher, intact mirrored GPT and matching boot_b.",
   "F46fe CPU count, 7744 MiB window and verified prior B match the target. The timed shutdown began at 448469 ms.",
   "The opt-in early HID trial runs only on the first dedicated boot, without changing watchdog or 180 s admission.",
@@ -914,6 +915,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "MSCAN runs only after a successful held scanout using RAM and the existing ACM event path. It never acquires a UFS transaction or touches the dedicated Data layout.",
   "F46ff and F46fg returned to A in 617 and 618 s. XIDs 10989 and 11204, both LS stores 52/52. F46fg saw one TUR UA 29/02 then ready and zero UFSERR, VRERR, BIOERR and NOSPACE.",
   "F46fe window storage flags clean through the timed interval. F46fg waits only during the startup census with dataMounted and no startupError.",
   "F46fe samples the startup dataMounted and startupError bits without changing the storage or reset policy. A missing mount or earlier BIOERR, VRERR or NOSPACE disallows the gesture.",
