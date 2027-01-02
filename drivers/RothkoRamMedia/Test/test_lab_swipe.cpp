@@ -85,6 +85,10 @@ int main()
             rejected += s.finish(t, t >= lit);
         }
         assert(offered == (lit <= 127) && rejected == (lit > 127));
+        assert(s.offer(132) == (lit <= 127 ? 4u : 0u));
+        assert(!s.matches(4, 0, 0) && !s.matches(4, 1, 2) && !s.matches(4, 2, 2));
+        assert(s.matches(4, 1, 1) == (lit <= 127));
+        assert(!s.finish(132, 0) && !s.offer(132));
         assert(s.offer(137) == 2 && s.offer(152) == 3);
     }
     for (unsigned pid : {0u, 1u, 30u}) {
@@ -107,6 +111,31 @@ int main()
     for (unsigned x = 208; x < 402; x++) pixels[1345 * width + x] = 0;
     assert(scene(pixels.data(), 2) && scene(pixels.data(), 3) && !scene(pixels.data(), 4));
 
+    for (unsigned cancel = 0; cancel <= 3; ++cancel) {
+        Player replay;
+        unsigned downs = 0, ups = 0, last = 0;
+        auto send = [&](unsigned x, unsigned y, unsigned event) {
+            if (event == 0) ++downs;
+            if (event == 1) ++ups;
+            if (replay.next == 4 && event != 1) {
+                assert(x == 754 && y >= 1755 && y <= 2675);
+                if (event == 2) assert(y < last);
+                last = y;
+            }
+            return true;
+        };
+        auto log = [](unsigned, unsigned) {};
+        for (unsigned i = 0; i < 50; ++i) replay.tick(1, false, send, log);
+        for (unsigned i = 0; i < 70; ++i)
+            replay.tick(cancel == 3 && i == 5 ? 0 : 4,
+                        (cancel == 1 && !i) || (cancel == 2 && i == 5), send, log);
+        assert(downs == (cancel == 1 ? 1u : 2u) && ups == downs);
+        if (cancel) { assert(replay.stopped); continue; }
+        assert(replay.next == 2 && last == 1755);
+        for (unsigned request : {2u, 3u, 4u})
+            for (unsigned i = 0; i < 50; ++i) replay.tick(request, false, send, log);
+        assert(downs == 4 && ups == 4);
+    }
     for (unsigned fail = 0; fail <= 6; fail++) {
         Player player{};
         RothkoFT::Finger hid{};
@@ -162,7 +191,7 @@ int main()
         for (unsigned second = 102; second <= 177; second += 5) {
             for (unsigned frame = 0; frame < 100; ++frame) {
                 bool cut = second == 117 && frame == 12;
-                player.tick(cut && fail == 2 ? 0 : stage(second), cut && fail == 1, send, log);
+                player.tick((cut && fail == 2) || second == 132 ? 0 : stage(second), cut && fail == 1, send, log);
             }
         }
         if (fail == 0) {

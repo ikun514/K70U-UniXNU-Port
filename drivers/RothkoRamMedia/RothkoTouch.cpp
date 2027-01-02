@@ -106,7 +106,7 @@ class NativeHidInput : public IOHIDDevice {
     RothkoFT::Finger testFinger{};
     void swipe(bool physical)
     {
-        if (player.stopped || player.next > 3) return;
+        if (player.stopped || player.next == 5) return;
         const unsigned request = (bindings & 6) ? rothkoSwipeRequest() : 0;
         player.tick(request, physical, [this](unsigned x, unsigned y, unsigned event) {
             auto next = testFinger;

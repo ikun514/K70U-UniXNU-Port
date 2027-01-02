@@ -2,6 +2,9 @@
 // DEVELOPMENT only. No pathnames, userspace buffers or userspace pointers.
 extern "C" void rothkoPmsgStage(const char *, const char *);
 
+#if defined(ROTHKO_LAB_SWIPE)
+unsigned rothkoPresentationCount();
+#endif
 namespace {
 using Word = unsigned long long;
 static unsigned faults, calls, resumes, failures, events;
@@ -192,7 +195,7 @@ static void scheduleSwipe(unsigned seconds)
     static RothkoSwipe::Schedule schedule{};
     unsigned step = schedule.offer(seconds);
     if (step) {
-        bool permit = false;
+        unsigned permit = 0;
         // Exercise the first lock frame while it is fresh. This checks
         // startup progress without advancing admission or the watchdog.
         constexpr unsigned needed = windowStarted | dataMounted | framePresented | touchBound;
@@ -202,8 +205,9 @@ static void scheduleSwipe(unsigned seconds)
             labSamples.read(4, spring) && labSamples.read(5, backboard) &&
             RothkoSwipe::current(seconds, spring, backboard) &&
             !__atomic_exchange_n(&previewBusy, 1u, __ATOMIC_ACQUIRE)) {
-            permit = __atomic_load_n(&previewSeq, __ATOMIC_RELAXED) &&
-                     RothkoSwipe::scene(preview, step);
+            const unsigned seq = __atomic_load_n(&previewSeq, __ATOMIC_RELAXED);
+            if (schedule.matches(step, seq, rothkoPresentationCount()) &&
+                RothkoSwipe::scene(preview, step == 4 ? 1 : step)) permit = seq;
             __atomic_store_n(&previewBusy, 0u, __ATOMIC_RELEASE);
         }
         if (schedule.finish(seconds, permit)) rothkoSwipeEvent(step, 3);

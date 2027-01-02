@@ -48,6 +48,30 @@ class TestLabSwipe(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit(events[:-2] + acm()[-2:], watch)
 
+    def test_retry(self):
+        events = acm()[:1]
+        watch = []
+        for step, t, duration, frame, endframe in ((1, 215000, 300, 5, 5), (4, 220000, 160, 5, 88),
+                                                  (2, 225000, 301, 100, 142), (3, 240000, 300, 150, 189)):
+            for code, end in enumerate((t, t + duration), 1):
+                events.append(f"K70U SWIPE {step:010} {code:010} {end:010}")
+            for ms, n in ((t - 500, frame), (t + 2900, endframe)):
+                rows = sample(ms, n + 1, n)
+                rows[0] += " reports=0"
+                watch.extend(rows)
+        report = audit(events, watch)
+        self.assertIn("frames=0", report[0])
+        self.assertIn("step=4", report[1])
+        for wrong in (events[0:3] + events[5:], events[:5] + events[3:],
+                      [s.replace("220160", "220010") for s in events]):
+            with self.assertRaises(ValueError):
+                audit(wrong, watch)
+        for t in (217900, 219500):
+            with self.assertRaisesRegex(ValueError, "frame"):
+                audit(events, [row.replace("frame=5 ", "frame=6 ") if any(
+                    f"uptime_ms={ts} " in row for ts in (t, 219500)) else row
+                               for row in watch])
+
     def test_bad_events(self):
         e = acm()
         for lines in (e[1:], e[:-1], e + e, e[:2] + e[3:4] + e[2:3] + e[4:],

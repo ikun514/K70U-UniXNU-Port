@@ -694,7 +694,7 @@ if __name__ == "__main__":
                         help="F44 G3 live lab, 64 MiB untrusted SystemOS small-read transport cache")
     parser.add_argument("--lab-backlight", action="store_true", help="N12 DCS brightness presets via USB")
     parser.add_argument("--lab-swipe", action="store_true",
-                        help="timed Metal lab only: fixed upward swipe then two page swipes on matching previews")
+                        help="timed Metal lab only: upward swipe with one unchanged-lock retry and two scene-checked page swipes")
     parser.add_argument("--lab-timed-return", action="store_true",
                         help="debug only: request normal shutdown at UI census 360, let the bootloader fall back to A")
     parser.add_argument("--resident", action="store_true",

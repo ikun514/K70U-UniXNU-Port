@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
-"""Correlate the three timed HID gestures with live GPU and preview counters.
+"""Correlate the timed HID gestures with live GPU and preview counters.
 
 Use ACM and a continuous USB capture from the same boot. Counter movement
 alone cannot establish the contents of a displayed page.
@@ -20,9 +20,11 @@ def audit(acm, watch):
             if not m:
                 raise ValueError("malformed event")
             events.append((m[1], int(m[2]), int(m[3]), int(m[4])))
-    order = [("WINDOW", 0, 0)] + [("SWIPE", i, j) for i in (1, 2, 3) for j in (1, 2)]
+    retry = any(e[0] == "SWIPE" and e[1] == 4 for e in events)
+    steps = (1, 4, 2, 3) if retry else (1, 2, 3)
+    order = [("WINDOW", 0, 0)] + [("SWIPE", i, j) for i in steps for j in (1, 2)]
     if [e[:3] for e in events] != order:
-        raise ValueError("expected one display window and three complete ordered gestures")
+        raise ValueError("expected one display window and complete ordered gestures")
     watch = list(watch)
     check_metal_live.audit(watch)
     samples = []
@@ -48,19 +50,32 @@ def audit(acm, watch):
     else:
         first = min((117, 122, 127), key=lambda t: abs(t * 1000 - delay))
         due_times = (first, 137, 152)
-    for step in (1, 2, 3):
-        begin, end = (events[i][3] for i in (2 * step - 1, 2 * step))
-        due = events[0][3] + 1000 * due_times[step - 1]
-        if not due - 500 <= begin <= due + 2000 or not 200 <= end - begin <= 1500:
+    if retry and due_times[0] not in (117, 122, 127):
+        raise ValueError("unexpected repeat in legacy schedule")
+    initial_frame = None
+    for index, step in enumerate(steps):
+        begin, end = (events[i][3] for i in (2 * index + 1, 2 * index + 2))
+        due = events[0][3] + 1000 * (132 if step == 4 else due_times[step - 1])
+        minimum = 120 if step == 4 else 200
+        if not due - 500 <= begin <= due + 2000 or not minimum <= end - begin <= 1500:
             raise ValueError(f"step {step} outside timed window")
         # Require both USB reads to be on the same side of the complete gesture.
         before = [s for s in samples if begin - 2500 <= s[0] <= s[1] < begin]
-        after = [s for s in samples if end + 2000 <= s[0] <= s[1] <= end + 5000]
+        until = end + 5000
+        if index + 1 < len(steps):
+            until = min(until, events[2 * index + 3][3] - 1)
+        after = [s for s in samples if end + 2000 <= s[0] <= s[1] <= until]
         if not before or not after:
             raise ValueError(f"step {step} lacks adjacent samples")
         a, b = before[-1], after[-1]
         frames, jobs = b[2] - a[2], b[3] - a[3]
-        if min(frames, jobs) <= 0:
+        if retry and step == 1:
+            if frames or not a[2]:
+                raise ValueError("repeat needs a stationary lock frame")
+            initial_frame = a[2]
+        elif step == 4 and a[2] != initial_frame:
+            raise ValueError("lock frame changed before repeat")
+        elif min(frames, jobs) <= 0:
             raise ValueError(f"step {step} no progress frames={frames} jobs={jobs}")
         results.append(f"step={step} start_ms={begin} duration_ms={end-begin} "
                        f"sample_ms={a[0]}..{b[1]} frames={frames} successful={jobs}")

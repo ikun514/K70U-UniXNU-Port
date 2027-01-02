@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// Three fixed N12 gestures for an opt-in timed display test. No host input.
+// Fixed N12 gestures for an opt-in timed display test. No host input.
 #pragma once
 #include <stdint.h>
 
@@ -8,6 +8,7 @@ constexpr unsigned width = 610, height = 1356;
 inline unsigned stage(unsigned seconds)
 {
     if (seconds == 117 || seconds == 122 || seconds == 127) return 1;
+    if (seconds == 132) return 4; // One shorter flick on a still unchanged lock frame.
     return seconds == 137 ? 2 : seconds == 152 ? 3 : 0;
 }
 
@@ -143,43 +144,56 @@ struct Scan {
     }
 };
 
-// Wait for the bright clock across at most three censuses. The first
-// accepted lock gesture consumes all later lock opportunities.
+// Only consider a second flick on the exact lock frame used for the
+// first gesture. A new frame, missing preview or physical input cancels it.
 struct Schedule {
-    bool requested = false;
+    unsigned lockFrame = 0;
+    bool tried = false;
     unsigned offer(unsigned seconds) const {
         const unsigned step = stage(seconds);
-        return step == 1 && requested ? 0 : step;
+        if (step == 4) return lockFrame && !tried ? 4 : 0;
+        return step == 1 && lockFrame ? 0 : step;
     }
-    bool finish(unsigned seconds, bool ready) {
+    bool matches(unsigned step, unsigned seq, unsigned presented) const {
+        return seq && (step != 4 || (seq == lockFrame && seq == presented));
+    }
+    bool finish(unsigned seconds, unsigned seq) {
         const unsigned step = offer(seconds);
         if (!step) return false;
-        if (ready && step == 1) requested = true;
-        return !ready && (step != 1 || seconds == 127);
+        if (step == 4) { tried = true; return false; }
+        if (step == 1 && seq) lockFrame = seq;
+        return !seq && (step != 1 || seconds == 127);
     }
 };
 
 struct Player {
     unsigned next = 1, sample = 0;
-    bool stopped = false;
+    bool stopped = false, retried = false;
     static constexpr unsigned moves = 34;
     // send takes a position in physical pixels and a FocalTech contact event.
     // Each tick emits at most one report. Never catch up by bursting reports.
     template <class Send, class Log>
     void tick(unsigned request, bool physical, Send send, Log log)
     {
-        if (stopped || next > 3) return;
+        if (stopped || next == 5) return;
+        if (next == 2 && request == 4 && !retried && !sample && !physical) {
+            next = 4;
+            retried = true;
+        }
         if (physical || (sample && request != next)) {
             stop(send, log, 4);
             return;
         }
         if (!request || request != next) return;
-        unsigned t = sample < moves ? sample : moves;
-        unsigned x = next == 1 ? 610 : next == 2 ? 1060 - t * 900 / moves : 160 + t * 900 / moves;
+        const unsigned length = next == 4 ? 18 : moves;
+        unsigned t = sample < length ? sample : length;
+        unsigned x = next == 1 ? 610 : next == 4 ? 754 :
+            next == 2 ? 1060 - t * 900 / moves : 160 + t * 900 / moves;
         // Start with short movements while the contact leaves the bottom
         // sensor row. Use the same edge calibration as a real matrix report.
         unsigned y = next == 1 ? 2692 - t * (t + 1) * 1820 / (moves * (moves + 1)) : 2040;
-        const unsigned event = !sample ? 0 : sample > moves ? 1 : 2;
+        if (next == 4) y = 2675 - t * 920 / length;
+        const unsigned event = !sample ? 0 : sample > length ? 1 : 2;
         if (!send(x, y, event)) {
             stop(send, log, 5);
             return;
@@ -187,7 +201,7 @@ struct Player {
         if (!sample) log(next, 1);
         if (event == 1) {
             log(next, 2);
-            ++next;
+            next = next == 4 ? 2 : next == 3 ? 5 : next + 1;
             sample = 0;
         } else {
             ++sample;
