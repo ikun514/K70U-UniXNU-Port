@@ -259,6 +259,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46gl candidate selects v18 via nmm-next with the same 16 KiB and timed lab policy. No new device boot result yet.",
   "Only boot_b updated with F46gk, 64 MiB read back. First admission ring=3 timed=0 ended before any CSF job. Same boot image ring=2 timed=1 reached Home and returned to Android A using op 193.",
   "0df652b F46gk strict 16 KiB link, 264 branch mappings verified. Signed boot-only image awaits device measurement.",
   "F46gk lab USB adds read-only op 199 for cumulative RGhA outcomes. No storage commands added.",
@@ -1592,6 +1593,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "gk2 frames 150 to 154 advanced without observed progress in CSF or completed CB totals. Record pre-submit failures and re-encoded sizes before inferring a swap or crop fault.",
   "gk2 retained enlarged and stale Home content in Control Center. USB preview 150 vs 162 had changes in rows [224,752) matching a sampled CB 12 scissor vertically. No CB-to-swap binding. Correlate retirement and per-surface changes next.",
   "0022 samples actual per-CB hazard, pipeline, tile buffer and split settings. The 24B156 device branch starts with rp_hazard and rp_pipeline disabled, so gj2 did not demonstrate a changed barrier policy.",
   "F46gj/gj2 frame 114 retained lower Control Center content, frame 156 showed 14 Home and four Dock icons. Normal shutdown reached idle without a sealed reset record again.",
@@ -2218,6 +2220,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap. F46fx uses --lab-mali-metal with NativeMaliMetalV2 v10 on backboardd. The timed RGhA comparison is bounded to eight candidates."]
 procedure = ["Use check_metal_live.py for worker completion and ring bounds, check_icon_passes.py --areas for icon draws, and check_conversion_log.py plus check_lab_scan.py --require-split for readback versus scanout."]
 findings = [
+  "v18 re-emits oversize synchronous G720 RGhA render batches at whole pass boundaries, validating every piece before sequential fenced submits. No increase of the 64 KiB hardware limit. Host failure and boundary tests passed.",
   "F46gk v17 gk2: first eight matched full pulses, then 10 more RGhA candidates matched all pixels and returned a nonzero present status, no replacement or failure. 175/175 CSF jobs. CPU validation/copy remains, not every swap uses conversion.",
   "gj5 still used F46gj v16, completed 496/496 and read back the staged v17 bundle over USB. Check post-startup conversions separately with check_live_conversions.py.",
   "v17 keeps eight initial display conversions and allows at most 32 additional requested conversions per process, also capped per connection. Same producer isolation and full display match. Linux live config and concurrent quota tests passed.",
@@ -2557,6 +2560,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "v18 pins the nmm-next read-only overlay. Display-server error categories no longer depend on the optional upstream diagnostic link.",
   "F46gk gk2 read-only nmm overlay confirmed. USB SSH and APFS traces matched all 287611 bytes and the cleared live configuration persisted.",
   "v17 scopes live configuration consumption and trace reset to backboardd. USB op 199 exposes only four conversion counters.",
   "The F46gi owner package selects the inactive nmm-next view for v16 while retaining the original v15 nmm directory. The USB client and authentication policy are unchanged.",
@@ -2754,6 +2758,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Built the 34-unit v18 bundle through 0023 and verified CDHash 8b6d065db9776dce50cd3577109175a0091e7db8. Host mock emission uses the staged v12 wire types.",
   "F46gk gk2 ran pinned v17, reported 16 CB policies and retained v16 in standby. The six plugin files match after Android return.",
   "F46gk offline image contained exactly one v17 CDHash and no v15 or v16 identities. Verified 50831360 payload bytes over WLAN.",
   "Built 34 staged units through 0022 and verified v17 CDHash 5675610e067a58e7a2a99f1179201dd39776805d for nmm. F46gj v16 stays on nmm-next.",
@@ -3284,6 +3289,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "check_glass_trace --batches checks v18 command retirement, submission counts and safe maximum length. Six host test modules, 30 cases passed.",
   "check_preview_scissors validates USB RGB PNGs and sampled RGhA scissors without exporting pixels. 29 tests passed. The geometric match alone cannot map a CB to a display swap.",
   "Require two stable conversion snapshots at both ends of the opt-in interval. Ignore transient intermediate skew and reject missing, over-budget or regressed samples. 26 tests passed.",
   "check_glass_trace parses v16 and v17 headers, counts known policies separately and rejects invalid bits. 23 host parser tests passed.",

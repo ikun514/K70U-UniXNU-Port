@@ -39,6 +39,21 @@ class GlassTraceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             analyze(traced.replace("pipe=0", "pipe=2"))
 
+    def test_bounded_batches(self):
+        traced = self.sample.replace("fused=0", "fused=0 v=18 hazard=0 pipe=0 tib=1 split=0")
+        end = "END state=done peak=85672 largest=64000 pieces=2 submitted=2\n"
+        good = traced + end
+        bad = traced + end.replace("done", "submit").replace("submitted=2", "submitted=1")
+        rows = []
+        counts = analyze(good + bad + self.sample, batches=rows)
+        self.assertEqual(rows, [(1, "done", 85672, 64000, 2, 2), (2, "submit", 85672, 64000, 2, 1)])
+        self.assertEqual([counts[k] for k in ("cb", "retired", "failed_cb", "oversized", "max_piece")],
+                         [3, 1, 1, 2, 64000])
+        for malformed in (traced, good.replace("64000", "65536"), good.replace("submitted=2", "submitted=1"),
+                          good.replace("pieces=2 submitted=2", "pieces=1 submitted=1"), good.replace("64000", "64004")):
+            with self.assertRaises(ValueError):
+                analyze(malformed)
+
     def test_surface_labels(self):
         rows = []
         data = self.sample.replace("0.00)\n", "0.00) surf=2 base=17 scan=0 shadow=1\n")

@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 
-def analyze(data, *, surfaces=None):
+def analyze(data, *, surfaces=None, batches=None):
     """Accept only unfused CBs with all advertised ops and draw samples present."""
     if not data.endswith("\n") or not data.startswith("=== CB "):
         raise ValueError("empty or incomplete trace")
@@ -14,10 +14,32 @@ def analyze(data, *, surfaces=None):
     run = 0
     for chunk in data.split("=== CB ")[1:]:
         header, *rows = chunk.splitlines()
+        v18 = " fused=0 v=18 hazard=" in header
+        if v18:
+            header = header.replace(" fused=0 v=18 hazard=", " fused=0 hazard=", 1)
         match = re.fullmatch(r"ops=(\d+) fused=0(?: hazard=([01]) pipe=([01]) tib=([01]) split=([01]))? ===", header)
         if not match:
             raise ValueError("unsupported CB header or fused tail")
         cb = Counter(cb=1)
+        if v18:
+            tail = re.fullmatch(r"END state=(prepare|emit|segment|upload|submit|readback|done) "
+                                r"peak=(\d+) largest=(\d+) pieces=(\d+) submitted=(\d+)",
+                                rows.pop() if rows else "")
+            if not tail:
+                raise ValueError("missing v18 batch outcome")
+            state = tail[1]
+            peak, largest, pieces, submitted = map(int, tail.groups()[1:])
+            if (submitted > pieces or largest > 65472 or largest > peak or
+                    largest % 8 or peak % 8 or bool(pieces) != bool(largest) or
+                    (state == "done" and (not pieces or submitted != pieces or
+                                          (peak > 65472 and pieces < 2)))):
+                raise ValueError("inconsistent G720 batch outcome")
+            cb.update(batch_cb=1, oversized=int(peak > 65472), retired=int(state == "done"),
+                      failed_cb=int(state != "done"), pieces=pieces, submitted=submitted)
+            totals["max_original"] = max(totals["max_original"], peak)
+            totals["max_piece"] = max(totals["max_piece"], largest)
+            if batches is not None:
+                batches.append((totals["cb"] + 1, state, peak, largest, pieces, submitted))
         if match[2] is not None:
             cb["policy_cb"] = 1
             for key, flag in zip(("hazard", "pipe", "tib", "split"), match.groups()[1:], strict=True):
@@ -105,10 +127,12 @@ def main():
                         help="require a covered CB with no observed AFBC RT or non-linear sampled binding")
     parser.add_argument("--surfaces", action="store_true",
                         help="list 0021 target labels and sampled full-size RGhA bases per CB (0 means unknown)")
+    parser.add_argument("--batches", action="store_true", help="require v18 sync retirement for every CB")
     args = parser.parse_args()
+    batches = [] if args.batches else None
     surfaces = [] if args.surfaces else None
     try:
-        counts = analyze(args.trace.read_text(encoding="utf-8"), surfaces=surfaces)
+        counts = analyze(args.trace.read_text(encoding="utf-8"), surfaces=surfaces, batches=batches)
     except ValueError as exc:
         parser.error(str(exc))
     fields = ("cb rp compute sampled omitted glass blur display_glass afbc nonlinear "
@@ -116,6 +140,13 @@ def main():
     print(" ".join(f"{k}={counts[k]}" for k in fields))
     if counts["policy_cb"]:
         print(" ".join(f"{k}={counts[k]}" for k in ("policy_cb", "hazard", "pipe", "tib", "split")))
+    if batches is not None:
+        names = "batch_cb oversized retired failed_cb pieces submitted max_original max_piece".split()
+        print(" ".join(f"{k}={counts[k]}" for k in names))
+        for seq, state, peak, largest, pieces, submitted in batches:
+            print(f"cb={seq} state={state} peak={peak} largest={largest} pieces={pieces} submitted={submitted}")
+        if not batches or counts["retired"] != counts["cb"]:
+            parser.error("missing or unsuccessful v18 batch retirement")
     if surfaces is not None:
         bindings = ("display_rp matches_prior_display_base other_base same_target_base "
                     "no_prior_display_base unknown_base").split()

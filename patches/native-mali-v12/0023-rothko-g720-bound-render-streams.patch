@@ -1,0 +1,186 @@
+--- a/runtime/src/nm_mali_cmdbuf.cpp
++++ b/runtime/src/nm_mali_cmdbuf.cpp
+@@ -12,6 +12,7 @@
+ #if PAN_ARCH == 12
+ #include "RothkoLiveDebug.hpp"
+ #include "RothkoTraceSlots.hpp"
++#include "RothkoRenderBatch.hpp"
+ extern "C" void rothko_trace_fb_bounds(const NmMaliCsfRenderPass *pass, bool expanded) {
+     RothkoIcons::bounds(*pass, expanded);
+ }
+@@ -125,11 +126,21 @@
+     }
+     struct RothkoTraceGuard {
+         bool active = false;
+-        ~RothkoTraceGuard() { if (active) RothkoLiveDebug::endFrameTrace(); }
++        const char *state = "prepare";
++        unsigned peak = 0, largest = 0, pieces = 0, submitted = 0;
++        ~RothkoTraceGuard() {
++            if (!active) return;
++            char row[144];
++            std::snprintf(row, sizeof(row),
++                "END state=%s peak=%u largest=%u pieces=%u submitted=%u",
++                state, peak, largest, pieces, submitted);
++            RothkoLiveDebug::logTrace(row);
++            RothkoLiveDebug::endFrameTrace();
++        }
+     } rothko_tg{dev_ && RothkoLiveDebug::beginFrameTrace()};
+     if (rothko_tg.active) {
+         char hdr[128];
+-        std::snprintf(hdr, sizeof(hdr), "=== CB ops=%zu fused=%zu hazard=%d pipe=%d tib=%d split=%d ===",
++        std::snprintf(hdr, sizeof(hdr), "=== CB ops=%zu fused=%zu v=18 hazard=%d pipe=%d tib=%d split=%d ===",
+                       ops_.size(), fused_tail ? fused_tail->size() : 0u,
+                       int(dev_->rp_hazard_opt_enabled()), int(dev_->rp_pipeline_opt_enabled()),
+                       int(dev_->rp_tib_opt_enabled()), int(dev_->scanout_split_opt_enabled()));
+@@ -2829,4 +2840,9 @@
+             NmMaliCsfBatchOut bout{};
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++            rothko_tg.state = "emit";
++            const auto rothko_checkpoint = arena;
++            RothkoRender::Plan rothko_plan;
++#endif
+             int32_t rc = nm_mali_csf_emit_batch_cs(&arena, &hw, &bp, &bout);
+             if (rc != NM_MALI_CSF_OK) {
+                 const char *why = nm_mali_csf_last_error();
+@@ -2835,6 +2851,36 @@
+                 finish_cb_after_pre_drain(NmCommandBufferStatus::Error, msg);
+                 return;
+             }
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++            rothko_tg.peak = std::max(rothko_tg.peak, bout.cs_bytes);
++            rothko_tg.state = "segment";
++            if (bout.cs_bytes > RothkoRender::limit) {
++                bool ok = false;
++#if defined(ROTHKO_RENDER_POSTFLUSH)
++                // Only synchronous RGhA display batches can take this path.
++                // No in-flight pre-segment, early scheduled callback or RCH9.
++                if (rothko_target && !pending_pre_fence && !is_pre_scanout_seg &&
++                    scanout_aliases.empty()) {
++                    ok = rothko_plan.prepare(arena, rothko_checkpoint, bp, bout,
++                        [&](auto &a, const auto &params, auto &result) {
++                            return nm_mali_csf_emit_batch_cs(&a, &hw, &params, &result);
++                        });
++                }
++#else
++                (void)rothko_checkpoint;
++#endif
++                if (!ok) {
++                    finish_cb_after_pre_drain(NmCommandBufferStatus::Error,
++                                              "Rothko batch exceeds safe CSF ring span");
++                    return;
++                }
++            }
++            const bool rothko_split = !rothko_plan.pieces.empty();
++            rothko_tg.pieces += rothko_split ? unsigned(rothko_plan.pieces.size()) : 1u;
++            rothko_tg.largest = std::max(rothko_tg.largest,
++                                         rothko_split ? rothko_plan.largest : bout.cs_bytes);
++            rothko_tg.state = "upload";
++#endif
+             if (!flush_arena_to_gpu()) {
+                 finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "CSF arena sync failed");
+                 return;
+@@ -3040,6 +3086,27 @@
+             bool pre_async_inflight = false;
+             {
+                 bool sub_ok = false;
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++                rothko_tg.state = "submit";
++                if (rothko_split) {
++                    const uint64_t ts0 = now_us_steady();
++                    const uint32_t subq = !using_pipeline_ring && q_locked ? q_locked->hw_subqueue : 0u;
++                    // All descriptors remain live in the same flushed arena.
++                    // The backend waits each exact fence before reusing the ring.
++                    sub_ok = rothko_plan.submit([&](const auto &part) {
++                        if (!be.submit_batch_flags_on(subq, arena, part, submit_flags, run_err))
++                            return false;
++                        ++rothko_tg.submitted;
++                        return true;
++                    });
++                    if (sub_ok) {
++                        record_queue_post_flush();
++                        pre_batch_was_gpu_private = false;
++                        l2_dirty_from_gpu_private = gpu_private_submit;
++                    }
++                    cb_backend_sub_us += now_us_steady() - ts0;
++                } else
++#endif
+                 if (is_pre_scanout_seg) {
+                     pre_slab_write_gen = dev_ ? dev_->slab_write_gen() : 0u;
+                     pre_cpu_wc_write_gen = dev_ ? dev_->cpu_wc_write_gen() : 0u;
+@@ -3284,6 +3351,10 @@
+                     finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "batch_sub: " + run_err);
+                     return;
+                 }
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++                if (!rothko_split) ++rothko_tg.submitted;
++                rothko_tg.state = "readback";
++#endif
+ #if defined(ROTHKO_SHARED_SYNC)
+                 if (!direct.readback()) {
+                     scanout_guard.finish(false);
+@@ -3394,10 +3465,22 @@
+                     if (n.msaa_resolve) dev_->note_msaa_resolve_pass();
+                 }
+             }
+-            dev_->note_hw_batch(static_cast<uint32_t>(batch_ops.size()), bout.intra_flush_count, bout.dedup_desc_hits,
+-                                bout.srt_dedup_hits, bout.fau_dedup_hits, bout.baked_desc_hits,
+-                                bout.partial_bbox_pass_count, bout.partial_bbox_tiles_saved);
+-            hw_batches_emitted_++;
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++            if (rothko_split) {
++                for (const auto &part : rothko_plan.pieces) {
++                    dev_->note_hw_batch(part.render_pass_count, part.intra_flush_count, part.dedup_desc_hits,
++                                        part.srt_dedup_hits, part.fau_dedup_hits, part.baked_desc_hits,
++                                        part.partial_bbox_pass_count, part.partial_bbox_tiles_saved);
++                    hw_batches_emitted_++;
++                }
++            } else
++#endif
++            {
++                dev_->note_hw_batch(static_cast<uint32_t>(batch_ops.size()), bout.intra_flush_count, bout.dedup_desc_hits,
++                                    bout.srt_dedup_hits, bout.fau_dedup_hits, bout.baked_desc_hits,
++                                    bout.partial_bbox_pass_count, bout.partial_bbox_tiles_saved);
++                hw_batches_emitted_++;
++            }
+             ws.release_refs_after_cb();
+             continue;
+         }
+@@ -3797,6 +3880,9 @@
+         RothkoRgha::offerFenced(be, *rothko_target,
+             dev_->rothko_other_uses_complete(*rothko_target, this));
+     if (rothko_target) RothkoIcons::publish(be);
++#if PAN_ARCH == 12
++    rothko_tg.state = "done";
++#endif
+ #endif
+     finish_cb_after_pre_drain(NmCommandBufferStatus::Completed, "");
+     if (dev_) {
+--- a/objc/NativeMaliMetalV2/NMMDeviceQueue.mm
++++ b/objc/NativeMaliMetalV2/NMMDeviceQueue.mm
+@@ -814,14 +814,24 @@
+      * (keeps 3x 26.1 MiB scanout buffers 100% pinned while capping backboardd phys_footprint < 300 MiB).
+      * Rollback mali-mem-cap=0 restores legacy 256 / 384 MiB. */
+     _dev->set_iosurface_idle_limits(64u, 128ULL * 1024ULL * 1024ULL);
+-    if (gDiagLink.port != 0u) {
++    if (gDiagLink.port != 0u
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++        || RothkoLiveDebug::displayServer()
++#endif
++    ) {
+         _dev->set_cb_error_callback([](NmMaliCommandBuffer &cb) {
+             static std::atomic<uint32_t> sCbErr{0u};
+             if (sCbErr.fetch_add(1u) < 6u) {
+                 char msg[64];
+                 std::string em = cb.last_error();
+ #if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
+-                RothkoLiveDebug::logErr("cb", "commit", em.c_str());
++                if (RothkoLiveDebug::displayServer()) {
++                    const char *reason = em.find("exceeds safe CSF") != std::string::npos ? "ring limit" :
++                        em.find("batch_sub:") == 0 ? "submit" :
++                        em.find("batch: emit_batch_cs") == 0 ? "emission" : "runtime";
++                    RothkoLiveDebug::logErr("cb", "commit", reason);
++                }
++                if (!gDiagLink.port) return;
+ #endif
+                 snprintf(msg, sizeof(msg), "V2_ERR cb %.50s", em.c_str());
+                 gDiagLink.streamText(msg, 0x7ffeu);
