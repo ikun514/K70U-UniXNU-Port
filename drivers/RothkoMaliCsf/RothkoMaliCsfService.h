@@ -15,6 +15,7 @@
 #include <kern/task.h>
 #include <kern/task_ref.h>
 #include "RothkoMaliCsfDispatch.h"
+#include "RothkoMaliCsfFence.h"
 #include "RothkoMaliCsfSync.h"
 
 namespace RothkoMaliXnu {
@@ -826,26 +827,14 @@ public:
             (sreq.flags & ROTHKO_MALI_SUBMIT_FLAG_WAIT_SYNC) && bridge_.submit_live) {
             AbsoluteTime deadline = 0;
             clock_interval_to_deadline(5000U, kMillisecondScale, &deadline);
-            while (live_busy_ && kmd_ready_) {
-                if (IOLockSleepDeadline(lock_, &live_busy_, deadline, THREAD_ABORTSAFE) != THREAD_AWAKENED) {
-                    break;
-                }
-            }
-            if (live_busy_ || !kmd_ready_) {
-                rc = ROTHKO_MALI_ERR_TIMEOUT;
-            } else {
-                RothkoMaliGroup *g = rothko_mali_group_acquire(kmd_, sreq.group_id);
-                if (!g || sreq.subqueue_idx >= g->subqueue_count) {
-                    if (g) rothko_mali_group_release(kmd_, g);
-                    rc = ROTHKO_MALI_ERR_NOT_FOUND;
-                } else {
-                    const uint64_t cmp = g->subq[sreq.subqueue_idx].completed_fence;
-                    const uint32_t gst = g->state;
-                    rothko_mali_group_release(kmd_, g);
-                    if (cmp < srep.fence) rc = ROTHKO_MALI_ERR_TIMEOUT;
-                    else if (gst & ROTHKO_MALI_GROUP_STATE_FATAL_FAULT) rc = ROTHKO_MALI_ERR_FAULT;
-                    else observeWait(sreq.group_id, sreq.subqueue_idx, srep.fence);
-                }
+            rc = RothkoMaliXnu::waitSubmittedFence(kmd_, kmd_ready_, live_busy_,
+                sreq.group_id, sreq.subqueue_idx, srep.fence, [this, deadline]() {
+                    return IOLockSleepDeadline(lock_, &live_busy_, deadline, THREAD_ABORTSAFE) == THREAD_AWAKENED;
+                });
+            if (rc == ROTHKO_MALI_OK) {
+                if (live_busy_) rothkoTrace35("MFENCE", srep.fence, sreq.subqueue_idx,
+                                              live_group_id_ == sreq.group_id ? 1U : 0U);
+                observeWait(sreq.group_id, sreq.subqueue_idx, srep.fence);
             }
         }
         if (rc == ROTHKO_MALI_OK && selector == ROTHKO_MALI_METHOD_GROUP_WAIT &&

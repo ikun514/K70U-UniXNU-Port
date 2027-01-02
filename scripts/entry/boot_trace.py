@@ -146,6 +146,7 @@ FIELDS = {
     "MSYNCMAP": "kept hits dropped",
     "MENTRY": "fence entry_us locked_us",
     "MSURFIO": "provider operation argument result",
+    "MFENCE": "fence queue same_group",
     "MPOST": "fence posted_us picked_us",
     "MRUN": "fence start_us end_us",
     "MRETURN": "fence completed_us observed_us",

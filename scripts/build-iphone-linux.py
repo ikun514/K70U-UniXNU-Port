@@ -582,7 +582,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
             for name in ("RothkoMaliCsfABI.h", "RothkoMaliCsfLpae.h", "RothkoMaliCsfLpae.c",
                          "RothkoMaliCsfKmd.h", "RothkoMaliCsfKmd.c",
                          "RothkoMaliCsfDispatch.h", "RothkoMaliCsfDispatch.c",
-                         "RothkoMaliCsfSlot.h", "RothkoMaliCsfSync.h", "RothkoMaliCsfService.h"):
+                         "RothkoMaliCsfSlot.h", "RothkoMaliCsfSync.h",
+                         "RothkoMaliCsfFence.h", "RothkoMaliCsfService.h"):
                 shutil.copyfile(ROOT / "drivers/RothkoMaliCsf" / name, builder.parent / name)
             with (builder.parent / "UfsConfig.h").open("a", encoding="ascii") as flags:
                 flags.write("#define ROTHKO_LAB_MALI_CSF 1\n")

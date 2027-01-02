@@ -648,6 +648,10 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         static unsigned jobs;
         if (next(jobs) > 96) return 0;
 #endif
+    } else if (same(kind, "MFENCE")) {
+        // A synchronous submit returned while another job owned the slot.
+        static unsigned reacquired;
+        if (next(reacquired) > 8) return 0;
     } else if (kind[0] == 'M' && (same(kind, "MALISVC") || same(kind, "MLIVE") ||
                same(kind, "MLIVECMP") || same(kind, "MPOST") || same(kind, "MRUN") ||
                same(kind, "MRETURN") || same(kind, "MENTRY"))) {

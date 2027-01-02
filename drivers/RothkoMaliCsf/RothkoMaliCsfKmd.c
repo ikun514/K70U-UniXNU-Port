@@ -539,7 +539,8 @@ int rothko_mali_group_destroy(RothkoMaliClient *c, const RothkoMaliAbiGroupDestr
     if (g->resident) {
         int erc = rothko_mali_evict_csg_slot(c, g->csg_slot);
         if (erc != ROTHKO_MALI_OK) {
-            g->destroying = 1U;
+            /* BUSY is retryable. Keep the group visible until work drains. */
+            if (erc != ROTHKO_MALI_ERR_BUSY) g->destroying = 1U;
             return erc;
         }
     }

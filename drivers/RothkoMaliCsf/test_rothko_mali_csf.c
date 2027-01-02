@@ -440,7 +440,11 @@ static void test_ring_full_refcount_and_quarantine(void) {
     assert(rothko_mali_evict_csg_slot(&c, 0U) == ROTHKO_MALI_ERR_BUSY);
     assert(rothko_mali_group_unpin(&c, gcr.group_id) == ROTHKO_MALI_OK);
 
+    gd.group_id = gcr.group_id;
     hw.fail_terminate = 1;
+    assert(rothko_mali_group_destroy(&c, &gd) == ROTHKO_MALI_ERR_QUARANTINE);
+    assert(c.groups[0].destroying && c.groups[0].quarantined && c.slots[0].occupied);
+    assert(rothko_mali_group_destroy(&c, &gd) == ROTHKO_MALI_ERR_NOT_FOUND);
     assert(rothko_mali_client_close(&c) == ROTHKO_MALI_ERR_QUARANTINE);
     assert(c.slots[0].quarantined == 1U && c.slots[0].occupied == 1U);
     assert(hw.releases == 0U); /* sbo MUST remain pinned in quarantined AS, never freed! */
@@ -585,7 +589,35 @@ static void test_dispatch_and_v12_encoder(void) {
     puts("PASS: 15-selector wire dispatch and bit-exact G720 v12 marker/SYNC_ADD32 encoder");
 }
 
+static void test_destroy_retry_after_busy(void) {
+    MockPool pool = {0};
+    MockHw hw = {0};
+    RothkoLpaeTableMeta meta[32];
+    RothkoMaliClient c;
+    init_client(&c, &hw, &pool, meta, 32U);
+    RothkoMaliAbiGroupCreate gc = { 1U, 0U, 0ULL, 4096ULL, 0U };
+    RothkoMaliAbiGroupCreateReply group;
+    assert(rothko_mali_group_create(&c, &gc, &group) == ROTHKO_MALI_OK);
+    RothkoMaliAbiGroupSubmit sub = { group.group_id, 0ULL, 0U, 0U, 0U, 0U };
+    RothkoMaliAbiGroupSubmitReply reply;
+    assert(rothko_mali_group_submit(&c, &sub, NULL, 0U, &reply) == ROTHKO_MALI_OK);
+    RothkoMaliAbiGroupDestroy gd = { group.group_id };
+    assert(rothko_mali_group_destroy(&c, &gd) == ROTHKO_MALI_ERR_BUSY);
+    assert(!c.groups[0].destroying && c.groups[0].refcount == 1U && c.slots[0].occupied);
+    assert(rothko_mali_complete_and_retire(&c, group.group_id, 0U, reply.fence,
+        reply.ring_insert_off, 0U, NULL, NULL) == ROTHKO_MALI_OK);
+    int retry = rothko_mali_group_destroy(&c, &gd);
+    fprintf(stderr, "destroy retry=%d, occupied=%u, in_use=%u\n", retry,
+            (unsigned)c.slots[0].occupied, (unsigned)c.groups[0].in_use);
+    assert(retry == ROTHKO_MALI_OK);
+    assert(!c.slots[0].occupied && !c.groups[0].in_use);
+    assert(rothko_mali_client_close(&c) == ROTHKO_MALI_OK);
+    assert(pool.allocs == pool.frees);
+    pool_cleanup(&pool);
+}
+
 int main(void) {
+    test_destroy_retry_after_busy();
     test_lpae_defects_fixed();
     test_16k_backing();
     test_gpu_cache_policy();

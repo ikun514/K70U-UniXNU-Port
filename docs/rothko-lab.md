@@ -5416,3 +5416,15 @@ K70U-F46fz/boot.lab.bin 对应 c2dab7e9490feb3c0077b0591176bfa9dca50c59，不含
 F46fz 自动回 A 后确认 root、桌面、Enforcing、GPT、B 整区回读和 APFS v3。XID 17378→18226，剩余 253194 MiB。两份活动库路径均为 52，用户库 11501568 字节，系统库 11461864 字节。52 个可执行文件及 v10、v11 共六个文件逐字节核对通过。历史设置断点 3，图标生成失败累计 108。
 
 F46fz pmsg 的 APPLS phase=2，K70GPU 为 timer，首笔排队 642 微秒，硬件 10713 微秒，MRETURN 在完成后 28 微秒出现。未覆盖提前唤起分支。八核 16 KiB 与 --scanout 通过。TURUA 29/02 一次，UFSERR、BIOERR、VRERR、NOSPACE、APPFAULT、APPTRAP、VMERR 均为零。--shutdown 未通过，processes 之后、sync 之前出现 K70TIME type=1，gross 10332、net 10286、limit 9230 微秒，随后 K70PAN。
+
+F46ga 的 XNU 合编、预链接、打包和本地窗口镜像核验通过，FD、7744 MiB、八核、v11 和六个身份一致。该镜像未刷入。临时私有输入和云端产物已删除。下一次上机直接使用同步修复版。
+
+### F46gb 同步提交按 fence 返回，BUSY 后允许再次销毁
+
+根据机主提供的 K70U-G720-fence-retry.patch 复现并整合。1b7685b 和 50850a2 的三个原文件相同，补丁原样通过 git apply --check。构建机以实际 C11 KMD、LPAE 以及从 Service 提取的 WAIT_SYNC 代码，分别运行旧实现、原补丁和整合版。关闭 core dump。旧版在同队列或另一队列抢先提交时均睡眠两次并返回 -9，重试销毁返回 -5，槽位和任务组仍各占用一个。原补丁和整合版均只睡一次就按原任务成功返回，销毁重试返回 0，两项占用均为 0。
+
+整合版将等待判断提取到 RothkoMaliCsfFence.h。每轮在持有客户端锁时，以本次 group_id、subqueue_idx 和回复的 fence 为准。每次睡眠前释放组引用，不带裸组指针跨越解锁。继续使用同一 5000 毫秒绝对截止时间和原中断模式。即使超时或被中断，重新持锁后仍检查一次完成值。致命组状态返回故障。只有成功才调用 observeWait。关闭客户时仍等待当前在途作业排空。MFENCE 单独限八条，记录同步返回时另一笔仍在忙的情况，字段是已完成的 fence、原子队列编号和是否同组。常驻阶段仍过滤高频日志，未采到不能排除并发。
+
+销毁只在 evict 返回 BUSY 时保留可重试状态。固件 TERMINATE 失败仍隔离组与槽位。close 对 DMA 资源的保护不变。当前 externalMethod 在 live_busy_ 为真时先拒绝写操作，直接调用 KMD 的复现不能证明桌面遇到了此路径。F46fy 的首笔在提交队列滞留 26 秒，与完成后重抢锁的窗口分开。
+
+主机的 Phase-1、UBSan、9 个调度场景及 256 次双线程测试均通过。线程测试通过条件变量固定次序，让 B 在 A 能拿回互斥锁之前提交，覆盖同队列、其他队列和超时唤醒，也验证引用计数、无关唤醒、未完成、错误编号和真实致命位。驱动目录运行 python3 test_sync_reacquire.py，另以 C11 编译 RothkoMaliCsfKmd.c、RothkoMaliCsfLpae.c，再以 C++17、-pthread 链接两个对象和 test_submit_fence.cpp。入口脚本 145 项通过。
