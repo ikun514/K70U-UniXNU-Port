@@ -5569,3 +5569,11 @@ Android A 回槽复核通过：前台桌面、root、SELinux `Enforcing`、电�
 3. **`gh3-post`**（`2m20s`）：`check_icon_passes.py --glass` 通过（`groups=49 updates=6 offscreenRp=2689 afbcTex=66 pipeFail=0 computeDisp=0`），`nmv2-err.log` 为 `0 B`，成功拉回三份实时 trace：`gh3-trace-cc-open.log`（`15,002 B`，8 个闲置时钟 CB）、`gh3-trace-nopb.log`（`78,264 B`，`no_partial_bbox=1`，90 个 RP 含 9 个 `afbc=1`，18 次 `glass_background_cr_lph`、17 次 `variable_blur_downsample_frag_lph`、13 次 `glass_background_sdf_cr_lph`）、`gh3-trace-fullsc.log`（`59,669 B`，`no_partial_bbox=1` + `force_full_scissor=1`，59 个 RP 含 10 个 `afbc=1`，27 次 `glass_background_sdf_cr_lph`、8 次 `glass_background_cr_lph`）。十项关机标记按序到达 `K70BUF: idle`，零错误标记，Android A 复核通过（电量 100%、SELinux `Enforcing`、`boot_b` 一致、`sdc94` `xid=21633`、`free MiB=251476.64`、`v15`/`v14` 6/6 字节校验通过、`nmv2.conf` 已清空）。
 
 **`gh3` 根因定位结论**：`frame-206` → `frame-213` → `frame-221` 在同时开启 `no_partial_bbox=1` 与 `force_full_scissor=1` 后，黑色缺块与残留模糊方框仍存在，排除单纯 `partial_bbox`/`scissor`；trace 显示控制中心玻璃/模糊中间离屏 RT（`384x384`、`256x576`、`640x1216`、`512x320`、`256x320`、`640x576`、`320x384`、`320x320`、`512x192`）全部启用 `afbc=1`（`tl1`）并与 `load=load` 混用，下一步在 `F46gi` 优先实测 `afbc_priv=0` 与放开 `NativeSandboxGrantProcess`（解锁 `PosterBoard` 壁纸）。三台 GCP 构建机均确认为 `TERMINATED`。
+
+### F46gh 复核与 gh4 补录（2027-01-02）
+
+基于 `51eec8d` 复查 `K70U-F46gh/boot.lab.bin`。前文的“零错误”只覆盖所列标记。四份独立 pmsg 均通过 `check_native_pages.py --scanout`（8 核 16 KiB、N12 回读一致、首个非黑整帧 pulse #1），从 `K70ROOT: balanced` 到 `K70BUF: idle` 十项按序出现。四份均缺少 `F44:R[45]:<crc>` 结尾，故 `--shutdown` 均报 `missing sealed reset log`。其中的 `[S]RESET` 事件不能证明 CRC 已封口。按 gh、gh2、gh3、gh4 顺序，`K70DOWN: dexts` 之后出现 3、3、1、3 条 VMERR。四轮均未见 K70PAN、K70TIME、K70SITE、K70DAT、APPTRAP、APPFAULT、UFSERR、VRERR、BIOERR 或 NOSPACE。USB 193 返回 1 仅表示关机线程启动。
+
+gh4 的 `check_icon_passes.py --glass` 通过（50 组、6 次更新），末次采样 frame=200、CSF 189/189、fatal=fault=0、offscreenRp=915、pipeFail=0、computeDisp=0、afbcTex=7。帧 174、175、176 可见左上角旧桌面消失后又出现。第一段仅 `afbc_priv=0` 的 trace 只覆盖 6 个单 RP 的 CB，无 glass 或 blur。后两段叠加关闭 rp_tib_opt、再关闭 rp_pipeline，分别包含 70 和 100 个 RP，所有 RP 均 afbc=0，分别有 38、72 个 glass_background 调用。无法仅凭这些窗口将单个开关与问题帧一一对应。`icimport surface=2` 是累计计数，未识别每帧的目标。壁纸黑屏与进程授权的关联仍缺少证据，保留原有进程名单。
+
+回 A 后只读复核 Android 桌面、SELinux Enforcing、主备 GPT、B 区整区摘要与 F46gh 匹配，APFS v3 xid=21913，剩余 251349.01 MiB。两套插件 v15/v14 共 6 个文件与签名输入逐字节一致，nmv2.conf 为 501 所有、单链接、空文件。补齐 F46ge 至 F46gh 的证据基线完整 Git 提交号。
