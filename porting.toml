@@ -254,6 +254,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The earlier gesture test uses the existing opt-in timed build and has no effect on daily residency.",
   "0077 does not change the reboot mode, timer or panic policy. Collect the existing sealed F44 trailer after slot return.",
   "Optional post-boot scanout validation uses pmsg only and requires a full N12 pulse. 141 entry tests passed.",
   "The early mapping fix changes only the XNU device patch stack. The F46fx boot profile retains firmware 23052cf and the 7744 MiB window.",
@@ -961,6 +962,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The timed swipe C++ tests retain the real-input cancellation paths. 0077 remains enabled for the next shutdown measurement.",
   "Require the final unmount return and idle buffer markers in addition to the 0077 shutdown sequence before accepting clean shutdown.",
   "F46fx Data XID 16050 to 16653, 52 APFS executables and both plugin directories intact after automatic return. One TURUA 29/02. One fatal timeout, no final VFS or idle buffer marker. Clean shutdown unverified.",
   "The service snapshot reports CPU granules once per core. APFS and UFS sectors remain 4096 bytes independently of the CPU page size.",
@@ -1550,6 +1552,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46fx first nonblack presentation was 85.998 s after WINDOW. Test the fresh scene without changing the classification or display pipeline.",
   "F46fx reached the lock clock at 111.166 s. Two completed synthetic gestures did not reach Home. Zero physical reports during 92414 ms of resident sampling. 52 LS confirmations and 41 corresponding entries in IconState.",
   "Check panel readback, default surface, publication and service start before accepting the first full nonblack MCOMMIT. F46fv passed the display portion alone.",
   "The old early mapping cursor reached 0xce9000 after the N12 pixel base with 1024 bytes still visible. Both 4 KiB subpage walks remain mandatory.",
@@ -2062,6 +2065,7 @@ inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Optional --focal-probe --focal-start --focal-hid on N12 36. Only submit after IOHID binding and a valid SPI frame."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
+  "F46fy timed lab can accept the first lock frame at census 87, 92 or 97 s. Later slots are suppressed after acceptance and the physical-cancel path remains unchanged.",
   "Timed gestures now distinguish a real touch (4), request withdrawal (7), and missing valid SPI input (8). A single transfer gap holds the position until a validated packet, with a bounded release and no catch-up.",
   "F46fn timed swipe began at 205112 ms and stopped with code 4 after 411 ms. Zero physical reports. Separate input read glitches from a withdrawn request before changing gesture timing.",
   "Only the timed swipe profile can offer one shorter repeat at 132 s on the same lock preview and presentation number. Physical touch cancels. C++ cancellation, single replay and continuation tests passed.",
@@ -2158,6 +2162,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap. F46fx uses --lab-mali-metal with NativeMaliMetalV2 v10 on backboardd. The timed RGhA comparison is bounded to eight candidates."]
 procedure = ["Use check_metal_live.py for worker completion and ring bounds, check_icon_passes.py --areas for icon draws, and check_conversion_log.py plus check_lab_scan.py --require-split for readback versus scanout."]
 findings = [
+  "Retain the verified v10 plugin while testing the earlier trigger. No variation to the stream or heap.",
   "F46fx signed v10 verified by USB SSH on the read-only nmm-next view. 10/10 jobs, 4 large, max 22616 us. Four full nonblack RGhA matches, fifth candidate still awaiting a swap. No guarded stream or 204 bind observed.",
   "F46fw did not reach the first Metal job. No hardware conclusion about the expanded ring or v11 postflush.",
   "Opt-in --render-postflush emitted one additional direct host-visible flush call per render emitter on arm64e. No new call in the standalone compute path. v11 signed and checked offline only.",
@@ -2649,6 +2654,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "b713b52 replayed all 180 patches in the configured 16 KiB arm64e profile. Zig swipe tests and 142 Python entry tests passed.",
   "Keep 0077 after the early ARM mapping fix. No change to firmware or v10 selection.",
   "8b492de resolved 179 patches. F46fx strict prelink retained the 264-branch check and v10 module table.",
   "Add 0076 to both the device patch list and the pinned iPhone resolver. Keep the matched 16 KiB RELEASE reference and v10 for F46fx.",
@@ -3161,6 +3167,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Recognize early 16 KiB and historical gesture schedules and reject out-of-window events. Entry tests passed.",
   "New --shutdown requires a valid reset CRC and all shutdown markers without a panic. F46fx fails this check even though --scanout passes. 142 entry tests passed.",
   "F46fx on 8b492de. The complete RGhA pilot and swipe sequence checks failed. No physical contact, no Home page, and no proof of a fix for alternating missing content.",
   "Optional --scanout rejects F46fw at FBPAGE 3305 after the 8-core check. A boot artwork pulse alone is insufficient.",

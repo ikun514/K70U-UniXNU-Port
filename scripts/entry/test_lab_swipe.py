@@ -30,9 +30,12 @@ class TestLabSwipe(unittest.TestCase):
         self.assertIn("frames=1 successful=1", results[2])
 
     def test_early(self):
-        for first in (117, 122, 127):
+        for first in (87, 92, 97, 117, 122, 127):
             self.check_early((first, 137, 152))
         self.check_early((112, 127, 142))
+        for first in (82, 102, 107):
+            with self.assertRaises(ValueError):
+                self.check_early((first, 137, 152))
 
     def check_early(self, seconds):
         events = ["0.5 K70U WINDOW 0000000000 0000000000 0000088000"]

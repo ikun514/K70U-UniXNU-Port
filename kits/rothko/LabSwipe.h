@@ -7,6 +7,9 @@ namespace RothkoSwipe {
 constexpr unsigned width = 610, height = 1356;
 inline unsigned stage(unsigned seconds)
 {
+    // F46fx first displayed the clock 86 s after WINDOW. Schedule::offer
+    // suppresses the later slots once a lock frame has been accepted.
+    if (seconds == 87 || seconds == 92 || seconds == 97) return 1;
     if (seconds == 117 || seconds == 122 || seconds == 127) return 1;
     if (seconds == 132) return 4; // One shorter flick on a still unchanged lock frame.
     return seconds == 137 ? 2 : seconds == 152 ? 3 : 0;

@@ -40,17 +40,17 @@ def audit(acm, watch):
         else:
             samples.append((t, int(row["uptime_ms"]), frame, int(row["successful"])))
     results = []
-    # One complete schedule per capture. Later images can wait up to
-    # two more startup censuses for a bright lock screen.
+    # One complete schedule per capture. A native-page boot can present
+    # its first clock a full 30 s earlier. Keep the older 112 s sequence.
     delay = events[1][3] - events[0][3]
     if delay >= 150000:
         due_times = (200, 240, 280)
-    elif delay < 115000:
+    elif 111500 <= delay <= 114000:
         due_times = (112, 127, 142)
     else:
-        first = min((117, 122, 127), key=lambda t: abs(t * 1000 - delay))
+        first = min((87, 92, 97, 117, 122, 127), key=lambda t: abs(t * 1000 - delay))
         due_times = (first, 137, 152)
-    if retry and due_times[0] not in (117, 122, 127):
+    if retry and due_times[0] in (112, 200):
         raise ValueError("unexpected repeat in legacy schedule")
     initial_frame = None
     for index, step in enumerate(steps):

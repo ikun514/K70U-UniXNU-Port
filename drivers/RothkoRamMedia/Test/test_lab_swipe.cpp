@@ -92,10 +92,10 @@ int main()
     unsigned spring[] = {117, 30}, backboard[] = {117, 65};
     assert(current(117, spring, backboard) && !current(122, spring, backboard));
     assert(!stage(112) && stage(137) == 2 && stage(152) == 3 && !stage(200));
-    for (unsigned lit : {117u, 122u, 127u, 132u}) {
+    for (unsigned lit : {87u, 92u, 97u, 117u, 122u, 127u, 132u}) {
         Schedule s;
         unsigned offered = 0, rejected = 0;
-        for (unsigned t : {117u, 122u, 127u}) {
+        for (unsigned t : {87u, 92u, 97u, 117u, 122u, 127u}) {
             if (!s.offer(t)) continue;
             assert(s.offer(t) == 1);
             offered += t >= lit;
