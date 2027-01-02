@@ -163,6 +163,7 @@ next_action = [
   "Keep the iPhone profile, dynamic media binding and normal matching order when tracing PID 1.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/rothko-lab.md", command = "python -B scripts/resolve-iphone.py ../deps", revision = "76e6038f3c08a7efbe5c6adb79b0ff4ef71db946", result = "All 178 patches including 0075 applied against the pinned 24B156 arm64e configuration with 4096-byte pages."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_resident.py WATCH.log --cache-log CLIENT_LOG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. Resident plus 180s admission, 2 GiB VST2, no layout change."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_staged_apps.py PMSG --full --volatile", revision = "46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f", result = "K70U-F46eb/boot.lab.bin. 4 GiB RAM, 197 initial directories, no persistent writes or resident mode."},
   {kind = "host", reference = "docs/linux-build.md", command = "python scripts/build-iphone-linux.py [F46dw flags] --ram-var-mib 4096 --resident followed by fileset_volume.py --lab-full-apps", revision = "328e2a894ced12b2140bea6e6bc9b806edbf5366", result = "F46dx 4 GiB resident build. Strict prelink 0 missing and 0 stubbed, 264 branches matched. Local AVB and parent layout verified. No device boot or Data change."},
@@ -819,6 +820,7 @@ configuration = [
 ]
 procedure = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
 findings = [
+  "The external Metal view comparison checks path strings in the unpacked kernel. F46fi passed with the existing 7744 MiB window, 8 CPUs and 12 GiB ADT. No memory geometry change.",
   "The 7744 MiB window image passed a final decoded FAT check including hash type and flags. Synthetic malformed cache extent and marker checks run alongside the existing publisher geometry tests.",
   "F46fa and F46fb offline images passed 12 GiB ADT, 7744 MiB span and eight CPUs. The Metal pairing test runs after decoding fifteen bounded 8 MiB extents.",
   "Use ae66897 only with --window-mib 2816 --lab-dram-12g on the measured 12 GiB board. Keep e759131 for 2560 MiB. Verify the selected span and final exclusion against max_bytes.",
