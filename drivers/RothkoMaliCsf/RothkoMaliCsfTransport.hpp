@@ -589,6 +589,18 @@ public:
         return tr_.call(ROTHKO_MALI_ICON_COUNTS, words, count * sizeof(*words), nullptr, 0U).rc == ROTHKO_MALI_OK;
     }
 
+    // Metal heap allocations and texture views can start inside a BO.
+    // BO_CPU_SYNC takes an offset relative to the kernel handle, not the view.
+    bool bo_view_offset(uint64_t handle, uint64_t va, uint64_t bytes, uint64_t &offset) const {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = bos_.find(handle);
+        if (it == bos_.end() || !bytes) return false;
+        const auto &bo = it->second;
+        if (va < bo.gpu_va || bytes > bo.bytes || va - bo.gpu_va > bo.bytes - bytes) return false;
+        offset = va - bo.gpu_va;
+        return true;
+    }
+
     /* Always issues BO_CPU_SYNC (never skipped on WC-flagged BOs; matches RothkoMaliCsfService.h). */
     bool bo_cpu_sync(uint64_t handle, uint64_t offset, uint64_t size, uint32_t direction) const {
         if (!opened_ || !handle) return false;

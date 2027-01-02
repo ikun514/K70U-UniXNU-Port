@@ -196,6 +196,27 @@ int main() {
         a.used = a.capacity;
         b.cs_bytes = ROTHKO_MALI_DEFAULT_RING + 8;
         assert(!be.submit_batch(a, b, err) && worker.packets == 4);
+        // A heap view has a shifted VA but shares the original kernel handle.
+        auto sub = data;
+        sub.external = true;
+        sub.gpu_va += 4096;
+        sub.cpu_ptr += 4096;
+        sub.size_bytes = 4096;
+        assert(be.sync_cpu_to_gpu(sub, 64, 128));
+        assert(worker.last_sync.handle == data.handle && worker.last_sync.offset == 4160);
+        assert(worker.last_sync.size == 128 && worker.last_sync.direction == ROTHKO_MALI_SYNC_TO_DEVICE);
+        assert(be.sync_gpu_to_cpu(sub, 4032, 64));
+        assert(worker.last_sync.offset == 8128 && worker.last_sync.direction == ROTHKO_MALI_SYNC_FROM_DEVICE);
+        auto count = hw.sync_to;
+        assert(!be.sync_cpu_to_gpu(sub, 4032, 65));
+        sub.gpu_va = data.gpu_va - 1;
+        assert(!be.sync_cpu_to_gpu(sub, 0, 1));
+        sub.gpu_va = data.gpu_va + 4097;
+        assert(!be.sync_cpu_to_gpu(sub, 0, 1));
+        sub.gpu_va = UINT64_MAX;
+        assert(!be.sync_cpu_to_gpu(sub, 1, 1));
+        assert(hw.sync_to == count);
+        assert(be.sync_cpu_to_gpu(data, 64, 128) && worker.last_sync.offset == 64);
         be.free_bo(scratch);
         worker.fault = ROTHKO_MALI_GROUP_STATE_FATAL_FAULT;
         assert(!be.submit_compute(a, cs, err));

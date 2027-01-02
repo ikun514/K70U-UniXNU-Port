@@ -45,7 +45,9 @@ class RothkoComputeBackend final : public INmMaliBackend {
         std::lock_guard<std::mutex> guard(mutex_);
         if (!ready_ || failed_ || !bo.handle || !bytes || off > bo.size_bytes ||
             bytes > bo.size_bytes - off) return false;
-        if (tr_.bo_cpu_sync(bo.handle, off, bytes, dir)) return true;
+        uint64_t base = 0;
+        if (!tr_.bo_view_offset(bo.handle, bo.gpu_va, bo.size_bytes, base)) return false;
+        if (tr_.bo_cpu_sync(bo.handle, base + off, bytes, dir)) return true;
         failed_ = true;
         return false;
     }
