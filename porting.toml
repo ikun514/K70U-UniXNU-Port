@@ -925,6 +925,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The builder help correction leaves the dedicated v3 data layout, startup checks and volume mount rules unchanged.",
   "No persistent trace added. MSCMP uses the existing live transport only.",
   "0075 stages a second plugin directory on the same Data volume only for eight-file Metal. Existing directory checks include type, volume and mobile ownership. Host branch simulation only.",
   "F46fi returned to Android A after 627 seconds. Launcher resumed, GPT, Android mapping and boot_b matched. APFS v3 checkpoint 140 XID 11900, free 255870 MiB, LS 52/52 in both stores, 41 Home targets. No pmsg.",
