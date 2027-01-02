@@ -116,7 +116,9 @@ class NativeHidInput : public IOHIDDevice {
             } else {
                 RothkoTouch::Frame frame{};
                 frame.count = 1;
-                frame.points[0] = {uint16_t(x * 16), uint16_t(y * 16), 0, uint8_t(event)};
+                using Matrix = RothkoTouch::Matrix;
+                frame.points[0] = {Matrix::edge(x * 16, 1220, Matrix::nx),
+                                   Matrix::edge(y * 16, 2712, Matrix::ny), 0, uint8_t(event)};
                 if (!next.update(frame)) return false;
             }
             auto *buf = IOBufferMemoryDescriptor::withBytes(next.report, sizeof(next.report), kIODirectionNone);

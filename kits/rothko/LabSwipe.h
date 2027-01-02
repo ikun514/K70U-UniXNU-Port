@@ -63,7 +63,7 @@ struct Scan {
     uint16_t pixels[count];
     unsigned flags;
 
-    static bool due(unsigned seq) { return seq >= 32 && seq < 4096 && seq % 16 < 2; }
+    static bool due(unsigned seq) { return seq && seq < 4096 && (seq <= 8 || seq % 16 < 2); }
     static unsigned position(unsigned i) {
         if (i >= 14 * 9) {
             i -= 14 * 9;
@@ -138,7 +138,9 @@ struct Player {
         if (!request || request != next) return;
         unsigned t = sample < moves ? sample : moves;
         unsigned x = next == 1 ? 610 : next == 2 ? 1060 - t * 900 / moves : 160 + t * 900 / moves;
-        unsigned y = next == 1 ? 2692 - t * 1820 / moves : 2040;
+        // Start with short movements while the contact leaves the bottom
+        // sensor row. Use the same edge calibration as a real matrix report.
+        unsigned y = next == 1 ? 2692 - t * (t + 1) * 1820 / (moves * (moves + 1)) : 2040;
         const unsigned event = !sample ? 0 : sample > moves ? 1 : 2;
         if (!send(x, y, event)) {
             stop(send, log, 5);

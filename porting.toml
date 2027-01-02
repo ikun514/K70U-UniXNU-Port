@@ -916,6 +916,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The new touch and early scan probes reuse RAM and initiated USB polling. No changes to data format or UFS writes.",
   "F46fh returned with checkpoint 11480 and both LS stores at 52/52. Eleven observed starts including F46fh had one TUR UA 29/02 then ready with zero UFSERR, VRERR, BIOERR and NOSPACE.",
   "MSCAN runs only after a successful held scanout using RAM and the existing ACM event path. It never acquires a UFS transaction or touches the dedicated Data layout.",
   "F46ff and F46fg returned to A in 617 and 618 s. XIDs 10989 and 11204, both LS stores 52/52. F46fg saw one TUR UA 29/02 then ready and zero UFSERR, VRERR, BIOERR and NOSPACE.",
@@ -1470,6 +1471,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "MSCAN includes the first eight frames as well as the later pairs. Only comparison flags and format are meaningful on lock.",
   "F46fh stayed on lock frame 6. The first scheduled gesture reached HID 6736 ms after first presentation. The desktop tests skipped. No frame 32 and no MSCAN, so the origin of the F46fg pixel errors remains open.",
   "An unaligned 58x58 MTLBuffer texture view reproducibly returned stale bitmap contents and overwrote CPU edits outside a 5x3 replace. Patch 0011 passed the 232, 240 and 256 B stride host cases. The Home screen path has not been identified.",
   "The timed gesture build samples 142 points of held scanout, valid RGB history and same-sequence preview. Map labels follow the three retained IOKit mappings. This is not panel readback.",
@@ -1927,6 +1929,7 @@ inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Optional --focal-probe --focal-start --focal-hid on N12 36. Only submit after IOHID binding and a valid SPI frame."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
+  "The fixed HID gesture uses the N12 matrix edge projection and shorter initial vertical steps. Tests check 32767 at the first contact and two moves, departure by move five and the final position. No extra attempts.",
   "F46fh 204902-205207 ms accepted the fixed HID swipe with zero physical reports, frame 6 unchanged. The other two gestures were screened out. Early timing alone does not produce unlock.",
   "Host-tested existing 3-step gesture schedule with the opt-in display comparison enabled in the same lab.",
   "F46fg capture gap spans the timed gestures and the reconnected session already had physical contacts. No automated gesture verdict.",
@@ -2015,6 +2018,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "The next timed image requires NativeMaliMetalV2 v5. The detached bundle verifier accepts v5 and rejects v4.",
   "F46fh v4 on G720 completed 7/7, six large, no guard or fatal, no progress past lock. NativeMaliMetalV2 v5 through patch 0011 linked against external SDK and passed local signature checks. No v5 device result yet.",
   "Patch 0011 updates v12 24B156 backing_buf_ shadow refresh before get_bytes_ex and partial replace_region_ex. A guarded host replay reproduced both failures with 0010 and passed with 0011, including failed refreshes and padding. Deployed v4 still ends at 0010.",
   "MSCAN compares post-composition RGB565 output to the retained source in sampled swap pairs without changing Metal or CSF submissions.",
@@ -2260,6 +2264,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "External plugin checking through the SSH packaging helper accepts v5 only for the eight-file mode. No new service, permission or command.",
   "F46fh pinned USB SSH confirmed 52/52 including one restricted app, no placeholders. Both page layout and 43 actual entries match F46fg.",
   "The ACM monitor allows numeric MSCAN frames, with no addresses or pixel data.",
   "F46fg mobile USB SSH verified the 8348544-byte v4 mounted plugin, read-only OS view and 52/52 non-placeholder targets.",
@@ -2429,6 +2434,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The v5 executable SHA-256 and CodeDirectory identity are pinned together. The separate seven-file CPU image retains its own configuration.",
   "F46fh v4 passed strict 214+50 prelink and verified 64 MiB boot_b readback. Separately compiled v5 with external SDK. All 2021 signed pages and three special slots matched and no new entitlements were added.",
   "build_metal_bundle.py --check-sources stages eleven patches against 7445c697 and validates 30 native and four Objective-C++ units. No v4 device identity changes.",
   "The instrumented diagnostic uses the existing lab swipe header and flags. No extra boot files or changes to the v4 plugin.",
@@ -2904,6 +2910,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Four timing regression tests passed. F46fh established 6 lock frames are possible so the first 8 frames now provide MSCAN comparisons.",
   "F46fh showed zero frame movement over 94726 ms of continuous resident samples despite UI progress. First VMERR at 452553 ms followed AUTORET by 4706 ms. Shutdown finished, no panic.",
   "The Metal buffer regression exercises the actual texture read and replace methods against separate CPU and GPU storage. A mock backend cannot establish SpringBoard causality.",
   "Only timed gestures emit MSCAN counters. Test covers 142 positions, labels, held source disagreement, stale preview and absence.",
