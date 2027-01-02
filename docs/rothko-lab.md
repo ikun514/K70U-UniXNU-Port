@@ -5609,3 +5609,9 @@ F46gj 仅在 `ROTHKO_LAB_TIMED_RETURN` 下以原子操作协调窗口快速复�
 2. `check_glass_trace.py --surfaces --linear-samples` 解析 32 个未融合 CB、382 个 RP、1871 个 draw 样本，另有 534 个 draw 未记录。119 个全屏 RGBA16Float IOSurface RP 全部 load=load、store=1、disc=0。每个 CB 只出现一个全屏目标，两组 surf/base/scan/shadow 为 1/1/0/0 与 2/9/0/0，交替各 16 次。全部 88 个可见全屏纹理绑定都匹配同 CB 内最近一个先前全屏 RP 的基址，other_base、same_target_base、no_prior_display_base、unknown_base 均为 0。实际未走 scanout_split 所需的 scanout 标志。玻璃 190、全屏玻璃 121、模糊 56，11 个 CB 同时有模糊和全屏玻璃。关闭新建私有 RT 的 AFBC 后仍见 1 个 AFBC 目标，最长连续 10 个覆盖 CB 的样本均为线性。该追踪没有验证真实像素内容、采样坐标或帧号对应关系，不能证明某个缓冲区损坏。
 3. 在 204222 ms 发起关机，op 193 返回 1。原始 pmsg 中 WINDOW 结束（205544552 µs）位于 processes 与 sync 之间。其后出现 sync、notify、volumes、dexts、final、VFS final pass returned、K70BUF idle，先前在此处被快速复位打断的路径走完。仍有 3 条 VMERR（dexts 后、final 前），缺 F44 封口 CRC，故 `check_native_pages.py --scanout` 通过，`--shutdown` 仍失败。无 K70PAN、K70TIME、K70DAT、K70SITE、APPTRAP、APPFAULT、UFSERR、VRERR、BIOERR 或 NOSPACE，出现一次 TURUA 29/02。
 4. 自动回 Android A 桌面，root、Enforcing 与主备 GPT 一致。8 核 16 KiB，N12 首次非黑 pulse #1。APFS v3 xid=22624，剩余 250901.57 MiB，v15/v16 6 个文件逐字节匹配。预置目录、活动库、系统库与 full16-last 路径均 52/52，活动库 11501568 字节、系统库 11461864 字节，活动与保存副本非字节相同，IconState 41、DesiredIconState 43。
+
+### F46gj / gj2 控制中心与桌面切换
+
+沿用 8e38a72 的 F46gj 和 v16，未重刷。USB SSH 写入并核对 afbc_priv=0、rp_hazard=0、trace_frames=32。开控制中心前后有物理触摸报告，画面从控制中心切到媒体页再回到主屏。第 114 帧底部仍留有控制中心内容，第 156 帧主屏 14 个图标和 Dock 四项可见。最后完整统计 jobs=141/141，failed=fatal=fault=0，offscreenRp=2187、computeDisp=pipeFail=0、afbcTex=29。SSH 和回 A 后的 APFS 均读到 0 字节 nmv2-trace.log，不能确认目标进程采到设置，不能据此判断 rp_hazard 的效果。配置已清空。
+
+175497 ms 时 op 193 返回 1。8 核 16 KiB、N12 首个非黑脉冲 #1。balanced 至 K70BUF idle 完整，仍有三条 VMERR，缺 RESET CRC，严格 shutdown 校验未通过。TURUA 一次，UFSERR、NOSPACE、APPTRAP 均为零。自动返回 Android A 桌面，root 和 Enforcing 正常，主备 GPT 和 boot_b 一致。v3 xid=22856，剩余 250779.14 MiB，v15 与 v16 六个文件匹配，活动及系统库路径均 52/52，IconState 41、DesiredIconState 43。历史 Preferences 上下文签名仍为 6 次。
