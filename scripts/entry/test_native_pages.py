@@ -44,6 +44,18 @@ class NativePages(unittest.TestCase):
             with self.assertRaises(ValueError):
                 scanout(bad)
 
+    def test_ticket_timeout(self):
+        start = b"K70U-F44:UFSIN!\n"
+        lock = b"[S]K70LOCK: cpu=7 owner=255 ticket8=254\n"
+        wait = b"[S]K70WAIT: e=00000000" + b",00abcdec" * 7 + b"\n"
+        lines = list(decode(start + lock + wait))
+        self.assertIn("K70LOCK cpu=7 owner=255 ticket8=254", lines)
+        self.assertIn("K70WAIT e=00000000" + ",00abcdec" * 7, lines)
+        for malformed in (lock.replace(b"cpu=7", b"cpu=8"), lock.replace(b"255", b"256"),
+                          lock.replace(b"254", b"300"), wait.replace(b"00abcdec", b"00abcded"),
+                          wait.replace(b"00abcdec", b"10abcdec"), wait[:-10] + b"\n"):
+            self.assertFalse(any("K70LOCK" in s or "K70WAIT" in s for s in decode(start + malformed)))
+
     def test_shutdown(self):
         import zlib
 
@@ -65,7 +77,9 @@ class NativePages(unittest.TestCase):
         for malformed in (site.replace(b"000abc00", b"100abc00"), site[:-10] + b"\n",
                           site.replace(b"001234ac", b"0x1234ac"), site.replace(b"000abc00", b"ffffffff000abc00")):
             self.assertFalse(any("K70SITE" in s for s in decode(start + malformed)))
-        for bad in (seal(start + stages + tail + site), raw[:-1], raw + b"x", seal(start + tail), seal(start + tail + stages),
+        for bad in (seal(start + stages + tail + b"[S]K70LOCK: truncated"),
+                    seal(start + stages + tail + b"[S]K70WAIT: truncated"),
+                    seal(start + stages + tail + site), raw[:-1], raw + b"x", seal(start + tail), seal(start + tail + stages),
                     seal(start + stages + tail + timeout), seal(start + stages + tail + b"[S]K70PAN: test\n"),
                     seal(start + stages + tail.replace(b"idle", b"busy")), seal(start + stages + stages + tail)):
             with self.assertRaises(ValueError):

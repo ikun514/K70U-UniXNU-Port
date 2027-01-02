@@ -5681,3 +5681,15 @@ gl 回 Android A 后，桌面、root、SELinux Enforcing、主备 GPT 与 B 摘�
 - 第 7、9、10、11、12 个 CB 的原始指令分别为 96440、99968、92744、84432、84432 字节，均各自分成两段。19/19 个 CB 到 done，24/24 段提交，最大段 61872 字节。333 个 RP 中有 92 个 AFBC 目标，记录到 607 个非线性绑定。98 个全屏 RGhA 通道，82 个采样基址命中前序全屏目标。玻璃和模糊同现于 13 个 CB。两轮合计 8 个超长批次都观察到拆分并完成，但没有对照关闭分段的 v18，仍需区分实测与单因归因。
 - 以 Home 第 130 帧为参考，157、160 帧均保留 8772 个原位彩色点。162、166、167、168、170、171、172、173 均保留零个。两个版本的比较限于 USB 预览。gl2 的 172 到 173 帧也仅在 [534,559) × [87,99) 内变化 264 个像素。gl 的 122 帧与 gl2 的 173 帧共 827160 个像素中仅 7 个不同。两轮均未重现旧的矩形残留。
 - 末次 173 帧，CSF 187/187，large=78，最长 28523 µs，extended=recovered=failed=fatal=fault=0，offscreenRp=295、pipeFail=0。一次 TURUA 29/02 后 ready=1。关机前采样 UFSERR、VRERR、BIOERR、NOSPACE、APPTRAP、APPFAULT、VMERR 全零。配置已清空，167109 ms 的 op 193 返回 1。自动回 A，桌面、root、Enforcing、GPT 主备及 B 全区匹配，无可用 pmsg，无法核实关机末段。APFS v3 xid=24666，剩余 249864.25 MiB。v17、v18 各三个文件一致，274603 字节追踪与 SSH 取回版本相同。两份应用库各 52 个目标，IconState 41、DesiredIconState 43。历史设置同签名 6 份。
+
+### 0081 / 低日志内核的 Ticket spinlock 超时现场（2027-01-03）
+
+F46gl 的 K70PAN 只有格式串。0039 的 rothkoFatalContext 依赖 ROTHKO_CACHE_TRACE，Mali live 构建要求 lab-low-log，构建脚本在低日志下不定义该宏。F46gl 的实际 lock_ticket.c 编译记录具有 ROTHKO_24B156、ROTHKO_WAKE_TRACE，没有 ROTHKO_CACHE_TRACE。追踪代码中出现 KLOCK 字符串本身不能说明超时钩子已编入。
+
+0081 位于 0039 的低日志分支。在已决定 panic 的路径中，首次超时先通过 rothkoPmsgStage 输出 K70LOCK 的本 CPU、owner CPU 提示和当前 ticket 低 8 位。CPU 超出 0..7 时用 255 表示未知。随后尝试 K70WAIT，最多 8 个对齐的内核正文调用点偏移，越界或缺失置零。没有记录锁地址、线程指针或原始 PC。保持原超时及 panic 处理。check_native_pages.py 的严格关机检查也拒绝只有部分新标记的日志。
+
+- patch series 与 resolver 都为 81 项，0039 与 0081 的 lock_ticket.c 补丁在主机上下文测试通过。入口测试 166 项通过。drivers/RothkoRamMedia/Test/test_ticket_timeout.py 使用实际补丁函数、模拟回溯和 Zig cc 0.14.1 UBSan，覆盖无效 owner、短栈、边界、缺少正文区间和只记录一次。
+- 在指定构建机隔离目录应用到 F46gl 实际 XNU 源码的 lock_ticket.c。首次尝试额外引入 BSD libkern 头导致类型冲突，已去掉。复用 DEVELOPMENT_ARM64_BCM2837 的 clang-24 编译记录，基线与修改后均成功、各 277 条警告，按内容比较无新增。新目标 143648 字节，含 K70LOCK、K70WAIT 和 rothkoPmsgStage 引用。原目标未变，隔离文件均已删除。
+- 仅验证到 ARM64 目标文件。当前手机的 F46gl 没有 0081。下一次完整内核构建需确认这两个标记进入最终映像。如再次在 K70BUF idle 后超时，按同版内核符号核对等待者调用点及持锁 CPU 提示。没有现场证据前不延长超时，不跳过关机步骤。
+
+收尾时指定构建机已停止，三台 VM 均确认 TERMINATED。手机保持 Android A，B 仍为只更新过一次的 F46gl。

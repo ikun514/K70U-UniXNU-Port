@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "0081 follows 0080 in both lists. The low-log 24B156 wake trace build lacks the CACHE_TRACE hook from 0039. The new fatal-only branch leaves the full trace path unchanged.",
   "Resolve 0080 after arm64-pmap-remove-batch.patch. The 32-leaf batch excludes the fileset reference, 4 KiB, non-user pmaps and other devices.",
   "Fix the F46gc preflight after test_trace rejected a missing 0079 in resolve-iphone.py. Ordered device series and fixed tuple now agree on all 79 files.",
   "List 0079 after 0078, requiring the existing DEVELOPMENT, 24B156 and wake trace switches for K70SITE.",
@@ -259,6 +260,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Tested the 0081 low-log hook against the actual F46gl ARM64 development object command. Both new diagnostic tags are present in the isolated object. No new boot payload was generated.",
   "F46gl boot_b was written and read back in full after checking the signed image against the B parent, previous image digest and live GPT bounds. The 16 KiB timed lab build launched via nmm-next.",
   "F46gl candidate selects v18 via nmm-next with the same 16 KiB and timed lab policy. No new device boot result yet.",
   "Only boot_b updated with F46gk, 64 MiB read back. First admission ring=3 timed=0 ended before any CSF job. Same boot image ring=2 timed=1 reached Home and returned to Android A using op 193.",
@@ -989,6 +991,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The isolated timeout host test exercises short traces and text bounds. A K70BUF idle record alone cannot certify a clean APFS shutdown or reset.",
   "F46gl xid 24442. Both plugin trees, empty live config, 52 entries per app database and the 262369-byte on-disk trace survived return to A. K70BUF idle preceded a late ticket spinlock panic. No sealed shutdown proof.",
   "gk2 UFS ready after one 29/02, no UFSERR or NOSPACE through last USB sample. APFS v3 XID 23708, 52 paths in each LS cache. No retained shutdown trace.",
   "Lab log op 199 reads RAM counters only. ConversionLog keeps its first eight startup offers separate from later GPU samples.",
@@ -2428,7 +2431,7 @@ limits = [
   "RothkoMaliCsfService is currently a sibling IOKit service (--lab-mali-csf --lab-mali-live) and does not yet replace IOAcceleratorES or link NativeMaliMetalV2.bundle. IOSurfaceCreate returns NULL (max_w=0) in the mobile SSH session so full-screen 1220x2712 smoke uses mmap BO_IMPORT planes; MT6989 doorbell stride for CSG slots 1..7 and system CoreAnimation Metal composition remain open.",
 ]
 next_action = [
-  "First exercise the 4080-byte ring boundary and 204-pixel bindings on v10 with 16 KiB CPU pages. Compare v11 render postflush on the same Home scene only after capturing the baseline. Require frame comparisons and CSF completion counters.",
+  "Measure sustained v18 rendering beyond Control Center on 16 KiB pages. Correlate completed command buffers, IOSurface swaps and the cost of CPU verification and fallback before increasing the display conversion budget.",
 ]
 evidence = [
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46gl/boot.lab.bin", revision = "fc9a93f3391b724ed8b976471ef75fac6bc0080a", result = "gl2 default AFBC policy, 5 splits across 19 completed CBs, 24/24 pieces, largest 61872 bytes. Cleared config, booted Android A and matched the 274603-byte trace on disk. No pmsg tail to assess shutdown."},
@@ -2769,6 +2772,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The resolver and device series list 0081 after 0080. Isolated compilation with the real F46gl lock_ticket command retained K70LOCK and K70WAIT with no additional warnings. Full kernel link and a new signed image are pending.",
   "F46gl payload contains the v18 trust entry and no v16 or v17 plugin entry. Reverified the nmm-next read-only mount and collected the v18 retirement trace on the device.",
   "Built the 34-unit v18 bundle through 0023 and verified CDHash 8b6d065db9776dce50cd3577109175a0091e7db8. Host mock emission uses the staged v12 wire types.",
   "F46gk gk2 ran pinned v17, reported 16 CB policies and retained v16 in standby. The six plugin files match after Android return.",
@@ -3301,6 +3305,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "0081 reports K70LOCK CPU hints and K70WAIT text offsets after a fatal ticket timeout. Verified the ARM64 object and host decoder. Neither F46gl trial includes 0081. A return to Android does not prove orderly shutdown.",
   "gl pmsg has all ten shutdown stages, one VMERR and a late Ticket spinlock K70PAN without KLOCK or KFRAME. Android A returned automatically. Strict shutdown failed.",
   "check_dock_samples.py measures exact RGB retention in the same-boot N12 Dock band. The gk2 settled capture kept 8772/8772 reference samples, gl kept 0/8772. The measure alone cannot identify a command buffer or prove frame correctness.",
   "check_glass_trace --batches checks v18 command retirement, submission counts and safe maximum length. Six host test modules, 30 cases passed.",
@@ -3668,6 +3673,7 @@ limits = [
   "SETWAIT records the latest receive. F46p hit both job and input log caps. Its first trace was not sealed.",
 ]
 next_action = [
+  "Check the 0081 low-log markers after full link and use the matching kernel symbols to locate a recurring fatal ticket wait after K70BUF idle.",
   "Identify why the IconFoundation bitmap context is null when Preferences redraws an icon. Check size, scale and format before changing display policy.",
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]

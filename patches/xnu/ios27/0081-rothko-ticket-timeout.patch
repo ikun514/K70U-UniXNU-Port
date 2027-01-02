@@ -1,0 +1,62 @@
+diff --git a/osfmk/kern/lock_ticket.c b/osfmk/kern/lock_ticket.c
+--- a/osfmk/kern/lock_ticket.c
++++ b/osfmk/kern/lock_ticket.c
+@@ -393,6 +393,50 @@
+ 	}
+ }
++#elif DEVELOPMENT && defined(ROTHKO_24B156) && defined(ROTHKO_WAKE_TRACE)
++#include "backtrace.h"
++#include <mach/vm_param.h>
++
++static unsigned
++rothkoTicketSite(uintptr_t pc)
++{
++	if (pc < vm_kernel_stext || pc >= vm_kernel_etext || (pc & 3)) {
++		return 0;
++	}
++	uintptr_t delta = pc - vm_kernel_stext;
++	return delta >= 4 && delta < 0x10000000 ? (unsigned)(delta - 4) : 0;
++}
++
++/* The low-log build omits rothkoFatalContext. Record only the first
++ * fatal wait, after the timeout decision, even during resident shutdown.
++ * Neither the lock nor thread pointers are suitable for persistent logs. */
++static void
++rothkoTicketTimeout(unsigned owner, unsigned ticket)
++{
++	extern void rothkoPmsgStage(const char *, const char *);
++	static unsigned recorded;
++	if (__atomic_exchange_n(&recorded, 1, __ATOMIC_RELAXED)) {
++		return;
++	}
++	unsigned cpu = cpu_number();
++	char sample[96];
++	snprintf(sample, sizeof(sample), "cpu=%u owner=%u ticket8=%u",
++	    cpu < 8 ? cpu : 255u, owner < 8 ? owner : 255u, ticket & 255u);
++	rothkoPmsgStage("K70LOCK", sample);
++
++	/* Match 0079: aligned call sites in kernel text only. */
++	if (!vm_kernel_stext || vm_kernel_etext <= vm_kernel_stext) {
++		return;
++	}
++	uintptr_t frames[8] = { 0 };
++	unsigned depth = backtrace(frames, 8, NULL, NULL);
++#define ROTHKO_SITE(i) ((i) < depth ? rothkoTicketSite(frames[i]) : 0u)
++	snprintf(sample, sizeof(sample), "e=%08x,%08x,%08x,%08x,%08x,%08x,%08x,%08x",
++	    ROTHKO_SITE(0), ROTHKO_SITE(1), ROTHKO_SITE(2), ROTHKO_SITE(3),
++	    ROTHKO_SITE(4), ROTHKO_SITE(5), ROTHKO_SITE(6), ROTHKO_SITE(7));
++#undef ROTHKO_SITE
++	rothkoPmsgStage("K70WAIT", sample);
++}
+ #endif
+
+ __abortlike
+ static hw_spin_timeout_status_t
+@@ -408,5 +452,7 @@
+ #if DEVELOPMENT && defined(ROTHKO_CACHE_TRACE)
+ 	rothkoFatalContext(1, (unsigned)lsti->owner_cpu, tmp.cticket);
++#elif DEVELOPMENT && defined(ROTHKO_24B156) && defined(ROTHKO_WAKE_TRACE)
++	rothkoTicketTimeout((unsigned)lsti->owner_cpu, tmp.cticket);
+ #endif
+ 	panic("Ticket spinlock[%p] " HW_SPIN_TIMEOUT_FMT "; "
+ 	    "cticket: 0x%x, nticket: 0x%x, waiting for 0x%x, "

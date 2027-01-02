@@ -330,6 +330,14 @@ def decode(log):
                                     rb"K70TIME: type=[1-4] gross_us=\d{1,20} net_us=\d{1,20} "
                                     rb"limit_us=\d{1,20})\r?\n", log):
                 yield stage.decode()
+        for lock in re.finditer(rb"\[S\]K70LOCK: cpu=([0-7]|255) owner=([0-7]|255) "
+                                rb"ticket8=([0-9]{1,3})\r?\n", log):
+            cpu, owner, ticket = map(int, lock.groups())
+            if ticket <= 255:
+                yield f"K70LOCK cpu={cpu} owner={owner} ticket8={ticket}"
+        for sites in re.findall(rb"\[S\]K70WAIT: e=(0[0-9a-f]{6}[048c]"
+                                rb"(?:,0[0-9a-f]{6}[048c]){7})\r?\n", log):
+            yield "K70WAIT e=" + sites.decode()
         for source, fmt in re.findall(rb"\[S\](K70PAN|K70DAT): ([ -~]{1,176})", log):
             # Only the format string is recorded. Never expand panic arguments.
             yield f"{source.decode()} format={fmt.decode()!r}"
