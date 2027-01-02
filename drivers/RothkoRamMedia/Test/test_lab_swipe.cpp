@@ -194,6 +194,32 @@ int main()
     for (unsigned x = 208; x < 402; x++) pixels[1345 * width + x] = 0;
     assert(scene(pixels.data(), 2) && scene(pixels.data(), 3) && !scene(pixels.data(), 4));
 
+    for (unsigned fault = 0; fault < 5; ++fault) {
+        Player p;
+        unsigned events = 0, last = 0, lifts = 0;
+        auto send = [&](unsigned, unsigned, unsigned event) {
+            ++events;
+            lifts += event == 1;
+            return true;
+        };
+        auto log = [&](unsigned step, unsigned result) { assert(step == 1); last = result; };
+        p.tick(1, false, send, log, Player::Uncertain);
+        assert(!events);
+        p.tick(1, false, send, log);
+        p.tick(1, false, send, log, Player::Uncertain);
+        p.tick(1, false, send, log, Player::Idle);
+        assert(events == 1 && p.sample == 1 && p.gap == 2);
+        p.tick(fault == 4 ? 0 : 1, fault == 1, send, log,
+               fault == 2 ? Player::Uncertain : fault == 3 ? Player::Idle : Player::Valid);
+        assert(events == 2);
+        if (fault) {
+            assert(p.stopped && lifts == 1 && last == (fault == 1 ? 4u : fault == 4 ? 7u : 8u));
+        } else {
+            assert(!p.gap && p.sample == 2);
+            for (unsigned i = 0; i < 40; ++i) p.tick(1, false, send, log);
+            assert(!p.stopped && lifts == 1 && events == Player::moves + 2 && last == 2);
+        }
+    }
     for (unsigned cancel = 0; cancel <= 3; ++cancel) {
         Player replay;
         unsigned downs = 0, ups = 0, last = 0;
@@ -281,7 +307,7 @@ int main()
             assert(starts == 3 && lifts == 3 && moves == 3 * Player::moves && last == 2);
         } else {
             assert(player.stopped && starts <= 1);
-            assert(last == (fail <= 2 ? 4u : fail == 6 ? 6u : 5u));
+            assert(last == (fail == 1 ? 4u : fail == 2 ? 7u : fail == 6 ? 6u : 5u));
         }
         if (fail != 6) assert(starts == lifts && hid.active < 0);
     }

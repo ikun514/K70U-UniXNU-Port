@@ -174,6 +174,10 @@ extern "C" unsigned rothkoSwipeRequest()
 {
     return __atomic_load_n(&swipeRequest, __ATOMIC_ACQUIRE);
 }
+extern "C" void rothkoSwipeGap(unsigned sample, unsigned status)
+{
+    liveEvent("SWGAP", sample, status);
+}
 extern "C" void rothkoSwipeEvent(unsigned step, unsigned result)
 {
     liveEvent("SWIPE", step, result);

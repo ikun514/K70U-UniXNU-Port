@@ -18,6 +18,7 @@
 #include "LabSwipe.h"
 extern "C" unsigned rothkoSwipeRequest();
 extern "C" void rothkoSwipeEvent(unsigned, unsigned);
+extern "C" void rothkoSwipeGap(unsigned, unsigned);
 #endif
 #if defined(ROTHKO_LAB_KEYS)
 #include "BoardKeys.h"
@@ -104,7 +105,7 @@ class NativeHidInput : public IOHIDDevice {
 #if defined(ROTHKO_LAB_SWIPE)
     RothkoSwipe::Player player{};
     RothkoFT::Finger testFinger{};
-    void swipe(bool physical)
+    void swipe(bool physical, RothkoSwipe::Player::Input input)
     {
         if (player.stopped || player.next == 5) return;
         const unsigned request = (bindings & 6) ? rothkoSwipeRequest() : 0;
@@ -128,7 +129,7 @@ class NativeHidInput : public IOHIDDevice {
             if (rc != kIOReturnSuccess) return false;
             testFinger = next;
             return true;
-        }, rothkoSwipeEvent);
+        }, rothkoSwipeEvent, input);
     }
 #endif
 #if defined(ROTHKO_LAB_KEYS)
@@ -199,7 +200,7 @@ class NativeHidInput : public IOHIDDevice {
         ++polls;
         if (gpio.read(0x200) & 16) {
 #if defined(ROTHKO_LAB_SWIPE)
-            swipe(finger.active >= 0);
+            swipe(finger.active >= 0, RothkoSwipe::Player::Idle);
 #endif
             return;
         }
@@ -219,7 +220,10 @@ class NativeHidInput : public IOHIDDevice {
             // Preserve the startup fault signal, but leave a bounded retry
             // path for an already resident system after a transport glitch.
 #if defined(ROTHKO_LAB_SWIPE)
-            if (player.sample) swipe(true);
+            if (player.sample) {
+                rothkoSwipeGap(player.sample, complete ? unsigned(status) : 255);
+                swipe(finger.active >= 0, RothkoSwipe::Player::Uncertain);
+            }
 #endif
             if (scan.failed()) rothkoTrace35("FTHID", 5, scan.failures, reads);
             return;
@@ -238,7 +242,9 @@ class NativeHidInput : public IOHIDDevice {
         }
 #if defined(ROTHKO_LAB_SWIPE)
         // Release the test contact before passing through a physical one.
-        swipe(send || finger.active >= 0);
+        const bool valid = grid || status == RothkoTouch::Result::ok;
+        if (!valid && player.sample) rothkoSwipeGap(player.sample, unsigned(status));
+        swipe(send || finger.active >= 0, valid ? RothkoSwipe::Player::Valid : RothkoSwipe::Player::Uncertain);
 #endif
         if (!send || !(bindings & 6)) return;
         auto *buf = IOBufferMemoryDescriptor::withBytes(next.report, sizeof(next.report), kIODirectionNone);

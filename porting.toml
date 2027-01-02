@@ -251,6 +251,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The timed G720 gesture sampler holds an uncertain contact for at most one idle poll. A second idle poll or a second bad packet releases it.",
   "LabSwipe changes are confined to timed display scene recognition. Physical cancellation and existing gesture budget remain in force.",
   "The display counter audit rejects incomplete extended snapshots and legacy zero extension in areas mode.",
   "Timed lab accepts exactly 48 or 56 bounded counter words from the active display GPU service and exports the added pages separately.",
@@ -944,6 +945,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46ft XID 15492 verified on return to A. RamMedia adds timed-only SWGAP events without packet contents.",
   "The RamMedia timed preview gesture test now covers dim clock continuity. F46ft mounted VST=2 and reported 52 installed application directories. No filesystem layout change.",
   "XID 15272 and mirrored GPT confirmed after F46fs. All 52 executables plus both v9 and v10 external bundle trees matched. No UFSERR or NOSPACE. VMERR=3 at exit.",
   "LabLog exports the display-bounds pages over USB only. No persistent storage layout change.",
@@ -1528,6 +1530,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46fu accepted the first gesture but stopped at 227 ms with result 4 and no successful physical reports, leaving five lock frames at 337 seconds.",
   "F46ft at 372 s had only four lock frames and 10 completed jobs. The display-area trial had zero affected passes. The result cannot establish whether Home rendering improved.",
   "F46ft stayed on a dim lock clock at frame 4, so v10 had not exercised area expansion at 335 seconds. Timed-only startup recognition now checks that the dim pattern is a dense gray subset of a previously confirmed bright clock.",
   "Same F46fs v9, different input timing. Frame 25 had 11 visible Home targets and an empty dock. Calendar bounds were complete in samples 25 and 32, clock absent. Prior boot had a partial calendar and a populated dock.",
@@ -2031,6 +2034,7 @@ inputs = ["FocalTech SPI6 on the test phone and physical keys"]
 configuration = ["Optional --focal-probe --focal-start --focal-hid on N12 36. Only submit after IOHID binding and a valid SPI frame."]
 procedure = ["Check HID descriptors and coordinate mapping against phone orientation."]
 findings = [
+  "Timed gestures now distinguish a real touch (4), request withdrawal (7), and missing valid SPI input (8). A single transfer gap holds the position until a validated packet, with a bounded release and no catch-up.",
   "F46fn timed swipe began at 205112 ms and stopped with code 4 after 411 ms. Zero physical reports. Separate input read glitches from a withdrawn request before changing gesture timing.",
   "Only the timed swipe profile can offer one shorter repeat at 132 s on the same lock preview and presentation number. Physical touch cancels. C++ cancellation, single replay and continuation tests passed.",
   "F46fj up 204983 to 205286 ms, physical reports 0. No more frames. Both page requests rejected by scene.",
@@ -3111,6 +3115,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "SWGAP reports the synthetic sample and SPI decode result. ACM FTSCAN carries polls and successful reports only. Host gesture tests passed under UBSan.",
   "UBSan swipe cases cover moved, sparse, solid and colored clocks, missing bar and sequence mismatch. Frames 2 and 4 from F46ft matched when simulated as adjacent. This does not verify frame 3.",
   "check_icon_passes.py --areas requires 14 counter pages per group with nonzero display preparations. F46fs legacy replay still reports 240 groups. 137 tests passed.",
   "USB 182 and 183 report display-load framebuffer preparations and 204-binding scissors. Legacy 48-word input remains valid with zero extension. 136 entry tests passed.",

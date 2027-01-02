@@ -256,13 +256,14 @@ struct Schedule {
 };
 
 struct Player {
-    unsigned next = 1, sample = 0;
+    enum Input { Valid, Idle, Uncertain };
+    unsigned next = 1, sample = 0, gap = 0;
     bool stopped = false, retried = false;
     static constexpr unsigned moves = 34;
     // send takes a position in physical pixels and a FocalTech contact event.
     // Each tick emits at most one report. Never catch up by bursting reports.
     template <class Send, class Log>
-    void tick(unsigned request, bool physical, Send send, Log log)
+    void tick(unsigned request, bool physical, Send send, Log log, Input input = Valid)
     {
         if (stopped || next == 5) return;
         if (next == 2 && request == 4 && !retried && !sample && !physical) {
@@ -270,9 +271,18 @@ struct Player {
             retried = true;
         }
         if (physical || (sample && request != next)) {
-            stop(send, log, 4);
+            stop(send, log, physical ? 4 : 7);
             return;
         }
+        // A missing SPI reply is not a physical finger. Hold the synthetic
+        // position until a good packet confirms there is no contact. A second
+        // bad packet or two empty polls after the error end the gesture.
+        if (input == Uncertain || (gap && input == Idle)) {
+            if (!sample) return;
+            if ((gap && input == Uncertain) || ++gap > 2) stop(send, log, 8);
+            return;
+        }
+        gap = 0;
         if (!request || request != next) return;
         const unsigned length = next == 4 ? 18 : moves;
         unsigned t = sample < length ? sample : length;
