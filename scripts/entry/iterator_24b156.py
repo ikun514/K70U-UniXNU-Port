@@ -45,7 +45,12 @@ def body(image, pc, globals_, stock=False):
 def bind(pairing, original, native, reference):
     cache = Image(original)
     stock = Image(original, cache.entries["com.apple.kernel"][1])
-    check(cache.fixups()[GOT][0] == ORIG)
+    fixups = cache.fixups()
+    check(fixups[GOT][0] == ORIG)
+    # Match the original page-shift target before using the native 16 KiB site.
+    if fixups[0xfffffe0008143ee0][0] != 0xfffffe0007e00d40:
+        raise ValueError("24B156 page shift target mismatch")
+    named(Image(native), "_PAGE_SHIFT_CONST")
     body(stock, ORIG, GLOBALS, stock=True)
     for raw in (reference, native):
         image = Image(raw)

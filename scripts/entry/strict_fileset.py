@@ -24,6 +24,21 @@ def git(tree, *args):
     return subprocess.check_output(["git", "-C", tree, *args])
 
 
+def native_page_site(path):
+    # Diting redirects the 24B156 stack check to a 4 KiB-only compatibility
+    # variable. Native 16 KiB XNU publishes PAGE_SHIFT_CONST in arm_init.
+    record = json.loads(path.read_text("utf8"))
+    sites = record["sites"]
+    require(CPU_PAGE_SIZE == 16384 and len(sites) == 1
+            and sites[0]["site"] == "0xfffffe0008143ee0"
+            and sites[0]["native_symbol"] == "_unixnu_kernel_stack_shift"
+            and sites[0].get("addend", 0) == 0, "unrecognized 24B156 page shift site")
+    sites[0].update(native_symbol="_PAGE_SHIFT_CONST",
+                    evidence="24B156 original PAGE_SHIFT_CONST slot. Native 16 KiB arm_init "
+                             "sets the shift to 14 before the first component reads it.")
+    path.write_text(json.dumps(record, indent=2) + "\n", "utf8")
+
+
 def matcher(kit, diting, revision, tmp):
     # Isolate the reference matcher from the upstream checkout. Preserve
     # upstream's explicit page size and split __TEXT header accounting.
@@ -49,6 +64,7 @@ def matcher(kit, diting, revision, tmp):
         diff = diff.replace(before, after)
     subprocess.run(["git", "apply", "--recount", "--exclude=README.md", "-"],
                    input=diff, cwd=tmp, check=True)
+    native_page_site(tmp / "fixtures/fileset-24B156-symbols.json")
     tool = tmp / "emit_prelink.py"
     hook = "        # An experimental image binds every unmatched function start"
     source = tool.read_text("utf8")

@@ -252,6 +252,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The 24B156 page-shift GOT slot is checked against its stock fixup and directed to native PAGE_SHIFT_CONST in the temporary matcher for 16 KiB.",
   "F46fw keeps the Android boot layout and Silicium FD unchanged. The native kernel, RELEASE comparison and prelink now target 16 KiB CPU pages.",
   "The timed G720 gesture sampler holds an uncertain contact for at most one idle poll. A second idle poll or a second bad packet releases it.",
   "LabSwipe changes are confined to timed display scene recognition. Physical cancellation and existing gesture budget remain in force.",
@@ -2137,6 +2138,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "TB375FC documents a pre-signal cache clean. Rothko already issues 0x3304 after group stop. A stream-side comparison must retain completion and frame checks.",
   "IOKit BO capacity is rounded and scrubbed in CPU pages, preserving the ABI length. Host regression checks 7 GPU translations over two discontiguous 16 KiB CPU pages and an inaccessible tail.",
   "F46fv stopped retiring at 75/76, fatal 0x40 on 4080/4096. Apply the final cache-line guard to 4 KiB spans as well. Host checks require a single 8 KiB VMA for that command.",
   "v10 early lock screen prepared seven display loads, none originally tightened by the area optimization. A Home sample is still needed.",
@@ -2621,6 +2623,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Reject changes to the pinned single site or its addend. The native 25372320-byte development Mach-O and C/assembly flags passed verification.",
   "Strict fileset layout and report use 16384. Rebuilding the 16 KiB RELEASE reference with pinned LLVM 58c46ba and cctools 3e694ee requires an independent tree.",
   "Pinned the Metal view, executable hash and CodeDirectory together. Bundle verification accepts v10 and rejects v8/v9. Four window tests passed.",
   "v10 signed binary is 8434048 bytes. Unchanged external metadata verified against both previous staged versions.",
@@ -3126,6 +3129,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "F46fv stream ACK 0x40000001 identifies bit 30. No paired CS_REQ bit 26 observation proves tiler OOM. Keep the tests separate.",
   "Decode CPUPAGE per CPU and distinguish guarded 4080/8192 submissions from the large-job counter. The entry audit still requires matching completions.",
   "SWGAP reports the synthetic sample and SPI decode result. ACM FTSCAN carries polls and successful reports only. Host gesture tests passed under UBSan.",
   "UBSan swipe cases cover moved, sparse, solid and colored clocks, missing bar and sequence mismatch. Frames 2 and 4 from F46ft matched when simulated as adjacent. This does not verify frame 3.",
