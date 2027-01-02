@@ -2210,7 +2210,20 @@ static void ecmWorker(void *, wait_result_t)
 #endif
 #endif
 #if defined(ROTHKO_LAB_GPUEB)
-        if (!gpuBus.attempted && start-begin >= 45000000 && timedPilot()) gpuBus.start(start);
+        if (!gpuBus.attempted) {
+            bool submitted = false;
+#if defined(ROTHKO_LAB_MALI_LIVE)
+            // The sole consumer may inspect the operation after the acquire
+            // load of ready. Leave it in place until the handshake completes.
+            submitted = gMaliSlot.load() == LiveSlot::ready && gMaliWork.op == kMaliLiveOpSubmit;
+#endif
+            if (G::initDue(start - begin, submitted) && timedPilot()) {
+#if defined(ROTHKO_LAB_MALI_LIVE)
+                rothkoPmsgStage("K70GPU", submitted ? "submit" : "timer");
+#endif
+                gpuBus.start(start);
+            }
+        }
         if (gpuBus.exchange.phase == G::Phase::waiting)
             gpuBus.exchange.poll(gpuBus, start, 100000);
 #if defined(ROTHKO_LAB_MALI_LIVE)

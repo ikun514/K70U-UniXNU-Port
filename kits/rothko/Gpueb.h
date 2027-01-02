@@ -12,6 +12,12 @@ struct Gpueb {
     static constexpr unsigned send = 0, notify = 4, ack = 0x74, recv = 0x78;
     static constexpr uint32_t mask = 1u << 1, shared = 0x7fe70000, size = 0x4000;
 
+    // Preserve delayed probing without a client. A published CSF submission
+    // has already started a bounded wait in the submitting process.
+    static constexpr bool initDue(uint64_t elapsedUs, bool submitted) {
+        return submitted || elapsedUs >= 45000000;
+    }
+
     static bool present(uint32_t word) { return word && word != 0xffffffffu; }
 
     enum class Phase { idle, waiting, completed, timeout, unexpected };

@@ -275,6 +275,22 @@ static void releaseFailure(unsigned test) {
 #endif
 
 int main() {
+    static_assert(!G::initDue(44999999, false) && G::initDue(45000000, false));
+    static_assert(G::initDue(0, true) && G::initDue(18000000, true));
+    // A command arrives before the original idle probe. The mailbox still
+    // has to accept it, and a second poll must not send another request.
+    {
+        Bus early{};
+        early.ram[G::gpr13 / 4] = 37;
+        G exchange{};
+        unsigned accepted = 0;
+        for (uint64_t t = 18000000; t <= 18000002; ++t) {
+            if (G::initDue(t, t >= 18000001) && exchange.begin(early, t)) ++accepted;
+        }
+        assert(exchange.began == 18000001 && accepted == 1 && early.kicks == 1);
+        early.reply = G::mask;
+        assert(exchange.poll(early, 18000100, 100000) == G::Phase::completed);
+    }
 #if defined(ROTHKO_LAB_GPU_RELEASE)
     presleep();
 #endif
