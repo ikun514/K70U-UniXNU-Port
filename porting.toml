@@ -251,6 +251,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Timed lab accepts exactly 48 or 56 bounded counter words from the active display GPU service and exports the added pages separately.",
   "The host bounds reader consumes the existing 610x1356 USB preview format only. It restricts analysis to the RGB565 rows compared by the capture index, without changing the firmware payload.",
   "F46fs used FD 23052cf. The timed return and first 8 conversion records survived on B. No firmware changes for the 24B156 crash signature check.",
   "Timed lab only, 24 fixed entries capture conversion and pulse progress before optional ACM. 132 entry tests plus host swipe and record limits passed.",
@@ -941,6 +942,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "LabLog exports the display-bounds pages over USB only. No persistent storage layout change.",
   "F46fs timed A return verified B, GPT, root, APFS XID 15059, 52 executables, v8 and v9. Zero NOSPACE, UFSERR, VRERR and BIOERR. One 29/02 at initial readiness.",
   "F46fr returned automatically with APFS XID 14787, 52 verified executables and matching v8/v9 trees. Zero NOSPACE, BIOERR, UFSERR, VRERR. Three VMERR first seen after AUTORET.",
   "F46fr timed return retained v3 XID 14561 and verified 52 binaries, with zero UFSERR, BIOERR, VRERR or NOSPACE. One TURUA 29/02.",
@@ -1522,6 +1524,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46fs Home cuts map to source Y 608 and 672. The next timed trial distinguishes framebuffer-area tightening from original draw scissors. Complete hardware jobs do not establish visual correctness.",
   "A half-resolution preview occupancy check can miss clipped icons. Replaying Calendar bounds over 104 samples identified 36 odd-frame bottom cuts missed by center checks. The 36 early Clock samples include 20 left-edge cuts.",
   "F46fs 130 source/history/preview probes agreed. In frames 323-765 all 36 odd preview samples cut Calendar at row 336, all 32 even samples reached 351. Earlier clips at rows 288/304. Check 32-source-pixel boundaries, load action and fragment tiling separately.",
   "F46fr v8 resumed on physical input after two blank-state mask rejections. Five adjacent pairs in Home frames 31 through 122 switched maps 4 and 3 with icon mask XOR 0x2012. All 24 paired preview samples agree with source, including visible artifacts.",
@@ -2114,6 +2117,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "Trial 0016 keeps the full framebuffer area for stored 1220x2712 RGBA16F IOSurface loads on v12 in both preload query and preparation. IDVS scissors stay intact. Device result pending.",
   "F46fs loaded v9. 1041 completed jobs and 1040 panel submissions. Seven exact nonblack full-pulse conversions plus one discarded after 2862 ms. 2835 bindings of 204x204, 2648 half, 187 not classified. No claim of correct tiling or continuous GPU scanout.",
   "F46fr v8 standby staging run reached 179 completions and 170 frames. Stage 14 replaced an offer aged 154216 ms, seven exact matches included one black frame, failing the strict visible-pulse criterion.",
   "Signed v9 staged in inactive nmm and read back in full before switching the image selector. The running nmm-next v8 remained byte-identical. Pending F46fs device run.",
@@ -2403,6 +2407,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "Timed USB adds read-only commands 182 and 183 without renumbering the existing icon or conversion reports.",
   "Full v9 hash is now paired with the pinned nmm selection. USB SSH standby readback was confirmed again offline on v3 XID 14787 after auto-return.",
   "On F46fr the pinned USB SSH channel verified read-only active nmm-next, a separate unmounted nmm with the v7 preimage and matching sidecars, then verified v9 and untouched v8 over 69 seconds.",
   "F46fr gated ECM 170..181 queries return only two fixed events per operation. Host checks immutable prefixes, event order, timestamps and full pulses.",
@@ -2587,6 +2592,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Pinned v12 source build now stages 16 patches. The trial remains specific to the live RGhA bundle.",
   "check_icon_bounds.py accepts the original usb_debug PNG layout and validates saved frame references. All 135 entry tests passed.",
   "The F46fs nmm v9 bundle matched over USB SSH and again via APFS after return. The host diagnostics now classify known context traps separately. 133 entry tests passed.",
   "The complete window check caught a stale v8 file digest before flashing. Co-located SHA256, directory and CodeDirectory pins for v9. Revalidated the six-entry F46fs build and installed bundle without weakening checks.",
@@ -3088,6 +3094,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "USB 182 and 183 report display-load framebuffer preparations and 204-binding scissors. Legacy 48-word input remains valid with zero extension. 136 entry tests passed.",
   "Track half-open nonblack bounds by presentation parity. In F46fs frames 323 through 765, 30 saved images represent 68 samples. Calendar ended at 336 on all odd samples and 351 on all even ones.",
   "F46fs APPTRAP and 28x28 pt on USB at 396 s. Three matching 24B156 bitmap-context signatures in APFS, one more trap than XID 14561. No corresponding pmsg stack. Added register and build checks that report only a count. Three VMERR at exit.",
   "F46fr exit has one VMERR, one more historical icon generation failure (99 total), no increase in Preferences traps. Pmsg and USB agree on four panel pulses.",

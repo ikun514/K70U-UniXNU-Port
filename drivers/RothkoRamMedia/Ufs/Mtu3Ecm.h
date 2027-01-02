@@ -172,7 +172,7 @@ struct Ecm {
 #if defined(ROTHKO_LAB_MALI_LIVE)
         if (op >= 153 && op <= 157) return true;
 #if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
-        if (op >= 158 && op <= 181) return true;
+        if (op >= 158 && op <= 183) return true;
 #endif
 #endif
 #if defined(ROTHKO_LAB_AS0)

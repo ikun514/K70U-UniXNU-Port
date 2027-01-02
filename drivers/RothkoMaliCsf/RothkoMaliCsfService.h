@@ -137,13 +137,15 @@ class RothkoMaliUserClient final : public IOUserClient {
     unsigned rghaReports_ = 0;
     unsigned iconReports_ = 0;
     IOReturn reportIcons(IOExternalMethodArguments *args) {
-        uint32_t words[ROTHKO_MALI_ICON_WORDS];
+        uint32_t words[ROTHKO_MALI_ICON_WORDS]{};
+        const auto bytes = args->structureInputSize;
         if (iconReports_ >= 4096 || kmd_quarantined_ || !live_session_opened_ ||
             !getProvider() || !getProvider()->metaCast("RothkoCPUDisplay") ||
-            !args->structureInput || args->structureInputSize != sizeof(words) ||
+            !args->structureInput ||
+            (bytes != sizeof(words) && bytes != ROTHKO_MALI_ICON_V1_WORDS * sizeof(uint32_t)) ||
             args->structureOutputSize != 0 || args->scalarInputCount ||
             args->scalarOutputCount) return kIOReturnBadArgument;
-        __builtin_memcpy(words, args->structureInput, sizeof(words));
+        __builtin_memcpy(words, args->structureInput, bytes);
         for (auto value : words) if (value > 50000000U) return kIOReturnBadArgument;
         ++iconReports_;
         rothkoIconCounts(words);

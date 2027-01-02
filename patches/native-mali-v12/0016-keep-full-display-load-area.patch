@@ -1,0 +1,76 @@
+--- a/csf-mali/include/nm_mali_csf.h
++++ b/csf-mali/include/nm_mali_csf.h
+@@ -897,6 +897,9 @@
+     /* Cycle 13 Stage 2 (13A-1): Single-draw Vertex setVertexBytes inline buffers */
+     const NmMaliCsfInlineBuffer *vs_inline_buffers;
+     uint32_t vs_inline_buffer_count;
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++    bool rothko_display_load;
++#endif
+ } NmMaliCsfRenderPass;
+
+ typedef struct NmMaliCsfRenderPassOut {
+--- a/runtime/src/nm_mali_cmdbuf.cpp
++++ b/runtime/src/nm_mali_cmdbuf.cpp
+@@ -9,6 +9,11 @@
+ #if defined(ROTHKO_RGHA_LIVE)
+ #include "RothkoRghaLive.hpp"
+ #include "RothkoIconStats.hpp"
++#if PAN_ARCH == 12
++extern "C" void rothko_trace_fb_bounds(const NmMaliCsfRenderPass *pass, bool expanded) {
++    RothkoIcons::bounds(*pass, expanded);
++}
++#endif
+ #endif
+ #if defined(NM_TARGET_IOS_24B156) && PAN_ARCH == 12
+ #include <stdlib.h>
+@@ -1086,6 +1091,11 @@
+ #if defined(ROTHKO_RGHA_LIVE)
+                 if (c0.texture->is_iosurface() && fb_w == 1220 && fb_h == 2712) {
+                     using namespace RothkoIcons;
++#if PAN_ARCH == 12
++                    rp.rothko_display_load =
++                        rp.color_format == NM_MALI_CSF_FMT_RGBA16_FLOAT &&
++                        rp.color0_load_existing && !c0.clear_enable && !rp.color0_discard_store;
++#endif
+                     add(c0.clear_enable ? Clear : c0.load_existing ? Load : DontCare);
+                     if (rp.color0_discard_store) add(Discard);
+                 }
+--- a/csf-mali/src/csf_v13_fb_load.c
++++ b/csf-mali/src/csf_v13_fb_load.c
+@@ -851,6 +851,10 @@
+     *out_th = th;
+ }
+
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++extern void rothko_trace_fb_bounds(const NmMaliCsfRenderPass *, bool);
++#endif
++
+ static struct pan_fb_bbox nm_compute_effective_fb_bbox(const NmMaliCsfRenderPass *params,
+                                                        uint32_t tile_area_px,
+                                                        bool any_clear,
+@@ -1126,6 +1130,10 @@
+         bool q_tight = false;
+         struct pan_fb_bbox eff_q = nm_compute_effective_fb_bbox(
+             params, fb_layout.tile_size_px, q_any_clear, q_any_res, &q_tight);
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++        /* Keep the shader key and the actual framebuffer layout in agreement. */
++        if (params->rothko_display_load) q_tight = false;
++#endif
+         if (q_tight) {
+             fb_layout.render_area_px = eff_q;
+             fb_layout.tiling_area_px = eff_q;
+@@ -1515,6 +1523,13 @@
+         if (!zero_draw_pass && use_multi_draw) {
+             struct pan_fb_bbox eff_p = nm_compute_effective_fb_bbox(
+                 params, fb_layout.tile_size_px, p_any_clear, msaa_resolve_active, &partial_bbox_active);
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++            if (params->rothko_display_load) {
++                /* No change to per-draw IDVS scissors, clear, load or store policy. */
++                rothko_trace_fb_bounds(params, partial_bbox_active);
++                partial_bbox_active = false;
++            }
++#endif
+             if (partial_bbox_active) {
+                 fb_layout.render_area_px = eff_p;
+                 fb_layout.tiling_area_px = eff_p;

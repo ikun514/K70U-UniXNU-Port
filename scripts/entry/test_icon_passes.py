@@ -26,6 +26,19 @@ class IconReports(unittest.TestCase):
         self.assertEqual(row["icother"]["completed"], 4)
         self.assertEqual(row["icformat"]["half"], 8)
 
+    def test_display_bounds(self):
+        self.assertEqual(len(usb.OPS), len(set(usb.OPS.values())))
+        for name, op, expected in (
+            ("icbounds", 182, "prepared=6 expanded=4 prepared204=3 expanded204=2"),
+            ("icclip", 183, "draws204=6 scissor204=4 top608=3 bottom672=2"),
+        ):
+            self.assertEqual(usb.OPS[name], op)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), patch.object(
+                    usb, "command", return_value=(10, 11, (6, 4, 3, 2))):
+                usb.execute(None, name)
+            self.assertTrue(out.getvalue().strip().endswith(expected))
+
     def test_unusable_reports(self):
         lines = capture(0, 2) + capture(20, 4)
         for bad in (lines[:-1], lines[1:], lines + capture(40, 1),

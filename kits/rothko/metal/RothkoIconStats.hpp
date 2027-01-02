@@ -21,6 +21,8 @@ enum Bin : unsigned {
     Load, Clear, DontCare, Discard,
     DisplayDraw, Partial, Display204, Partial204,
     NoCopy, NoCopy204, Offscreen204, Completed,
+    Prepared, Expanded, Prepared204, Expanded204,
+    Draw204, Scissor204, Top608, Bottom672,
     Count
 };
 inline std::atomic<uint32_t> totals[Count]{};
@@ -37,6 +39,40 @@ inline bool classify(uint64_t w, uint64_t h, bool binding) {
     if (w >= 28 && w <= 128) add(binding ? SmallBinding : Small);
     if (w > 128 && w <= 256) add(binding ? NearBinding : NearSize);
     return false;
+}
+
+// Count actual framebuffer preparations, never the shader-key query. A 204
+// binding does not identify a specific icon. The two edges are source pixels
+// from the F46fs Home crop, with an exclusive bottom.
+template<class Pass> inline void bounds(const Pass &pass, bool expanded) {
+    add(Prepared);
+    if (expanded) add(Expanded);
+    bool found = false;
+    for (uint32_t i = 0; i < pass.draw_count; ++i) {
+        const auto &draw = pass.draws[i];
+        const auto &fs = draw.fs_bindings;
+        for (uint32_t j = 0; fs.textures && j < fs.texture_count; ++j) {
+            const auto &t = fs.textures[j];
+            if (t.is_storage || !square(t.width, t.height)) continue;
+            found = true;
+            add(Draw204);
+            if (draw.use_custom_scissor && draw.scissor_w && draw.scissor_h &&
+                draw.scissor_x < pass.width && draw.scissor_y < pass.height) {
+                const auto right = uint64_t(draw.scissor_x) + draw.scissor_w;
+                const auto bottom = uint64_t(draw.scissor_y) + draw.scissor_h;
+                if (draw.scissor_x || draw.scissor_y || right < pass.width || bottom < pass.height)
+                    add(Scissor204);
+                // Require overlap with the measured calendar's horizontal range.
+                if (draw.scissor_x < 836 && right > 700) {
+                    if (draw.scissor_y == 608) add(Top608);
+                    if (bottom == 672) add(Bottom672);
+                }
+            }
+            break;
+        }
+    }
+    if (found) add(Prepared204);
+    if (found && expanded) add(Expanded204);
 }
 
 struct Attempt {

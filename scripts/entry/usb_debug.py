@@ -33,7 +33,7 @@ ICON_FIELDS = {
     "icother": "nocopy nc204 fs204offscreen completed",
 }
 CONVERSION_OPS = {f"rglog{i}": 170+i for i in range(12)}
-OPS = {**CONVERSION_OPS, **LIGHT_PRESETS, **{k: 158+i for i, k in enumerate(ICON_FIELDS)},
+OPS = {**CONVERSION_OPS, "icbounds": 182, "icclip": 183, **LIGHT_PRESETS, **{k: 158+i for i, k in enumerate(ICON_FIELDS)},
        "backlight": 146, "ping": 1, "status": 2, "screen": 3, "spring": 4, "backboard": 5,
        "lsd": 6, "setup": 7, "setupwait": 8, "data": 9, "mfg": 10,
        "cpu0": 11, "cpu4": 12, "cpu7": 13, "lvts0": 14, "lvts1": 15, "lvts2": 16, "lvts3": 17, "boot": 18,
@@ -405,6 +405,10 @@ def execute(link, name, output=None, cal=None):
         detail = " guarded={} passed={} last_bytes={} last_span={}".format(*payload)
     if name in CONVERSION_OPS:
         detail = " word0={} us0={} word1={} us1={}".format(*payload)
+    if name == "icbounds":
+        detail = " prepared={} expanded={} prepared204={} expanded204={}".format(*payload)
+    if name == "icclip":
+        detail = " draws204={} scissor204={} top608={} bottom672={}".format(*payload)
     if name in ICON_FIELDS:
         detail = "".join(f" {k}={v}" for k, v in zip(ICON_FIELDS[name].split(), payload, strict=True))
     if name == "csfexcept":

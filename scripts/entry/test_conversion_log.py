@@ -20,7 +20,7 @@ RESULT = (20 << 24 | 1, 2_030_000)
 
 class ConversionLogTest(unittest.TestCase):
     def test_header_and_submission(self):
-        self.assertEqual([v for v in OPS.values() if v >= 170], list(range(170, 182)))
+        self.assertEqual([v for v in OPS.values() if 170 <= v <= 181], list(range(170, 182)))
         r = audit([*group([OFFER]), *group([OFFER, REPLACE, PULSE, RESULT], 7000)])
         self.assertEqual(r["replaced_ms"], [1000])
         self.assertEqual(r["full_pulse"], [1])
