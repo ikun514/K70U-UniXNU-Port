@@ -677,7 +677,7 @@ if __name__ == "__main__":
     media.add_argument("--audit-media", type=Path, metavar="PUBLIC_ANCHOR",
                        help="F42: HS-G1, signed source storage and read-only mounted-device audit")
     parser.add_argument("--cpu-compositor", action="store_true",
-                        help="publish the 24B156 IOAcceleratorES base without hardware plug-ins")
+                        help="publish the shared 24B156 IOAcceleratorES display service, required by the G720 path too")
     parser.add_argument("--mobile-display", action="store_true",
                         help="24B156 mobile framebuffer and ephemeral KeyStore state on the lab phone")
     parser.add_argument("--boot-frame", action="store_true",
@@ -715,7 +715,7 @@ if __name__ == "__main__":
     parser.add_argument("--lab-mali-live", action="store_true",
                         help="wire RothkoMaliCsf exclusively to real MT6989 GPUEB/AS0/MCU/DB0 for M3 userspace submit")
     parser.add_argument("--lab-mali-metal", action="store_true",
-                        help="publish Stage-1 NativeMaliMetalV2 plugin and metal_surface probe (scoped 0x4147)")
+                        help="publish NativeMaliMetalV2 to backboardd and lab probes on the live G720 bridge")
     parser.add_argument("--lab-gpu-recycle", action="store_true",
                         help="reuse three CPU image slots over 24 full-width swaps")
     parser.add_argument("--lab-gpu-all-cores", action="store_true",

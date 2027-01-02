@@ -4781,3 +4781,14 @@ MSCMP 的低四位按顺序表示至少有一点是仅早读不同、仅历史�
 `check_lab_scan.py ACM --require-split` 拒绝缺失、错配和矛盾记录。
 C++ 覆盖四种差异、缺样、越界和行距，Python 八个采样及手势测试
 通过。F46fi 旧日志仍报 5/3，严格模式下拆分证据为 0/7。
+
+### 为什么 Metal 构建仍然带 --cpu-compositor
+
+`scripts/build-iphone-linux.py` 的 stage_mobile 在这个开关下引入
+24B156 的 IOAcceleratorES 布局和 RothkoCPUDisplay。当前的
+--lab-mali-csf 也依赖这个服务。--lab-mali-metal 通过同一服务向
+backboardd 及探针发布 NativeMaliMetalV2，并连接真实的 G720 提交路径。
+显示末端的 RGhA 到 BGRA、差分拷贝和 USB 缩略图仍由 CPU 处理。
+判读时分别核对插件挂载与身份、GPU 作业计数和故障、最终帧像素。
+这与临时启动七文件版替换旧插件是两个独立问题。已更新 --help，
+沿用已有构建命令和所有启动条件。
