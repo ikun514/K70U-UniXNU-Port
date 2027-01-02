@@ -239,8 +239,8 @@ def add_mali(blob, binary):
 
 # The board image and the external program form one pinned pair. Stage
 # the next identity in the other tree before changing this selection.
-METAL_VIEW = "nmm-next"
-METAL_BUNDLE_CDHASH = "d75c2700b058ec2cd8505a19f3a9b12567640a77"
+METAL_VIEW = "nmm"
+METAL_BUNDLE_CDHASH = "55c7d212ddde82f9c451afc9a8b72cd3791abd00"
 
 
 def metal_source():
