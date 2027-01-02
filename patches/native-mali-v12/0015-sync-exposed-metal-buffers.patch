@@ -1,0 +1,169 @@
+--- a/runtime/include/nm_mali_runtime.hpp
++++ b/runtime/include/nm_mali_runtime.hpp
+@@ -561,6 +561,16 @@
+     bool is_host_imported() const { return alloc_.host_imported; }
+     bool is_slab_suballocated() const noexcept { return slab_owner_ != nullptr; }
+     bool is_wc_staged() const noexcept { return staged_host_ptr_ != nullptr; }
++#if defined(ROTHKO_SHARED_SYNC)
++    uint8_t *rothko_contents() noexcept {
++        auto *p = contents();
++        if (p) rothko_exposed_.store(true, std::memory_order_release);
++        return p;
++    }
++    bool rothko_exposed() const noexcept {
++        return rothko_exposed_.load(std::memory_order_acquire);
++    }
++#endif
+     bool is_staged_read_only() const noexcept { return staged_read_only_; }
+     uint8_t *wc_shadow_ptr() const noexcept { return alloc_.cpu_ptr ? (alloc_.cpu_ptr + page_offset_) : nullptr; }
+     uint64_t bo_sync_offset() const noexcept { return slab_owner_ ? uint64_t(slab_offset_) : page_offset_; }
+@@ -612,6 +622,9 @@
+     uint64_t heap_suballoc_bytes_ = 0u;
+     std::atomic<uint64_t> heap_alias_state_{0u};
+     uint8_t *staged_host_ptr_ = nullptr;
++#if defined(ROTHKO_SHARED_SYNC)
++    std::atomic<bool> rothko_exposed_{false};
++#endif
+     bool staged_read_only_ = false;
+ };
+
+--- a/objc/NativeMaliMetalV2/NMMResourceEncoders.mm
++++ b/objc/NativeMaliMetalV2/NMMResourceEncoders.mm
+@@ -107,7 +107,11 @@
+ - (MTLResourceOptions)resourceOptions { return _resourceOptions; }
+ - (void *)contents {
+     if ((_resourceOptions & MTLResourceStorageModeMask) == MTLResourceStorageModePrivate) return nullptr;
++#if defined(ROTHKO_SHARED_SYNC)
++    return _impl ? _impl->rothko_contents() : nullptr;
++#else
+     return _impl ? _impl->contents() : nullptr;
++#endif
+ }
+ - (uint64_t)gpuAddress { return _impl ? _impl->gpu_va() : 0ULL; }
+ - (void)didModifyRange:(NSRange)range {
+--- a/runtime/src/nm_mali_cmdbuf.cpp
++++ b/runtime/src/nm_mali_cmdbuf.cpp
+@@ -3,6 +3,9 @@
+ // (Lifecycle, queue submission, and Y-flip/rot2d blit builders live in nm_mali_cmdbuf_batch.cpp.)
+ #include "nm_mali_runtime_internal.h"
+ #include "nm_mali_indirect.hpp"
++#if defined(ROTHKO_SHARED_SYNC)
++#include "RothkoShared.hpp"
++#endif
+ #if defined(ROTHKO_RGHA_LIVE)
+ #include "RothkoRghaLive.hpp"
+ #include "RothkoIconStats.hpp"
+@@ -2887,6 +2890,22 @@
+                     q_locked->note_submit_post_flush(!gpu_private_submit, dev_->slab_write_gen());
+                 }
+             };
++#if defined(ROTHKO_SHARED_SYNC)
++            RothkoShared<NmMaliBuffer> direct;
++            for (size_t s = seg_begin; s < seg_end; ++s) {
++                const auto &op = ops_[s];
++                if (op.kind == RecordedOp::Kind::Compute) direct.collect(op.compute);
++                if (op.kind == RecordedOp::Kind::RenderPass) direct.collect(op.render_pass);
++            }
++            if (!direct.upload()) {
++                finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "shared buffer upload failed");
++                return;
++            }
++            // Readback must precede retirement and all completion handlers.
++            const bool allow_async_buffers = direct.empty();
++#else
++            constexpr bool allow_async_buffers = true;
++#endif
+             bool pre_async_inflight = false;
+             {
+                 bool sub_ok = false;
+@@ -2897,7 +2916,7 @@
+                     std::string pre_err;
+                     const uint32_t pre_subq = q_locked ? q_locked->hw_subqueue : 0u;
+                     const uint64_t ts0 = now_us_steady();
+-                    if (be.submit_batch_async_flags_on(pre_subq, arena, bout, submit_flags, pre_fence, pre_err) &&
++                    if (allow_async_buffers && be.submit_batch_async_flags_on(pre_subq, arena, bout, submit_flags, pre_fence, pre_err) &&
+                         pre_fence != 0u) {
+                         record_queue_post_flush();
+                         pending_pre_fence = pre_fence;
+@@ -2928,7 +2947,7 @@
+                     uint64_t async_fence = 0u;
+                     std::string async_err;
+                     const uint64_t ts0 = now_us_steady();
+-                    if (be.submit_batch_async_flags_on(q_locked->hw_subqueue, arena, bout, submit_flags,
++                    if (allow_async_buffers && be.submit_batch_async_flags_on(q_locked->hw_subqueue, arena, bout, submit_flags,
+                                                        async_fence, async_err) &&
+                         async_fence != 0u) {
+                         if (want_chain_l2_hot && dev_) {
+@@ -3078,7 +3097,7 @@
+                     std::string async_err;
+                     const uint32_t async_subq = q_locked ? q_locked->hw_subqueue : 0u;
+                     const uint64_t ts0 = now_us_steady();
+-                    if (be.submit_batch_async_flags_on(async_subq, arena, bout, submit_flags, async_fence, async_err) &&
++                    if (allow_async_buffers && be.submit_batch_async_flags_on(async_subq, arena, bout, submit_flags, async_fence, async_err) &&
+                         async_fence != 0u) {
+                         if (want_chain_l2_hot && dev_) {
+                             dev_->note_chain_l2_hot_submit();
+@@ -3134,6 +3153,13 @@
+                     finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "batch_sub: " + run_err);
+                     return;
+                 }
++#if defined(ROTHKO_SHARED_SYNC)
++                if (!direct.readback()) {
++                    scanout_guard.finish(false);
++                    finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "shared buffer readback failed");
++                    return;
++                }
++#endif
+                 /* Immediately release DPU scanout reader before non-scanout alias sync / telemetry! */
+                 if (seg_end >= ops_.size()) {
+                     scanout_guard.finish(true);
+@@ -3332,10 +3358,24 @@
+                     finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "CSF arena sync failed");
+                     return;
+                 }
++#if defined(ROTHKO_SHARED_SYNC)
++                RothkoShared<NmMaliBuffer> direct;
++                direct.collect(c);
++                if (!direct.upload()) {
++                    finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "shared buffer upload failed");
++                    return;
++                }
++#endif
+                 if (!be.submit_compute(arena, cs_out, run_err)) {
+                     finish_cb_after_pre_drain(NmCommandBufferStatus::Error, run_err);
+                     return;
+                 }
++#if defined(ROTHKO_SHARED_SYNC)
++                if (!direct.readback()) {
++                    finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "shared buffer readback failed");
++                    return;
++                }
++#endif
+                 for (const auto &b : c.staged_buf_writes) { if (b && b->is_wc_staged()) b->stage_wc_to_host(); }
+                 for (auto &t : c.shadow_writes) {
+                     if (!t) continue;
+@@ -3503,10 +3543,24 @@
+                     finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "CSF arena sync failed");
+                     return;
+                 }
++#if defined(ROTHKO_SHARED_SYNC)
++                RothkoShared<NmMaliBuffer> direct;
++                direct.collect(r);
++                if (!direct.upload()) {
++                    finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "shared buffer upload failed");
++                    return;
++                }
++#endif
+                 if (!be.submit_render(arena, rp_out, run_err)) {
+                     finish_cb_after_pre_drain(NmCommandBufferStatus::Error, run_err);
+                     return;
+                 }
++#if defined(ROTHKO_SHARED_SYNC)
++                if (!direct.readback()) {
++                    finish_cb_after_pre_drain(NmCommandBufferStatus::Error, "shared buffer readback failed");
++                    return;
++                }
++#endif
+                 for (const auto &ca : r.pass.colors) {
+                     if (ca.y_invert && ca.store_enable && ca.texture &&
+                         !ca.texture->is_memoryless() && !ca.texture->is_afbc() &&

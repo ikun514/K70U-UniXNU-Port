@@ -939,6 +939,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46fr timed return retained v3 XID 14561 and verified 52 binaries, with zero UFSERR, BIOERR, VRERR or NOSPACE. One TURUA 29/02.",
   "RothkoRamMedia lab conversion history occupies volatile memory only. It allows capture on ring 2 boots without requiring a pstore record.",
   "F46fq returned to Android A after 625 s with root, ADB, mirrored GPT and current B intact. APFS XID 14328, 254550.11 MiB free. 52 executable digests and both plugin trees matched. Last USB counters showed no flash errors and one TURUA 29/02.",
   "F46fp boot returned to rooted Android A after 618 s. XID 14072, 254677.79 MiB free. 52 executables verified. One TURUA 29/02, no UFSERR, BIOERR, VRERR or NOSPACE. Original historical LBA 1 sense pair remains unknown.",
@@ -1517,6 +1518,8 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "A direct shared buffer may be changed through a retained pointer. Test v9 visibility on the same RGhA feed and measure the cost of two cache operations per distinct exposed buffer per segment.",
+  "F46fr v8 stopped at frame 4 despite five display completions. Four previews matched, first lab swipe sent, later gestures skipped. Check buffer visibility and the consumer before inferring a GPU stall.",
   "Corrected the GPU cache transfer for heap-backed Metal views, including the readback direction. Host checks cover nonzero offsets at both ends of a subview. No panel result is attributed to this change until a rebuilt plugin runs on the phone.",
   "F46fr observes a bright clock and then a strictly bounded, bar-only fade in the first five previews before admitting the existing vertical test gesture. Rejects a stale frame, foreign pixels or a missing bar.",
   "F46fq USB preview lost its lock clock between frames 2 and 4. Bar score stayed 49 while clock dropped from 647 to 0. All gestures declined, no physical reports or Home interval. Four paired source samples agree.",
@@ -2101,6 +2104,8 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "Patch 0015 retains direct Metal contents exposure, synchronizes logical buffer ranges and direct texture aliases around G720 submissions, and propagates failures. The v9 bundle linked all 34 units and its signature verified. No device result yet.",
+  "F46fr v8 completed ten hardware jobs and four bit-exact conversions with full pulses. The fifth offer at 198516779 us never paired, so the strict journal audit failed. No Home or stage 14 evidence.",
   "Host regression reproduced a heap view sync using handle offset 64 instead of 4160. Translate bounded Metal view VAs to BO offsets for both sync directions. Backend, client and transport loopbacks passed. F46fr runs v8 without this change. Check direct shared buffers next.",
   "F46fr source adds an append-only 24-row record of timed G720 conversion offers, decisions and first eight panel pulses. Validates the complete ordered group independently of lossy ACM.",
   "F46fq v8 reached 5 frames and 12 successful CSF jobs. ACM omitted the offer preceding the frame 5 result and the last offer had no matching swap. No pstore pmsg. The on-device replacement outcome is unverified.",
@@ -2266,6 +2271,7 @@ next_action = [
   "Package and test the standalone C++ marker with normal lab signing, compile and link NativeMaliMetalV2.bundle for Valhall v12 against RothkoMaliCsfTransport.hpp, and verify live MTLDevice compute/render before wiring IOSurface and IOAcceleratorES.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fr/boot.lab.bin", revision = "f91dc53db96801b05545403d1358df4dc53e4f95", result = "10/10 hardware jobs, four pulse=3 matches and one outstanding offer. Returned to rooted Android A."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fq/boot.lab.bin with v8, USB pass and worker counts", revision = "e540c3f55cd929ddcfee4abec67af0423c9e51cb", result = "12 completions and 5 display submissions, incomplete ACM pairing. Did not exercise a verified Home swap or stage 14."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fp/boot.lab.bin with V2 v8, check_icon_passes.py and check_lab_rgha.py --pmsg", revision = "babff8b99c4ff626bb0ee22cced42d39ebeb718b", result = "1094 204-square half-float explicit bindings, 953 prior-color loads, 4 clears, no discard. Six real G720 conversions with matching full pulses. Persistent missing content despite successful CSF jobs."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "check_window_image.py F46fp.offline.bin --window-mib 7744 --cpus 8 with private external inputs", revision = "babff8b99c4ff626bb0ee22cced42d39ebeb718b", result = "FD 23052cf, Metal addon, six owner identities and signed v8 plugin matched."},
@@ -2565,6 +2571,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The v9 build stages 15 pinned patches with ROTHKO_SHARED_SYNC for all units. Host signature checks covered 2042 pages and three special slots.",
   "F46fr uses existing v8 plugin. check_conversion_log.py decodes bound ECM responses and calls the same RGhA audit independently of serial logs.",
   "F46fq pins the same six lab identities and signed external v8. check_lab_rgha.py reports replaced_ms and discarded_ms separately from accepted durations. Prior two recordings and 130 entry tests passed on the host.",
   "USB SSH confirmed read-only v8, LS 52 of 52 confirmed with no placeholders, IconState 41 and DesiredIconState 43. No additional +0x5eec report, but launch was not verified.",
@@ -3061,6 +3068,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "F46fr exit has one VMERR, one more historical icon generation failure (99 total), no increase in Preferences traps. Pmsg and USB agree on four panel pulses.",
   "F46fr timed lab keeps the first eight MCOMMIT samples even if presentation resumes in the resident interval. No framebuffer bytes or process identifiers in the event journal.",
   "F46fq lacked retained pmsg. Live USB observed one VMERR on exit. A read-only XID 14328 sweep saw 279 candidate reports and unchanged 98 placeholder failures and 2 earlier Preferences traps.",
   "Record replacement and discard waiting intervals independently to avoid crediting the elapsed lock-screen idle time to GPU processing.",

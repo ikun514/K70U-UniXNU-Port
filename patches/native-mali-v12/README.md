@@ -258,3 +258,22 @@ distinguish an icon from another layer of the same size. Pass counters
 observe portrait IOSurface color attachment zero at encode time.
 Use the independent CSF, MSCAN and MCOMMIT checks for GPU completion,
 source stability and display pulses.
+
+### Direct shared buffers on G720
+
+Patch 0015 and `kits/rothko/metal/RothkoShared.hpp` use
+`ROTHKO_SHARED_SYNC` across all translation units of the board bundle.
+The mapping remains CPU write-back and GPU non-cacheable. Once the app
+obtains a Metal buffer's contents pointer, keep it eligible for explicit
+maintenance on subsequent submissions even if the app retains the pointer.
+Each segment deduplicates buffers by object, including direct texture
+aliases. Slab neighbors may share a BO handle and must remain distinct.
+NoCopy staging and host imports keep their own paths. Direct ranges
+use their logical size. Disable asynchronous retirement for these segments
+and propagate either sync failure before reporting completion.
+
+The host test `kits/rothko/metal/test_shared.cpp` covers repeated submissions,
+duplicate aliases, excluded paths, and failures. This scope does not cover
+indirect resources absent from both retained lists or a first CPU mapping
+requested only after GPU execution. Measure actual frame time and verify
+the image on hardware before treating the change as a rendering fix.

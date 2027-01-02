@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 DEVICE = HERE.parents[2]
 NAME = "NativeMaliMetalV2"
 REV = "7445c697949f8f70f412f2cf872188f00cb7413c"
-PATCH_COUNT = 14
+PATCH_COUNT = 15
 MESA_REV = "44945d704522ab12da29e6ab039c437337e2ee10"
 TARGET = "arm64e-apple-ios27.2"
 PARTS = ("air-to-nir", "compiler", "csf-mali", "cache", "runtime")
@@ -82,7 +82,7 @@ def stage(repo, root):
 def compile_args(root, mesa, build, shims, sdk, src):
     flags = ["-target", TARGET, "-isysroot", sdk, "-fPIC", "-O2", "-DNDEBUG",
              "-D_DARWIN_C_SOURCE", "-DNM_AIR_HAS_MESA=1", "-DPAN_ARCH=12",
-             "-DNM_TARGET_IOS_24B156=1", "-DUTIL_ARCH_LITTLE_ENDIAN=1", "-DUTIL_ARCH_BIG_ENDIAN=0",
+             "-DNM_TARGET_IOS_24B156=1", "-DROTHKO_SHARED_SYNC=1", "-DUTIL_ARCH_LITTLE_ENDIAN=1", "-DUTIL_ARCH_BIG_ENDIAN=0",
              "-DHAVE_PTHREAD=1", "-DHAVE_STRUCT_TIMESPEC=1", "-DHAVE_TIMESPEC_GET=1",
              "-DHAVE_FUNC_ATTRIBUTE_PACKED=1", "-DHAVE_FUNC_ATTRIBUTE_UNUSED=1"]
     flags.extend("-DHAVE___BUILTIN_"+n+"=1" for n in
@@ -214,6 +214,7 @@ def main():
             for src in files:
                 flags = compile_args(root, root, root, root, root, src)
                 require(TARGET in flags and "-DPAN_ARCH=12" in flags and "-DNM_TARGET_IOS_24B156=1" in flags and
+                        "-DROTHKO_SHARED_SYNC=1" in flags and
                         ("-fobjc-arc" in flags) == (src.suffix == ".mm"), "target flags")
             print(f"Source check only. {PATCH_COUNT} patches, 30 native and four Objective-C++ units, G720 v12.")
             return
