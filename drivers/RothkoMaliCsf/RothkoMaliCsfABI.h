@@ -31,11 +31,10 @@ static inline uint32_t rothko_mali_stream_span(uint32_t bytes) {
     if (!bytes || bytes > ROTHKO_MALI_DEFAULT_RING || (bytes & 7U)) return 0U;
     uint32_t span = ROTHKO_MALI_PAGE_SIZE;
     while (span < bytes) span <<= 1;
-    /* F46ew/ex failed within the last 64 bytes of 16/8 KiB rings.
-     * Test a larger advertised span without changing the insert offset.
-     * Preserve the original one-page clients and the 64 KiB ceiling. */
-    if (span > ROTHKO_MALI_PAGE_SIZE && span < ROTHKO_MALI_DEFAULT_RING &&
-        span - bytes < 64U) span <<= 1;
+    /* F46ew/ex/fv stopped in the final cache line of 16/8/4 KiB rings.
+     * Only advertise a larger ring when group_submit can validate the
+     * entire new span against one VMA. Keep the real insert unchanged. */
+    if (span < ROTHKO_MALI_DEFAULT_RING && span - bytes < 64U) span <<= 1;
     return span;
 }
 #define ROTHKO_MALI_PAGE_MASK            ((uint64_t)(ROTHKO_MALI_PAGE_SIZE - 1U))

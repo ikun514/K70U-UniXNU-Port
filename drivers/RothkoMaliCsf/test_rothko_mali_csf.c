@@ -285,7 +285,10 @@ static void test_stream_bounds_and_deferred_retire(void) {
     assert(rothko_mali_group_submit(&c, &sub, NULL, 0U, &srep) == ROTHKO_MALI_ERR_UNALIGNED);
 
     assert(!rothko_mali_stream_span(0U) && !rothko_mali_stream_span(7U));
-    assert(rothko_mali_stream_span(4096U) == 4096U);
+    assert(rothko_mali_stream_span(4032U) == 4096U);
+    assert(rothko_mali_stream_span(4040U) == 8192U);
+    assert(rothko_mali_stream_span(4080U) == 8192U);
+    assert(rothko_mali_stream_span(4096U) == 8192U);
     assert(rothko_mali_stream_span(4104U) == 8192U);
     assert(rothko_mali_stream_span(8128U) == 8192U);
     assert(rothko_mali_stream_span(8136U) == 16384U);
@@ -298,9 +301,13 @@ static void test_stream_bounds_and_deferred_retire(void) {
     assert(!rothko_mali_stream_span(65544U));
     sub.stream_addr = 0x10200008ULL;
     assert(rothko_mali_group_submit(&c, &sub, NULL, 0U, &srep) == ROTHKO_MALI_ERR_RANGE);
-    /* Valid submit referencing data_bo. */
+    /* The F46fv command at the second page cannot use the next VMA. */
+    sub.stream_addr = 0x10201000ULL; sub.stream_size = 4080U;
+    assert(rothko_mali_group_submit(&c, &sub, NULL, 0U, &srep) == ROTHKO_MALI_ERR_RANGE);
+    assert(hw.packets == 0U);
+    /* The same command at the base has a full 8 KiB to work with. */
     uint64_t refs[1] = { data_bo.handle };
-    sub.stream_addr = 0x10200000ULL; sub.stream_size = 64U;
+    sub.stream_addr = 0x10200000ULL; sub.stream_size = 4080U;
     assert(rothko_mali_group_submit(&c, &sub, refs, 1U, &srep) == ROTHKO_MALI_OK);
     assert(srep.fence == 1ULL && hw.packets == 1U);
 
