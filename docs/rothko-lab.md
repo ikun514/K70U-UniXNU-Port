@@ -5314,3 +5314,7 @@ ArmCpu 逐核采集 TGran16 与 TG1/TG0。默认 IOSurface 按 CPU 页分配，M
 - [Klimt 的 TILER_OOM 判据](https://github.com/emptinens/hakios-klimt/blob/982e63d73ef3f167983679a01226e5314e1955fb/drivers/board/mali.c#L3702-L3749)是 CS_REQ、CS_ACK 的 bit 26 不同。F46fv 失败时 CS_ACK 为 0x40000001，bit 30 为 1。未同步采集 bit 26 的请求变化，无法定性为耗尽。扩堆前应实测请求差异、堆上限及释放路径。
 - [真我 GT7 的写入种子](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/blob/6ddd719779eae66210d6b30e01802710fe269f31/patches/xnu-12377/added/iokit/Kernel/BoardMali.cpp#L537-L605)适用于有写入协议的 IOSurface。保留地址可直接修改的共享缓冲区仍需同步。移除 RGhA 逐像素比对前要验证绑定的是同一帧、轮换无错、完成后才交给显示且不会提前复用。首帧总时间不等于着色器编译耗时，异板帧率不能直接套用。
 - [PJH110 USB](https://github.com/daoli886/UniXNU-pjh110/blob/45293110c53d3518eae0d8234d35f2060599677b/soc/mt6896/drivers/MtkUsb/Pjh110UsbSerial.cpp#L1262-L1273)有 SEND_BREAK 请求，[处理函数](https://github.com/daoli886/UniXNU-pjh110/blob/45293110c53d3518eae0d8234d35f2060599677b/soc/mt6896/drivers/MtkUsb/Pjh110UsbSerial.cpp#L1658-L1671)直达 PSCI SYSTEM_RESET。该文件未找到 1200 波特率触发条件。K70U 保留独立线程走 BSD 关机、同步与卸载，日常版保持常驻。
+
+### F46fw 真机页表验收
+
+运行 `python scripts/entry/check_native_pages.py PMSG`。单次启动中，要求 VMSTART 和 VMABI 一致、TG0=2，八核各有一条 CPUPAGE、TGran16 支持 16 KiB 且 TG1=1、TG0=2，末次 CPUS 显示 7 个从核和 0xff 定时器位图。此项单独验收页表，不能代替桌面或 GPU 检查。用 F46fv 的真机日志验证会拒绝 4 KiB，合成样本另覆盖漏核、重复、错误 TG1、无能力、无定时器与混入两次启动。入口脚本 140 个测试全部通过。
