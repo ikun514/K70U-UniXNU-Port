@@ -13,7 +13,7 @@ export LIBLTO="$LIBLTO_PATH"
 python3 scripts/build-iphone-linux.py ../deps ../with-reference --release-reference -j 12
 ```
 
-经 Linux 配置检查，五个 tooling 补丁均能在隔离副本应用。为保留 988d8af 已有的 sys 导入及 16 KiB 条件分支，脚本更新了两个补丁的上下文。当前仍采用 4 KiB。fileset-reference-role 只作用于对照内核。另两个钩子分别受 UNIXNU_KERNEL_LD 和 XNU_EXTRA_ARCHIVE_DEPENDENCIES 控制，默认不替换开发内核链接器或追加归档。
+经 Linux 配置检查，五个 tooling 补丁均能在隔离副本应用。为保留 988d8af 已有的 sys 导入及 16 KiB 条件分支，脚本更新了两个补丁的上下文。F46fw 起开发内核和 RELEASE 对照均选 16 KiB。必须使用独立输出目录重建二者，不沿用旧参考文件。fileset-reference-role 只作用于对照内核。另两个钩子分别受 UNIXNU_KERNEL_LD 和 XNU_EXTRA_ARCHIVE_DEPENDENCIES 控制，默认不替换开发内核链接器或追加归档。
 
 ### 2927be7 构建与严格预链接
 
@@ -27,7 +27,7 @@ python3 scripts/build-iphone-linux.py ../deps ../with-reference --release-refere
 python scripts/entry/strict_fileset.py ../deps/core ../deps/diting /local/BuildManifest.plist /local/kernelcache.decompressed /local/dev.macho /local/ref.macho /local/strict
 ```
 
-脚本从 Git 取出 XnuPrelink 0ac4483，临时应用 diting 的版本 14 匹配器。保留显式页大小和拆分 __TEXT 的头部空间计算。24B156 原厂 XNU 与开发内核源码版本不同，禁用依靠函数顺序及相邻数据偏移的推断。仅接受无缺失、无存根且完成映射的 4 KiB MH_FILESET。工具不会刷机。原厂组件和预链接产物只留在本地。
+脚本从 Git 取出 XnuPrelink 0ac4483，临时应用 diting 的版本 14 匹配器。保留显式页大小和拆分 __TEXT 的头部空间计算。24B156 原厂 XNU 与开发内核源码版本不同，禁用依靠函数顺序及相邻数据偏移的推断。仅接受无缺失、无存根且完成映射的 16 KiB MH_FILESET。工具不会刷机。原厂组件和预链接产物只留在本地。
 
 ### 3af42b1 栈对齐
 

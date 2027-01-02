@@ -405,6 +405,7 @@ extern volatile uint64_t armcpu_core_check[8], armcpu_core_delta[8];
 extern volatile uint32_t armcpu_smp_call[8], rothkoSecondaryHandoff[8][32];
 #endif
 extern volatile int32_t armcpu_smp_psci_rc[8];
+extern volatile uint32_t armcpu_granules[8];
 extern volatile uint32_t armcpu_smp_requested, armcpu_smp_running, armcpu_core_timer[8];
 }
 
@@ -571,6 +572,10 @@ extern "C" void rothkoServiceSnapshot(unsigned call)
     for (unsigned i = 0; i <= wanted; ++i) {
         const uint64_t meta = (uint64_t(call) << 32) | (uint64_t(wanted + 1) << 24) |
             (i << 16) | ((armcpu_smp_step[i] & 255) << 8) | (armcpu_smp_fail[i] & 255);
+        static uint32_t reportedPages;
+        const uint32_t geom = __atomic_load_n(&armcpu_granules[i], __ATOMIC_ACQUIRE);
+        if (geom && !(__atomic_fetch_or(&reportedPages, 1u << i, __ATOMIC_RELAXED) & (1u << i)))
+            rothkoTrace35("CPUPAGE", i, (geom >> 4) & 15, geom & 15);
         rothkoTrace35("SMPCORE", meta,
                       __atomic_load_n(&armcpu_core_timer[i], __ATOMIC_RELAXED),
                       __atomic_load_n(&armcpu_core_sgi[i], __ATOMIC_RELAXED));

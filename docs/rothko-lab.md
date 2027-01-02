@@ -5296,3 +5296,9 @@ F46fu 在 447586 毫秒 AUTORET，465847 毫秒末次记录，约 618 秒回到 
 F46fv 使用 9b48389864976ca5aa63f1149a4eec71ff0b7048，产物 K70U-F46fv/boot.lab.bin。205026 毫秒 SWIPE 1/4 与物理触控同时出现。206 到 223 秒 USB 样本中断，恢复时作业 76、成功 75、失败 1，phase 6，fatal 0x40、fault 0、extract 0，4080/4096 字节、281 微秒。后续帧数超过 2200，成功数未增长，Home 预览仍有灰块和缺图。v10 记录准备 86、扩展 1，204 绑定的准备 55、扩展 0。没有证据表明缩小加载区是这些绘制缺图的主因。SSH 在线核对 v10、LS 52 和 IconState 41。自动回 A 桌面后 B 回读、GPT、root、Enforcing、52 个 APFS 文件和两版插件通过。XID 16012，可用 253608.36 MiB。TUR 一次 29/02，无 UFSERR、BIOERR、VRERR 或 NOSPACE，约 452.6 秒 VMERR=3。设置同类失败累计 3 份。
 
 将 8/16 KiB 的末行保护延伸到 4 KiB，4032 字节及以下保持原跨度。4040 到 4096 要求同一可读 VMA 内有 8192 字节，容量不足拒绝提交，保持真实插入位置。Zig 主机 C 测试通过，包括同一 4080 字节命令在两页起点通过、在最后一页拒绝。仍须在真机上观测同类作业完成。
+
+### F46fw 转向 16 KiB CPU 页
+
+在独立的构建目录解析 24B156，ARM64_16K_PAGES=1，NATIVE_CS_HASH_CACHE=0。对照核心 988d8af 的 16K 补丁，停用仅适用于 4 KiB 的 ROTHKO_USER_VA43。start.o、startup.o、ubc_subr.o 三份命令记录均有 16K 宏且未启用旧 VA43，ubc_subr.o 的派生缓存为 0。用 LLVM 58c46ba 和 cctools-port 3e694ee 单独编译 libLTO 与 ld64，arm64e LTO 目标文件测试通过。开发、RELEASE LTO 对照、布局审计、预链接与报告均要求 16 KiB，禁止沿用原有 4 KiB 对照。首轮完整链接和实机结果另记。
+
+ArmCpu 逐核采集 TGran16 与 TG1/TG0。默认 IOSurface 按 CPU 页分配，Mali 物理掩码与内核分配容量按 CPU 页对齐，清零整页后向用户保留原有逻辑长度。GPU 查段、LPAE 与 CSF 仍用 4 KiB。C 测试覆盖两个非连续 CPU 页的七个 GPU 子页以及未映射的 4 KiB 尾部。命令环计数审计允许 4080/8192 保护，按成功总量核对，单独验证已观察到的超过 4096 字节的命令。细节见 [CPU 页大小](cpu-pages.md)。

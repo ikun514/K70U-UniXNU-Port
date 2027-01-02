@@ -245,6 +245,7 @@ FIELDS = {
     "LSRENAME": "leaf pid packed",
     "APPLOOK": "path pid result",
     "APPMIG": "phase error rollback", "APPEXEC": "service error pid",
+    "CPUPAGE": "cpu tgran16 tg1_tg0",
     "VARPATH": "mountpoint device store", "VMABI": "user_bits kernel_bits tg0",
     "SSHPOL": "pid mac_error csflags",
     "SSHLCOK": "pid slot reserved",

@@ -93,7 +93,8 @@ extern "C" OSObject *native_legacy_default_surface_create(OSObject *root, uint32
 {
     if (!root || w != width || h != height) return nullptr;
     const uint64_t stride = (packed + 127U) & ~127U;
-    const uint64_t size = (stride * h + 4095) & ~4095ULL;
+    constexpr uint64_t cpuMask = (1ULL << ARM_PGSHIFT) - 1;
+    const uint64_t size = (stride * h + cpuMask) & ~cpuMask;
     const char *keys[] = {"IOSurfaceWidth", "IOSurfaceHeight", "IOSurfaceBytesPerRow",
                           "IOSurfaceBytesPerElement", "IOSurfacePixelFormat", "IOSurfaceAllocSize"};
     const uint64_t values[] = {w, h, stride, 4, 0x42475241, size};

@@ -183,6 +183,41 @@ static void init_client(RothkoMaliClient *c, MockHw *hw, MockPool *pool,
     assert((info.flags & ROTHKO_MALI_DEV_FLAG_NON_COHERENT) != 0U);
 }
 
+/* Two nonadjacent CPU pages, 4 Mali translations per page. */
+static uint64_t imported_subpage(void *cookie, uint64_t off) {
+    const uint64_t *pages = (const uint64_t *)cookie;
+    assert(off < 32768 && !(off & 4095));
+    return pages[off / 16384] + (off & 16383);
+}
+
+static void test_16k_backing(void) {
+    MockPool pool = {0};
+    MockHw hw = {0};
+    RothkoLpaeTableMeta meta[32];
+    RothkoMaliClient c;
+    init_client(&c, &hw, &pool, meta, 32U);
+    uint64_t physical[2] = { 0x210004000ULL, 0x22800c000ULL };
+    RothkoMaliAbiBoAllocReply bo;
+    /* Logical size 28 KiB. The last 4 KiB of padding must stay unmapped. */
+    assert(!rothko_mali_bo_register(&c, 28672, ROTHKO_MALI_BO_FLAG_HOST_IMPORTED,
+                                   0, physical, imported_subpage, &bo));
+    RothkoMaliAbiVmMap m = { bo.handle, 0x101ff000ULL, 32768, 0, ROTHKO_MALI_VM_FLAG_READ, 0 };
+    RothkoMaliAbiVmMapReply r;
+    assert(rothko_mali_vm_map(&c, &m, &r) == ROTHKO_MALI_ERR_RANGE);
+    m.size = 28672;
+    assert(!rothko_mali_vm_map(&c, &m, &r));
+    uint64_t pa = 0;
+    for (unsigned i = 0; i < 7; ++i) {
+        assert(!rothko_lpae_translate(&c.lpae, m.gpu_va + 4096 * i + 4095, &pa, NULL));
+        assert(pa == physical[i / 4] + (i % 4) * 4096 + 4095);
+    }
+    assert(rothko_lpae_translate(&c.lpae, m.gpu_va + m.size, &pa, NULL) == ROTHKO_MALI_ERR_NOT_FOUND);
+    assert(!rothko_mali_client_close(&c));
+    assert(hw.releases == 1 && pool.allocs == pool.frees);
+    pool_cleanup(&pool);
+    puts("PASS: discontiguous 16 KiB backing, 4 KiB PTE offsets and inaccessible tail");
+}
+
 static void test_gpu_cache_policy(void) {
     MockPool pool = {0};
     MockHw hw = {0};
@@ -552,6 +587,7 @@ static void test_dispatch_and_v12_encoder(void) {
 
 int main(void) {
     test_lpae_defects_fixed();
+    test_16k_backing();
     test_gpu_cache_policy();
     test_stream_bounds_and_deferred_retire();
     test_ring_full_refcount_and_quarantine();

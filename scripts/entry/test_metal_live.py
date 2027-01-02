@@ -45,16 +45,30 @@ class WorkerAudit(unittest.TestCase):
                 f"csfexcept uptime_ms={t+9} fatal=0x0 fault=0x0 failed_bytes=0 failed_span=0"]
         rows = snapshot(100) + snapshot(200)
         self.assertIn("guarded=3 passed=3 guarded_delta=0", audit(rows))
+        first_page = [s.replace("last_bytes=8168 last_span=16384",
+                                "last_bytes=4080 last_span=8192") for s in rows]
+        self.assertIn("guarded=3 passed=3 guarded_delta=0", audit(first_page))
+        with self.assertRaisesRegex(ValueError, "invalid guarded"):
+            audit([s.replace("last_bytes=4080", "last_bytes=4032") for s in first_page])
         for stale in (rows, sample(100, 43, 42) + sample(200, 44, 43)):
             with self.assertRaisesRegex(ValueError, "no new guarded"):
                 audit(stale, require_guard=True)
         before = [r.replace("guarded=3 passed=3", "guarded=2 passed=2")
                   for r in snapshot(100, 43)]
-        with self.assertRaisesRegex(ValueError, "matching large completions"):
+        with self.assertRaisesRegex(ValueError, "matching completions"):
             audit(before + snapshot(200), require_guard=True)
-        with self.assertRaisesRegex(ValueError, "matching large completions"):
+        with self.assertRaisesRegex(ValueError, "matching completions"):
             audit(before + snapshot(200, 43) + snapshot(300, 43), require_guard=True)
-        self.assertIn("guarded_delta=1", audit(before + snapshot(200) + snapshot(300), require_guard=True))
+        complete = before + snapshot(200) + snapshot(300)
+        self.assertIn("guarded_delta=1", audit(complete, require_guard=True))
+        # A guard at 4080 bytes increments successes, not the >4096 counter.
+        small = [r.replace("shared_offset=44", "shared_offset=43").replace("large=44", "large=43")
+                 for r in complete]
+        with self.assertRaisesRegex(ValueError, "matching completions"):
+            audit(small, require_guard=True)
+        small = [r.replace("last_bytes=8168 last_span=16384", "last_bytes=4080 last_span=8192")
+                 for r in small]
+        self.assertIn("guarded_delta=1", audit(small, require_guard=True))
         for old, new in (("8168", "8128"), ("16384", "8192"), ("passed=3", "passed=2"),
                          ("fatal=0x0", "fatal=0x42"), ("failed_bytes=0", "failed_bytes=8168")):
             with self.assertRaises(ValueError):

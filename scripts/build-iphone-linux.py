@@ -40,7 +40,17 @@ def verify_native(output):
                 "kernelcache_kexts_added": False, "boot_verified": False}
     require(all(receipt.get(k) == v for k, v in expected.items()), "Kernel receipt mismatch")
     obj = output / "tree/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837"
-    require((obj / ".page-size-mode").read_text().strip() == "0", "Expected 4 KiB build")
+    require((obj / ".page-size-mode").read_text().strip() == "1", "Expected 16 KiB build")
+    # Inspect actual C and assembly commands. The mode stamps precede compilation.
+    for name in ("osfmk/DEVELOPMENT/start.o.json", "osfmk/DEVELOPMENT/startup.o.json",
+                 "bsd/DEVELOPMENT/ubc_subr.o.json"):
+        args = json.loads((obj / name).read_text().strip().rstrip(","))["arguments"]
+        defines = {a[2:] for a in args if a.startswith("-D") and len(a) > 2}
+        defines.update(v for k, v in zip(args, args[1:]) if k == "-D")
+        require("XNU_ARM64_16K_PAGES=1" in defines and "ROTHKO_USER_VA43=1" not in defines,
+                f"wrong page geometry for {name}")
+        if name.endswith("ubc_subr.o.json"):
+            require("XNU_NATIVE_CS_HASH_CACHE=0" in defines, "Expected native signature pages")
     print(f"Native arm64e kernel only: {kernel} ({len(image)} bytes)")
 
 
@@ -79,7 +89,8 @@ def release_reference(core, args, jobs):
         env.update(kernel.xnu_env(ctx))
         env.update(kernel.version_env(modules, ctx))
         require(env["DARWIN_TRIPLE"] == "arm64e-apple-ios27.2" and
-                env.get("XNU_ARM64_16K_PAGES", "0") == "0", "reference target mismatch")
+                env.get("XNU_ARM64_16K_PAGES") == "1" and
+                env.get("XNU_NATIVE_CS_HASH_CACHE") == "0", "reference target mismatch")
         subprocess.run([sys.executable, ctx.tree / "scripts/build-fileset-release-reference.py",
                         "--tree", ctx.tree, "--lto"], cwd=ctx.tree, env=env, check=True)
     ref = ctx.tree / "build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf"
@@ -103,7 +114,7 @@ def enable_appos_media(core, trace=False, wake=False, audit=False, trust=False, 
     if audit or trust:
         source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_AUDIT_ONLY=1"')
     if trust:
-        source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_OWNER_TRUST=1 -DROTHKO_24B156=1 -DROTHKO_USER_VA43=1"')
+        source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_OWNER_TRUST=1 -DROTHKO_24B156=1"')
         if not low_log:
             source = source.replace(flags, flags + '\nEXTRA_CFLAGS="$EXTRA_CFLAGS -DROTHKO_CACHE_TRACE=1"')
         if boot_frame:
@@ -161,7 +172,7 @@ def refresh_inputs(staged, work):
     # The XNU makefiles can reuse objects across CFLAG changes. Refuse a
     # mixed build when switching diagnostic profiles in an existing tree.
     hook = Path("core/scripts/build-xnu-4k-baseline.sh")
-    for flag in ("ROTHKO_24B156", "ROTHKO_N12", "ROTHKO_CACHE_TRACE"):
+    for flag in ("ROTHKO_24B156", "ROTHKO_N12", "ROTHKO_CACHE_TRACE", "ROTHKO_USER_VA43"):
         token = "-D" + flag + "=1"
         require((token in (staged / hook).read_text()) == (token in (work / hook).read_text()),
                 f"{flag} changed, use a separate work directory")
@@ -604,7 +615,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
         ctx = api.Context(api.parser().parse_args(["build", "prelink", *map(str, args)]))
         env = kernel.xnu_env(ctx)
         trust_env = "1" if matching == "trust" else "0"
-        expected = {"SOURCE_STORAGE":"1", "SOURCE_CORECRYPTO14":"1", "CRYPTO_BOOTSTRAP":crypto,
+        expected = {"ARM64_16K_PAGES":"1", "NATIVE_CS_HASH_CACHE":"0",
+                    "SOURCE_STORAGE":"1", "SOURCE_CORECRYPTO14":"1", "CRYPTO_BOOTSTRAP":crypto,
                     "VERIFIED_ROOT_PROBE":"0", "OWNER_ROOT_AUDIT":"1", "OWNER_ROOT_TRUST":trust_env}
         require(all(env.get("XNU_"+k) == v for k,v in expected.items()), "invalid resolved audit flags")
         print(f"{'F44 owner-trust' if matching == 'trust' else 'F42 audit-only'} flags:", expected, flush=True)

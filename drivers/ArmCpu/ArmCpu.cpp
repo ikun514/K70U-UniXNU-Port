@@ -51,6 +51,7 @@ volatile uint32_t armcpu_smp_requested = 0, armcpu_smp_running = 0, armcpu_smp_c
 volatile uint32_t armcpu_smp_step[8], armcpu_smp_mpidr[8], armcpu_smp_seen_mpidr[8], armcpu_smp_fail[8], armcpu_boot_mpidr = 0;
 // System registers seen on each secondary core at initCPU entry: CurrentEL, SCTLR_EL1, TCR_EL1, MAIR_EL1 (low words), MIDR_EL1.
 volatile uint32_t armcpu_smp_sys[8][5], armcpu_boot_sys[5];
+volatile uint32_t armcpu_granules[8];
 volatile int32_t armcpu_smp_psci_rc[8];
 volatile uint32_t armcpu_smp_call[8];
 }
@@ -618,7 +619,7 @@ void ArmCpu::startSecondary (void)
   thread_deallocate (thread);
 }
 
-static void recordCpuRegisters (volatile uint32_t *values)
+static void recordCpuRegisters (volatile uint32_t *values, unsigned cpu)
 {
   uint64_t el, sctlr, tcr, mair, midr;
   __asm__ volatile ("mrs %0, CurrentEL\n mrs %1, sctlr_el1\n mrs %2, tcr_el1\n mrs %3, mair_el1\n mrs %4, midr_el1"
@@ -628,6 +629,11 @@ static void recordCpuRegisters (volatile uint32_t *values)
   values[2] = static_cast<uint32_t> (tcr);
   values[3] = static_cast<uint32_t> (mair);
   values[4] = static_cast<uint32_t> (midr);
+  uint64_t mmfr0;
+  __asm__ volatile ("mrs %0, id_aa64mmfr0_el1" : "=r" (mmfr0));
+  const uint32_t geometry = 0x100u | (((mmfr0 >> 20) & 15u) << 4) |
+                            (((tcr >> 30) & 3u) << 2) | ((tcr >> 14) & 3u);
+  __atomic_store_n (&armcpu_granules[cpu], geometry, __ATOMIC_RELEASE);
 }
 
 void ArmCpu::initCPU (bool boot)
@@ -638,7 +644,7 @@ void ArmCpu::initCPU (bool boot)
     uint64_t mpidr;
     __asm__ volatile ("mrs %0, mpidr_el1" : "=r" (mpidr));
     armcpu_smp_seen_mpidr[logicalId] = static_cast<uint32_t> (mpidr);
-    recordCpuRegisters (armcpu_smp_sys[logicalId]);
+    recordCpuRegisters (armcpu_smp_sys[logicalId], logicalId);
     kprintf ("YUNLUO-SMP init cpu=%u expected=%08x observed=%08x EL=%u MIDR=%08x\n",
              logicalId, static_cast<uint32_t> (affinity), static_cast<uint32_t> (mpidr),
              armcpu_smp_sys[logicalId][0] >> 2, armcpu_smp_sys[logicalId][4]);
@@ -662,7 +668,7 @@ void ArmCpu::initCPU (bool boot)
     return;
   }
   if (!boot) { panic ("ArmCpu: secondary/resume CPU startup is unsupported"); }
-  recordCpuRegisters (armcpu_boot_sys);
+  recordCpuRegisters (armcpu_boot_sys, 0);
   armcpu_smp_mpidr[logicalId] = static_cast<uint32_t> (affinity);
   armcpu_smp_seen_mpidr[logicalId] = armcpu_boot_mpidr;
   if (skipGic) {

@@ -1,4 +1,6 @@
-# Initial CPU and diagnostics only. Storage and input require new ABI checks.
+# Native CPU pages. G720 LPAE and LU2 sectors remain 4 KiB.
+CONFIG_XNU_ARM64_16K_PAGES=y
+CONFIG_XNU_NATIVE_CS_HASH_CACHE=n
 CONFIG_XNU_ARM_DT_PLATFORM=y
 CONFIG_XNU_ARMCPU=y
 CONFIG_XNU_NATIVE_ARCH_TIMER=y

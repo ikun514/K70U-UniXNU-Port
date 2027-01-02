@@ -146,6 +146,12 @@ def resolve(deps, tmp):
           "CPU-only ADT inherited a root volume selector")
     refs = [m["pin"] for m in status["modules"] if m["kind"] == "refer" and m["name"] == "xnu"]
     check(refs == [ref["xnu_revision"]], "Wrong XNU source")
+    sys.path.insert(0, str(core / "scripts"))
+    from unixnu import cli, kernel
+    ctx = cli.Context(cli.parser().parse_args(["build", "prelink", *map(str, args)]))
+    env = kernel.xnu_env(ctx)
+    check(env.get("XNU_ARM64_16K_PAGES") == "1" and env.get("XNU_NATIVE_CS_HASH_CACHE") == "0",
+          "Wrong CPU page or native signing configuration")
     patches = validate_patches(status["patch_order"], core, device)
     index = tmp / "xnu.git"
     run("git", "init", "--quiet", "--bare", index)
@@ -159,7 +165,7 @@ def resolve(deps, tmp):
           "unixnu_kernel_stack_shift = (uint32_t)__builtin_ctzl(allocation_align)" in source,
           "Missing guarded-stack ABI")
     print(f"OK {git(device, 'rev-parse', '--short', 'HEAD')} {PROFILE} arm64e "
-          f"{board['arch']['page_size']} bytes | {len(patches)} patches")
+          f"16384 bytes | {len(patches)} patches")
 
 
 if __name__ == "__main__":

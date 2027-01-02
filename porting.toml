@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "F46fw selects CONFIG_XNU_ARM64_16K_PAGES=y and CONFIG_XNU_NATIVE_CS_HASH_CACHE=n. The 4 KiB-only VA43 override is off. The effective flags are checked independently from the arch default.",
   "Host checker recognizes a gated repeat step in addition to old three-gesture builds. Daily profile unchanged.",
   "Clarified --cpu-compositor as the shared display service dependency of the G720 profile. Existing build flags and gating are unchanged.",
   "0075 follows 0074. The eight-file build pins one of two plugin directory names along with the existing program identity. No runtime selector.",
@@ -251,6 +252,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46fw keeps the Android boot layout and Silicium FD unchanged. The native kernel, RELEASE comparison and prelink now target 16 KiB CPU pages.",
   "The timed G720 gesture sampler holds an uncertain contact for at most one idle poll. A second idle poll or a second bad packet releases it.",
   "LabSwipe changes are confined to timed display scene recognition. Physical cancellation and existing gesture budget remain in force.",
   "The display counter audit rejects incomplete extended snapshots and legacy zero extension in areas mode.",
@@ -726,6 +728,7 @@ inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
 findings = [
+  "Record per-core TGran16 and both TCR granules at initCPU. Check CPUPAGE for all cores and VMABI after the first 16 KiB boot.",
   "Service summary regressions cover the combined CPU and GPU observation tooling without changing CPU voting.",
   "Report avoided CPU store bytes across both layers, explicitly excluding overlays, DSI traffic and display-side reads.",
   "F46cm started at worker 7761 ms and restored at 155131 ms. Report the 147370 ms duration on failure without widening the accepted 149000..151000 ms interval.",
@@ -843,6 +846,7 @@ configuration = [
 ]
 procedure = ["Compare live memory ranges with the UEFI exclusion list and kernel page tables."]
 findings = [
+  "A fresh 16 KiB tree has the macro on start.o, startup.o and ubc_subr.o. The derived hash cache is disabled. Verify runtime TCR, UFS and SMP separately.",
   "The external Metal view comparison checks path strings in the unpacked kernel. F46fi passed with the existing 7744 MiB window, 8 CPUs and 12 GiB ADT. No memory geometry change.",
   "The 7744 MiB window image passed a final decoded FAT check including hash type and flags. Synthetic malformed cache extent and marker checks run alongside the existing publisher geometry tests.",
   "F46fa and F46fb offline images passed 12 GiB ADT, 7744 MiB span and eight CPUs. The Metal pairing test runs after decoding fifteen bounded 8 MiB extents.",
@@ -945,6 +949,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The service snapshot reports CPU granules once per core. APFS and UFS sectors remain 4096 bytes independently of the CPU page size.",
   "F46ft XID 15492 verified on return to A. RamMedia adds timed-only SWGAP events without packet contents.",
   "The RamMedia timed preview gesture test now covers dim clock continuity. F46ft mounted VST=2 and reported 52 installed application directories. No filesystem layout change.",
   "XID 15272 and mirrored GPT confirmed after F46fs. All 52 executables plus both v9 and v10 external bundle trees matched. No UFSERR or NOSPACE. VMERR=3 at exit.",
@@ -1530,6 +1535,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "The default legacy IOSurface allocation uses the CPU page boundary and retains the existing pitch and format.",
   "F46fv showed missing Home content with v10, zero expansions on 55 load passes with 204 bindings. Display frames kept increasing after GPU retirement stopped.",
   "F46fu accepted the first gesture but stopped at 227 ms with result 4 and no successful physical reports, leaving five lock frames at 337 seconds.",
   "F46ft at 372 s had only four lock frames and 10 completed jobs. The display-area trial had zero affected passes. The result cannot establish whether Home rendering improved.",
@@ -2131,6 +2137,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "IOKit BO capacity is rounded and scrubbed in CPU pages, preserving the ABI length. Host regression checks 7 GPU translations over two discontiguous 16 KiB CPU pages and an inaccessible tail.",
   "F46fv stopped retiring at 75/76, fatal 0x40 on 4080/4096. Apply the final cache-line guard to 4 KiB spans as well. Host checks require a single 8 KiB VMA for that command.",
   "v10 early lock screen prepared seven display loads, none originally tightened by the area optimization. A Home sample is still needed.",
   "F46fs repeat with unchanged v9 replaced an offer after 178454 ms on renewed input. Jobs stayed at 8/8 until frame progress resumed. Ended at 59/59. A pending offer alone does not measure GPU execution.",
@@ -2614,6 +2621,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Strict fileset layout and report use 16384. Rebuilding the 16 KiB RELEASE reference with pinned LLVM 58c46ba and cctools 3e694ee requires an independent tree.",
   "Pinned the Metal view, executable hash and CodeDirectory together. Bundle verification accepts v10 and rejects v8/v9. Four window tests passed.",
   "v10 signed binary is 8434048 bytes. Unchanged external metadata verified against both previous staged versions.",
   "Pinned v12 source build now stages 16 patches. The trial remains specific to the live RGhA bundle.",
@@ -3118,6 +3126,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Decode CPUPAGE per CPU and distinguish guarded 4080/8192 submissions from the large-job counter. The entry audit still requires matching completions.",
   "SWGAP reports the synthetic sample and SPI decode result. ACM FTSCAN carries polls and successful reports only. Host gesture tests passed under UBSan.",
   "UBSan swipe cases cover moved, sparse, solid and colored clocks, missing bar and sequence mismatch. Frames 2 and 4 from F46ft matched when simulated as adjacent. This does not verify frame 3.",
   "check_icon_passes.py --areas requires 14 counter pages per group with nonzero display preparations. F46fs legacy replay still reports 240 groups. 137 tests passed.",

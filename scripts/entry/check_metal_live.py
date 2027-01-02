@@ -41,6 +41,7 @@ def audit(lines, *, allow_legacy=False, require_guard=False):
     bounded = bool(edge & samples[0].keys())
     guarded = 0
     initial_guarded = None
+    observed_large_guards = 0
     prior_timing = (0, 0, 0)
     previous = (0,) * 6
     coherent = 0
@@ -58,11 +59,14 @@ def audit(lines, *, allow_legacy=False, require_guard=False):
             n, size, span = e["guarded"], e["last_bytes"], e["last_span"]
             if (not guarded <= n < 0xffffffff or n != e["passed"]
                     or (not n and (size or span))
-                    or (n and (span not in (16384, 32768, 65536) or size % 8
+                    or (n and (span not in (8192, 16384, 32768, 65536) or size % 8
                                or not 0 <= span // 2 - size < 64))):
                 raise ValueError("invalid guarded scope or failed submission")
             if initial_guarded is None:
                 initial_guarded = n
+            elif n > guarded and size > 4096:
+                # Only the last guarded length is visible in each snapshot.
+                observed_large_guards += 1
             guarded = n
         if timed:
             f, t = row["csffail"], row["csftime"]
@@ -117,10 +121,11 @@ def audit(lines, *, allow_legacy=False, require_guard=False):
             raise ValueError("no new guarded submission in capture")
         # csfedge is sampled after csflive. Do not certify a guard observed
         # during the last USB round until a subsequent completion confirms it.
-        first = samples[0]["csflive"]["large"]
-        if (samples[-2]["csfedge"]["guarded"] < guarded or big < guarded
-                or big - first < guarded - initial_guarded):
-            raise ValueError("need matching large completions after the last guard")
+        first = samples[0]["csflive"]
+        if (samples[-2]["csfedge"]["guarded"] < guarded or success < guarded
+                or success - first["successful"] < guarded - initial_guarded
+                or big - first["large"] < observed_large_guards):
+            raise ValueError("need matching completions after the last guard")
     start = samples[0]["status"]
     ms = row["status"]["uptime_ms"] - start["uptime_ms"]
     if ms <= 0:

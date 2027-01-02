@@ -19,8 +19,12 @@
 
 namespace RothkoMaliXnu {
 
-static constexpr uint64_t kMaliPaMask40 = 0x000000FFFFFFF000ULL;
+// IOKit owns whole CPU pages. GPU PTEs and imported byte ranges use 4 KiB.
 static constexpr uint64_t kMaliPaLimit  = (1ULL << ROTHKO_MALI_PA_BITS);
+static constexpr uint64_t kCpuPage = 1ULL << ARM_PGSHIFT;
+static_assert(kCpuPage == 16384 && kCpuPage == 4 * ROTHKO_MALI_PAGE_SIZE,
+              "expected 16 KiB XNU and 4 KiB Mali translations");
+static constexpr uint64_t kMaliPaMask40 = (kMaliPaLimit - 1) & ~(kCpuPage - 1);
 static constexpr uint32_t kMaxTables    = 256U;
 static constexpr uint32_t kCacheLine    = 64U;
 
@@ -239,7 +243,7 @@ class RothkoMaliUserClient final : public IOUserClient {
         auto *desc = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(
             kernel_task,
             static_cast<IOOptionBits>(kIODirectionInOut) | static_cast<IOOptionBits>(kIOMemoryPhysicallyContiguous),
-            ROTHKO_MALI_PAGE_SIZE, RothkoMaliXnu::kMaliPaMask40);
+            RothkoMaliXnu::kCpuPage, RothkoMaliXnu::kMaliPaMask40);
         if (!desc) return nullptr;
         if (desc->prepare(kIODirectionInOut) != kIOReturnSuccess) {
             desc->release();
@@ -411,9 +415,21 @@ class RothkoMaliUserClient final : public IOUserClient {
                            uint64_t (**page_pa_cb_out)(void *, uint64_t)) {
         IOOptionBits opts = kIODirectionInOut;
         if (flags & ROTHKO_MALI_BO_FLAG_CONTIGUOUS) opts |= kIOMemoryPhysicallyContiguous;
+        constexpr uint64_t mask = RothkoMaliXnu::kCpuPage - 1;
+        if (!bytes || bytes > UINT64_MAX - mask) return ROTHKO_MALI_ERR_RANGE;
+        const uint64_t capacity = (bytes + mask) & ~mask;
         auto *desc = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(
-            kernel_task, opts, static_cast<mach_vm_size_t>(bytes), RothkoMaliXnu::kMaliPaMask40);
+            kernel_task, opts, static_cast<mach_vm_size_t>(capacity), RothkoMaliXnu::kMaliPaMask40);
         if (!desc) return ROTHKO_MALI_ERR_NOMEM;
+        // Clear even the unused tail of the last CPU mapping. The transport
+        // requires IOConnectMapMemory64 to report the logical size exactly.
+        void *cpu = desc->getBytesNoCopy();
+        if (!cpu) { desc->release(); return ROTHKO_MALI_ERR_NOMEM; }
+        bzero(cpu, static_cast<size_t>(capacity));
+        RothkoMaliXnu::clean_range(reinterpret_cast<uintptr_t>(cpu), static_cast<size_t>(capacity),
+                                   ROTHKO_MALI_SYNC_FROM_DEVICE);
+        desc->setLength(static_cast<IOByteCount>(bytes));
+        if (desc->getLength() != bytes) { desc->release(); return ROTHKO_MALI_ERR_RANGE; }
         if (desc->prepare(kIODirectionInOut) != kIOReturnSuccess) {
             desc->release();
             return ROTHKO_MALI_ERR_NOMEM;
@@ -427,13 +443,6 @@ class RothkoMaliUserClient final : public IOUserClient {
                 desc->release();
                 return ROTHKO_MALI_ERR_RANGE;
             }
-        }
-        void *cpu = desc->getBytesNoCopy();
-        if (!cpu) { desc->complete(); desc->release(); return ROTHKO_MALI_ERR_NOMEM; }
-        {
-            bzero(cpu, static_cast<size_t>(bytes));
-            RothkoMaliXnu::clean_range(reinterpret_cast<uintptr_t>(cpu), static_cast<size_t>(bytes),
-                                       ROTHKO_MALI_SYNC_FROM_DEVICE);
         }
         auto *cookie = IONewData(RothkoMaliXnu::BoCookie, 1);
         if (!cookie) { desc->complete(); desc->release(); return ROTHKO_MALI_ERR_NOMEM; }

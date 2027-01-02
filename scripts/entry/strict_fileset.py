@@ -9,6 +9,8 @@ import sys
 import tempfile
 import tomllib
 
+from fileset_inputs import CPU_PAGE_SIZE, check
+
 ROOT = Path(__file__).resolve().parents[2]
 KIT = "0ac4483f0ae82dda136c6fb831e43ddeb7924c30"
 
@@ -71,7 +73,7 @@ def header(path, kind):
 def verify(report, output):
     require(report.get("format") == "MH_FILESET" and report.get("mapping_complete") is True
             and report.get("candidate_written") is True and report.get("allow_missing") is False
-            and report.get("page_size") == 4096, "incomplete or incompatible prelink")
+            and report.get("page_size") == CPU_PAGE_SIZE, "incomplete or incompatible prelink")
     for key in ("missing", "stubbed"):
         require(isinstance(report.get(key), dict) and not any(report[key].values()), key)
     header(output, 12)
@@ -100,13 +102,12 @@ def main():
         tmp = Path(d)
         path = tmp / "profile.toml"
         path.write_bytes(profile)
-        from fileset_inputs import check
         check(args.core, path, args.manifest, args.kernelcache, args.native)
         tool = matcher(args.core / "kits/XnuPrelink", args.diting, pins["revision"], tmp)
         out.mkdir(parents=True)
         output = out / "kernel.macho"
         cmd = [sys.executable, "-u", tool, "--kernel", args.native, "--prelinked", args.kernelcache,
-               "--slide", spec["slide"], "--page-size", "4096", "--fileset-reference", args.reference,
+               "--slide", spec["slide"], "--page-size", str(CPU_PAGE_SIZE), "--fileset-reference", args.reference,
                "--fileset-no-reference-order", "--early-security-init", spec["early_security_init"]]
         if args.pairing:
             cmd += ["--fileset-map", args.pairing]

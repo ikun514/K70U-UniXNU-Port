@@ -8,6 +8,9 @@ import tomllib
 from pathlib import Path
 
 
+CPU_PAGE_SIZE = 16384
+
+
 def require(condition, msg):
     if not condition:
         raise ValueError(msg)
@@ -55,11 +58,11 @@ def check(core, profile, manifest, kernelcache, native):
     members = dependency_closure(cache, roots)
     kpis = members - cache.entries.keys()
     require(all(item.startswith("com.apple.kpi.") for item in kpis), "missing executable dependency")
-    layout = Layout(cache, image, members, page_size=4096)
+    layout = Layout(cache, image, members, page_size=CPU_PAGE_SIZE)
     layout.validate()
     print(f"{len(cache.entries)} fileset entries, {len(roots)} roots, "
           f"{len(members)-len(kpis)} executable dependencies including roots, {len(kpis)} KPIs")
-    print(f"4 KiB layout {layout.size:#x}, current diagnostic window {24 << 20:#x}")
+    print(f"{CPU_PAGE_SIZE // 1024} KiB layout {layout.size:#x}, current diagnostic window {24 << 20:#x}")
     print("Layout only. No symbol binding, root volume mount, or user-space boot.")
 
 
