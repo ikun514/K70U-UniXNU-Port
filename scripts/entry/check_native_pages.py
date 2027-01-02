@@ -52,7 +52,23 @@ def scanout(lines):
     return f"N12 readback matched, display started, first observed nonblack full pulse #{first}"
 
 
-def audit(raw, *, require_scanout=False):
+def shutdown(raw, lines):
+    """Check ordered shutdown receipts independently of the scanout test."""
+    if any(t in raw for t in (b"[S]K70PAN", b"[S]K70DAT", b"[S]K70TIME")):
+        raise ValueError("panic or fatal timeout in boot trace")
+    if not any(row in ("RESET remaining=4 crc=ok trailing=0",
+                       "RESET remaining=5 crc=ok trailing=0") for row in lines):
+        raise ValueError("missing sealed reset log")
+    stages = ["K70ROOT: balanced"]
+    stages.extend("K70DOWN: " + name for name in
+                  ("swap", "processes", "sync", "notify", "volumes", "dexts", "final"))
+    stages.extend(("K70VFS: final pass returned", "K70BUF: idle"))
+    if [s for s in lines if s.startswith(("K70ROOT:", "K70DOWN:", "K70VFS:", "K70BUF:"))] != stages:
+        raise ValueError("incomplete shutdown, wrong stage order or busy buffers")
+    return "VFS final pass returned, buffers idle, reset CRC verified"
+
+
+def audit(raw, *, require_scanout=False, require_shutdown=False):
     if len(START.findall(raw)) != 1:
         raise ValueError("need a single boot")
     lines = list(decode(raw))
@@ -74,6 +90,8 @@ def audit(raw, *, require_scanout=False):
     if not active_cpus or active_cpus[-1] != dict(requested="7", secondaries="7", timers="255"):
         raise ValueError("missing secondary or timer evidence")
     extra = ", " + scanout(lines) if require_scanout else ""
+    if require_shutdown:
+        extra += ", " + shutdown(raw, lines)
     return (f"8 CPUs, TG0=2 TG1=1, 16 KiB, user={active[0]['user_bits']} bits, "
             f"kernel={active[0]['kernel_bits']} bits, timers=0xff{extra}")
 
@@ -82,8 +100,9 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("pmsg", type=Path)
     cli.add_argument("--scanout", action="store_true", help="also require N12 readback and a nonblack full pulse")
+    cli.add_argument("--shutdown", action="store_true", help="require 0077 stages and a sealed log without panic")
     args = cli.parse_args()
     try:
-        print(audit(args.pmsg.read_bytes(), require_scanout=args.scanout))
+        print(audit(args.pmsg.read_bytes(), require_scanout=args.scanout, require_shutdown=args.shutdown))
     except (KeyError, ValueError) as exc:
         cli.error(str(exc))

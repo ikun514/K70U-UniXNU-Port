@@ -5366,3 +5366,9 @@ WINDOW 在 25.168 秒。LSRENAME 两条在 101.139 和 101.303 秒。首帧在 1
 单次 pmsg 在 de84933 的 --scanout 检查通过。八核两套页表均为 16 KiB，两个 FBMAP 后无 FBPAGE，主层和紧密层均读回 51849，MOBILE 9、16、12 成功。前三帧和第 4 帧均为脉冲 3。TURUA 一次 29/02，UFSERR、BIOERR、VRERR、NOSPACE、APPTRAP、APPFAULT、VMERR 均为 0。385.073 秒的最后一组 USB 样本无错误，385.243 秒记录 AUTORET。约 527 秒确认自动回 A，桌面、root、Enforcing、GPT、B 整区校验相符。XID 16050→16653，剩余约 253454 MiB，52 个可执行文件及两套插件六个文件均复验相同。历史设置上下文失败仍为 3 份，未触发新一轮设置测试。临时私有输入和本轮云端产物已清除，三台实例均为 TERMINATED。
 
 **关机没有通过。** pmsg 尾部有一条 K70PAN，格式唯一对应固定 XNU 的 osfmk/kern/timeout.c 中 kern_timeout_try_panic。K70ROOT 在启动时已平衡，但没有 K70VFS 或 K70BUF 完成标记。旧日志不包含超时类型、参数和触发时刻。最后一份 USB 和 AUTORET 均已正常到达，不能断言 vfs_unmountall 本身触发了超时，亦不能因最终回到 A 就判为干净关机。
+
+### 0077 区分回槽、VFS 完成和内核超时
+
+在 DEVELOPMENT 且启用 24B156 诊断的 XNU 中，记录普通关机进入交换区停机、第一轮进程退出、sync、根卸载通知、第一轮卸载、驱动退出通知、末轮进程退出的顺序。最终卸载返回及缓冲检查仍由 0074 记录。只有在 kern_timeout_try_panic 已经决定 panic 时才写 K70TIME，类型 1/2/3/4 分别对应禁止抢占、中断、MMIO 和锁。仅记录类型以及总计、净计和阈值的微秒数，不记录 prefix、payload、物理地址或寄存器。不改变超时设定、panic、卸载或重启路径。
+
+check_native_pages.py --scanout --shutdown 分别检查页表、可见脉冲、按序关机、缓冲空闲、无 panic 和复位记录 CRC。F46fx 只通过前两项。拒绝缺阶段、重复、乱序、尾部多余数据、忙缓冲和超时。入口脚本 142 项通过。

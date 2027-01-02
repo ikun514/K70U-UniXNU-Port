@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 import unittest
 
-from check_native_pages import audit, scanout
+from boot_trace import decode
+from check_native_pages import audit, scanout, shutdown
 
 
 class NativePages(unittest.TestCase):
@@ -42,3 +43,25 @@ class NativePages(unittest.TestCase):
                     rows[:4] + rows[5:6] + rows[4:5] + rows[6:]):
             with self.assertRaises(ValueError):
                 scanout(bad)
+
+    def test_shutdown(self):
+        import zlib
+
+        start = b"K70U-F44:UFSIN!\n[S]K70ROOT: balanced\n"
+        stages = b"".join(b"[S]K70DOWN: " + s + b"\n" for s in
+                          b"swap processes sync notify volumes dexts final".split())
+        tail = b"[S]K70VFS: final pass returned\n[S]K70BUF: idle\n"
+
+        def seal(data):
+            return data + f"F44:R5:{zlib.crc32(data):08x}\n".encode()
+
+        raw = seal(start + stages + tail)
+        self.assertIn("buffers idle", shutdown(raw, list(decode(raw))))
+        timeout = b"[S]K70TIME: type=1 gross_us=400 net_us=321 limit_us=300\n"
+        self.assertIn(timeout[3:-1].decode(), list(decode(start + timeout)))
+        self.assertFalse(any("K70TIME" in s for s in decode(start + timeout.replace(b"321", b"unknown"))))
+        for bad in (raw[:-1], raw + b"x", seal(start + tail), seal(start + tail + stages),
+                    seal(start + stages + tail + timeout), seal(start + stages + tail + b"[S]K70PAN: test\n"),
+                    seal(start + stages + tail.replace(b"idle", b"busy")), seal(start + stages + stages + tail)):
+            with self.assertRaises(ValueError):
+                shutdown(bad, list(decode(bad)))

@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "0077 adds DEVELOPMENT-only markers for seven shutdown steps and the type and duration of a fatal kernel timeout.",
   "0076 follows the Metal staging patch and keeps the ARM early I/O cursor consistent with the pmap extent.",
   "F46fw selects CONFIG_XNU_ARM64_16K_PAGES=y and CONFIG_XNU_NATIVE_CS_HASH_CACHE=n. The 4 KiB-only VA43 override is off. The effective flags are checked independently from the arch default.",
   "Host checker recognizes a gated repeat step in addition to old three-gesture builds. Daily profile unchanged.",
@@ -253,6 +254,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "0077 does not change the reboot mode, timer or panic policy. Collect the existing sealed F44 trailer after slot return.",
   "Optional post-boot scanout validation uses pmsg only and requires a full N12 pulse. 141 entry tests passed.",
   "The early mapping fix changes only the XNU device patch stack. The F46fx boot profile retains firmware 23052cf and the 7744 MiB window.",
   "F46fw uses a fresh 16 KiB RELEASE reference (17272392 bytes) and verified native executable. Keep 23052cf and the F46fv storage geometry.",
@@ -959,6 +961,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Require the final unmount return and idle buffer markers in addition to the 0077 shutdown sequence before accepting clean shutdown.",
   "F46fx Data XID 16050 to 16653, 52 APFS executables and both plugin directories intact after automatic return. One TURUA 29/02. One fatal timeout, no final VFS or idle buffer marker. Clean shutdown unverified.",
   "The service snapshot reports CPU granules once per core. APFS and UFS sectors remain 4096 bytes independently of the CPU page size.",
   "F46ft XID 15492 verified on return to A. RamMedia adds timed-only SWGAP events without packet contents.",
@@ -2646,6 +2649,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Keep 0077 after the early ARM mapping fix. No change to firmware or v10 selection.",
   "8b492de resolved 179 patches. F46fx strict prelink retained the 264-branch check and v10 module table.",
   "Add 0076 to both the device patch list and the pinned iPhone resolver. Keep the matched 16 KiB RELEASE reference and v10 for F46fx.",
   "Seven stock targets checked against complete body hashes, fixups and both named executables resolve eight missing sites. 95993856-byte 16 KiB MH_FILESET, no missing or stubbed references, 264 original branches validated.",
@@ -3157,6 +3161,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "New --shutdown requires a valid reset CRC and all shutdown markers without a panic. F46fx fails this check even though --scanout passes. 142 entry tests passed.",
   "F46fx on 8b492de. The complete RGhA pilot and swipe sequence checks failed. No physical contact, no Home page, and no proof of a fix for alternating missing content.",
   "Optional --scanout rejects F46fw at FBPAGE 3305 after the 8-core check. A boot artwork pulse alone is insufficient.",
   "Match F46fw failures at FBPAGE 3305 to the primary console offset. Preserve all scanout checks for the F46fx comparison.",

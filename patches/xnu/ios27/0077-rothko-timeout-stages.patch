@@ -1,0 +1,75 @@
+diff --git a/osfmk/kern/timeout.c b/osfmk/kern/timeout.c
+--- a/osfmk/kern/timeout.c
++++ b/osfmk/kern/timeout.c
+@@ -306,4 +306,13 @@
+ 	}
+
++#if DEVELOPMENT && defined(ROTHKO_24B156) && defined(ROTHKO_WAKE_TRACE)
++	/* The generic panic trace stores the format only. Do not log the
++	 * caller's prefix, payload, MMIO address or register values. */
++	extern void rothkoPmsgStage(const char *, const char *);
++	char sample[112];
++	snprintf(sample, sizeof(sample), "type=%u gross_us=%llu net_us=%llu limit_us=%llu",
++	    (unsigned)type, gross_us, net_us, threshold_us);
++	rothkoPmsgStage("K70TIME", sample);
++#endif
+ 	panic_plain("%s %s (start: %llu, end: %llu)%s", prefix, duration, start_mt, end_mt, cpi);
+ }
+diff --git a/bsd/kern/kern_shutdown.c b/bsd/kern/kern_shutdown.c
+--- a/bsd/kern/kern_shutdown.c
++++ b/bsd/kern/kern_shutdown.c
+@@ -183,4 +183,15 @@
+ extern uint32_t cl_sparse_push_error;
+
++static inline void
++rothko_shutdown_stage(const char *step)
++{
++#if DEVELOPMENT && defined(ROTHKO_24B156) && defined(ROTHKO_WAKE_TRACE)
++	extern void rothkoPmsgStage(const char *, const char *);
++	rothkoPmsgStage("K70DOWN", step);
++#else
++	(void)step;
++#endif
++}
++
+ int
+ reboot_kernel(int howto, char *message)
+@@ -200,4 +211,5 @@
+ 	}
+
++	rothko_shutdown_stage("swap");
+ 	lck_mtx_lock(&vm_swap_data_lock);
+
+@@ -240,4 +252,5 @@
+
+ 		startTime = mach_absolute_time();
++		rothko_shutdown_stage("processes");
+ 		proc_shutdown(TRUE);
+ 		halt_log_enter("proc_shutdown", 0, mach_absolute_time() - startTime);
+@@ -256,4 +269,5 @@
+
+ 		startTime = mach_absolute_time();
++		rothko_shutdown_stage("sync");
+ 		sync((proc_t)NULL, (void *)NULL, (int *)NULL);
+
+@@ -264,4 +278,5 @@
+ 		}
+
++		rothko_shutdown_stage("notify");
+ 		IOSystemShutdownNotification(howto, kIOSystemShutdownNotificationStageRootUnmount);
+
+@@ -284,11 +299,14 @@
+ #endif /* COREDUMP || CONFIG_UCOREDUMP */
+ 			startTime = mach_absolute_time();
++			rothko_shutdown_stage("volumes");
+ 			vfs_unmountall(TRUE);
+ 			halt_log_enter("vfs_unmountall", 0, mach_absolute_time() - startTime);
+ 		}
+
++		rothko_shutdown_stage("dexts");
+ 		IOSystemShutdownNotification(howto, kIOSystemShutdownNotificationTerminateDEXTs);
+
+ 		startTime = mach_absolute_time();
++		rothko_shutdown_stage("final");
+ 		proc_shutdown(FALSE);
+ 		halt_log_enter("proc_shutdown", 0, mach_absolute_time() - startTime);

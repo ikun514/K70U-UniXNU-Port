@@ -321,7 +321,10 @@ def decode(log):
             yield "DYLD_FLAGS_8"
         if tag == b"F44":
             for stage in re.findall(rb"\[S\](K70ROOT: balanced|K70VFS: final pass returned|"
-                                    rb"K70BUF: (?:idle|busy))\r?\n", log):
+                                    rb"K70BUF: (?:idle|busy)|"
+                                    rb"K70DOWN: (?:swap|processes|sync|notify|volumes|dexts|final)|"
+                                    rb"K70TIME: type=[1-4] gross_us=\d{1,20} net_us=\d{1,20} "
+                                    rb"limit_us=\d{1,20})\r?\n", log):
                 yield stage.decode()
         for source, fmt in re.findall(rb"\[S\](K70PAN|K70DAT): ([ -~]{1,176})", log):
             # Only the format string is recorded. Never expand panic arguments.
