@@ -250,6 +250,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Host ACM format update only. Three fixed ten-digit fields are still required.",
   "Clarified shared display service selection without changing the firmware handoff.",
   "The new scan comparison is gated by the existing timed profile, with no firmware payload changes.",
   "Host pairing retained the 23052cf firmware input and F46fi geometry. No new image flashed for 0075.",
@@ -2469,6 +2470,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "PowerShell and five host scan tests passed for the MSCMP allowlist. No image repack needed.",
   "Build option help aligned with the live Metal profile, with no compiler or image changes.",
   "The host checker supports legacy MSCAN logs and an explicit --require-split mode for new captures.",
   "Metal packing and final image inspection check the unique kernel directory against the selected external v5 identity. Four image tests and existing v5 image passed.",
@@ -2950,6 +2952,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Fixed the ACM host filter before the F46fj WINDOW event. A regression test checks MSCMP, MSCAN, SWIPE, WINDOW and AUTORET against the listener expression. Use only the second segment for scan analysis.",
   "Classify boot plugin identity, live CSF and visible pixel correctness separately.",
   "Eight local Python scan/gesture tests and C++ sample scenarios passed. The strict checker rejects old F46fi data without MSCMP (0/7).",
   "MTLVIEW reports directory, status and selected index, MTLMNT also records the index. Mock vnode and mount calls covered 76 branch cases. Device validation pending.",

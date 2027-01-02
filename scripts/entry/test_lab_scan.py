@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
+from pathlib import Path
+import re
 import unittest
 
 from check_lab_scan import audit
@@ -13,6 +15,17 @@ def split(seq, flags=0, ms=300000):
 
 
 class ScanTest(unittest.TestCase):
+    def test_acm_filter(self):
+        # Exercise the actual host allowlist, including numeric field widths.
+        code = Path(__file__).with_name("acm_monitor.ps1").read_text(encoding="utf-8-sig")
+        pattern, = re.findall(r"\$line -match '([^']+)'", code)
+        for name in ("WINDOW", "MSCAN", "MSCMP", "SWIPE", "AUTORET"):
+            record = f"K70U {name} 0000000001 0000000002 0000000003"
+            self.assertRegex(record, pattern)
+            self.assertNotRegex(record[:-1], pattern)
+            self.assertNotRegex(record + " extra", pattern)
+        self.assertNotRegex("K70U UNKNOWN 0000000001 0000000002 0000000003", pattern)
+
     def test_timelines(self):
         ok = [event(1), split(1), event(2, 1 << 17), split(2, 64)]
         self.assertIn("preview_missing=1", audit(ok, require_split=True)[0])
