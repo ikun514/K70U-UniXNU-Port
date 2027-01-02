@@ -39,6 +39,72 @@ inline bool scene(const uint16_t *rgb, unsigned step)
     return step == 1 ? clock >= 360 && bar >= 40 && !dock : bar < 8 && dock >= 3;
 }
 
+// A label is meaningful only while RecentScanouts holds the same map.
+// Mirror its three-entry move-to-front order without storing any addresses.
+struct MapLabels {
+    unsigned ids[3]{}, next = 1;
+    unsigned update(unsigned index) {
+        unsigned id = index < 3 ? ids[index] : (next <= 4095 ? next++ : 0);
+        if (index >= 3) index = 2;
+        while (index) {
+            ids[index] = ids[index - 1];
+            --index;
+        }
+        return ids[0] = id;
+    }
+};
+
+// Sample pairs of adjacent swaps. Match the USB sampler's even source
+// coordinates. Only the occupancy mask and comparison flags leave the device.
+struct Scan {
+    static constexpr unsigned green = 1u << 14, historyDiff = 1u << 15,
+        previewDiff = 1u << 16, unavailable = 1u << 17, rgha = 1u << 18;
+    static constexpr unsigned count = 14 * 9 + 16;
+    uint16_t pixels[count];
+    unsigned flags;
+
+    static bool due(unsigned seq) { return seq >= 32 && seq < 4096 && seq % 16 < 2; }
+    static unsigned position(unsigned i) {
+        if (i >= 14 * 9) {
+            i -= 14 * 9;
+            return (1204 + 4 * (i / 4)) * width + 96 + 6 * (i % 4);
+        }
+        constexpr unsigned xs[] = {69, 227, 384, 541}, ys[] = {128, 317, 506, 694};
+        return (ys[i / 36] - 16 + 16 * ((i / 3) % 3)) * width +
+               xs[(i / 9) % 4] - 16 + 16 * (i % 3);
+    }
+    static uint16_t rgb565(unsigned p) {
+        return uint16_t(((p >> 8) & 0xf800) | ((p >> 5) & 0x7e0) | ((p >> 3) & 31));
+    }
+    // Called after a successful full-size copy, while both buffers are held.
+    template<class Read>
+    void capture(Read read, const void *history, unsigned label, bool half) {
+        flags = (label << 19) | (half ? rgha : 0);
+        unsigned streak = 0;
+        for (unsigned i = 0; i < count; ++i) {
+            const unsigned pos = position(i), x = 2 * (pos % width), y = 2 * (pos / width);
+            const unsigned p = read(x, y) & 0xffffff;
+            unsigned old;
+            __builtin_memcpy(&old, static_cast<const uint8_t *>(history) + 4 * (y * 2 * width + x), 4);
+            if (p != (old & 0xffffff)) flags |= historyDiff;
+            pixels[i] = rgb565(p);
+            if (i < 14 * 9) {
+                if (pixels[i]) flags |= 1u << (i / 9);
+            } else {
+                const unsigned g = (p >> 8) & 255;
+                streak += g >= 144 && g > (p >> 16) + 48 && g > (p & 255) + 48;
+            }
+        }
+        if (streak >= 12) flags |= green;
+    }
+    unsigned compare(const uint16_t *preview) const {
+        if (!preview) return flags | unavailable;
+        for (unsigned i = 0; i < count; ++i)
+            if (pixels[i] != preview[position(i)]) return flags | previewDiff;
+        return flags;
+    }
+};
+
 // Wait for the bright clock across at most three censuses. The first
 // accepted lock gesture consumes all later lock opportunities.
 struct Schedule {

@@ -20,6 +20,12 @@
 #include "RothkoSwap.h"
 #include "UfsConfig.h"
 #include "RothkoPanel.h"
+#if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE)
+#include "LabSwipe.h"
+unsigned rothkoPresentationCount();
+extern "C" void rothkoScanEvent(unsigned, const RothkoSwipe::Scan *);
+static_assert(RothkoPanel::width == 2 * RothkoSwipe::width && RothkoPanel::height == 2 * RothkoSwipe::height);
+#endif
 
 extern "C" {
 extern kmod_info_t g_kernel_kmod_info;
@@ -168,6 +174,9 @@ class NativeLegacyDisplay final : public IOMobileFramebufferLegacy {
 #if defined(ROTHKO_LAB_DAMAGE)
     LayerHistory history{};
     RecentScanouts<IOMemoryMap> mappings{};
+#if defined(ROTHKO_LAB_SWIPE)
+    RothkoSwipe::MapLabels scanLabels{};
+#endif
     unsigned invalidate = 0;
 #endif
     unsigned tracking;
@@ -417,10 +426,36 @@ public:
             if (!map || !powered) history.valid = false;
             if (history.words && powered) delta = &history;
 #endif
-            bool sent = map && rothkoPresent(reinterpret_cast<const void *>(map->getVirtualAddress()),
-                                              map->getLength(), native_legacy_surface_stride(surface), tile, delta,
-                                              native_legacy_surface_format(surface));
+            const auto *src = map ? reinterpret_cast<const uint8_t *>(map->getVirtualAddress()) : nullptr;
+            const auto stride = native_legacy_surface_stride(surface);
+            const auto format = native_legacy_surface_format(surface);
+            bool sent = map && rothkoPresent(src, map->getLength(), stride, tile, delta, format);
 #if defined(ROTHKO_LAB_DAMAGE)
+#if defined(ROTHKO_LAB_SWIPE)
+            if (sent && delta && delta->valid && delta->words) {
+                unsigned slot = 0;
+                while (slot < 3 && mappings.held[slot] != map) ++slot;
+                const unsigned label = scanLabels.update(slot);
+                const unsigned seq = rothkoPresentationCount();
+                if (RothkoSwipe::Scan::due(seq)) {
+                    const bool half = format == 0x52476841;
+                    RothkoSwipe::Scan scan;
+                    scan.capture([&](unsigned x, unsigned y) -> unsigned {
+                        const auto *line = src + y * stride;
+                        if (half) {
+                            uint16_t rgba[4];
+                            __builtin_memcpy(rgba, line + 8 * x, sizeof(rgba));
+                            return unsigned(kFp16ToSrgb[rgba[0]]) << 16 |
+                                   unsigned(kFp16ToSrgb[rgba[1]]) << 8 | kFp16ToSrgb[rgba[2]];
+                        }
+                        unsigned p;
+                        __builtin_memcpy(&p, line + 4 * x, 4);
+                        return p;
+                    }, delta->words, label, half);
+                    rothkoScanEvent(seq, &scan);
+                }
+            }
+#endif
             // Keep only completed, powered frames. A new swap still asks
             // the validated surface descriptor for its own read-only map.
             mappings.finish(map, sent && powered && delta && delta->valid &&

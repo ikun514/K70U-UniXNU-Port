@@ -175,6 +175,16 @@ extern "C" void rothkoSwipeEvent(unsigned step, unsigned result)
 {
     liveEvent("SWIPE", step, result);
 }
+extern "C" void rothkoScanEvent(unsigned seq, const RothkoSwipe::Scan *scan)
+{
+    unsigned result = scan->compare(nullptr);
+    if (!__atomic_exchange_n(&previewBusy, 1u, __ATOMIC_ACQUIRE)) {
+        if (__atomic_load_n(&previewSeq, __ATOMIC_ACQUIRE) == seq)
+            result = scan->compare(preview);
+        __atomic_store_n(&previewBusy, 0u, __ATOMIC_RELEASE);
+    }
+    liveEvent("MSCAN", seq, result);
+}
 static void scheduleSwipe(unsigned seconds)
 {
     // The startup census has one producer.

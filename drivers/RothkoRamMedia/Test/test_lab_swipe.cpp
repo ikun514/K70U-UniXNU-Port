@@ -7,6 +7,36 @@
 using namespace RothkoSwipe;
 int main()
 {
+    MapLabels labels;
+    assert(labels.update(3) == 1 && labels.update(3) == 2);
+    assert(labels.update(1) == 1 && labels.update(0) == 1);
+    assert(labels.update(3) == 3 && labels.update(2) == 2);
+    assert(labels.update(3) == 4 && labels.update(2) == 3);
+    labels.next = 4095;
+    assert(labels.update(3) == 4095 && !labels.update(3));
+    assert(!Scan::due(31) && Scan::due(32) && Scan::due(33) && !Scan::due(34) && !Scan::due(4096));
+    std::vector<uint32_t> rgb(width * height * 4);
+    std::vector<uint16_t> thumb(width * height);
+    Scan probe;
+    auto read = [&](unsigned x, unsigned y) { return rgb.at(y * width * 2 + x); };
+    for (unsigned i = 0; i < Scan::count; ++i) {
+        unsigned pos = Scan::position(i);
+        assert(pos < thumb.size() && !thumb[pos]);
+        unsigned x = pos % width, y = pos / width;
+        unsigned p = i < 126 ? 0xffffff : 0x61e575;
+        rgb[4 * y * width + 2 * x] = p;
+        thumb[pos] = Scan::rgb565(p);
+    }
+    probe.capture(read, rgb.data(), 7, true);
+    const unsigned expected = (7u << 19) | Scan::rgha | Scan::green | 0x3fff;
+    assert(probe.compare(thumb.data()) == expected);
+    assert(probe.compare(nullptr) == (expected | Scan::unavailable));
+    thumb[Scan::position(141)] = 0;
+    assert(probe.compare(thumb.data()) == (expected | Scan::previewDiff));
+    probe.capture([](unsigned, unsigned) { return 0u; }, rgb.data(), 0, false);
+    assert(probe.flags == Scan::historyDiff);
+    probe.capture([](unsigned, unsigned) { return 0xffffffu; }, rgb.data(), 0, false);
+    assert(probe.flags == (Scan::historyDiff | 0x3fff));
     unsigned spring[] = {117, 30}, backboard[] = {117, 65};
     assert(current(117, spring, backboard) && !current(122, spring, backboard));
     assert(!stage(112) && stage(137) == 2 && stage(152) == 3 && !stage(200));
