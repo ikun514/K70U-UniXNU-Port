@@ -251,6 +251,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The host bounds reader consumes the existing 610x1356 USB preview format only. It restricts analysis to the RGB565 rows compared by the capture index, without changing the firmware payload.",
   "F46fs used FD 23052cf. The timed return and first 8 conversion records survived on B. No firmware changes for the 24B156 crash signature check.",
   "Timed lab only, 24 fixed entries capture conversion and pulse progress before optional ACM. 132 entry tests plus host swipe and record limits passed.",
   "F46fq timed bundle on e540c3f passed prelink, FD 23052cf and 7744 MiB window validation. boot_b only written and read back after rechecking the owner device, prior F46fp hash and exact GPT bounds.",
@@ -1521,6 +1522,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "A half-resolution preview occupancy check can miss clipped icons. Replaying Calendar bounds over 104 samples identified 36 odd-frame bottom cuts missed by center checks. The 36 early Clock samples include 20 left-edge cuts.",
   "F46fs 130 source/history/preview probes agreed. In frames 323-765 all 36 odd preview samples cut Calendar at row 336, all 32 even samples reached 351. Earlier clips at rows 288/304. Check 32-source-pixel boundaries, load action and fragment tiling separately.",
   "F46fr v8 resumed on physical input after two blank-state mask rejections. Five adjacent pairs in Home frames 31 through 122 switched maps 4 and 3 with icon mask XOR 0x2012. All 24 paired preview samples agree with source, including visible artifacts.",
   "Pin the timed F46fs overlay to the staged nmm v9 to compare shared range sync with F46fr v8. Keep nmm-next intact for rollback.",
@@ -2585,6 +2587,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "check_icon_bounds.py accepts the original usb_debug PNG layout and validates saved frame references. All 135 entry tests passed.",
   "The F46fs nmm v9 bundle matched over USB SSH and again via APFS after return. The host diagnostics now classify known context traps separately. 133 entry tests passed.",
   "The complete window check caught a stale v8 file digest before flashing. Co-located SHA256, directory and CodeDirectory pins for v9. Revalidated the six-entry F46fs build and installed bundle without weakening checks.",
   "Switched the external plugin digest and source together to verified v9, with no change to the number of lab identities. 132 host entry tests passed.",
@@ -3085,6 +3088,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Track half-open nonblack bounds by presentation parity. In F46fs frames 323 through 765, 30 saved images represent 68 samples. Calendar ended at 336 on all odd samples and 351 on all even ones.",
   "F46fs APPTRAP and 28x28 pt on USB at 396 s. Three matching 24B156 bitmap-context signatures in APFS, one more trap than XID 14561. No corresponding pmsg stack. Added register and build checks that report only a count. Three VMERR at exit.",
   "F46fr exit has one VMERR, one more historical icon generation failure (99 total), no increase in Preferences traps. Pmsg and USB agree on four panel pulses.",
   "F46fr timed lab keeps the first eight MCOMMIT samples even if presentation resumes in the resident interval. No framebuffer bytes or process identifiers in the event journal.",
