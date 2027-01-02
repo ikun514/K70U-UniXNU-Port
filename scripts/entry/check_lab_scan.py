@@ -12,13 +12,40 @@ import re
 EVENT = re.compile(r"(?:\d+(?:[.,]\d+)? )?K70U MSCAN (\d{10}) (\d{10}) (\d{10})")
 
 
-def audit(lines, home=None):
+SPLIT = re.compile(EVENT.pattern.replace("MSCAN", "MSCMP"))
+PATTERNS = ("early_only", "history_only", "late_only", "all_different", "preview_history",
+            "early_missing", "preview_missing")
+
+
+def audit(lines, home=None, require_split=False):
     previous = stamp = 0
     history = preview = unavailable = pairs = half = total = 0
     groups = Counter()
+    scans, splits = {}, {}
+    counts = Counter()
     if home is not None and not (len(home) == 2 and 0 < home[0] <= home[1]):
         raise ValueError("expected an inclusive Home frame range")
     for line in lines:
+        if "K70U MSCMP" in line:
+            match = SPLIT.fullmatch(line.strip())
+            if not match:
+                raise ValueError("malformed MSCMP record")
+            seq, value, ms = map(int, match.groups())
+            if not seq or seq != previous or seq in splits or not stamp <= ms < 2**32:
+                raise ValueError("unpaired or out-of-order MSCMP")
+            raw = scans[seq]
+            if (value >= 128 or (value & 32 and value & 15) or
+                    (value & 64 and value & 16) or bool(value & 64) != bool(raw & (1 << 17))):
+                raise ValueError("invalid MSCMP flags")
+            if not value & 32 and bool(value & 14) != bool(raw & (1 << 15)):
+                raise ValueError("MSCMP contradicts source vs history")
+            if not raw & (1 << 15) and bool(value & 16) != bool(raw & (1 << 16)):
+                raise ValueError("MSCMP contradicts preview")
+            splits[seq] = value
+            stamp = ms
+            for bit, name in enumerate(PATTERNS):
+                counts[name] += bool(value & (1 << bit))
+            continue
         if "K70U MSCAN" not in line:
             continue
         match = EVENT.fullmatch(line.strip())
@@ -40,15 +67,23 @@ def audit(lines, home=None):
             pairs += 1
         if home and home[0] <= seq <= home[1] and not flags & (1 << 17):
             groups[flags >> 19, seq % 2, flags & 0x3fff, (flags >> 14) & 1] += 1
+        scans[seq] = flags
         previous, stamp = seq, ms
     if not total or total == unavailable:
         raise ValueError("no same-frame comparison available")
     if home and not groups:
         raise ValueError("no same-frame samples in Home range")
-    if history or preview:
-        raise ValueError(f"mismatched frames history={history} preview={preview} unavailable={unavailable}")
+    detail = ""
+    if splits or require_split:
+        if len(splits) != total:
+            raise ValueError(f"incomplete MSCMP coverage {len(splits)}/{total}")
+        detail = " " + " ".join(f"{name}={counts[name]}" for name in PATTERNS)
+        if require_split and counts["early_missing"]:
+            raise ValueError("missing early source samples" + detail)
+    if history or preview or counts["early_only"]:
+        raise ValueError(f"mismatched frames history={history} preview={preview} unavailable={unavailable}" + detail)
     return [f"sampled={total} RGhA={half} BGRA={total-half} adjacent={pairs} "
-            f"preview_checked={total-unavailable} unavailable={unavailable}"] + [
+            f"preview_checked={total-unavailable} unavailable={unavailable}" + detail] + [
         f"map={label or 'unknown'} parity={parity} lit_mask={mask:#06x} green={green} samples={n}"
         for (label, parity, mask, green), n in sorted(groups.items())
     ]
@@ -58,10 +93,12 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("acm", type=Path)
     cli.add_argument("--home", type=int, nargs=2, metavar=("FIRST", "LAST"))
+    cli.add_argument("--require-split", action="store_true",
+                     help="require paired early-source comparisons for every sample")
     args = cli.parse_args()
     try:
         data = args.acm.read_bytes()
         encoding = "utf-16" if data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
-        print(*audit(data.decode(encoding).splitlines(), args.home), sep="\n")
+        print(*audit(data.decode(encoding).splitlines(), args.home, args.require_split), sep="\n")
     except (ValueError, OSError) as exc:
         cli.error(str(exc))

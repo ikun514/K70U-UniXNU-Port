@@ -8,7 +8,33 @@ def event(seq, flags=0, ms=300000):
     return f"31.40 K70U MSCAN {seq:010d} {flags:010d} {ms:010d}"
 
 
+def split(seq, flags=0, ms=300000):
+    return event(seq, flags, ms).replace("MSCAN", "MSCMP")
+
+
 class ScanTest(unittest.TestCase):
+    def test_timelines(self):
+        ok = [event(1), split(1), event(2, 1 << 17), split(2, 64)]
+        self.assertIn("preview_missing=1", audit(ok, require_split=True)[0])
+        self.assertIn("early_missing=1", audit([event(1), split(1, 32)])[0])
+        for flags, pattern, message in ((0, 1, "early_only=1"),
+                                        (1 << 15, 2, "history_only=1"),
+                                        (3 << 15, 4, "late_only=1"),
+                                        (3 << 15, 8, "all_different=1"),
+                                        (1 << 16, 16, "preview_history=1")):
+            with self.assertRaisesRegex(ValueError, message):
+                audit([event(2, flags), split(2, pattern)], require_split=True)
+
+    def test_split_rejection(self):
+        for rows in ([event(1)], [split(1)], [event(1), split(1, 32)],
+                     [event(1), split(1), event(2)], [event(1), split(1), split(1)],
+                     [event(1), split(1, ms=0)], [event(1), split(2)], ["K70U MSCMP 1"],
+                     [event(1), split(1, 128)], [event(1), split(1, 33)],
+                     [event(1), split(1, 4)], [event(1), split(1, 64)],
+                     [event(1, 1 << 17), split(1, 80)], [event(1), split(1, 16)]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                audit(rows, require_split=True)
+
     def test_pairs(self):
         lines = ["unrelated", event(1, 1 << 17), event(6),
                  event(32, (2 << 19) | (1 << 18) | 0xca0),

@@ -60,8 +60,13 @@ struct Scan {
     static constexpr unsigned green = 1u << 14, historyDiff = 1u << 15,
         previewDiff = 1u << 16, unavailable = 1u << 17, rgha = 1u << 18;
     static constexpr unsigned count = 14 * 9 + 16;
-    uint16_t pixels[count];
-    unsigned flags;
+    // A bit means at least one point exhibited that pattern. Early and
+    // late are reads of the held source before and after presentation.
+    static constexpr unsigned earlyOnly = 1, historyOnly = 2, lateOnly = 4,
+        allDifferent = 8, previewHistory = 16, noEarly = 32, noPreview = 64;
+    // Reuse the early RGB888 buffer for two RGB565 values after capture.
+    uint32_t pixels[count];
+    unsigned flags, differences;
 
     static bool due(unsigned seq) { return seq && seq < 4096 && (seq <= 8 || seq % 16 < 2); }
     static unsigned position(unsigned i) {
@@ -76,20 +81,40 @@ struct Scan {
     static uint16_t rgb565(unsigned p) {
         return uint16_t(((p >> 8) & 0xf800) | ((p >> 5) & 0x7e0) | ((p >> 3) & 31));
     }
+    static bool safe(uintptr_t base, uint64_t bytes, uint64_t stride, bool half) {
+        return base && bytes <= UINTPTR_MAX - base && stride >= 2 * width * (half ? 8u : 4u)
+            && stride <= bytes / (2 * height);
+    }
+    template<class Read>
+    void before(Read read) {
+        for (unsigned i = 0; i < count; ++i) {
+            const unsigned pos = position(i);
+            pixels[i] = read(2 * (pos % width), 2 * (pos / width)) & 0xffffff;
+        }
+    }
     // Called after a successful full-size copy, while both buffers are held.
     template<class Read>
-    void capture(Read read, const void *history, unsigned label, bool half) {
+    void capture(Read read, const void *history, unsigned label, bool half, bool paired) {
         flags = (label << 19) | (half ? rgha : 0);
+        differences = paired ? 0 : noEarly;
         unsigned streak = 0;
         for (unsigned i = 0; i < count; ++i) {
             const unsigned pos = position(i), x = 2 * (pos % width), y = 2 * (pos / width);
             const unsigned p = read(x, y) & 0xffffff;
             unsigned old;
             __builtin_memcpy(&old, static_cast<const uint8_t *>(history) + 4 * (y * 2 * width + x), 4);
-            if (p != (old & 0xffffff)) flags |= historyDiff;
-            pixels[i] = rgb565(p);
+            old &= 0xffffff;
+            if (p != old) flags |= historyDiff;
+            if (paired) {
+                const unsigned first = pixels[i];
+                if (first == old) {
+                    if (p != old) differences |= lateOnly;
+                } else if (p == old) differences |= earlyOnly;
+                else differences |= first == p ? historyOnly : allDifferent;
+            }
+            pixels[i] = rgb565(p) | (uint32_t(rgb565(old)) << 16);
             if (i < 14 * 9) {
-                if (pixels[i]) flags |= 1u << (i / 9);
+                if (uint16_t(pixels[i])) flags |= 1u << (i / 9);
             } else {
                 const unsigned g = (p >> 8) & 255;
                 streak += g >= 144 && g > (p >> 16) + 48 && g > (p & 255) + 48;
@@ -97,11 +122,19 @@ struct Scan {
         }
         if (streak >= 12) flags |= green;
     }
-    unsigned compare(const uint16_t *preview) const {
-        if (!preview) return flags | unavailable;
-        for (unsigned i = 0; i < count; ++i)
-            if (pixels[i] != preview[position(i)]) return flags | previewDiff;
-        return flags;
+    unsigned compare(const uint16_t *preview, unsigned &split) const {
+        split = differences;
+        if (!preview) {
+            split |= noPreview;
+            return flags | unavailable;
+        }
+        unsigned result = flags;
+        for (unsigned i = 0; i < count; ++i) {
+            const unsigned thumb = preview[position(i)];
+            if (uint16_t(pixels[i]) != thumb) result |= previewDiff;
+            if ((pixels[i] >> 16) != thumb) split |= previewHistory;
+        }
+        return result;
     }
 };
 

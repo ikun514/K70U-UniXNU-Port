@@ -28,15 +28,42 @@ int main()
         rgb[4 * y * width + 2 * x] = p;
         thumb[pos] = Scan::rgb565(p);
     }
-    probe.capture(read, rgb.data(), 7, true);
+    unsigned split;
+    assert(sizeof(probe) <= 600);
+    for (bool half : {false, true}) {
+        const uint64_t pitch = 2 * width * (half ? 8 : 4) + 64, bytes = pitch * height * 2;
+        assert(Scan::safe(4, bytes, pitch, half));
+        assert(!Scan::safe(0, bytes, pitch, half));
+        assert(!Scan::safe(4, bytes - 1, pitch, half));
+        assert(!Scan::safe(4, bytes, pitch - 65, half));
+        assert(!Scan::safe(UINTPTR_MAX - bytes + 1, bytes, pitch, half));
+    }
+    probe.before(read);
+    probe.capture(read, rgb.data(), 7, true, true);
     const unsigned expected = (7u << 19) | Scan::rgha | Scan::green | 0x3fff;
-    assert(probe.compare(thumb.data()) == expected);
-    assert(probe.compare(nullptr) == (expected | Scan::unavailable));
+    assert(probe.compare(thumb.data(), split) == expected && !split);
+    assert(probe.compare(nullptr, split) == (expected | Scan::unavailable) && split == Scan::noPreview);
     thumb[Scan::position(141)] = 0;
-    assert(probe.compare(thumb.data()) == (expected | Scan::previewDiff));
-    probe.capture([](unsigned, unsigned) { return 0u; }, rgb.data(), 0, false);
+    assert(probe.compare(thumb.data(), split) == (expected | Scan::previewDiff) && split == Scan::previewHistory);
+    thumb[Scan::position(141)] = Scan::rgb565(0x61e575);
+    auto black = [](unsigned, unsigned) { return 0u; };
+    probe.before(black);
+    probe.capture(read, rgb.data(), 7, true, true);
+    assert(probe.compare(thumb.data(), split) == expected && split == Scan::earlyOnly);
+    probe.before(read);
+    probe.capture(black, rgb.data(), 0, false, true);
+    assert(probe.compare(thumb.data(), split) == (Scan::historyDiff | Scan::previewDiff));
+    assert(split == Scan::lateOnly);
+    probe.before(black);
+    probe.capture(black, rgb.data(), 0, false, true);
+    assert(probe.differences == Scan::historyOnly);
+    probe.before(black);
+    probe.capture([](unsigned, unsigned) { return 1u; }, rgb.data(), 0, false, true);
+    assert(probe.differences == Scan::allDifferent);
+    probe.capture([](unsigned, unsigned) { return 0u; }, rgb.data(), 0, false, false);
+    assert(probe.differences == Scan::noEarly);
     assert(probe.flags == Scan::historyDiff);
-    probe.capture([](unsigned, unsigned) { return 0xffffffu; }, rgb.data(), 0, false);
+    probe.capture([](unsigned, unsigned) { return 0xffffffu; }, rgb.data(), 0, false, false);
     assert(probe.flags == (Scan::historyDiff | 0x3fff));
     unsigned spring[] = {117, 30}, backboard[] = {117, 65};
     assert(current(117, spring, backboard) && !current(122, spring, backboard));

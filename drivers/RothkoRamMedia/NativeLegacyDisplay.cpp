@@ -429,6 +429,26 @@ public:
             const auto *src = map ? reinterpret_cast<const uint8_t *>(map->getVirtualAddress()) : nullptr;
             const auto stride = native_legacy_surface_stride(surface);
             const auto format = native_legacy_surface_format(surface);
+#if defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_SWIPE)
+            const bool half = format == 0x52476841;
+            const auto readPixel = [&](unsigned x, unsigned y) -> unsigned {
+                const auto *line = src + y * stride;
+                if (half) {
+                    uint16_t rgba[4];
+                    __builtin_memcpy(rgba, line + 8 * x, sizeof(rgba));
+                    return unsigned(kFp16ToSrgb[rgba[0]]) << 16 |
+                           unsigned(kFp16ToSrgb[rgba[1]]) << 8 | kFp16ToSrgb[rgba[2]];
+                }
+                unsigned p;
+                __builtin_memcpy(&p, line + 4 * x, 4);
+                return p;
+            };
+            RothkoSwipe::Scan scan;
+            const unsigned predicted = rothkoPresentationCount() + 1;
+            const bool early = delta && map && RothkoSwipe::Scan::due(predicted) &&
+                RothkoSwipe::Scan::safe(reinterpret_cast<uintptr_t>(src), map->getLength(), stride, half);
+            if (early) scan.before(readPixel);
+#endif
             bool sent = map && rothkoPresent(src, map->getLength(), stride, tile, delta, format);
 #if defined(ROTHKO_LAB_DAMAGE)
 #if defined(ROTHKO_LAB_SWIPE)
@@ -438,20 +458,7 @@ public:
                 const unsigned label = scanLabels.update(slot);
                 const unsigned seq = rothkoPresentationCount();
                 if (RothkoSwipe::Scan::due(seq)) {
-                    const bool half = format == 0x52476841;
-                    RothkoSwipe::Scan scan;
-                    scan.capture([&](unsigned x, unsigned y) -> unsigned {
-                        const auto *line = src + y * stride;
-                        if (half) {
-                            uint16_t rgba[4];
-                            __builtin_memcpy(rgba, line + 8 * x, sizeof(rgba));
-                            return unsigned(kFp16ToSrgb[rgba[0]]) << 16 |
-                                   unsigned(kFp16ToSrgb[rgba[1]]) << 8 | kFp16ToSrgb[rgba[2]];
-                        }
-                        unsigned p;
-                        __builtin_memcpy(&p, line + 4 * x, 4);
-                        return p;
-                    }, delta->words, label, half);
+                    scan.capture(readPixel, delta->words, label, half, early && predicted == seq);
                     rothkoScanEvent(seq, &scan);
                 }
             }
