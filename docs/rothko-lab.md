@@ -5091,3 +5091,24 @@ F46fn 自动回 A 约 618 秒，启动器、root、CE、SELinux、两份 GPT 正
 第 19 帧包含灰色占位图和正常文字。第 76 至 123 帧多处图标依次转黑。第 320 帧仍保留文字、Dock、FaceTime、照片和部分时钟。`check_lab_scan.py <ACM> --require-split --home 128 320 --map-pairs` 全轮 100 个可比样本均为 RGhA，采样位置未见早期、历史、晚期或预览差异。该桌面区间 9 对相邻采样映射 4 和 3 都为 `0x04a0`。此处缺图已经出现在两块源图中，不能仅靠修复交替显示解决。
 
 在线 LS 52/52，零占位，IconState 41/52，News 受限，相机和手表能力为零。AUTORET 448014 毫秒，617 秒后 Android A 自行回到桌面。ADB、root、CE、Enforcing、主备 GPT、Android 映射与 B 摘要正常。XID 13613，余 254933.38 MiB，两份 LS 库均有 52 路径，52 个可执行文件摘要匹配。TURUA 29/02 一次，UFSERR、VRERR、BIOERR、NOSPACE、K70PAN 和 APPTRAP 为零。退出阶段 VMERR=3，K70VFS 与 K70BUF 完成。iconsize 未取到样本。诊断候选 276、跳过 1 个，图像生成失败 98，设置断点 2，与 XID 13108 的故障计数相同。
+
+### F46fo 缺图对照与 G720 移植资料
+
+在 Android A 上用 `python -B scripts/entry/check_varstore.py --data-mib 262144 --original-gpt <原表> --diting <APFS读取器> --space --icon-cache` 只读检查 XID 13613。输出仅有聚合计数。179 个 isdata 文件中，有 157 个通过 983 条键匹配 46 个已知应用。依据本版本观察，匹配规则为空格分隔的完整包名与前方 266 字节处的二进制文件标识，排除标识冲突。规则未覆盖未知版本或其他键类型，不能判断系统在特定时刻选择了哪个变体。
+
+86 个候选按 48 字节头、204×204×8 紧排解释，头前四个小端字为 9、332928、0、3。按 RGBA16F 假设，86 个候选都超过半数像素 alpha 正好为 1 且 RGB 有限、非全零，覆盖 43 个应用。这个计数与 IconState 项数含义不同。没有将缓存内容或标识导出。
+
+对本轮第 320 帧做单独抽样。取 610×1356 预览中图标中心 48×48 点，与 204×204 候选中心按 3 像素步长取样。把线性 RGB 截到 [0,1] 后按 sRGB 编码，仅比较 RGB。以下为 2304 个采样点中非黑的数量。未做多帧配准，不能由匹配程度判定哪份缓存被选用。
+
+| 位置 | 候选缓存 | USB 预览 | 每通道平均绝对差，0 至 255 |
+| --- | ---: | ---: | ---: |
+| FaceTime | 2304 | 2304 | 4.9 |
+| 照片 | 2304 | 2304 | 8.1 |
+| 设置 | 2304 | 0 | 214.8 |
+| 地图 | 2304 | 0 | 197.1 |
+| 邮件 | 2304 | 0 | 219.7 |
+| App Store | 2304 | 0 | 178.7 |
+
+[真我 GT7 的 BoardMali.cpp](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/blob/6ddd719779eae66210d6b30e01802710fe269f31/patches/xnu-12377/added/iokit/Kernel/BoardMali.cpp#L1244-L1277) 对小图标处理客户内存快照、偏移和行距。[该仓库的已知问题](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/blob/6ddd719779eae66210d6b30e01802710fe269f31/README.md) 也包含设置图标缺失。本机应以 [Mesa 标注的 G720 v12](https://docs.mesa3d.org/drivers/panfrost.html) 为准。[Metal 线性纹理约束](https://developer.apple.com/documentation/metal/mtlbuffer/maketexture%28descriptor%3Aoffset%3Abytesperrow%3A%29) 要求区分有效行长与真实行距，实际对齐值由设备和格式决定。204×8 的有效行长是 1632，按当前导入实现的 64 字节对齐为 1664。补充合成数据回归覆盖两种行距的缓冲区读回、局部替换及错误分支，分别在目标配置和两个对照配置上通过。
+
+下一步在实际图层中按尺寸和格式汇总纹理创建、采样绑定、影子上传及失败数，区分未导入、输入空白与绘制后丢失。对交替缺图单独记录 [Metal 颜色附件加载及保存动作](https://developer.apple.com/documentation/metal/setting-load-and-store-actions/)、裁剪矩形和受影响区域，核对两块缓冲的局部重绘。文件尺寸无法给出运行时 IOSurface 的实际行距。

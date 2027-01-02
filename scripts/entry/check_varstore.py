@@ -534,7 +534,7 @@ def check_over_program(volume, expected):
 
 
 def fingerprints(diting, xid, validate=False, apps=False, migration=False, preferences_pmsg=None, app_paths=False,
-                 over_program=False, icon_faults=False):
+                 over_program=False, icon_faults=False, icon_cache=False):
     pin = Path(__file__).resolve().parents[2] / "iphone-reference.toml"
     rev = tomllib.loads(pin.read_text(encoding="utf8"))["iphone_reference"]["revision"]
     code = subprocess.check_output(["git", "-C", diting, "show", rev + ":tools/apfs/apfs.py"])
@@ -551,6 +551,12 @@ def fingerprints(diting, xid, validate=False, apps=False, migration=False, prefe
         package = runpy.run_path(str(pin.parent / "kits/rothko/ssh/package.py"))
         size, gid = check_over_program(volume, package["OVER_SHA256"])
         print(f"rothko-over: {size} bytes, 0:{gid} mode 0755, single link, pinned SHA-256 matched")
+    if icon_cache:
+        from icon_cache import summary
+        known = {app: spec[0] for app, spec in FULL_SYSTEM_APPS.items()}
+        known.update(Preferences="com.apple.Preferences", MobilePhone="com.apple.mobilephone")
+        print("24B156 icon cache", summary(volume, known))
+        print("Assumes tight RGBA16F at 204x204. Cache contents do not prove texture use or visibility.")
     if icon_faults:
         from preferences_fault import icon_fault_summary
         print("IconServices reports", icon_fault_summary(volume))
@@ -660,6 +666,8 @@ def main():
     parser.add_argument("--space", action="store_true", help="read the APFS main-device free block count")
     parser.add_argument("--after", type=int, help="require a newer checkpoint than this xid")
     parser.add_argument("--diting", type=Path, help="pinned APFS reader repository")
+    parser.add_argument("--icon-cache", action="store_true",
+                        help="aggregate known system icon cache candidates without exporting pixels")
     parser.add_argument("--icon-faults", action="store_true",
                         help="count IconServices image faults and correlate Settings traps by process")
     parser.add_argument("--preferences-pmsg", type=Path, help="match Preferences trap stacks to Data crash reports")
@@ -682,8 +690,8 @@ def main():
         original, = extracts([args.original_gpt], 13 * SIZE)
     if bool(args.diting) != bool(args.save or args.compare or args.validate_plists or args.staged_apps
                                 or args.migration_state or args.preferences_pmsg or args.app_paths or args.over_program
-                                or args.icon_faults):
-        parser.error("use --diting with --save, --compare, --staged-apps, --validate-plists, --migration-state, --app-paths, --over-program, --icon-faults or --preferences-pmsg")
+                                or args.icon_faults or args.icon_cache):
+        parser.error("use --diting with --save, --compare, --staged-apps, --validate-plists, --migration-state, --app-paths, --over-program, --icon-cache, --icon-faults or --preferences-pmsg")
     for name, want in (("ro.product.device", b"rothko"), ("ro.product.model", b"2407FRK8EC"),
                        ("ro.boot.slot_suffix", b"_a"), ("sys.boot_completed", b"1")):
         if adb("shell", "getprop", name).strip() != want:
@@ -703,7 +711,7 @@ def main():
     if args.diting:
         records = fingerprints(args.diting, xid, args.validate_plists, args.staged_apps,
                                args.migration_state, args.preferences_pmsg, args.app_paths, args.over_program,
-                               icon_faults=args.icon_faults)
+                               icon_faults=args.icon_faults, icon_cache=args.icon_cache)
         if args.save:
             with args.save.open("x", encoding="utf8") as out:
                 json.dump(records, out)
