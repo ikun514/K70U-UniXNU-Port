@@ -5474,3 +5474,21 @@ F46gb 第二次的两段 GPU 计数按时间顺序审计到 384.460 秒，共 21
 K70U-F46gc/boot.lab.bin 对应 6cb3d47e2bb5bfa78419f9d402d2c07915b6f302。构建重试通过 test_trace，补丁回放到 0079。九个等待场景、256 次双线程测试、Phase-1 销毁重试及 UBSan 全通过。核对四项输入与版本相符，独立核对 16 KiB 页、264 个分支、无缺失或占位、MFENCE、K70SITE、0078、定时回槽、v12 唯一身份和六项信任记录。留存同次 DEVELOPMENT 的本地相对符号索引。下载 354 个差异块，合成 50827264 字节并核对云端摘要，完成本地签名。
 
 核对目标机、Android A、root、GPT 主备、实际映射、容量、XID、B 验证链和旧镜像后，单写 sdc70（4 KiB LBA 445696..462079），64 MiB 完整回读相符，移除本机传输临时文件。云端临时固件、生成物及预链接产物已清理，指定构建机已停，三台状态均为 TERMINATED。
+
+### F46gc 真机识别全部 204 绑定，设置白屏后返回桌面
+
+K70U-F46gc/boot.lab.bin 对应 6cb3d47e2bb5bfa78419f9d402d2c07915b6f302。系统库在 100.415 秒、用户库在 100.691 秒各一次 LSRENAME。110.613 秒首帧。第一步 SWIPE 在 112.452 秒开始，112.755 秒因物理输入返回 4，取消后续手势，check_lab_swipe 不通过。USB 预览可见主屏。前八个 RGhA 候选均匹配并完成脉冲。早段 57 个 MSCAN 样本含 28 对相邻，未检出差异。USB SSH 确认 52 个目标注册，无 LS 占位。IconState 命中 41，DesiredIconState 命中 43。只读覆盖为 nmm-next，活动 v12 正文和元数据均与本机构建相符。
+
+check_icon_passes.py --formats 早段 300 组、45 次完成计数更新。合并传输前后两段的计数共 323 组，68 次更新。末组 384.922 秒，五个掩码为 18、0、0、0、0。固定枚举编号 1 为 RGBA8_UNORM、4 为 RGBA16_FLOAT。622 次 204×204 片元采样绑定中分别有 286、336 次，均为预生成描述符。无分块、视图覆盖、重排、缺失 GPU 地址、错位、默认行距或非零偏移。显示绘制命中 622，局部裁剪 208。没有逐纹理身份，不能把 v11 的差值直接算成某一格式，或断定预生成描述符有错。
+
+对照 USB 预览的 14 个名称，中心列 x 取 69、226、384、541，中心行 y 从 128 起每行加 189。名称区在中心下方 47 像素，比较 70×18 区块，图标取中心 52×52。第 24、38、54、68 帧的 12 个图标中心均为纯灰（预览 RGB 156、158、156）。第 86 帧这 12 个区域变为全黑，FaceTime、时钟和四个 Dock 图标仍有内容，14 个名称区与第 68 帧相同。第 68 至 86 帧的预览时刻为 120.365 至 121.902 秒，前后统计差值为 17 次 RGBA8 和 8 次 RGBA16F，局部 204 绘制增加 16 次，扩区增加 0 次。已缩小到图像替换时段，待核对采样输入和片元输出。
+
+机主确认白屏发生在打开设置后。第 340 帧预览几乎全白，第 341 帧复用第 340 帧的像素。162.660 秒至 220.689 秒只观察到一帧更新。266.739 至 272.934 秒间触摸计数由 347 增至 439，界面仍近乎全白。329.404 秒 APPTRAP=0，330.170 秒 APPTRAP=1，330.178 秒读到图标宽高各 28 点。331.804 秒第 378 帧已重新匹配主屏名称。App Store 上方也出现非黑内容。帧号、服务采样和 GPU 完成数前进不能证明应用可操作。
+
+传输前 check_resident 连续 128648 毫秒，159 轮，SpringBoard 和 backboardd 采样时钟均前进 120 秒，VST=2。触控子区间 118661 毫秒，13215 次轮询，无空转区间，92 个 HID 报告，帧增量 60。APPTRAP 从 0 增到 1。两段仅合并 GPU 计数，check_metal_live.audit(require_guard=True) 通过，共 803/803 成功，6/6 笔边界保护通过，190 笔大作业，最长 23720 微秒，最大 52520 字节。385.495 秒 AUTORET。
+
+F46gc 确认 Android A 桌面、root、Enforcing、主备 GPT、B 摘要、52 项可执行文件及 v11、v12 六个文件正确。回槽中主机采集曾中断，恢复后确认 A，未测得完整回槽耗时。APFS v3 XID 18769→19109，剩余 252805 MiB，活动用户库 11501568 字节、系统库 11461864 字节及 full16-last 均命中 52。诊断候选 322，跳过 1。图标生成失败累计 119，SpringBoard 32、设置 25、其他 62。相比本次启动前多 2 次 SpringBoard 和 5 次设置的图像生成失败。同签名设置断点从 3 增到 4，均在 _IconServices_SwiftUI+0x5eec。新增一组同进程的 5 次失败在断点前 184810.3 至 184025.5 毫秒。USB 采到了 APPTRAP，常驻阶段的 pmsg 未保留其栈，不能逐帧关联。生成失败、长时间白屏和断点的因果关系仍待证实。
+
+八核 16 KiB、--scanout 通过，首笔排队 896 微秒，硬件 10791 微秒，观察延迟 37 微秒。未见 MFENCE。TURUA 一次 29/02，UFSERR、BIOERR、VRERR、NOSPACE、APPFAULT、VMERR 均为 0。--shutdown 失败，processes 后 type=1，gross 11066、net 10885、limit 9230 微秒，K70PAN。0079 首次记录到 K70SITE。
+
+按 F46gc 的 DEVELOPMENT 符号表与预链接内核 __TEXT_EXEC 相对 __TEXT 的布局差校正 0x3188000。在解压后的窗口内，两处指向 backtrace 的 ARM64 BL 共同确定了唯一的代码位置，11 个调用点均核实为预期目标。起点 pmap_remove_options_internal+0x74 调用 _disable_preemption，终点同函数 +0x1e8 调用 _enable_preemption，紧接在 +0x1e4 的 lck_rw_unlock_exclusive 之后。上层为 pmap_remove_options、vm_map_delete_handle_entry、vm_map_delete_and_iunlock_internal、vm_map_terminate、task_terminate_internal。锁等待和锁内工作各耗时多少仍未知。
