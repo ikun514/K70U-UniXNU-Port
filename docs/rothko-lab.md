@@ -5168,3 +5168,9 @@ AUTORET 第 447753 毫秒，453123 毫秒已见 VMERR 两次。大约 618 秒后
 代码 `e540c3f55cd929ddcfee4abec67af0423c9e51cb`，与 F46fp 共用 v8 的 nmm-next 只读挂载及签名。离线镜像 F46fq.offline.bin 50823168 字节，SHA-256 `f3bffcacd71b711578782d664d72586f4c5249be7318eb266c3206bacfd4c41c`。K70U-F46fq/boot.lab.bin 64 MiB，SHA-256 `a2a6e0bfdcd4c247fc6d709668998dcadf691739533b0f19bc5863ede009e752`。预链接 264 个分支，缺失和桩均为零。FD `23052cf`、7744 MiB 窗口、8 CPU、6 个身份和外置插件检查通过。核对 XID 14072、唯一设备、Android A、GPT 主备、AVB 上级、旧 B 摘要和目标边界，仅写 sdc70 的 445696 至 462079，整分区回读一致，临时文件已删。构建机临时固件与相关产物已清除，三个实例均为 TERMINATED。
 
 `check_lab_rgha.py` 现在分别给出已被替换的旧候选年龄 `replaced_ms`、比较未采用的候选年龄 `discarded_ms` 和成功帧等待时间 `elapsed_ms`。这些时差包含等待交换及面板路径耗时，不能当成 GPU 执行耗时。重放 F46fo 预装和 F46fp 时，两次第 4 帧丢弃年龄分别为 220348 和 65888 毫秒。入口测试 130 项通过。
+
+### F46fq 实机，锁屏时钟消失，替换路径缺少证据
+
+`e540c3f55cd929ddcfee4abec67af0423c9e51cb` 对应的 K70U-F46fq/boot.lab.bin 已用签名 v8 启动。用第 2、4、5 帧的 USB 预览重放 `LabSwipe.h` 原判据。时钟亮点从 647 降到 0，底边亮点均为 49，Dock 均为 0。第 5 帧只剩白条，三次定时检查均拒绝手势。没有物理触控上报，未进入 Home。第 5 帧在 ACM 可见阶段 20，缺少前一条提供记录，同时缺 MSCAN。第 6 个显示命令缓冲到达完成路径后没有后续交换。12 次硬件工作完成，0 次失败，最多 19593 微秒。仅有 4 个配对 MSCAN 采样，无差异。未获得可通过 `check_lab_rgha.py` 的连续序列，且本轮无 pstore pmsg，无法据此证明阶段 14 或完整面板脉冲。
+
+USB SSH 确认 nmm-next 的 v8，LS 52 个、零占位，IconState 41 个。AUTORET 447410 毫秒。末次 USB 采样 474726 毫秒，VMERR 一次，UFSERR、BIOERR、VRERR、NOSPACE、APPTRAP 均为 0，TURUA 一次 29/02。625 秒后 Android A 已自动回桌面，ADB、root、Enforcing、CE、GPT、映射、B 摘要正常。APFS XID 14328，可用 254550.11 MiB，52 个可执行文件与 v7/v8 共 6 个文件全部核验。诊断候选 279，跳过 1，图标生成失败 98，设置断点 2。
