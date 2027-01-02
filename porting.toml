@@ -868,6 +868,7 @@ configuration = [
 ]
 procedure = ["Check the UEFI window and per-core translation granules. Run check_native_pages.py --scanout on single-boot pmsg for the N12 display trial."]
 findings = [
+  "F46gd (0080 32-leaf user pmap batch) cleared K70TIME type=1 on device: zero K70PAN/K70TIME/K70SITE/K70DAT and all 10 ordered shutdown stages through K70VFS final pass and K70BUF idle. One late VMERR (pid=113 error=10) occurred between dexts and final; --shutdown still expects F44:R CRC which resident dedicated-Data disables on CLEAN.",
   "The UniXNU ARM64 baseline already batches 128 leaves, confirmed in F46gc. Apply 0080 on that base and cap 16 KiB user pmaps at 32. Four host configurations passed partial-progress and boundary tests.",
   "F46gc traced the fatal 10885 us non-preemptible window to pmap_remove_options_internal between preemption disable and enable in task teardown. All 11 ARM64 call sites verified against this build.",
   "A 16 KiB v2 LaunchServices store was 11501568 bytes at XID 16653. Gate the new exact size on PAGE_SIZE and gen 3.",
@@ -2381,6 +2382,7 @@ next_action = [
   "First exercise the 4080-byte ring boundary and 204-pixel bindings on v10 with 16 KiB CPU pages. Compare v11 render postflush on the same Home scene only after capturing the baseline. Require frame comparisons and CSF completion counters.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46gd/boot.lab.bin, check_native_pages.py --scanout", revision = "7635523b3b9f5b726f0164a79ef80123029f1dc6", result = "8 CPUs 16 KiB, scanout passed, 2229/2229 GPU jobs (failed=0 max_us=20137), zero K70PAN/K70TIME/K70SITE and all 10 shutdown stages completed to K70BUF idle. One shutdown VMERR (pid=113 error=10); --shutdown lacks F44:R CRC in resident dedicated-Data mode. Icons flipped gray->black with Clock alternating rectangular gray/black patches; SpringBoard 308 +2, Preferences 0x5eec trap +2 (6 total)."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46gc/boot.lab.bin", revision = "6cb3d47e2bb5bfa78419f9d402d2c07915b6f302", result = "v12 active via read-only nmm-next, formats 1 and 4, 803/803 live completions. Settings white view, app trap then Home. No inference that fence contention caused it."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46gb/boot.lab.bin", revision = "71774396b8640e41c758a9369235e9aaf29167c6", result = "8 CPUs, 16 KiB, v11 and 0078. 1450/1450 jobs succeeded across two captures, Home missing icons. No observed MFENCE. Shutdown panic, Android A recovered."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fz/boot.lab.bin", revision = "c2dab7e9490feb3c0077b0591176bfa9dca50c59", result = "16 KiB v10 Home, 2130 successful jobs, no failed jobs, 9 guarded passes, 8 matching conversions, 258 matching scanout samples. Missing icon images."},
