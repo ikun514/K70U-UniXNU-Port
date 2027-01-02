@@ -251,6 +251,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46fo keeps FD 23052cf and the established 7744 MiB window. The capture filter accepts RGFRAME.",
   "F46fl 23052cf eight cores 7744 MiB, timed B, ring 2, automatic return at 447729 ms. ACM supplied single-packet comparison fields for 129 frames.",
   "No firmware changes. The timed input probe still requires the existing lab guards.",
   "F46fj automatic return, type 4 VMERR once after shutdown request, balanced K70ROOT, VFS returned, buffer idle. No panic or storage errors.",
@@ -930,6 +931,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46fn USB SSH verified v7 in the standby directory with the active v6 view unchanged. No volume or GPT change for this test.",
   "F46fn returned automatically to rooted Android A with CE and Enforcing intact. GPT and boot_b matched. Dedicated v3 XID 13108 had 255201.21 MiB free and all 52 application identities, lengths and hashes passed. Both fm and fn saw exactly one TUR UA 29/02 before readiness and no UFSERR or NOSPACE.",
   "F46fl automatic A return verified CE, launcher, root, Enforcing, GPT mirrors, mapped volume, boot_b, XID 12617 and 255451.67 MiB free. All 52 executable hashes and metadata matched. Both LS caches had 52 targets, 41 in the layout.",
   "F46fk returned to Android A with matching GPT and XID 12393. All six files in active and standby plugin trees matched. USB TUR ready after one 29/02 in all 15 sampled boots through F46fk.",
@@ -1499,6 +1501,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "The lab swap consumes at most one private BGRA snapshot after checking every channel against the current RGhA IOSurface. Host AIR tests cover tight and padded strides and changed alpha, color and source data.",
   "F46fn only reached the lock screen. Four comparable RGhA samples, no sampled divergence, swipe cancelled with result 4. No Home verification. The active v6 desktop still uses CPU RGhA conversion and damage copy.",
   "F46fm stopped at seven preview frames after its failed standalone job. No evidence of successful RGhA conversion. F46fn keeps v6 and panel handling unchanged.",
   "F46fm compares one 9792-to-4992 RGhA frame with convertRghaRow. The device probe cannot write scanout. Desktop v6 and the live CPU panel path remain unchanged.",
@@ -2070,6 +2073,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "F46fo v7 stages a maximum of eight synchronous backboardd RGhA dispatches. Shader, pitches, resources, completion and destination eligibility are checked independently. Live acceptance still needs device evidence.",
   "F46fn verified a real 176-byte G720 CSF conversion at frame zero. All 3308640 pixels, input and guards matched. Cold submit and wait took 34324 us and verification readback sync took 52777 us. Five subsequent system jobs completed. Dynamic IOSurface binding is host-tested only.",
   "F46fm failed with MMU IRQ 1. All four exported test addresses lay outside the BO. F46fn derives them from the 41 MiB layout, validates packed SRT fields on host and at device compile time and correlates readback to a single job.",
   "F46fm host compiled AIR through NIR and Panfrost for G720. The 384-byte shader emits 176-byte CSF roots for three N12 pitch pairs. Device probe uses a private BO and reports submit wait separately from readback.",
@@ -2336,6 +2340,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "F46fo pins v7 on nmm for the lab overlay. The SSH owner and six-identity package layout remain unchanged.",
   "F46fn owner SSH confirmed the v6 overlay, 52 LS registrations, zero placeholders and 41 target icons in the layout. No app reinstall or new access rights.",
   "Replaced the invalid F46fm probe pin. The F46fn package passes all owner checks and a negative test rejects F46fm. No additional entitlements.",
   "F46fm pins the signed arm64e RGhA probe without extra entitlements. Only entry seven changed in the validated eight-file owner package.",
@@ -2515,6 +2520,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Patch 0013 uses the explicitly pinned LLVM 14 RGhA bitcode for arm64e v7. All 34 units linked. The window and external signed bundle verified together.",
   "F46fl verified 264 branches, six identities, nmm-next and v6. New --map-pairs uses only host ACM captures, leaving both images unchanged.",
   "Staged 12 patches, built 34 units and verified signed v6 CDHash 167000ee984c40acc986376ee567bb3bfc5555bb. The package selects nmm-next. Host pairing accepts v6 and rejects v5.",
   "Only the existing --lab-swipe timed build is affected. Six/seven-file profiles unchanged.",
@@ -3001,6 +3007,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "RGFRAME distinguishes a GPU offer, a matched nonzero display submission, a failed submission and a rejected snapshot. Full pulse verification still needs MCOMMIT.",
   "F46fn recorded three VMERR type 4 error 10 about 4.7 seconds after AUTORET, two for PID 1. At XID 13108 there were 98 historical placeholder image failures and two Preferences +0x5eec traps, unchanged since 12617. Settings was not launched this cycle.",
   "XID 12617 cumulative icon failures 21 SpringBoard, 15 Preferences and 62 other. One more SpringBoard report than XID 12179 across two boots. Two retained Preferences traps and their process groups unchanged.",
   "--map-pairs requires complete split data and a confirmed Home interval. F46fl 13 matching occupancy pairs followed by 16 pairs differing by 0x43 and 19 by 0x08. 8 host tests passed.",

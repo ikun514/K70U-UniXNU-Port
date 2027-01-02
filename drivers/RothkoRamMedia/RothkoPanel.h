@@ -334,6 +334,28 @@ inline void convertRghaRow(const uint8_t *line, uint8_t *out)
     }
 }
 
+// Timed pilot. Compare every byte with the *current* IOSurface, including
+// transparent colors. Neither frame numbers nor a few sampled pixels prove
+// that an asynchronous offer belongs to this swap.
+inline bool matchesPackedRgha(const uint8_t *src, uint64_t bytesIn, uint64_t stride,
+                              const uint8_t *bgra, uint64_t offeredBytes)
+{
+    if (!src || !bgra || stride < width * 8 || stride % 8 || stride > bytesIn / height ||
+        bytesIn > UINTPTR_MAX - reinterpret_cast<uintptr_t>(src) || offeredBytes != secondBytes ||
+        offeredBytes > UINTPTR_MAX - reinterpret_cast<uintptr_t>(bgra)) return false;
+    for (unsigned y = 0; y < height; ++y) {
+        const auto *row = src + stride * y;
+        for (unsigned x = 0; x < width; ++x) {
+            uint16_t c[4];
+            __builtin_memcpy(c, row + x * 8, sizeof(c));
+            if (bgra[0] != kFp16ToSrgb[c[2]] || bgra[1] != kFp16ToSrgb[c[1]] ||
+                bgra[2] != kFp16ToSrgb[c[0]] || bgra[3] != fp16LinearAlphaU8(c[3])) return false;
+            bgra += 4;
+        }
+    }
+    return true;
+}
+
 template<bool sample, bool differential = false, bool rgha = false>
 inline bool copyLayers(volatile uint32_t *primary, volatile uint32_t *secondary,
                        const void *source, uint64_t length, uint64_t stride, unsigned &ink,

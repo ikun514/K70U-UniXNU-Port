@@ -1,0 +1,99 @@
+--- a/runtime/include/nm_mali_runtime.hpp
++++ b/runtime/include/nm_mali_runtime.hpp
+@@ -57,6 +57,9 @@
+ class INmMaliBackend {
+ public:
+     virtual ~INmMaliBackend() = default;
++#if defined(ROTHKO_RGHA_LIVE)
++    virtual void rothko_offer(uint64_t, uint32_t, uint32_t) {}
++#endif
+     virtual const NmMaliCsfHwProps &hw_props() const = 0;
+     virtual bool alloc_bo(uint64_t size, uint64_t align, bool executable, NmGpuAllocation &out) = 0;
+     /* Wave 2.5b (v3.1): Allocate data BO skipping redundant WC memset(0) when caller overwrites 100% */
+@@ -2454,6 +2457,9 @@
+     void register_in_flight_cb(const std::shared_ptr<NmMaliCommandBuffer> &cb);
+     void unregister_in_flight_cb(const NmMaliCommandBuffer *cb);
+     bool is_texture_complete(const NmMaliTexture &tex) const;
++#if defined(ROTHKO_RGHA_LIVE)
++    bool rothko_other_uses_complete(const NmMaliTexture &tex, const NmMaliCommandBuffer *producer) const;
++#endif
+     bool is_buffer_complete(const NmMaliBuffer &buf) const;
+     void wait_for_texture(const NmMaliTexture &tex);
+     void wait_for_buffer(const NmMaliBuffer &buf);
+--- a/runtime/src/nm_mali_device.cpp
++++ b/runtime/src/nm_mali_device.cpp
+@@ -2759,4 +2759,9 @@
+ bool NmMaliDevice::is_texture_complete(const NmMaliTexture &tex) const {
++#if defined(ROTHKO_RGHA_LIVE)
++    return rothko_other_uses_complete(tex, nullptr);
++}
++bool NmMaliDevice::rothko_other_uses_complete(const NmMaliTexture &tex, const NmMaliCommandBuffer *producer) const {
++#endif
+     if (in_flight_cb_count_.load(std::memory_order_acquire) == 0u) return true;
+     const auto &bb = tex.backing_buffer();
+     const bool back_is_slab = bb && bb->is_slab_suballocated();
+@@ -2771,6 +2776,9 @@
+         if (!cb) continue;
+         const auto st = cb->status();
+         if (st == NmCommandBufferStatus::Completed || st == NmCommandBufferStatus::Error) continue;
++#if defined(ROTHKO_RGHA_LIVE)
++        if (cb.get() == producer) continue;
++#endif
+         if (cb->uses_resource(bo_h, sid, alias) ||
+             (back_h != 0u && cb->uses_resource(back_h, 0u, 0u)) ||
+             (back_va != 0u && cb->uses_buffer_va(back_va))) {
+--- a/runtime/src/nm_mali_cmdbuf.cpp
++++ b/runtime/src/nm_mali_cmdbuf.cpp
+@@ -3,6 +3,9 @@
+ // (Lifecycle, queue submission, and Y-flip/rot2d blit builders live in nm_mali_cmdbuf_batch.cpp.)
+ #include "nm_mali_runtime_internal.h"
+ #include "nm_mali_indirect.hpp"
++#if defined(ROTHKO_RGHA_LIVE)
++#include "RothkoRghaLive.hpp"
++#endif
+ #if defined(NM_TARGET_IOS_24B156) && PAN_ARCH == 12
+ #include <stdlib.h>
+ #include <cstring>
+@@ -873,6 +876,27 @@
+     };
+ #if defined(NM_TARGET_IOS_24B156) && PAN_ARCH == 12
+     const bool hold_display_schedule = rothko_hold_display_schedule(ops_);
++#if defined(ROTHKO_RGHA_LIVE)
++    std::shared_ptr<NmMaliTexture> rothko_target;
++    if (hold_display_schedule) {
++        auto remember = [&](const auto &t) {
++            if (t && t->is_iosurface() && t->base_format() == NM_MALI_CSF_FMT_RGBA16_FLOAT &&
++                t->base_width() == 1220u && t->base_height() == 2712u) rothko_target = t;
++        };
++        for (const auto &op : ops_) {
++            using Kind = NmMaliCommandBuffer::RecordedOp::Kind;
++            if (op.kind == Kind::RenderPass) {
++                for (const auto &ca : op.render_pass.pass.colors) {
++                    remember(ca.texture);
++                    remember(ca.resolve_texture);
++                }
++                for (const auto &t : op.render_pass.iosurface_writes) remember(t);
++            } else if (op.kind == Kind::Compute) {
++                for (const auto &t : op.compute.iosurface_writes) remember(t);
++            }
++        }
++    }
++#endif
+ #endif
+     auto fire_all_scheduled_handlers = [&]() {
+ #if defined(NM_TARGET_IOS_24B156) && PAN_ARCH == 12
+@@ -3545,6 +3569,14 @@
+         const uint64_t non_cpu_us = cb_backend_sub_us + cb_scanout_wait_us;
+         dev_->note_cb_cpu_us(total_exec > non_cpu_us ? (total_exec - non_cpu_us) : 0u);
+     }
++#if defined(ROTHKO_RGHA_LIVE)
++    // Only the successful synchronous path reaches here. Do not initiate
++    // work in a failed, deferred or still dirty segment. The shared_ptr holds
++    // the source through the conversion fence and the bounded display offer.
++    if (rothko_target && dev_ && !pending_pre_fence && !l2_dirty_from_gpu_private)
++        RothkoRgha::offerFenced(be, *rothko_target,
++            dev_->rothko_other_uses_complete(*rothko_target, this));
++#endif
+     finish_cb_after_pre_drain(NmCommandBufferStatus::Completed, "");
+     if (dev_) {
+         /* Cycle 11 Stage 2 (11A-120HZ): 1 Hz relaxed-atomic periodic idle trim (~3 ns fast-path)

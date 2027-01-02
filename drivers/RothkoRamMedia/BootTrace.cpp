@@ -178,6 +178,10 @@ extern "C" void rothkoSwipeEvent(unsigned step, unsigned result)
 {
     liveEvent("SWIPE", step, result);
 }
+extern "C" void rothkoRghaEvent(unsigned stage, unsigned value)
+{
+    liveEvent("RGFRAME", stage, value);
+}
 extern "C" void rothkoScanEvent(unsigned seq, const RothkoSwipe::Scan *scan)
 {
     unsigned split;

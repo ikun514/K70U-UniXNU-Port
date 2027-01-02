@@ -16,12 +16,13 @@ struct SurfaceBindings {
 
 // Keep the live surface read-only. There is no packed VA from the probe in
 // this path. Validate the entire allocation before narrowing to a plane.
+namespace detail {
 template<class Texture>
-inline bool bindSurface(const Texture &src, const NmGpuAllocation &dst,
+inline bool bindFencedSurface(const Texture &src, const NmGpuAllocation &dst,
                         const NmGpuAllocation &constants, uint64_t dstPitch, SurfaceBindings &out)
 {
     out = {};
-    if (!src.is_complete() || !src.is_iosurface() || !src.iosurface_id() || !src.host_alias_va() ||
+    if (!src.is_iosurface() || !src.iosurface_id() || !src.host_alias_va() ||
         src.is_memoryless() || src.is_buffer_alias() || src.is_ycbcr_shadow() ||
         src.parent_texture() || src.is_aliasable() || src.has_swizzle() ||
         src.format() != NM_MALI_CSF_FMT_RGBA16_FLOAT || src.base_format() != src.format() ||
@@ -47,6 +48,16 @@ inline bool bindSurface(const Texture &src, const NmGpuAllocation &dst,
     if (!prepare(binding.ranges, src.row_stride_bytes(), dstPitch, binding.pitches)) return false;
     out = binding;
     return true;
+}
+
+} // namespace detail
+
+template<class Texture>
+inline bool bindSurface(const Texture &src, const NmGpuAllocation &dst,
+                        const NmGpuAllocation &constants, uint64_t dstPitch, SurfaceBindings &out)
+{
+    out = {};
+    return src.is_complete() && detail::bindFencedSurface(src, dst, constants, dstPitch, out);
 }
 
 // The caller owns the executable, command arena, LUT and checked pitch upload.

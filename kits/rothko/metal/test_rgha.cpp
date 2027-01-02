@@ -71,6 +71,34 @@ static void frame(unsigned srcPitch, unsigned dstPitch)
         for (unsigned x = 0; x < 8 * (groupsX + 1); ++x)
             run_pixel(in, out, lut, &pitches, x, y);
     assert(output == expected && source == prior);
+    auto matches = [&](uint64_t n, uint64_t pitch, uint64_t m) {
+        return RothkoPanel::matchesPackedRgha(in, n, pitch, out, m);
+    };
+    const bool packed = dstPitch == RothkoPanel::packed;
+    assert(matches(inBytes, srcPitch, outBytes) == packed);
+    if (packed) {
+        assert(!matches(inBytes - 1, srcPitch, outBytes));
+        assert(!matches(inBytes, srcPitch - 1, outBytes));
+        assert(!matches(inBytes, width * 8 - 8, outBytes));
+        assert(!matches(inBytes, srcPitch, outBytes - 1));
+        assert(!matches(inBytes, srcPitch, outBytes + 1));
+        assert(!RothkoPanel::matchesPackedRgha(nullptr, inBytes, srcPitch, out, outBytes));
+        assert(!RothkoPanel::matchesPackedRgha(in, inBytes, srcPitch, nullptr, outBytes));
+        for (unsigned offset : {0u, 1u, 2u, 3u, outBytes / 2, outBytes - 1}) {
+            out[offset] ^= 1;
+            assert(!matches(inBytes, srcPitch, outBytes));
+            out[offset] ^= 1;
+        }
+        if (srcPitch > width * 8) {
+            in[width * 8] ^= 1;
+            assert(matches(inBytes, srcPitch, outBytes));
+            in[width * 8] ^= 1;
+        }
+        in[1] ^= 0x3c;
+        assert(!matches(inBytes, srcPitch, outBytes));
+        in[1] ^= 0x3c;
+        assert(output == expected && source == prior);
+    }
     assert(pitches.sourcePixels == srcPitch / 8 && pitches.destPixels == dstPitch / 4);
 }
 

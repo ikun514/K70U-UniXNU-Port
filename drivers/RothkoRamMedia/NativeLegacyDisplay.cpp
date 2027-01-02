@@ -23,6 +23,39 @@
 #if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE)
 #include "LabSwipe.h"
 unsigned rothkoPresentationCount();
+extern "C" void rothkoRghaEvent(unsigned, unsigned);
+
+// At most one immutable private snapshot. Never save the caller's address,
+// keep a GPU mapping alive across retirement or consume a partially copied BO.
+static uint8_t *pendingRgha;
+static unsigned pendingPitch;
+static unsigned rghaState; // 0 empty, 1 producer/consumer, 2 ready
+extern "C" bool rothkoOfferRgha(const void *packed, unsigned stride)
+{
+    unsigned idle = 0;
+    if (!packed || !__atomic_compare_exchange_n(&rghaState, &idle, 1u, false,
+                                                 __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return false;
+    auto *snapshot = static_cast<uint8_t *>(IOMalloc(RothkoPanel::secondBytes));
+    if (snapshot) {
+        memcpy(snapshot, packed, RothkoPanel::secondBytes);
+        pendingRgha = snapshot;
+        pendingPitch = stride;
+    }
+    __atomic_store_n(&rghaState, snapshot ? 2u : 0u, __ATOMIC_RELEASE);
+    return snapshot != nullptr;
+}
+
+static uint8_t *takeRgha(unsigned &pitch)
+{
+    unsigned ready = 2;
+    if (!__atomic_compare_exchange_n(&rghaState, &ready, 1u, false,
+                                     __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return nullptr;
+    auto *result = pendingRgha;
+    pendingRgha = nullptr;
+    pitch = pendingPitch;
+    __atomic_store_n(&rghaState, 0u, __ATOMIC_RELEASE);
+    return result;
+}
 extern "C" void rothkoScanEvent(unsigned, const RothkoSwipe::Scan *);
 static_assert(RothkoPanel::width == 2 * RothkoSwipe::width && RothkoPanel::height == 2 * RothkoSwipe::height);
 #endif
@@ -309,6 +342,10 @@ public:
         stopRefresh();
 #if defined(ROTHKO_LAB_DAMAGE)
         mappings.clear();
+#if defined(ROTHKO_LAB_SWIPE)
+        unsigned oldPitch;
+        if (auto *held = takeRgha(oldPitch)) IOFree(held, secondBytes);
+#endif
         if (history.words) IOFree(history.words,secondBytes);
         history = {};
 #endif
@@ -449,7 +486,21 @@ public:
                 RothkoSwipe::Scan::safe(reinterpret_cast<uintptr_t>(src), map->getLength(), stride, half);
             if (early) scan.before(readPixel);
 #endif
+#if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE)
+            unsigned offeredPitch = 0;
+            auto *packedCandidate = takeRgha(offeredPitch);
+            const bool useGpu = packedCandidate && map && half && powered && offeredPitch == stride &&
+                RothkoPanel::matchesPackedRgha(src, map->getLength(), stride, packedCandidate, secondBytes);
+            bool sent = useGpu
+                ? rothkoPresent(packedCandidate, secondBytes, RothkoPanel::packed, tile, delta, 0x42475241)
+                : map && rothkoPresent(src, map->getLength(), stride, tile, delta, format);
+            if (packedCandidate) {
+                IOFree(packedCandidate, secondBytes);
+                rothkoRghaEvent(useGpu ? (sent ? 20 : 21) : 22, predicted);
+            }
+#else
             bool sent = map && rothkoPresent(src, map->getLength(), stride, tile, delta, format);
+#endif
 #if defined(ROTHKO_LAB_DAMAGE)
 #if defined(ROTHKO_LAB_SWIPE)
             if (sent && delta && delta->valid && delta->words) {

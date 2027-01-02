@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 """Build the arm64e 24B156 Metal bundle from pinned NativeMaliMetal and iOS Mesa."""
 import argparse
+from hashlib import sha256
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
@@ -16,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 DEVICE = HERE.parents[2]
 NAME = "NativeMaliMetalV2"
 REV = "7445c697949f8f70f412f2cf872188f00cb7413c"
-PATCH_COUNT = 12
+PATCH_COUNT = 13
 MESA_REV = "44945d704522ab12da29e6ab039c437337e2ee10"
 TARGET = "arm64e-apple-ios27.2"
 PARTS = ("air-to-nir", "compiler", "csf-mali", "cache", "runtime")
@@ -103,6 +104,19 @@ def compile_args(root, mesa, build, shims, sdk, src):
     return [*flags, "-c", src, "-o", root / (src.stem + ".o")]
 
 
+def stage_rgha(root, path):
+    if not path:
+        return []
+    data = path.read_bytes()
+    require(sha256(data).hexdigest() == "452101de71e3ba911446af174e4a58a1abb5f3afa7f74513d142a3c95b366408",
+            "unexpected G720 AIR, use test_rgha.py with LLVM 14")
+    header = root / "RothkoRghaAir.inc"
+    with header.open("x", encoding="ascii") as out:
+        for i in range(0, len(data), 16):
+            print(",".join(f"0x{b:02x}" for b in data[i:i+16]) + ",", file=out)
+    return ["-DROTHKO_RGHA_LIVE=1", "-I"+str(root)]
+
+
 def build_bundle(args, root, sources):
     require(not args.output.exists() and args.output.name == NAME+".bundle", "choose a new bundle directory")
     require(not args.output.resolve().is_relative_to(DEVICE), "output must be outside the device tree")
@@ -123,9 +137,11 @@ def build_bundle(args, root, sources):
         require((sdk/"usr/include/c++/v1/vector").is_file(), "missing SDK libc++")
     require(len(sources) == 34 and len({p.stem for p in sources}) == 34, "unexpected source set")
 
+    rgha = stage_rgha(root, getattr(args, "rgha_air", None))
+
     def compile_one(src):
         flags = compile_args(root, args.mesa, args.generated or args.mesa_ios, args.shims, sdk, src)
-        cmd = [args.cc if src.suffix == ".c" else args.cxx]
+        cmd = [args.cc if src.suffix == ".c" else args.cxx, *rgha]
         if args.classic_ld and src.suffix != ".c":
             cmd += ["-nostdinc++", "-isystem", sdk/"usr/include/c++/v1"]
         subprocess.run([*cmd, *flags], check=True)
@@ -173,6 +189,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--nm", type=Path, required=True, help="NativeMaliMetal git repository")
     parser.add_argument("--check-sources", action="store_true")
+    parser.add_argument("--rgha-air", type=Path, help="timed RGhA presentation test, pinned v12 AIR bitcode")
     for key in ("sdk", "mesa", "mesa-ios", "shims", "output"):
         parser.add_argument("--"+key, type=Path)
     parser.add_argument("--cc", default="clang")
@@ -193,6 +210,7 @@ def main():
         root = Path(tmp).resolve()
         files = stage(args.nm.resolve(), root)
         if args.check_sources:
+            stage_rgha(root, args.rgha_air)
             for src in files:
                 flags = compile_args(root, root, root, root, root, src)
                 require(TARGET in flags and "-DPAN_ARCH=12" in flags and "-DNM_TARGET_IOS_24B156=1" in flags and

@@ -245,6 +245,12 @@ public:
     bool sync_dirty_aliases(const uint64_t *aliases, uint32_t count) override {
         return sync_aliases(aliases, count, ROTHKO_MALI_SYNC_TO_DEVICE);
     }
+#if defined(ROTHKO_RGHA_LIVE)
+    void rothko_offer(uint64_t handle, uint32_t step, uint32_t pitch) override {
+        std::lock_guard<std::mutex> guard(mutex_);
+        if (ready_) (void)tr_.rgha_offer(handle, step, pitch);
+    }
+#endif
     bool scanout_write_begin(uint64_t, const uint64_t *, uint32_t) override { return false; }
     bool scanout_write_end(uint64_t, bool) override { return false; }
 };

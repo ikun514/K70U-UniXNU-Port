@@ -108,6 +108,11 @@ extern "C" uint64_t rothkoLaunchdTime(void);
 extern "C" int proc_selfpid(void);
 extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned long long, unsigned long long);
 
+#if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
+extern "C" void rothkoRghaEvent(unsigned, unsigned);
+extern "C" bool rothkoOfferRgha(const void *, unsigned);
+#endif
+
 class RothkoMaliUserClient final : public IOUserClient {
     OSDeclareDefaultStructors(RothkoMaliUserClient)
 
@@ -125,6 +130,53 @@ class RothkoMaliUserClient final : public IOUserClient {
     bool closing_ = false;
     uint64_t observedFence_ = 0, completedUs_ = 0, observedGroup_ = 0;
     uint32_t observedQueue_ = 0;
+#if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
+    uint64_t rghaFence_ = 0;
+    bool rghaRetired_ = false;
+    unsigned rghaReports_ = 0;
+    // This is an input-only method on the Metal accelerator. Accept a
+    // single, exact-size private allocation after a matching completed
+    // compute job. The display reader also compares the entire visible frame.
+    IOReturn offerRgha(IOExternalMethodArguments *args) {
+        if (rghaReports_ >= 8 || kmd_quarantined_ || !live_session_opened_ ||
+            !getProvider() || !getProvider()->metaCast("RothkoCPUDisplay") ||
+            !args->structureInput || args->structureInputSize != sizeof(RothkoMaliAbiRghaOffer) ||
+            args->structureOutputSize != 0) return kIOReturnBadArgument;
+        RothkoMaliAbiRghaOffer req{};
+        __builtin_memcpy(&req, args->structureInput, sizeof(req));
+        if (req.stage < 1 || req.stage > 11 || (req.stage == 1) != (req.handle != 0))
+            return kIOReturnBadArgument;
+        ++rghaReports_;
+        if (!req.handle) {
+            rothkoRghaEvent(req.stage, 0);
+            return kIOReturnSuccess;
+        }
+        if (!rghaRetired_ || req.pitch < 1220U * 8U || req.pitch > 16384U || (req.pitch & 7U))
+            return kIOReturnNotReady;
+        rghaRetired_ = false;
+        constexpr uint64_t bytes = 1220ULL * 2712ULL * 4ULL;
+        constexpr uint64_t rounded = (bytes + 4095ULL) & ~4095ULL;
+        for (const auto &bo : kmd_->bos) {
+            if (bo.handle != req.handle || !bo.in_use || bo.free_requested || bo.quarantined ||
+                !bo.cpu_map_count || !bo.vm_map_count || bo.bytes != rounded ||
+                bo.flags != ROTHKO_MALI_BO_FLAG_WRITE_COMBINE) continue;
+            // Only alloc_bo_cb creates such a cookie. BO_IMPORT always
+            // sets HOST_IMPORTED, and its descriptor is never downcast.
+            auto *cookie = static_cast<RothkoMaliXnu::BoCookie *>(bo.os_cookie);
+            if (!cookie || !cookie->desc || cookie->read_only || !cookie->prepared ||
+                cookie->flags != bo.flags || cookie->bytes != rounded ||
+                cookie->desc->getLength() != rounded) break;
+            auto *buffer = static_cast<IOBufferMemoryDescriptor *>(cookie->desc);
+            const auto *data = buffer->getBytesNoCopy();
+            if (!data) break;
+            const bool accepted = rothkoOfferRgha(data, req.pitch);
+            rothkoRghaEvent(accepted ? 1 : 12, req.pitch);
+            return accepted ? kIOReturnSuccess : kIOReturnBusy;
+        }
+        rothkoRghaEvent(13, req.pitch);
+        return kIOReturnBadArgument;
+    }
+#endif
 
     // Called with lock_ held. A later completion must never be charged to
     // an older wait. Record at most the first successful observation.
@@ -266,6 +318,10 @@ class RothkoMaliUserClient final : public IOUserClient {
                 return ROTHKO_MALI_ERR_INVAL;
             self->retain();
             self->live_busy_ = true;
+#if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
+            self->rghaRetired_ = false;
+            self->rghaFence_ = (!self->live_render_ && stream_size == 176) ? fence : 0;
+#endif
             const int rc = self->bridge_.submit_live(self, self->kmd_->lpae.pgd_pa,
                                                      self->live_group_id_, core_mask,
                                                      csg_slot, subq_idx,
@@ -561,6 +617,10 @@ public:
                 uint32_t rb = 0U, rv = 0U;
                 const int rc = rothko_mali_complete_and_retire(
                     kmd_, group_id, subq_idx, fence, extract, fault_flags, &rb, &rv);
+#if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
+                rghaRetired_ = rc == ROTHKO_MALI_OK && !fault_flags && fence && fence == rghaFence_;
+                rghaFence_ = 0;
+#endif
                 rothkoTrace35("MLIVECMP", static_cast<unsigned long long>(rc < 0 ? -rc : 0),
                               fence, fault_flags);
             }
@@ -660,6 +720,13 @@ public:
             IOLockUnlock(lock_);
             return kIOReturnBusy;
         }
+#if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
+        if (selector == ROTHKO_MALI_RGHA_OFFER) {
+            const IOReturn result = offerRgha(args);
+            IOLockUnlock(lock_);
+            return result;
+        }
+#endif
         const uint64_t lockedUs = entryUs ? rothkoLaunchdTime() : 0;
         RothkoMaliAbiGroupSubmit sreq{};
         bool have_sreq = false;

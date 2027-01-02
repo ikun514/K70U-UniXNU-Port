@@ -230,6 +230,15 @@ typedef struct RothkoMaliAbiBoCpuUnmap {
     uint32_t reserved;
 } RothkoMaliAbiBoCpuUnmap;
 
+// XNU timed display lab only. No pointer or user-specified mapping.
+// The foreground client can offer its own packed BO after GROUP_WAIT.
+#define ROTHKO_MALI_RGHA_OFFER 0x5247U
+typedef struct RothkoMaliAbiRghaOffer {
+    uint64_t handle;
+    uint32_t stage;
+    uint32_t pitch;
+} RothkoMaliAbiRghaOffer;
+
 typedef struct RothkoMaliAbiBoCpuSync {
     uint64_t handle;
     uint64_t offset;

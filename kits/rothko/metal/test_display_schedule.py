@@ -16,7 +16,8 @@ def fragments(root):
     a = cmd.index("static bool rothko_hold_display_schedule")
     policy = cmd[cmd.rindex("#if", 0, a):cmd.index("#endif", a)+6]
     b = cmd.index("auto fire_all_scheduled_handlers")
-    fire = cmd[cmd.rindex("#if", 0, b):cmd.index("auto ensure_scanout_begun", b)]
+    hold = cmd.index("const bool hold_display_schedule", a, b)
+    fire = cmd[cmd.rindex("#if", 0, hold):cmd.index("auto ensure_scanout_begun", b)]
     start = batch.index("void NmMaliCommandBuffer::finish_with_status")
     fallback = batch[batch.index("if (!scheduled_fired_atomic_", start):
                      batch.index("std::vector", start)]
@@ -32,6 +33,7 @@ MOCK = r'''
 #include <atomic>
 #include <cassert>
 #include <cstring>
+#include <memory>
 #include <vector>
 const char *prog = "backboardd";
 const char *getprogname() { return prog; }
@@ -44,9 +46,11 @@ struct Texture {
     unsigned base_height() const { return h; }
     unsigned base_format() const { return fmt; }
 };
-struct Color { Texture *texture=nullptr, *resolve_texture=nullptr; };
+using NmMaliTexture = Texture;
+using Ref = std::shared_ptr<Texture>;
+struct Color { Ref texture, resolve_texture; };
 struct Pass {
-    std::vector<Texture *> iosurface_writes, shadow_writes, iosurface_reads;
+    std::vector<Ref> iosurface_writes, shadow_writes, iosurface_reads;
     struct { std::vector<Color> colors; } pass;
 };
 struct NmMaliCommandBuffer {
@@ -66,6 +70,15 @@ struct NmMaliCommandBuffer {
 void NmMaliCommandBuffer::run([[maybe_unused]] std::vector<RecordedOp> ops_, bool expected) {
         std::vector<NmMaliCommandBuffer *> fused_cbs;
         // FIRE
+#if defined(ROTHKO_RGHA_LIVE)
+        if (rothko_target) {
+            assert(expected && rothko_target->is_iosurface());
+            assert(rothko_target->base_width() == 1220 && rothko_target->base_height() == 2712);
+        }
+        if (!ops_.empty() && expected && ops_[0].kind == RecordedOp::Kind::Compute &&
+            !ops_[0].compute.iosurface_writes.empty())
+            assert(rothko_target == ops_[0].compute.iosurface_writes.back());
+#endif
         fire_all_scheduled_handlers();
         fire_all_scheduled_handlers();
 #if defined(NM_TARGET_IOS_24B156) && PAN_ARCH == 12
@@ -81,15 +94,16 @@ int main() {
     using CB = NmMaliCommandBuffer;
     using Op = CB::RecordedOp;
     using Kind = Op::Kind;
-    Texture t;
+    auto ref = std::make_shared<Texture>();
+    Texture &t = *ref;
     Op op, event;
     event.kind = Kind::EventOp;
-    op.compute.iosurface_reads = {&t};
+    op.compute.iosurface_reads = {ref};
     CB{}.run({op}, false);
-    op.compute.shadow_writes = {nullptr, &t};
+    op.compute.shadow_writes = {nullptr, ref};
     CB{}.run({op}, true);
     op.compute.shadow_writes.clear();
-    op.compute.iosurface_writes = {&t};
+    op.compute.iosurface_writes = {ref};
     CB{}.run({op}, true);
     CB{}.run({event, op}, false);
     CB{}.run({op, event}, false);
@@ -97,13 +111,13 @@ int main() {
     CB{}.run({op, event}, true);
     op.kind = Kind::RenderPass;
     CB{}.run({op}, false);
-    op.render_pass.pass.colors = {{&t, nullptr}};
+    op.render_pass.pass.colors = {{ref, nullptr}};
     CB{}.run({op}, true);
     std::swap(t.w,t.h);
-    op.render_pass.pass.colors = {{nullptr, &t}};
+    op.render_pass.pass.colors = {{nullptr, ref}};
     CB{}.run({op}, true);
     op.render_pass.pass.colors.clear();
-    op.render_pass.iosurface_writes = {&t};
+    op.render_pass.iosurface_writes = {ref};
     CB{}.run({op}, true);
     t.surface = false;
     CB{}.run({op}, false);
@@ -131,9 +145,11 @@ if __name__ == "__main__":
         source = root / "schedule.cpp"
         source.write_text(fragments(root), encoding="utf8")
         binary = root / "schedule.exe"
-        for arch, ios in ((12, True), (12, False), (13, True)):
+        for arch, ios, live in ((12, True, True), (12, True, False), (12, False, False), (13, True, False)):
             flags = [f"-DPAN_ARCH={arch}"] + (["-DNM_TARGET_IOS_24B156=1"] if ios else [])
+            if live:
+                flags.append("-DROTHKO_RGHA_LIVE=1")
             subprocess.run([*sys.argv[2:], "-std=c++20", "-Wall", "-Wextra", "-Werror",
                             "-UNDEBUG", *flags, source, "-o", binary], check=True)
             subprocess.run([binary], check=True)
-            print(f"PASS display notification PAN_ARCH={arch} 24B156={ios}")
+            print(f"PASS display notification PAN_ARCH={arch} 24B156={ios} live={live}")
