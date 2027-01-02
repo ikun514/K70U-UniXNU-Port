@@ -1,0 +1,65 @@
+--- a/runtime/src/nm_mali_cmdbuf.cpp
++++ b/runtime/src/nm_mali_cmdbuf.cpp
+@@ -4,6 +4,48 @@
+ #include "nm_mali_runtime_internal.h"
+ #include "nm_mali_indirect.hpp"
++#if defined(NM_TARGET_IOS_24B156) && PAN_ARCH == 12
++#include <stdlib.h>
++#include <cstring>
++#endif
+
+ namespace nm::mali::rt {
++#if defined(NM_TARGET_IOS_24B156) && PAN_ARCH == 12
++// The K70U display bridge has no RCH9 scanout fence. An early scheduled
++// callback can give the display reader an RGhA surface still being written.
++static bool rothko_hold_display_schedule(
++    const std::vector<NmMaliCommandBuffer::RecordedOp> &ops) {
++    const char *prog = getprogname();
++    if (!prog || std::strcmp(prog, "backboardd") != 0) return false;
++    auto display = [](const auto &t) {
++        return t && t->is_iosurface() && t->base_format() == NM_MALI_CSF_FMT_RGBA16_FLOAT &&
++               ((t->base_width() == 1220u && t->base_height() == 2712u) ||
++                (t->base_width() == 2712u && t->base_height() == 1220u));
++    };
++    auto writes = [&](const auto &pass) {
++        for (const auto &t : pass.iosurface_writes) if (display(t)) return true;
++        for (const auto &t : pass.shadow_writes) if (display(t)) return true;
++        return false;
++    };
++    using Kind = NmMaliCommandBuffer::RecordedOp::Kind;
++    bool found = false;
++    for (const auto &op : ops) {
++        // A scheduled handler may be the producer of a waited event.
++        if (op.kind == Kind::EventOp && !op.event_op.is_signal) return false;
++        if (found) continue;
++        if (op.kind == Kind::Compute) {
++            found = writes(op.compute);
++        } else if (op.kind == Kind::RenderPass) {
++            found = writes(op.render_pass);
++            for (const auto &ca : op.render_pass.pass.colors) {
++                if (display(ca.texture) || display(ca.resolve_texture)) {
++                    found = true;
++                    break;
++                }
++            }
++        }
++    }
++    return found;
++}
++#endif
+
+ bool nm_cmdbuf_build_yflip_op(NmMaliDevice *dev,
+@@ -830,5 +872,13 @@
+         }
+     };
++#if defined(NM_TARGET_IOS_24B156) && PAN_ARCH == 12
++    const bool hold_display_schedule = rothko_hold_display_schedule(ops_);
++#endif
+     auto fire_all_scheduled_handlers = [&]() {
++#if defined(NM_TARGET_IOS_24B156) && PAN_ARCH == 12
++        // finish_with_status delivers Scheduled before Completed or Error
++        // on both the synchronous and async retire paths.
++        if (hold_display_schedule) return;
++#endif
+         fire_scheduled_handlers();
+         for (auto &fcb : fused_cbs) {

@@ -155,7 +155,7 @@ offset, 232, 240 and 256 byte row strides, caller and GPU padding and failed
 refreshes. This tests actual runtime methods with a mock backend. The v4
 device bundle ends at 0010 and remains pinned separately.
 
-Run the host regression after staging all eleven patches.
+Run the host regression after staging the full patch series.
 
 ~~~sh
 python3 -B kits/rothko/metal/test_shadow_sync.py "$NM" clang++
@@ -167,3 +167,22 @@ shadow upload. A 5 by 3 rectangle then changes at (7, 11) with a 32-byte
 source pitch. Check every host byte, GPU row padding and failed refresh
 with and without changes to the seed. This regression uses a mock backend.
 It cannot identify which code path produced a particular SpringBoard icon.
+
+## 0012 • Backboardd display notification
+
+K70U has no RCH9 scanout fence. On 24B156 and PAN_ARCH 12 only,
+defer scheduled handlers for backboardd writes to a 1220 by 2712 or
+2712 by 1220 RGBA16Float IOSurface. Check compute and render write sets,
+shadow writes, color and resolve attachments. Skip command buffers with
+event waits because their producer may depend on a scheduled handler.
+
+The existing finish_with_status path runs scheduled handlers before the
+completion callbacks on both success and error, including asynchronous
+retirement. This can delay waitUntilScheduled for these writes. It does
+not change the GPU submissions or make display reads mutually exclusive
+with unrelated writers. Compare the single-packet MSCAN samples against
+v5 before judging the effect on pixels.
+
+~~~sh
+python3 -B kits/rothko/metal/test_display_schedule.py "$NM" clang++
+~~~
