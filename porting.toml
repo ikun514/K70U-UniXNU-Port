@@ -939,6 +939,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46fr returned automatically with APFS XID 14787, 52 verified executables and matching v8/v9 trees. Zero NOSPACE, BIOERR, UFSERR, VRERR. Three VMERR first seen after AUTORET.",
   "F46fr timed return retained v3 XID 14561 and verified 52 binaries, with zero UFSERR, BIOERR, VRERR or NOSPACE. One TURUA 29/02.",
   "RothkoRamMedia lab conversion history occupies volatile memory only. It allows capture on ring 2 boots without requiring a pstore record.",
   "F46fq returned to Android A after 625 s with root, ADB, mirrored GPT and current B intact. APFS XID 14328, 254550.11 MiB free. 52 executable digests and both plugin trees matched. Last USB counters showed no flash errors and one TURUA 29/02.",
@@ -1518,6 +1519,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46fr v8 resumed on physical input after two blank-state mask rejections. Five adjacent pairs in Home frames 31 through 122 switched maps 4 and 3 with icon mask XOR 0x2012. All 24 paired preview samples agree with source, including visible artifacts.",
   "Pin the timed F46fs overlay to the staged nmm v9 to compare shared range sync with F46fr v8. Keep nmm-next intact for rollback.",
   "A direct shared buffer may be changed through a retained pointer. Test v9 visibility on the same RGhA feed and measure the cost of two cache operations per distinct exposed buffer per segment.",
   "F46fr v8 stopped at frame 4 despite five display completions. Four previews matched, first lab swipe sent, later gestures skipped. Check buffer visibility and the consumer before inferring a GPU stall.",
@@ -1799,6 +1801,7 @@ next_action = [
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fr/boot.lab.bin", revision = "f91dc53db96801b05545403d1358df4dc53e4f95", result = "Second v8 trial. Touch restored updates, Home showed repeated parity-linked artifacts before scanout. All 24 source/preview probes agreed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fp/boot.lab.bin check_lab_scan.py --require-split and USB Home previews", revision = "babff8b99c4ff626bb0ee22cced42d39ebeb718b", result = "Frames 48 to 144 had six equal pairs with mask 0x3ff8. Preview 358 cut three second-row icons to y=335 while y=410-1119 remained unchanged from frame 47."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fo/boot.lab.bin, check_lab_scan.py <ACM> --require-split --home 128 320 --map-pairs", revision = "d77bdd9eaed7dec0aba1d5d4bc262d3e3960a5ba", result = "100 complete RGhA comparisons with no sampled source/history/preview differences. Nine adjacent Home pairs show masks 0x04a0 on both maps. Missing pixels persist."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "check_lab_scan.py <ACM> --require-split --home 48 161 --map-pairs", revision = "d77bdd9eaed7dec0aba1d5d4bc262d3e3960a5ba", result = "F46fn with active v6, standby v7 only. Eight paired differing masks on maps 3 and 4, no within-frame sample discrepancies. Home remains incomplete."},
@@ -2105,6 +2108,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "F46fr v8 standby staging run reached 179 completions and 170 frames. Stage 14 replaced an offer aged 154216 ms, seven exact matches included one black frame, failing the strict visible-pulse criterion.",
   "Signed v9 staged in inactive nmm and read back in full before switching the image selector. The running nmm-next v8 remained byte-identical. Pending F46fs device run.",
   "Patch 0015 retains direct Metal contents exposure, synchronizes logical buffer ranges and direct texture aliases around G720 submissions, and propagates failures. The v9 bundle linked all 34 units and its signature verified. No device result yet.",
   "F46fr v8 completed ten hardware jobs and four bit-exact conversions with full pulses. The fifth offer at 198516779 us never paired, so the strict journal audit failed. No Home or stage 14 evidence.",
@@ -2391,6 +2395,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "Full v9 hash is now paired with the pinned nmm selection. USB SSH standby readback was confirmed again offline on v3 XID 14787 after auto-return.",
   "On F46fr the pinned USB SSH channel verified read-only active nmm-next, a separate unmounted nmm with the v7 preimage and matching sidecars, then verified v9 and untouched v8 over 69 seconds.",
   "F46fr gated ECM 170..181 queries return only two fixed events per operation. Host checks immutable prefixes, event order, timestamps and full pulses.",
   "Timed Metal display lab accepts 12 new read-only ECM queries 158..169 with four bounded counters per reply. No texture data or identifiers. Host parser checks order and rejects regressing counts.",
@@ -2574,6 +2579,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The complete window check caught a stale v8 file digest before flashing. Co-located SHA256, directory and CodeDirectory pins for v9. Revalidated the six-entry F46fs build and installed bundle without weakening checks.",
   "Switched the external plugin digest and source together to verified v9, with no change to the number of lab identities. 132 host entry tests passed.",
   "The v9 build stages 15 pinned patches with ROTHKO_SHARED_SYNC for all units. Host signature checks covered 2042 pages and three special slots.",
   "F46fr uses existing v8 plugin. check_conversion_log.py decodes bound ECM responses and calls the same RGhA audit independently of serial logs.",
