@@ -31,6 +31,7 @@ enum Bin : unsigned {
     Rt204, ReplaceNonZero, ReplaceColor, ReplaceZero,
     BindSampled204, BindZeroRgb, BindGrayRgb, BindColorRgb,
     BindRgba8Zero, BindRgba8NonZero, BindHalfZero, BindHalfNonZero,
+    OffscreenRp, ComputeDisp, PipeFail, AfbcTex,
     Count
 };
 inline std::atomic<uint32_t> totals[Count]{};

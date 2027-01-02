@@ -100,6 +100,29 @@ class IconReports(unittest.TestCase):
         self.assertEqual(row["icbindfmt"]["halfnz"], 4)
         self.assertNotIn("icorig", summary(first + second, formats=True)[1])
 
+    def test_glass_page(self):
+        self.assertEqual([usb.OPS[k] for k in usb.GLASS_FIELDS], [192])
+        def with_glass(start, count, v):
+            with contextlib.redirect_stdout(out := io.StringIO()):
+                for name, words in (
+                    ("icorig", (v, v + 1, v + 2, v + 3)),
+                    ("icrt204", (v, v + 1, v, v + 2)),
+                    ("icbindpx", (v + 4, v + 1, v + 1, v + 2)),
+                    ("icbindfmt", (v, v + 2, v + 1, v + 1)),
+                    ("icglass", (v + 10, v + 5, 0, 0)),
+                ):
+                    with patch.object(usb, "command", return_value=(10, start + 20, words)):
+                        usb.execute(None, name)
+            return self.descriptors(start, count) + out.getvalue().splitlines()
+        first, second = with_glass(0, 2, 1), with_glass(20, 4, 3)
+        meta, row = summary(first + second, glass=True)
+        self.assertEqual(meta["format_ids"], "0,48,97")
+        self.assertEqual(row["icglass"]["offscreenRp"], 13)
+        self.assertEqual(row["icglass"]["computeDisp"], 8)
+        self.assertEqual(row["icglass"]["pipeFail"], 0)
+        self.assertEqual(row["icglass"]["afbcTex"], 0)
+        self.assertNotIn("icglass", summary(first + second, origins=True)[1])
+
     def test_invalid_descriptors(self):
         first, second = self.descriptors(0, 2), self.descriptors(20, 4)
         for bad in (first[:-4] + second, first + second[:-1], first + self.descriptors(20, 4, mask=2),

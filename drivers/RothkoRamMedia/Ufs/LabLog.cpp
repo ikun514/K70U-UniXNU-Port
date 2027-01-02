@@ -132,13 +132,19 @@ constexpr bool withGradient = false;
 #if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
 // Advisory per-word counters from the lab bundle. Never used for scheduling.
 static_assert(ROTHKO_MALI_ICON_V1_WORDS == 12 * 4 && ROTHKO_MALI_ICON_V2_WORDS == 14 * 4 &&
-              ROTHKO_MALI_ICON_V3_WORDS == 18 * 4 && ROTHKO_MALI_ICON_WORDS == 22 * 4,
+              ROTHKO_MALI_ICON_V3_WORDS == 18 * 4 && ROTHKO_MALI_ICON_V4_WORDS == 22 * 4 &&
+              ROTHKO_MALI_ICON_WORDS == 23 * 4,
               "USB icon report layout");
 static uint32_t iconWords[ROTHKO_MALI_ICON_WORDS]{};
 extern "C" void rothkoIconCounts(const uint32_t *words) {
     for (unsigned i = 0; i < ROTHKO_MALI_ICON_WORDS; ++i)
         __atomic_store_n(&iconWords[i], words[i], __ATOMIC_RELAXED);
 }
+static unsigned hostGesturePending;
+extern "C" unsigned rothkoHostGestureTake() {
+    return __atomic_exchange_n(&hostGesturePending, 0u, __ATOMIC_ACQ_REL);
+}
+extern "C" unsigned rothkoHostShutdown();
 #endif
 
 namespace {
@@ -1259,11 +1265,17 @@ static void answer(Ecm &e, uint8_t *image)
             Ecm::store(e.reply+52, liveBoundary.failureBytes);
             Ecm::store(e.reply+56, liveBoundary.failureSpan);
 #if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
-        } else if ((e.command >= 158 && e.command <= 169) || (e.command >= 182 && e.command <= 191)) {
+        } else if ((e.command >= 158 && e.command <= 169) || (e.command >= 182 && e.command <= 192)) {
             const unsigned start = e.command < 170 ? (e.command - 158) * 4
                 : ROTHKO_MALI_ICON_V1_WORDS + (e.command - 182) * 4;
             for (unsigned i = 0; i < 4; ++i)
                 Ecm::store(e.reply+44+4*i, __atomic_load_n(&iconWords[start+i], __ATOMIC_RELAXED));
+        } else if (e.command == 193) {
+            Ecm::store(e.reply+44, rothkoHostShutdown());
+        } else if (e.command >= 194 && e.command <= 198) {
+            const unsigned g = e.command - 193;
+            __atomic_store_n(&hostGesturePending, g, __ATOMIC_RELEASE);
+            Ecm::store(e.reply+44, g);
         } else if (e.command >= 170 && e.command <= 181) {
             for (unsigned i = 0; i < 2; ++i) {
                 const auto row = conversionLog.read((e.command - 170) * 2 + i);

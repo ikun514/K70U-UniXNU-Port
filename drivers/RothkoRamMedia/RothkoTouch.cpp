@@ -17,6 +17,7 @@
 #if defined(ROTHKO_LAB_SWIPE)
 #include "LabSwipe.h"
 extern "C" unsigned rothkoSwipeRequest();
+extern "C" unsigned rothkoHostGestureTake();
 extern "C" void rothkoSwipeEvent(unsigned, unsigned);
 extern "C" void rothkoSwipeGap(unsigned, unsigned);
 #endif
@@ -105,8 +106,77 @@ class NativeHidInput : public IOHIDDevice {
 #if defined(ROTHKO_LAB_SWIPE)
     RothkoSwipe::Player player{};
     RothkoFT::Finger testFinger{};
+    unsigned hostGesture = 0;
+    unsigned hostSample = 0;
+    bool hostTick(bool physical)
+    {
+        if (physical) {
+            if (hostGesture) {
+                auto next = testFinger;
+                next.report[1] = 2;
+                next.active = -1;
+                auto *buf = IOBufferMemoryDescriptor::withBytes(next.report, sizeof(next.report), kIODirectionNone);
+                if (buf) { (void)handleReport(buf, kIOHIDReportTypeInput, 0); buf->release(); }
+                testFinger = next;
+                hostGesture = 0;
+                hostSample = 0;
+            }
+            return false;
+        }
+        if (!hostGesture) {
+            const unsigned g = rothkoHostGestureTake();
+            if (g >= 1 && g <= 5) {
+                hostGesture = g;
+                hostSample = 0;
+            } else {
+                return false;
+            }
+        }
+        constexpr unsigned steps = 26;
+        const unsigned t = hostSample < steps ? hostSample : steps;
+        unsigned x = 610, y = 1350;
+        switch (hostGesture) {
+        case 1: x = 610; y = 2690 - t * 1690 / steps; break; // unlock
+        case 2: x = 1080; y = 40 + t * 1060 / steps; break;  // cc_open
+        case 3: x = 610; y = 1700 - t * 1000 / steps; break; // cc_next
+        case 4: x = 1060 - t * 900 / steps; y = 1350; break; // swipe_left
+        case 5: x = 160 + t * 900 / steps; y = 1350; break;  // swipe_right
+        default: hostGesture = 0; return false;
+        }
+        const unsigned event = !hostSample ? 0 : hostSample > steps ? 1 : 2;
+        auto next = testFinger;
+        if (event == 1) {
+            next.report[1] = 2;
+            next.active = -1;
+        } else {
+            RothkoTouch::Frame frame{};
+            frame.count = 1;
+            using Matrix = RothkoTouch::Matrix;
+            frame.points[0] = {Matrix::edge(x * 16, 1220, Matrix::nx),
+                               Matrix::edge(y * 16, 2712, Matrix::ny), 0, uint8_t(event)};
+            if (!next.update(frame)) { hostGesture = 0; hostSample = 0; return true; }
+        }
+        auto *buf = IOBufferMemoryDescriptor::withBytes(next.report, sizeof(next.report), kIODirectionNone);
+        if (!buf) { hostGesture = 0; hostSample = 0; return true; }
+        const IOReturn rc = handleReport(buf, kIOHIDReportTypeInput, 0);
+        buf->release();
+        if (rc != kIOReturnSuccess) { hostGesture = 0; hostSample = 0; return true; }
+        testFinger = next;
+        if (!hostSample) rothkoSwipeEvent(100 + hostGesture, 1);
+        if (event == 1) {
+            rothkoSwipeEvent(100 + hostGesture, 2);
+            hostGesture = 0;
+            hostSample = 0;
+        } else {
+            ++hostSample;
+        }
+        return true;
+    }
     void swipe(bool physical, RothkoSwipe::Player::Input input)
     {
+        if (hostGesture || (!player.sample && (bindings & 6))) {
+            if (hostTick(physical)) return;
+        }
         if (player.stopped || player.next == 5) return;
         const unsigned request = (bindings & 6) ? rothkoSwipeRequest() : 0;
         player.tick(request, physical, [this](unsigned x, unsigned y, unsigned event) {

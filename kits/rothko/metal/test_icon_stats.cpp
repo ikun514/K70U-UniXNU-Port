@@ -111,6 +111,13 @@ int main() {
         assert(totals[BindRgba8Zero] == 1 && totals[BindRgba8NonZero] == 2 &&
                totals[BindHalfZero] == 1 && totals[BindHalfNonZero] == 1);
     }
+    static_assert(Count == 92);
+    add(OffscreenRp);
+    add(ComputeDisp);
+    add(PipeFail);
+    add(AfbcTex);
+    assert(totals[OffscreenRp] == 1 && totals[ComputeDisp] == 1 &&
+           totals[PipeFail] == 1 && totals[AfbcTex] == 1);
     Sink sink;
     for (unsigned i = 0; i < 50500; ++i) publish(sink);
     assert(sink.calls == 4096);

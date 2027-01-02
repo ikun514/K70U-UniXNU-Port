@@ -161,6 +161,21 @@ static void requestLabReturn(unsigned seconds)
     // A failed allocation did not start shutdown. Retry on the next census.
     __atomic_store_n(&returningToAndroid, 0u, __ATOMIC_RELEASE);
 }
+
+extern "C" unsigned rothkoHostShutdown()
+{
+    if (!residentPilot()) return 0u;
+    if (__atomic_exchange_n(&returningToAndroid, 1u, __ATOMIC_ACQ_REL)) return 2u;
+    thread_t worker = nullptr;
+    const auto rc = kernel_thread_start(labShutdown, nullptr, &worker);
+    if (rc == KERN_SUCCESS) {
+        thread_deallocate(worker);
+        return 1u;
+    }
+    liveEvent("AUTORET", 999, unsigned(rc));
+    __atomic_store_n(&returningToAndroid, 0u, __ATOMIC_RELEASE);
+    return 0u;
+}
 #endif
 
 #if defined(ROTHKO_LAB_SWIPE)

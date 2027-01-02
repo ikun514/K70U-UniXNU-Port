@@ -44,8 +44,15 @@ ORIGIN_FIELDS = {
     "icbindpx": "sampled zero gray color",
     "icbindfmt": "rgba8zero rgba8nz halfzero halfnz",
 }
+GLASS_FIELDS = {
+    "icglass": "offscreenRp computeDisp pipeFail afbcTex",
+}
 CONVERSION_OPS = {f"rglog{i}": 170+i for i in range(12)}
-OPS = {**CONVERSION_OPS, **{k: 188+i for i, k in enumerate(ORIGIN_FIELDS)},
+OPS = {**CONVERSION_OPS,
+       "shutdown": 193, "g_unlock": 194, "g_cc_open": 195, "g_cc_next": 196,
+       "g_swipe_left": 197, "g_swipe_right": 198,
+       **{k: 192+i for i, k in enumerate(GLASS_FIELDS)},
+       **{k: 188+i for i, k in enumerate(ORIGIN_FIELDS)},
        **{k: 184+i for i, k in enumerate(FORMAT_FIELDS)},
        "icbounds": 182, "icclip": 183, **LIGHT_PRESETS, **{k: 158+i for i, k in enumerate(ICON_FIELDS)},
        "backlight": 146, "ping": 1, "status": 2, "screen": 3, "spring": 4, "backboard": 5,
@@ -427,6 +434,12 @@ def execute(link, name, output=None, cal=None):
         detail = "".join(f" {k}={v}" for k, v in zip(FORMAT_FIELDS[name].split(), payload, strict=True))
     if name in ORIGIN_FIELDS:
         detail = "".join(f" {k}={v}" for k, v in zip(ORIGIN_FIELDS[name].split(), payload, strict=True))
+    if name in GLASS_FIELDS:
+        detail = "".join(f" {k}={v}" for k, v in zip(GLASS_FIELDS[name].split(), payload, strict=True))
+    if name == "shutdown":
+        detail = f" status={payload[0]}"
+    if name.startswith("g_"):
+        detail = f" gesture={payload[0]}"
     if name in ICON_FIELDS:
         detail = "".join(f" {k}={v}" for k, v in zip(ICON_FIELDS[name].split(), payload, strict=True))
     if name == "csfexcept":

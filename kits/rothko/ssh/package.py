@@ -237,10 +237,10 @@ def add_mali(blob, binary):
 
 # The board image and the external program form one pinned pair. Stage
 # the next identity in the other tree before changing this selection.
-# NativeMaliMetalV2 revision 13, v12 through 0019. No additional entitlements.
+# NativeMaliMetalV2 revision 15, v12 through 0020 (live debug). No additional entitlements.
 METAL_VIEW = "nmm"
-METAL_BUNDLE_SHA256 = "4afdf39ce7f199c54443b8108878ca0cbe63a22596a76c55e0f927efdcac2346"
-METAL_BUNDLE_CDHASH = "5d1fd3e4a1329c7ec9f7e894b431eba341a6e382"
+METAL_BUNDLE_SHA256 = "4b48848ee2af8a13fe13ea4e2d3fce4dc7065a7e40bb78200aa18245e40448a3"
+METAL_BUNDLE_CDHASH = "1b2ab20ec1a44325f33fe2b01fd5498a8bb6788e"
 
 
 def metal_source():

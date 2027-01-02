@@ -1,0 +1,280 @@
+--- a/objc/NativeMaliMetalV2/NMMTelemetryPolicy.mm
++++ b/objc/NativeMaliMetalV2/NMMTelemetryPolicy.mm
+@@ -2,6 +2,9 @@
+ // TU 1/4: Boot-arg policy (SOLE kern.bootargs sysctl), diagnostics, codegen/MTLB helpers,
+ // Metal<->CSF format/enum converters, protocol registration, and ALL 4 extern "C" exports.
+ #import "NMMInternal.h"
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++#include "RothkoLiveDebug.hpp"
++#endif
+ 
+ namespace nmv2::detail {
+ 
+@@ -122,6 +125,19 @@
+         sPol.tew_override = nm::mali::rt::nm_thread_execution_width_policy(
+             bargs, getenv("NM_MALI_TEW"));
+         sPol.fb_bgra = !(sPol.has_boot_args && scanBootArgToken(sPol.boot_args, "fb-bgra=0"));
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++        (void)RothkoLiveDebug::poll(0u);
++        {
++            const auto &ls = RothkoLiveDebug::state();
++            int v;
++            if ((v = ls.afbc_priv.load(std::memory_order_relaxed)) >= 0) sPol.afbc_priv = (v != 0);
++            if ((v = ls.rp_tib_opt.load(std::memory_order_relaxed)) >= 0) sPol.rp_tib_opt = (v != 0);
++            if ((v = ls.rp_hazard.load(std::memory_order_relaxed)) >= 0) sPol.rp_hazard = (v != 0);
++            if ((v = ls.rp_pipeline.load(std::memory_order_relaxed)) >= 0) sPol.rp_pipeline = (v != 0);
++            if ((v = ls.comp_hazard.load(std::memory_order_relaxed)) >= 0) sPol.comp_hazard = (v != 0);
++            if ((v = ls.scanout_split.load(std::memory_order_relaxed)) >= 0) sPol.scanout_split = (v != 0);
++        }
++#endif
+     });
+     return sPol;
+ }
+@@ -1669,6 +1685,10 @@
+ }
+ 
+ static bool nmv2MetalPrivateRtAfbcEnabled() {
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++    const int ov = RothkoLiveDebug::afbcOverride();
++    if (ov >= 0) return ov != 0;
++#endif
+     return nmv2BootPolicy().afbc_priv;
+ }
+ 
+--- a/csf-mali/src/csf_v13_fb_load.c
++++ b/csf-mali/src/csf_v13_fb_load.c
+@@ -853,6 +853,7 @@
+ 
+ #if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
+ extern void rothko_trace_fb_bounds(const NmMaliCsfRenderPass *, bool);
++extern int rothko_live_no_partial_bbox(void);
+ #endif
+ 
+ static struct pan_fb_bbox nm_compute_effective_fb_bbox(const NmMaliCsfRenderPass *params,
+@@ -1132,7 +1133,7 @@
+             params, fb_layout.tile_size_px, q_any_clear, q_any_res, &q_tight);
+ #if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
+         /* Keep the shader key and the actual framebuffer layout in agreement. */
+-        if (params->rothko_display_load) q_tight = false;
++        if (params->rothko_display_load || rothko_live_no_partial_bbox()) q_tight = false;
+ #endif
+         if (q_tight) {
+             fb_layout.render_area_px = eff_q;
+@@ -1527,6 +1528,8 @@
+             if (params->rothko_display_load) {
+                 /* No change to per-draw IDVS scissors, clear, load or store policy. */
+                 rothko_trace_fb_bounds(params, partial_bbox_active);
++                partial_bbox_active = false;
++            } else if (rothko_live_no_partial_bbox()) {
+                 partial_bbox_active = false;
+             }
+ #endif
+--- a/csf-mali/src/csf_v13_submit.c
++++ b/csf-mali/src/csf_v13_submit.c
+@@ -1498,7 +1498,13 @@
+     } else {
+         uint32_t sc_min_x = 0u, sc_min_y = 0u;
+         uint32_t sc_max_x = params->width - 1u, sc_max_y = params->height - 1u;
+-        if (dc->use_custom_scissor && dc->scissor_w > 0u && dc->scissor_h > 0u) {
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++        extern int rothko_live_force_full_scissor(void);
++        const bool skip_sc = (rothko_live_force_full_scissor() != 0);
++#else
++        const bool skip_sc = false;
++#endif
++        if (!skip_sc && dc->use_custom_scissor && dc->scissor_w > 0u && dc->scissor_h > 0u) {
+             sc_min_x = MIN2(dc->scissor_x, params->width - 1u);
+             sc_min_y = MIN2(dc->scissor_y, params->height - 1u);
+             sc_max_x = MIN2(dc->scissor_x + dc->scissor_w - 1u, params->width - 1u);
+--- a/runtime/src/nm_mali_cmdbuf.cpp
++++ b/runtime/src/nm_mali_cmdbuf.cpp
+@@ -10,8 +10,15 @@
+ #include "RothkoRghaLive.hpp"
+ #include "RothkoIconStats.hpp"
+ #if PAN_ARCH == 12
++#include "RothkoLiveDebug.hpp"
+ extern "C" void rothko_trace_fb_bounds(const NmMaliCsfRenderPass *pass, bool expanded) {
+     RothkoIcons::bounds(*pass, expanded);
++}
++extern "C" int rothko_live_no_partial_bbox(void) {
++    return RothkoLiveDebug::noPartialBbox();
++}
++extern "C" int rothko_live_force_full_scissor(void) {
++    return RothkoLiveDebug::forceFullScissor();
+ }
+ #endif
+ #endif
+@@ -94,6 +101,27 @@
+ void NmMaliCommandBuffer::execute_on_queue_thread(
+     const std::shared_ptr<NmMaliQueueState> &active_q,
+     std::vector<std::shared_ptr<NmMaliCommandBuffer>> *fused_tail) {
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++    if (dev_ && RothkoLiveDebug::poll(static_cast<uint64_t>(steady_seconds_now() * 1e6))) {
++        const auto &ls = RothkoLiveDebug::state();
++        int v;
++        if ((v = ls.rp_tib_opt.load(std::memory_order_relaxed)) >= 0) dev_->set_rp_tib_opt_enabled(v != 0);
++        if ((v = ls.rp_hazard.load(std::memory_order_relaxed)) >= 0) dev_->set_rp_hazard_opt_enabled(v != 0);
++        if ((v = ls.rp_pipeline.load(std::memory_order_relaxed)) >= 0) dev_->set_rp_pipeline_opt_enabled(v != 0);
++        if ((v = ls.comp_hazard.load(std::memory_order_relaxed)) >= 0) dev_->set_comp_hazard_opt_enabled(v != 0);
++        if ((v = ls.scanout_split.load(std::memory_order_relaxed)) >= 0) dev_->set_scanout_split_opt_enabled(v != 0);
++    }
++    struct RothkoTraceGuard {
++        bool active = false;
++        ~RothkoTraceGuard() { if (active) RothkoLiveDebug::endFrameTrace(); }
++    } rothko_tg{RothkoLiveDebug::beginFrameTrace()};
++    if (rothko_tg.active) {
++        char hdr[128];
++        std::snprintf(hdr, sizeof(hdr), "=== CB ops=%zu fused=%zu ===",
++                      ops_.size(), fused_tail ? fused_tail->size() : 0u);
++        RothkoLiveDebug::logTrace(hdr);
++    }
++#endif
+     std::vector<std::shared_ptr<NmMaliCommandBuffer>> fused_cbs;
+     if (fused_tail && !fused_tail->empty()) {
+         fused_cbs = std::move(*fused_tail);
+@@ -1100,6 +1128,51 @@
+                     add(c0.clear_enable ? Clear : c0.load_existing ? Load : DontCare);
+                     if (rp.color0_discard_store) add(Discard);
+                 }
++#if PAN_ARCH == 12
++                else {
++                    RothkoIcons::add(RothkoIcons::OffscreenRp);
++                }
++                if (RothkoLiveDebug::state().trace_active.load(std::memory_order_relaxed) > 0) {
++                    char rline[256];
++                    std::snprintf(rline, sizeof(rline),
++                        "RP %ux%u fmt=%u ios=%d afbc=%d ml=%d load=%s store=%d disc=%d draws=%zu clear=(%.2f,%.2f,%.2f,%.2f)",
++                        fb_w, fb_h, static_cast<unsigned>(c0.texture->format()),
++                        c0.texture->is_iosurface() ? 1 : 0,
++                        c0.texture->is_afbc() ? 1 : 0,
++                        c0.texture->is_memoryless() ? 1 : 0,
++                        c0.clear_enable ? "clr" : (c0.load_existing ? "load" : "dc"),
++                        c0.store_enable ? 1 : 0,
++                        rp.color0_discard_store ? 1 : 0,
++                        r.draws.size(),
++                        c0.clear_rgba[0], c0.clear_rgba[1], c0.clear_rgba[2], c0.clear_rgba[3]);
++                    RothkoLiveDebug::logTrace(rline);
++                    const size_t dmax = r.draws.size() < 24u ? r.draws.size() : 24u;
++                    for (size_t di = 0u; di < dmax; ++di) {
++                        const auto &dr = r.draws[di];
++                        const char *fsn = (dr.pso && dr.pso->fs) ? dr.pso->fs->debug_name.c_str() : "-";
++                        const char *vsn = (dr.pso && dr.pso->vs) ? dr.pso->vs->debug_name.c_str() : "-";
++                        const auto &bl = dr.pso ? dr.pso->color_blends[0] : NmMaliCsfBlendState{};
++                        char dline[320];
++                        int dp = std::snprintf(dline, sizeof(dline),
++                            "  D%zu fs=%.36s vs=%.24s sc=%d(%u,%u,%u,%u) vp=%d(%.0f,%.0f,%.0f,%.0f) bl=%d/%d/%d/%d/%d wm=%u/%d",
++                            di, fsn, vsn,
++                            dr.has_scissor ? 1 : 0, dr.sc_x, dr.sc_y, dr.sc_w, dr.sc_h,
++                            dr.has_viewport ? 1 : 0, dr.vp_ox, dr.vp_oy, dr.vp_w, dr.vp_h,
++                            bl.blend_enable ? 1 : 0, int(bl.rgb_src_factor), int(bl.rgb_dst_factor),
++                            int(bl.alpha_src_factor), int(bl.alpha_dst_factor),
++                            unsigned(bl.color_write_mask), bl.blend_shader_gpu_va ? 1 : 0);
++                        for (uint32_t ti = 0u; ti < 4u && ti < dr.fs_tex_cnt && dp > 0 && dp < 270; ++ti) {
++                            const size_t idx = size_t(dr.fs_tex_off) + ti;
++                            if (idx >= r.fs_tex_pool.size()) break;
++                            const auto &tx = r.fs_tex_pool[idx];
++                            dp += std::snprintf(dline + dp, sizeof(dline) - size_t(dp),
++                                " t%u=%ux%u:f%u:tl%u", ti, tx.width, tx.height,
++                                unsigned(tx.format), unsigned(tx.tiling));
++                        }
++                        RothkoLiveDebug::logTrace(dline);
++                    }
++                }
++#endif
+ #endif
+                 if (!r.draws.empty()) rp.color0_blend = r.draws[0].pso->color_blends[0];
+                 if (c0.resolve_texture && !c0.resolve_texture->is_memoryless()) {
+@@ -1971,6 +2044,15 @@
+                         cs_disps.pop_back();
+                         continue;
+                     }
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++                    RothkoIcons::add(RothkoIcons::ComputeDisp);
++                    if (RothkoLiveDebug::state().trace_active.load(std::memory_order_relaxed) > 0) {
++                        const char *csn = (c.pso && c.pso->cs) ? c.pso->cs->debug_name.c_str() : "-";
++                        char cline[160];
++                        std::snprintf(cline, sizeof(cline), "CS %.64s", csn);
++                        RothkoLiveDebug::logTrace(cline);
++                    }
++#endif
+                     const bool cur_writes_global = (!c.pso || !c.pso->cs || c.pso->cs->desc.writes_global || c.is_blit);
+                     const auto &disp_b = cs_disps.back().bindings;
+                     const bool uses_t2_bindless = (disp_b.bindless_tex_table_gpu_va != 0u);
+@@ -3379,6 +3461,9 @@
+                     return;
+                 }
+                 if (skipped) continue;
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++                RothkoIcons::add(RothkoIcons::ComputeDisp);
++#endif
+                 NmMaliCsfStreamOut cs_out{};
+                 int32_t rc = nm_mali_csf_emit_compute_cs(&arena, &hw, &disp, &cs_out);
+                 if (rc != NM_MALI_CSF_OK) {
+--- a/runtime/src/nm_mali_resources.cpp
++++ b/runtime/src/nm_mali_resources.cpp
+@@ -297,6 +297,9 @@
+                 }
+                 dev_->note_heap_suballoc();
+                 dev_->note_afbc_texture();
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++                RothkoIcons::add(RothkoIcons::AfbcTex);
++#endif
+                 auto tex = std::make_shared<NmMaliTexture>(
+                     dev_, desc, sub, false,
+                     0u, ex.mips[0].row_stride_bytes, 0u, 0u,
+--- a/runtime/src/nm_mali_device.cpp
++++ b/runtime/src/nm_mali_device.cpp
+@@ -1719,6 +1719,9 @@
+                 bump_cpu_wc_write_gen();
+             }
+             note_afbc_texture();
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++            RothkoIcons::add(RothkoIcons::AfbcTex);
++#endif
+             auto tex = std::make_shared<NmMaliTexture>(
+                 shared_from_this(), desc, bo, true,
+                 0u, ex.mips[0].row_stride_bytes, 0u, 0u,
+--- a/objc/NativeMaliMetalV2/NMMDeviceQueue.mm
++++ b/objc/NativeMaliMetalV2/NMMDeviceQueue.mm
+@@ -4,6 +4,9 @@
+ #import "NMMInternal.h"
+ #if defined(ROTHKO_RGHA_LIVE)
+ #include "RothkoIconStats.hpp"
++#if PAN_ARCH == 12
++#include "RothkoLiveDebug.hpp"
++#endif
+ #endif
+ 
+ using namespace nmv2::detail;
+@@ -817,6 +820,9 @@
+             if (sCbErr.fetch_add(1u) < 6u) {
+                 char msg[64];
+                 std::string em = cb.last_error();
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++                RothkoLiveDebug::logErr("cb", "commit", em.c_str());
++#endif
+                 snprintf(msg, sizeof(msg), "V2_ERR cb %.50s", em.c_str());
+                 gDiagLink.streamText(msg, 0x7ffeu);
+                 if (em.size() > 50u) {
+@@ -3146,6 +3152,10 @@
+         : _dev->new_compute_pipeline(((NMV2Function *)computeFunction)->_impl, linkedFns, copts, err);
+     gProfPsoUs.fetch_add(nmv2NowUs() - pt0, std::memory_order_relaxed);
+     if (!pso) {
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++        RothkoIcons::add(RothkoIcons::PipeFail);
++        RothkoLiveDebug::logErr("cpso", [((NMV2Function *)computeFunction) name].UTF8String ?: "?", err.c_str());
++#endif
+         if (gDiagLink.port != 0u) {
+             static std::atomic<uint32_t> sCpsoErr{0u};
+             if (sCpsoErr.fetch_add(1u) < 6u) {
+@@ -3364,6 +3374,10 @@
+         }
+     }
+     if (!pso) {
++#if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
++        RothkoIcons::add(RothkoIcons::PipeFail);
++        RothkoLiveDebug::logErr("rpso", descriptor.fragmentFunction ? ([((NMV2Function *)descriptor.fragmentFunction) name].UTF8String ?: "?") : "?", err.c_str());
++#endif
+         if (error) *error = nmv2Error(err);
+         return nil;
+     }
