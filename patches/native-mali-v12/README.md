@@ -229,3 +229,31 @@ A complete panel pulse requires matching MCOMMIT evidence with pulse 3.
 Missing ACM events, CSF completion counts and previews alone cannot
 establish which candidate was used. Check the actual frame number too,
 since the display counts failed attempts separately from presented frames.
+
+## 0014 and the v8 timed display lab
+
+Build the same opt-in configuration as 0013. Pair the signed v8 bundle
+with its lab image before sampling. Keep the active tree unchanged when
+staging the next plugin. Check both bundle trees after a clean shutdown.
+
+~~~sh
+clang++ -std=c++20 -Idrivers/RothkoMaliCsf kits/rothko/metal/test_icon_stats.cpp -o "$TMPDIR/icon-stats"
+"$TMPDIR/icon-stats"
+python3 -B scripts/entry/check_icon_passes.py "$LOG"
+~~~
+
+Collect all twelve USB fields in order, from `icimport` to `icother`,
+in each polling cycle. The final word is the number of completed
+display command buffers observed by the instrumented path. A missing
+producer, an incomplete capture and a regressing counter all invalidate
+the summary. Groups may span different frames. Separate counts for
+inputs, copies and fragment bindings cannot identify one object or
+tell whether a shader read a particular texel.
+
+For 204-square linear half-float inputs, the center probe checks five
+positions for any nonzero RGB and any nonzero alpha. It counts
+magnitudes including subnormals and excludes negative zero. It cannot
+distinguish an icon from another layer of the same size. Pass counters
+observe portrait IOSurface color attachment zero at encode time.
+Use the independent CSF, MSCAN and MCOMMIT checks for GPU completion,
+source stability and display pulses.

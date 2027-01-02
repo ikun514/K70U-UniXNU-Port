@@ -251,6 +251,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46fp image on babff8b passed timed-return and 264 branch checks plus FD and 7744 MiB window validation. Cleared remote temporary inputs and intermediate firmware after transfer.",
   "F46fp timed lab preserves the F46fo boot path while attaching read-only USB counters to the v8 plugin. Host check_icon_passes.py and its tests validate report continuity; test only against the paired lab image.",
   "The new optional icon cache check reads the verified Data layout from Android A. The F46fo CLI run independently matched XID 13613 and both GPT projections.",
   "F46fo read-only boot_b verification and automatic Android return passed. The two-log RGFRAME checker pairs the kernel nonblack double pulse and submission timing for the same swap.",
@@ -935,6 +936,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Second F46fo run returned to Android A in 618 s at APFS XID 13841, 254824.48 MiB available, 52 paths in each current LS store, 41 in IconState. Matched v7 and v8 files offline. After checking mirrored GPT, Android A and AVB parent, wrote and read back the single 64 MiB boot_b extent for F46fp.",
   "F46fp lab instrumentation in Ufs/LabLog and Mtu3Ecm only publishes fixed-size counters. F46fo before staging retained APFS xid 13613 and Android A root with matching GPT and v7/v6 plugin trees.",
   "The bounded read-only 24B156 cache check linked 157 files to 46 known system apps. Under the RGBA16F hypothesis all 86 linked 204-square candidates contained an opaque nonblack majority.",
   "F46fn USB SSH verified v7 in the standby directory with the active v6 view unchanged. No volume or GPT change for this test.",
@@ -1508,6 +1510,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "On F46fo staging v8 the first swipe cancelled at 205938 ms. A later 23 physical reports preceded Home. The Dock, Notes and long diagonal artifacts varied by retained surface. The three late VM errors fail the full live audit.",
   "F46fp lab counts load/clear/dont-care/discard and partial scissors for RT0 portrait IOSurfaces. Counters do not change display scheduling or F46fo conversion limits. Compare with live Home gaps.",
   "Six G720-packed frames entered the existing display path. In later Home frames 128 through 320, nine adjacent samples had identical incomplete masks on both retained mappings. A 93.793 second interval added 290 frames. No smoothness or complete icon claim.",
   "F46fn repeated boot with v6 showed eight consecutive sampled pairs with map 3 mask 0x0086 and map 4 mask 0x3fe4. All 28 sampled source, history and preview comparisons agreed. The source can already lack content.",
@@ -2085,6 +2088,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "Staging F46fp on the second F46fo boot reproduced changing Home geometry on v7. Four sampled pairs across frames 58-131 had even map 3 lit 0x3feb and odd map 4 lit 0x3de9. 21 sampled source/history/preview comparisons agreed. Diagnosis still needs texture and vertex evidence.",
   "F46fp candidate on cca093e, NativeMaliMetal 7445c69 + 0014. Built and ad-hoc signed v8 with gated per-process texture, shadow copy, FS binding and pass counters. Host checked row bounds and report cap. Bindless use and actual shader samples remain unknown.",
   "Observed 204-square cache payloads motivate runtime checks for actual pitch, format, load/store actions and sampled texture paths. Synthetic host checks alone cannot prove a live texture was bound.",
   "NativeMaliMetalV2 v7 on F46fo converted the first six live portrait RGhA swaps at pitch 9792 with exact BGRA agreement and correlated pulse 3. CPU validation remains. One candidate was not accepted and another discarded. Added 204 by 204 eight-byte shadow row, readback and partial replacement tests.",
@@ -2243,6 +2247,7 @@ next_action = [
   "Package and test the standalone C++ marker with normal lab signing, compile and link NativeMaliMetalV2.bundle for Valhall v12 against RothkoMaliCsfTransport.hpp, and verify live MTLDevice compute/render before wiring IOSurface and IOAcceleratorES.",
 ]
 evidence = [
+  {kind = "host", reference = "docs/rothko-lab.md", command = "check_window_image.py F46fp.offline.bin --window-mib 7744 --cpus 8 with private external inputs", revision = "babff8b99c4ff626bb0ee22cced42d39ebeb718b", result = "FD 23052cf, Metal addon, six owner identities and signed v8 plugin matched."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fo/boot.lab.bin, check_lab_rgha.py <ACM> --pmsg <PMSG>, check_metal_live.py <USB> --require-guard", revision = "d77bdd9eaed7dec0aba1d5d4bc262d3e3960a5ba", result = "G720 packed frames 1-6 accepted, matched all pixels and pulse 3 each. Two guarded jobs, 720 completions at 372 s and 838 before restart, failed 0. Original CPU validation and timed fallback retained."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fn/boot.lab.bin, rothko-mali-smoke --metal-rgha, check_rgha.py", revision = "8f85a10b5b7db1a9bfc75c444a09fbe61d28f930", result = "G720 completed one 176-byte root before frame 1. 3308640 pixels, 303744 padding bytes, guards and source matched. Later 6/6 jobs, no MMU IRQ. Private BO only."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fm/boot.lab.bin, rothko-mali-smoke --metal-rgha", revision = "cd135e680034c3a6e4de16b5065d689d781cab9b", result = "One failed 176-byte root at phase 6, MMU IRQ 1, 576 us, no readback. Host inspection confirmed four unallocated addresses."},
@@ -2538,6 +2543,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "USB SSH on F46fo confirmed the v6 standby preimage and active v7, then replaced only the inactive program. Read back all three v8 files and the active v7 binary. Timed lab image SHA256 f848947b802ae9a715043b0344a294e0e40b58e4fae3b5673790b3507791f380.",
   "F46fp pins nmm-next v8 in the lab package. All 34 units linked, signed program 8433088 bytes, 2042 pages and three special slots verified. Preserve active v7 until readback.",
   "check_varstore --icon-cache emits aggregate counts only. No icon payload or cache identifier enters the repository.",
   "F46fo signed v7 verified via read-only SSH view. The cross-log checker rejects missing, mismatched or reordered result records.",
