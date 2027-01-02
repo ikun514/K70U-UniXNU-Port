@@ -137,7 +137,18 @@ extern "C" void rothkoResidentExit(unsigned kind)
 // Built into the same kernel. Use the ordinary BSD shutdown path on its own
 // thread, never a timer callback, USB receive handler or user-supplied command.
 extern "C" int reboot_kernel(int, char *);
+// WINDOW can expire between a USB shutdown request and vfs_unmountall,
+// before resident mode is admitted. Arbitrate normal reset and BSD shutdown
+// at their entry points. Panic and hardware watchdog paths remain independent.
+enum : unsigned { labIdle, labReturning, labResetting };
 static unsigned returningToAndroid;
+static unsigned claimLabExit(unsigned state)
+{
+    unsigned prior = labIdle;
+    __atomic_compare_exchange_n(&returningToAndroid, &prior, state, false,
+                                __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+    return prior;
+}
 static void labShutdown(void *, wait_result_t)
 {
     liveEvent("AUTORET", 360, 1);
@@ -149,8 +160,7 @@ static void labShutdown(void *, wait_result_t)
 
 static void requestLabReturn(unsigned seconds)
 {
-    if (seconds < 360 || !residentPilot() ||
-        __atomic_exchange_n(&returningToAndroid, 1u, __ATOMIC_ACQ_REL)) return;
+    if (seconds < 360 || !residentPilot() || claimLabExit(labReturning) != labIdle) return;
     thread_t worker = nullptr;
     const auto rc = kernel_thread_start(labShutdown, nullptr, &worker);
     if (rc == KERN_SUCCESS) {
@@ -165,7 +175,8 @@ static void requestLabReturn(unsigned seconds)
 extern "C" unsigned rothkoHostShutdown()
 {
     if (!residentPilot()) return 0u;
-    if (__atomic_exchange_n(&returningToAndroid, 1u, __ATOMIC_ACQ_REL)) return 2u;
+    const unsigned prior = claimLabExit(labReturning);
+    if (prior != labIdle) return prior == labReturning ? 2u : 0u;
     thread_t worker = nullptr;
     const auto rc = kernel_thread_start(labShutdown, nullptr, &worker);
     if (rc == KERN_SUCCESS) {
@@ -856,6 +867,10 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
         rothkoPmsgStage(kind, line);
     }
 #if defined(ROTHKO_RESIDENT)
+#if defined(ROTHKO_LAB_TIMED_RETURN)
+    if (same(kind, "WINDOW") && c == 1 &&
+        __atomic_load_n(&returningToAndroid, __ATOMIC_ACQUIRE) == labReturning) return ticket;
+#endif
     if (same(kind, "WINDOW") && c == 1 && a == ROTHKO_GRAPHICS_SECONDS && b > 4096 && enterResident()) {
         ROTHKO_MARK("RESIDE");
         return ticket;
@@ -903,8 +918,16 @@ extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
     static bool timed;
     if (same(kind, "WINDOW") && !c && rothkoWindow()) timed = true;
     if ((same(kind, "CLEAN") && !b && c == 1) || (same(kind, "WINDOW") && c == 1) ||
-        (!timed && same(kind, "RETURN") && a >= 8192))
+        (!timed && same(kind, "RETURN") && a >= 8192)) {
+#if defined(ROTHKO_LAB_TIMED_RETURN)
+        if (claimLabExit(labResetting) != labIdle) return ticket;
+#endif
         finishSample();
+#if defined(ROTHKO_LAB_TIMED_RETURN)
+        // If sealing was unavailable, permit another request.
+        __atomic_store_n(&returningToAndroid, labIdle, __ATOMIC_RELEASE);
+#endif
+    }
 #endif
     return ticket;
 }

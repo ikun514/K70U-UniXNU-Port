@@ -5592,3 +5592,11 @@ gh4 的 `check_icon_passes.py --glass` 通过（50 组、6 次更新），末次
 基于 `8fa2038` 与 NativeMaliMetal `7445c697`，加入 0021。仅在调试追踪窗口内记录 RP 的 `surf/base/scan/shadow` 和片段纹理的 `:bN`。两套进程内编号分别标识 IOSurface ID 与 GPU 基址，0 为未知，不写原始值。相同基址可能对应不同生命周期、平面或偏移，不等于同一个逻辑纹理。用 `check_glass_trace.py --surfaces` 对照每个 CB 的全屏目标和全屏采样基址，不能直接当作显示帧号。
 
 `NativeMaliMetalV2-v16` 完成 G720 v12 的 30 个原生单元与 4 个 Objective-C++ 单元构建和签名，签名后 8485264 字节，SHA-256 `86c6b23d3b29d2c2dd709ee78bda074e3389a73f1865c7a05e6b6f095d2592da`，CDHash `7b835ff146f40463c7ca0533fbbfb8a6529036bf`。`verify_metal_bundle` 通过。Host 的标签碰撞、容量、并发和 UBSan 测试、92 字计数测试以及 5 个 Python 追踪测试通过。固定备用视图 `nmm-next`，保留 `nmm` 中的 v15。此处只记录编译和宿主验证。
+
+### F46gh / gh6 备用插件验证与调试关机竞态（F46gj 主机回归）
+
+`bba0459`，F46gh 仍运行 v15，USB SSH 核对只读 overlay、备用路径无符号链接、原 v14 可执行文件及两份元数据后，仅更新 nmm-next 的可执行文件。v16 三个文件全量读回，活动 v15 无变化。最后一次完整 CSF 采样 803/803，failed=fatal=fault=0。约 205024 ms 发出 op 193，返回 1。pmsg 单次 16 KiB 启动，N12 通过，`WINDOW seconds=180 state=1` 在 205672328 µs 出现。两次读数相距约 648 ms。此次存在合法的 RESET CRC，但关机标记只有 balanced、swap、processes，缺 sync 至 idle，`--shutdown` 失败。自动回 A，桌面、Enforcing、GPT 和原 F46gh 摘要匹配，v3 xid=22347，剩余 251026.55 MiB，v15/v16 共 6 个文件逐字节匹配，配置为空。未见 UFSERR 或 NOSPACE。F46gi 完成 16 KiB 预链接和打包，离线包 SHA-256 `b10f43c01fac99d98a75267f1e5a04a04c309c116bf92340c2b8ac349c9bb1ad`，未刷写。
+
+原 `BootTrace.cpp` 对 CLEAN 的保护限于已进入 resident 的情况。op 193 可以更早启动 BSD 关机，若窗口到期时 resident 资格检查失败，原有 WINDOW 路径仍可调用 `finishSample()` 封口并触发快速复位。用 `drivers/RothkoRamMedia/Test/test_trace.py` 驱动原 C++ 实现，模拟先发 USB 关机、再结束窗口，观察到 `!requests && !frozen()` 断言失败。此时序与 gh6 一致，但设备上的每一步执行顺序无法由两行日志确定。
+
+F46gj 仅在 `ROTHKO_LAB_TIMED_RETURN` 下以原子操作协调窗口快速复位与正常关机，已有正常关机时跳过窗口结束的快速复位。保留原有 panic、硬件看门狗与引导重试处理。修复后两种先后顺序、重复请求、线程创建失败重试和既有 trace 回归通过。

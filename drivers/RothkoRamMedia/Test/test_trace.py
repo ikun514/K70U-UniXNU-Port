@@ -1411,7 +1411,7 @@ int main(int argc, char **) {
         boot(n);
         assert(requests == 1 && frozen() && !residentPilot());
     }
-    if (argc == 1) {
+    if (argc != 2) {
         boot(5);
         assert(ringState == 5 && !residentPilot() && !requests);
         // Model a new selection from Android with an empty synthetic pmsg.
@@ -1419,6 +1419,31 @@ int main(int argc, char **) {
     }
     boot(5);
     assert(!requests && !frozen() && residentPilot());
+    if (argc == 4) {
+        // If the reset path owns the window, USB must not start a worker
+        // or report another USB worker as already running.
+        assert(claimLabExit(labResetting) == labIdle);
+        assert(rothkoHostShutdown() == 0 && jobs == 0);
+        assert(returningToAndroid == labResetting);
+        returningToAndroid = labIdle;
+        rothkoTrace35("WINDOW", 180, 260837, 1);
+        assert(requests == 1 && frozen() && !jobs);
+        return 0;
+    }
+    if (argc == 3) {
+        // A host request can land just before the 180 s window closes.
+        // The first thread allocation fails. A retry must own shutdown
+        // until normal BSD sync and unmount have run.
+        assert(!residentActive());
+        assert(rothkoHostShutdown() == 0 && !returningToAndroid);
+        assert(rothkoHostShutdown() == 1 && rothkoHostShutdown() == 2);
+        assert(jobs == 2 && shutdowns == 1 && released == 1);
+        rothkoTrace35("WINDOW", 180, 260837, 1);
+        assert(!requests && !frozen());
+        rothkoTrace35("CLEAN", 0, 0, 1);
+        assert(!requests && !frozen());
+        return 0;
+    }
     rothkoResidentSample(360, 30, 65);
     assert(!jobs);
     lastLaunchdReload = now / 1000;
@@ -1442,6 +1467,8 @@ int main(int argc, char **) {
         subprocess.run([*compiler, "-std=c++17", source, "-o", exe], check=True)
         subprocess.run([exe], check=True)
         subprocess.run([exe, "no-pmsg"], check=True)
+        subprocess.run([exe, "host", "window"], check=True)
+        subprocess.run([exe, "window", "before", "host"], check=True)
         print("Timed return, retry, admission, thread allocation and clean shutdown guards passed")
         for seconds in (55, 80, 110, 180, 210, 300, 301, 420):
             cpu = "#define ROTHKO_CPU_COMPOSITOR 1\n" if seconds >= 80 else ""
