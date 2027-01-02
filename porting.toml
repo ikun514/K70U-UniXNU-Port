@@ -944,6 +944,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "The RamMedia timed preview gesture test now covers dim clock continuity. F46ft mounted VST=2 and reported 52 installed application directories. No filesystem layout change.",
   "XID 15272 and mirrored GPT confirmed after F46fs. All 52 executables plus both v9 and v10 external bundle trees matched. No UFSERR or NOSPACE. VMERR=3 at exit.",
   "LabLog exports the display-bounds pages over USB only. No persistent storage layout change.",
   "F46fs timed A return verified B, GPT, root, APFS XID 15059, 52 executables, v8 and v9. Zero NOSPACE, UFSERR, VRERR and BIOERR. One 29/02 at initial readiness.",
@@ -1527,6 +1528,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46ft at 372 s had only four lock frames and 10 completed jobs. The display-area trial had zero affected passes. The result cannot establish whether Home rendering improved.",
   "F46ft stayed on a dim lock clock at frame 4, so v10 had not exercised area expansion at 335 seconds. Timed-only startup recognition now checks that the dim pattern is a dense gray subset of a previously confirmed bright clock.",
   "Same F46fs v9, different input timing. Frame 25 had 11 visible Home targets and an empty dock. Calendar bounds were complete in samples 25 and 32, clock absent. Prior boot had a partial calendar and a populated dock.",
   "The next timed image selects the alternate tree for a full-area display load comparison with F46fs.",
@@ -2299,6 +2301,7 @@ next_action = [
   "Package and test the standalone C++ marker with normal lab signing, compile and link NativeMaliMetalV2.bundle for Valhall v12 against RothkoMaliCsfTransport.hpp, and verify live MTLDevice compute/render before wiring IOSurface and IOAcceleratorES.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46ft/boot.lab.bin", revision = "afa22c33c6f3c1129d5055d7d806accfd9bbb81d", result = "USB SSH verified v10. 327 groups at 372 s. Only seven display load preparations, zero expansions and no 204 bindings while locked."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fs/boot.lab.bin", revision = "314ddeec3850a7d8237362d37eacc43d372e0aa1", result = "v9 SSH verified. USB journal yielded 7 exact matches with pulse 3 and 1 expired candidate. 1041 hardware jobs, no job failure. No complete Home render."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fr/boot.lab.bin", revision = "f91dc53db96801b05545403d1358df4dc53e4f95", result = "10/10 hardware jobs, four pulse=3 matches and one outstanding offer. Returned to rooted Android A."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fq/boot.lab.bin with v8, USB pass and worker counts", revision = "e540c3f55cd929ddcfee4abec67af0423c9e51cb", result = "12 completions and 5 display submissions, incomplete ACM pairing. Did not exercise a verified Home swap or stage 14."},
