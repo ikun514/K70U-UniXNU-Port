@@ -196,8 +196,9 @@ COMPUTE_LAYER_SHA256 = "f0e1059353fdd429924dab73c01d40580a1185591d288638f76d6868
 TRIANGLE_SHA256 = "61948e40e6799710e773844eb6aec2731fa0e5aee12f4eaa627286cc8a80fdb2"
 # F46em typed open diagnostics and a read-only 24B156 LS query. No entitlements.
 APP_STATE_SHA256 = "3265546c91ce50739ab4c380d898f30208a1399792d17575d8bbbb43ab082dd4"
-# F46fm standalone N12 RGhA conversion and 64 KiB ring triangle. No entitlements.
-RGHA_SHA256 = "a1348751fff4651b18a984f365c961ad03ed82d4681f0dc5a7c21712a56ec508"
+# F46fn validated SRT. Exclude F46fm, which bound unallocated GPU addresses.
+# Standalone N12 RGhA conversion and 64 KiB ring triangle. No entitlements.
+RGHA_SHA256 = "283f40d112f2ef010474d7bd16c7b17c85810aec4666c5e18c4321d1311e6100"
 # F46eo Metal/IOSurface offscreen probe and pinned NativeMaliMetalV2.bundle (ad-hoc, no entitlements).
 METAL_PROBE_SHA256 = "6451dd9a17e9af2db5e322cfd8bcd43ce1feca5c85ed05ad052ce124ece6a0e5"
 # F46eq same metal_surface binary signed with platform-application + no-container for IOSurfaceRoot.

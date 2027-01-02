@@ -17,6 +17,21 @@ static_assert(width == RothkoPanel::width && height == RothkoPanel::height &&
 static_assert(used <= arenaBytes && csBytes && csBytes <= used &&
               csOffset <= used - csBytes && ((csBytes | csOffset) & 7) == 0);
 
+// Verify the generated include independently of the host generator. The v12
+// buffer table consists of four 32-byte records starting at byte 640.
+constexpr uint64_t packed(unsigned offset)
+{
+    for (auto w : descriptors) if (w.offset == offset) return w.value;
+    return 0;
+}
+
+static_assert(used == 920 && csOffset == 0 && csBytes == 176 && packed(552) == codeVA);
+static_assert(packed(640) == (uint64_t(srcPitch * height) << 32 | 0x19) && packed(648) == dataVA + srcOffset);
+static_assert(packed(672) == (uint64_t(dstPitch * height) << 32 | 0x19) && packed(680) == dataVA + dstOffset);
+static_assert(packed(704) == (uint64_t(entries * 4) << 32 | 0x19) && packed(712) == dataVA + tableOffset);
+static_assert(packed(736) == (uint64_t(sizeof(Pitches)) << 32 | 0x19) && packed(744) == dataVA + pitchesOffset);
+static_assert(packed(768) == ((1ULL << 56) | (dataVA + 640)) && packed(776) == 128);
+
 template<size_t N> bool fill(uint8_t *ptr, unsigned size, const Word (&words)[N])
 {
     if (!ptr || size < 8) return false;

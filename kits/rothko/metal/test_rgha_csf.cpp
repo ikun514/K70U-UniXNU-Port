@@ -81,8 +81,11 @@ int main(int argc, char **argv)
         assert(!nm_mali_arena_init(&arena, stream.data(), dataVA, stream.size()));
         const uint64_t src = step == 0 ? 9760 : step == 1 ? srcPitch : 9984;
         const uint64_t dst = step == 1 ? dstPitch : 4880;
-        Range planes[] = {{0x210000000ULL, src * height}, {0x220000000ULL, dst * height},
-                          {0x230000000ULL, 4 * entries}, {0x240000000ULL, sizeof(Pitches)}};
+        Range planes[] = {{dataVA + srcOffset, src * height}, {dataVA + dstOffset, dst * height},
+                          {dataVA + tableOffset, 4 * entries}, {dataVA + pitchesOffset, sizeof(Pitches)}};
+        for (const auto &p : planes)
+            assert(p.address >= dataVA + arenaBytes && p.address < dataVA + dataBytes &&
+                   p.bytes <= dataVA + dataBytes - p.address);
         Pitches checked{};
         NmMaliCsfStreamOut out{};
         auto attempt = [&] { return emit(arena, hw, uploaded.desc, planes, src, dst, checked, out); };
@@ -90,13 +93,22 @@ int main(int argc, char **argv)
         assert(out.srt_tagged_gpu_va && out.spd_gpu_va && out.cs_bytes && code.used >= r.binary_bytes);
         std::printf("N12 input=%u output=%u cs=%u arena=%llu\n", unsigned(src), unsigned(dst),
                     out.cs_bytes, (unsigned long long)arena.used);
+        // Check the actual packed v12 SRT, including the four lengths.
+        // Pin this layout to the emitted shader; reject stale or moved roots.
+        assert(arena.used == 920 && out.cs_gpu_va == dataVA && out.cs_bytes == 176);
+        for (unsigned i = 0; i < 4; ++i) {
+            uint64_t descriptor[2];
+            std::memcpy(descriptor, stream.data() + 640 + 32*i, sizeof(descriptor));
+            assert(descriptor[0] == (planes[i].bytes << 32 | 0x19) &&
+                   descriptor[1] == planes[i].address);
+        }
         const auto cs = out;
         const auto used = arena.used;
         planes[1].address = code.gpu_va_base;
         assert(!attempt() && !out.cs_bytes && arena.used == used);
         planes[1].address = arena.gpu_va_base;
         assert(!attempt() && !out.cs_bytes && arena.used == used);
-        planes[1].address = 0x220000000ULL;
+        planes[1].address = dataVA + dstOffset;
         --planes[2].bytes;
         assert(!attempt() && !out.cs_bytes && arena.used == used);
         if (step == 1 && argc == 3) {
