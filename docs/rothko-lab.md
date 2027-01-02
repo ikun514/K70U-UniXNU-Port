@@ -5340,3 +5340,9 @@ F46fw.offline.bin 为 50827264 字节，解包核对六项模块表和 v10 插�
 **最早失败。** 两次 FBMAP 均通过对齐检查，但 FBPAGE 在第 3305 个 4 KiB 偏移处失败。没有 PANEL，MOBILE 的 1、2 阶段状态均为 1，未发布 IOMobileFramebuffer。三次 SpringBoard 执行均发生 SIGTRAP，11 项栈完全相同。用本地 24B156 缓存核对，按 16 KiB 步进扫描候选 slide，只有一处同时匹配 BRK #0 与至少 4 处直接调用，实有 7 处。FrontBoardServices+0x27be4 紧跟 count 检查，空集合跳到 +0x27f54，调用 +0x979ac，断言为 [displays count] > 0，最终在 +0x97a5c 停下。SSH 启动成功，后续与大批子进程一起收到信号 9，128 条同类退出，未见独立签名失败证据。GPU 作业与提交帧均为零。本轮不能评价 v10 环尾修复。
 
 设备自行回 A，没有观测到 AUTORET，不计作 360 秒计时验证。Android 桌面、root、SELinux Enforcing、GPT、B 整区摘要及 256 GiB Data 均复查通过。XID 16012→16050，剩余约 253667 MiB，52 个暂存应用可执行文件和 v9/v10 两组插件三件逐字节一致。没有本轮 LS 桌面计数。TURUA 29/02 一次，UFSERR、BIOERR、VRERR、NOSPACE、K70PAN 均为零。历史 Preferences 同一断点仍有三份，本轮未启动设置。云端临时固件、生成的私有输入和本轮内核已清理，三台实例状态均已查到 TERMINATED。
+
+### F46fx 让早期 I/O 虚拟地址预留覆盖整段映射
+
+0076 修正 arm/io_map.c 在 STARTUP_SUB_KMEM 之前的游标。原函数用 round_page(size + start_offset) 映射，却只按 round_page(size) 预留。主层物理起点在 16 KiB 页内偏 0x3000，行跨度 4992，共 2712 行，长度 0xce9400。控制台传入 0xcec000，实际映射长 0xcf0000，旧游标从像素首地址算只留到 0xce9000。最后 1024 字节进入可能被下一映射重用的页。这个边界与 F46fw 两次 FBPAGE 的第 3305 个偏移相同。仅将游标改为加已经计算好的 alloc_size。两层逐 4 KiB 的地址校验、WCOMB、初始化后的 kmem 分支及 Mali 页表均不变。
+
+用本次构建树实际 io_map 的早期分支做宿主 UBSan 测试，以记录映射末端的函数替代 pmap 写入。在 4 KiB 和 16 KiB 下遍历每个 4 KiB 页内偏移、长度 1 至两页加 1、两种内存属性，278538 组均通过。旧游标在其中 98304 组不足。再跟一次连续映射，16 KiB 下主层和紧密层的有效末端分别留下 15360、11904 字节。实机验收仍需 PANEL、MOBILE、首帧与持续作业。

@@ -90,6 +90,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0073-rothko-metal-plugin-view.patch",
     "patches/xnu/ios27/0074-rothko-systemos-root-ref.patch",
     "patches/xnu/ios27/0075-rothko-metal-staging.patch",
+    "patches/xnu/ios27/0076-rothko-early-io-span.patch",
 )
 
 

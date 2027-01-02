@@ -1,0 +1,11 @@
+diff --git a/osfmk/arm/io_map.c b/osfmk/arm/io_map.c
+--- a/osfmk/arm/io_map.c
++++ b/osfmk/arm/io_map.c
+@@ -91,4 +91,6 @@ io_map(
+ 		start = virtual_space_start;
+-		virtual_space_start += round_page(size);
++		/* Reserve every page mapped below. The N12 console starts
++		 * 12 KiB into a 16 KiB page, including a partial last page. */
++		virtual_space_start += alloc_size;
+
+ 		assert(flags == VM_WIMG_WCOMB || flags == VM_WIMG_IO);
