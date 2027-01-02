@@ -1,0 +1,37 @@
+diff --git a/osfmk/kern/timeout.c b/osfmk/kern/timeout.c
+--- a/osfmk/kern/timeout.c
++++ b/osfmk/kern/timeout.c
+@@ -35,2 +35,5 @@
+ #include <kern/trap_telemetry.h>
++#if DEVELOPMENT && defined(ROTHKO_24B156) && defined(ROTHKO_WAKE_TRACE)
++#include <mach/vm_param.h>
++#endif
+ #include <machine/machine_routines.h>
+@@ -315,3 +318,27 @@
+ 	rothkoPmsgStage("K70TIME", sample);
++	if (type == KERN_TIMEOUT_PREEMPTION && vm_kernel_stext &&
++	    vm_kernel_etext > vm_kernel_stext) {
++		/* TF_BACKTRACE already captured the start. Only walk the other
++		 * end after the fatal decision. Never emit raw PCs or payloads. */
++		uintptr_t end_bt[8] = { 0 };
++		unsigned int off[11] = { 0 };
++		unsigned int depth = backtrace(end_bt, 8, NULL, NULL);
++		_Static_assert(TO_BT_FRAMES == 3, "saved preemption stack layout");
++		for (unsigned int pass = 0; pass < 2; pass++) {
++			const uintptr_t *frames = pass ? end_bt : to->bt;
++			unsigned int count = pass ? depth : TO_BT_FRAMES;
++			unsigned int base = pass ? TO_BT_FRAMES : 0;
++			for (unsigned int i = 0; i < count && frames[i]; i++) {
++				uintptr_t pc = frames[i];
++				if (pc >= vm_kernel_stext + 4 && pc < vm_kernel_etext &&
++				    !(pc & 3) && pc - vm_kernel_stext < 0x10000000) {
++					off[base + i] = (unsigned int)(pc - vm_kernel_stext - 4);
++				}
++			}
++		}
++		snprintf(sample, sizeof(sample), "s=%08x,%08x,%08x e=%08x,%08x,%08x,%08x,%08x,%08x,%08x,%08x",
++		    off[0], off[1], off[2], off[3], off[4], off[5], off[6], off[7], off[8], off[9], off[10]);
++		rothkoPmsgStage("K70SITE", sample);
++	}
+ #endif
+ 	panic_plain("%s %s (start: %llu, end: %llu)%s", prefix, duration, start_mt, end_mt, cpi);

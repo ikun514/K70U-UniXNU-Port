@@ -60,7 +60,12 @@ class NativePages(unittest.TestCase):
         timeout = b"[S]K70TIME: type=1 gross_us=400 net_us=321 limit_us=300\n"
         self.assertIn(timeout[3:-1].decode(), list(decode(start + timeout)))
         self.assertFalse(any("K70TIME" in s for s in decode(start + timeout.replace(b"321", b"unknown"))))
-        for bad in (raw[:-1], raw + b"x", seal(start + tail), seal(start + tail + stages),
+        site = b"[S]K70SITE: s=00000000,001234ac,00010000 e=000abc00" + b",00000afc" * 7 + b"\n"
+        self.assertIn(site[3:-1].decode(), list(decode(start + site)))
+        for malformed in (site.replace(b"000abc00", b"100abc00"), site[:-10] + b"\n",
+                          site.replace(b"001234ac", b"0x1234ac"), site.replace(b"000abc00", b"ffffffff000abc00")):
+            self.assertFalse(any("K70SITE" in s for s in decode(start + malformed)))
+        for bad in (seal(start + stages + tail + site), raw[:-1], raw + b"x", seal(start + tail), seal(start + tail + stages),
                     seal(start + stages + tail + timeout), seal(start + stages + tail + b"[S]K70PAN: test\n"),
                     seal(start + stages + tail.replace(b"idle", b"busy")), seal(start + stages + stages + tail)):
             with self.assertRaises(ValueError):

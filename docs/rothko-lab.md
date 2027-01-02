@@ -5450,3 +5450,9 @@ TURUA 29/02 一次，UFSERR、BIOERR、VRERR、NOSPACE、APPFAULT、APPTRAP、VM
 内核接受 48、56、72 个字的报告，短版尾部置零。实验 USB 184 至 187 对应 icmask、icview、iclayout、ictypes。按 158 至 169、182 至 187 顺序采样。check_icon_passes.py --formats 要求面积页、格式证据和至少两次完成计数更新，拒绝丢位、越界、缺页与乱序。跨页采样不原子，不强制各项和等于绑定总数。格式编号按固定 NativeMaliMetal 源码枚举解释。
 
 本机 C++17 描述符与发布测试、入口 147 项通过。固定源码应用 18 份补丁，通过外部 SDK 合编 34 个单元并签名 v12。签名正文 8434048 字节，CodeDirectory 和两项元数据离线复核通过，远端临时编译目录已删除。本次尚未切换打包选择，v11 仍为活动版本。
+
+### F46gc 记录抢占超时的调用点
+
+0079 只在 DEVELOPMENT、ROTHKO_24B156 和 ROTHKO_WAKE_TRACE 下启用。XNU 已在抢占计时起点设置 TF_BACKTRACE，保留其三个返回点。仅在 kern_timeout_try_panic 已决定 panic 且类型为抢占时，额外取得结束端最多八帧。K70SITE 只记录从 vm_kernel_stext 算起的 ARM64 调用指令偏移（返回点减 4），剔除非对齐、映像区间外和超出 28 位的值。零表示缺失，不能当作命中的符号。使用同一次 DEVELOPMENT 合编的未剥离符号和 __TEXT 基址定位，不混用 RELEASE 参考映像。无原始地址、前缀、寄存器或参数。保留原阈值、判定和 panic。
+
+在 ac9718f 的 timeout.c 与 kern_shutdown.c 上依次应用 0077 和 0079 通过。boot_trace 限定 s 三个、e 八个偏移，拒绝宽度异常和高位非零的字段，--shutdown 单独遇到 K70SITE 也会失败。入口测试 147 项通过。

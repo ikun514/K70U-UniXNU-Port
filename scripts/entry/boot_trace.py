@@ -325,6 +325,8 @@ def decode(log):
                                     rb"K70GPU: (?:submit|timer)|"
                                     rb"K70BUF: (?:idle|busy)|"
                                     rb"K70DOWN: (?:swap|processes|sync|notify|volumes|dexts|final)|"
+                                    rb"K70SITE: s=0[0-9a-f]{7}(?:,0[0-9a-f]{7}){2} "
+                                    rb"e=0[0-9a-f]{7}(?:,0[0-9a-f]{7}){7}|"
                                     rb"K70TIME: type=[1-4] gross_us=\d{1,20} net_us=\d{1,20} "
                                     rb"limit_us=\d{1,20})\r?\n", log):
                 yield stage.decode()

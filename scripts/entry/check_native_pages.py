@@ -54,7 +54,7 @@ def scanout(lines):
 
 def shutdown(raw, lines):
     """Check ordered shutdown receipts independently of the scanout test."""
-    if any(t in raw for t in (b"[S]K70PAN", b"[S]K70DAT", b"[S]K70TIME")):
+    if any(t in raw for t in (b"[S]K70PAN", b"[S]K70DAT", b"[S]K70TIME", b"[S]K70SITE")):
         raise ValueError("panic or fatal timeout in boot trace")
     if not any(row in ("RESET remaining=4 crc=ok trailing=0",
                        "RESET remaining=5 crc=ok trailing=0") for row in lines):

@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "List 0079 after 0078, requiring the existing DEVELOPMENT, 24B156 and wake trace switches for K70SITE.",
   "Stage RothkoMaliCsfFence.h with the CSF service in the iPhone Linux build.",
   "0078 keeps lab-only refresh, dedicated volume and gen 3 gates. PAGE_SIZE 4096 rejects the new store.",
   "0077 adds DEVELOPMENT-only markers for seven shutdown steps and the type and duration of a fatal kernel timeout.",
@@ -256,6 +257,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "0079 records bounded relative call sites only on an already fatal development preemption timeout, preserving timeout policy.",
   "F46gc lab USB selectors 184..187 carry sampled format and layout counts. No change to normal images.",
   "F46ga XNU and offline window verified with v11. F46gb adds per-fence WAIT_SYNC and retryable group destruction without changing firmware termination failure policy.",
   "Append 0078 to the pinned iOS 27 XNU series for a distinct full16 user store with existing metadata checks.",
@@ -743,6 +745,7 @@ inputs = ["MT6989 GICv3, PSCI and 13 MHz timer"]
 configuration = ["rothko_defconfig requests ArmCpu and architectural timer support."]
 procedure = ["Compare the SoC DTSI with the generated ADT and ArmCpu startup code."]
 findings = [
+  "Keep XNU preemption thresholds and sampling policy unchanged. A panic-only trace uses the existing TF_BACKTRACE start snapshot and a bounded end walk.",
   "Record per-core TGran16 and both TCR granules at initCPU. Check CPUPAGE for all cores and VMABI after the first 16 KiB boot.",
   "Service summary regressions cover the combined CPU and GPU observation tooling without changing CPU voting.",
   "Report avoided CPU store bytes across both layers, explicitly excluding overlays, DSI traffic and display-side reads.",
@@ -2682,6 +2685,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Decode only bounded K70SITE offsets from the matching DEVELOPMENT image. The separate RELEASE symbol reference is unsuitable for this record.",
   "NativeMaliMetal build replays 18 pinned patches. Signed v12 is verified offline before selection.",
   "Stage CSF wait helper for iPhone kernel composition, retain existing v11 identity pair.",
   "F46ga selects signed v11 from nmm after checking both trees. 181 pinned XNU patches replayed, bundle verifier rejected v9/v10.",
@@ -3200,6 +3204,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "K70SITE pairs the saved three start frames with up to eight frames at a fatal preemption timeout. Host tests reject malformed offsets and treat a site-only receipt as failed shutdown.",
   "Icon report checker requires all area and descriptor pages in --formats mode. Host tests cover bit loss, out-of-range masks and old reports.",
   "F46gb returned to rooted Android A automatically with a type 1 preemption panic between processes and sync (9701 us net, 9230 us threshold). Capture gap precludes residency validation.",
   "Decode bounded MFENCE samples showing sync return during later work. Phase-1 and UBSan plus deterministic lock replay and real two-thread schedules pass.",
