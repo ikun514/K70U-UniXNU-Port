@@ -917,6 +917,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46ff transfer returned to Android A after 615 s, mirrored GPT and B readback matched. Dedicated v3 XID 11702, 256006 MiB free, both stores 52/52.",
   "The new touch and early scan probes reuse RAM and initiated USB polling. No changes to data format or UFS writes.",
   "F46fh returned with checkpoint 11480 and both LS stores at 52/52. Eleven observed starts including F46fh had one TUR UA 29/02 then ready with zero UFSERR, VRERR, BIOERR and NOSPACE.",
   "MSCAN runs only after a successful held scanout using RAM and the existing ACM event path. It never acquires a UFS transaction or touches the dedicated Data layout.",
@@ -1472,6 +1473,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46ff transfer run frame 1001 matched 17 of 18 Home center patches exactly, with the moving clock excluded. The post-transfer host capture ended early.",
   "The host MSCAN checker compares paired source and preview samples. Group by map label and parity only for a separately established Home interval.",
   "MSCAN includes the first eight frames as well as the later pairs. Only comparison flags and format are meaningful on lock.",
   "F46fh stayed on lock frame 6. The first scheduled gesture reached HID 6736 ms after first presentation. The desktop tests skipped. No frame 32 and no MSCAN, so the origin of the F46fg pixel errors remains open.",
@@ -2020,6 +2022,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "F46ff staging only, no Metal submissions. Signed v5 main executable matched all 8348544 bytes on readback. Retain the current version while staging future updates in a distinct directory.",
   "The next timed image requires NativeMaliMetalV2 v5. The detached bundle verifier accepts v5 and rejects v4.",
   "F46fh v4 on G720 completed 7/7, six large, no guard or fatal, no progress past lock. NativeMaliMetalV2 v5 through patch 0011 linked against external SDK and passed local signature checks. No v5 device result yet.",
   "Patch 0011 updates v12 24B156 backing_buf_ shadow refresh before get_bytes_ex and partial replace_region_ex. A guarded host replay reproduced both failures with 0010 and passed with 0011, including failed refreshes and padding. Deployed v4 still ends at 0010.",
@@ -2160,6 +2163,7 @@ next_action = [
   "Package and test the standalone C++ marker with normal lab signing, compile and link NativeMaliMetalV2.bundle for Valhall v12 against RothkoMaliCsfTransport.hpp, and verify live MTLDevice compute/render before wiring IOSurface and IOAcceleratorES.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46ff/boot.lab.bin seven-file SSH inactive staging and readback", revision = "4a873541ba12e8f922bb07e4fff876e06b5124ce", result = "Full signed v5 program and metadata matched. No active replacement. Separate boot required for GPU verification."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "build_metal_bundle.py build_bundle NativeMaliMetalV2-v5", revision = "9e0557677c342c8242d37f4306b6e8b8a9c9e26a", result = "34 units compiled, 2021 signed code pages and 3 special slots verified locally. Device plugin is v4."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fg/boot.lab.bin check_metal_live.py --require-guard", revision = "2fbc1e8e0eeb459ba7cfeceee7acd06f0fec736d", result = "1375 successful jobs including both guarded submissions, no fatal. Visible alternating Phone streak and black icon regions remain."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python -B kits/rothko/metal/test_shadow_sync.py NM zig c++", revision = "8e0507fbf89ccf73bd3c0379e35b1e2835836520", result = "Actual replace_region_ex, sync_shadow_in and sync_shadow_out in a simulated backend. All eight partial upload cases passed on 24B156 v12. Regression suite passed on two control configurations."},
@@ -2266,6 +2270,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "F46ff seven-file window with pinned SSH verified the absent plugin view and v4 bytes before replacing the inactive main program. In-place transfer is not atomic. Avoid updating a loaded file.",
   "External plugin checking through the SSH packaging helper accepts v5 only for the eight-file mode. No new service, permission or command.",
   "F46fh pinned USB SSH confirmed 52/52 including one restricted app, no placeholders. Both page layout and 43 actual entries match F46fg.",
   "The ACM monitor allows numeric MSCAN frames, with no addresses or pixel data.",
