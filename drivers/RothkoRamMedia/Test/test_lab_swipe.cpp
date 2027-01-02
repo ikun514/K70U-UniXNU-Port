@@ -22,7 +22,18 @@ int main()
     assert(journal.read(1) >> 32 == (0x0e000000 | 9792));
     assert(journal.read(2) >> 32 == (0x87c00000 | (1220 * 2712)));
     for (unsigned n = 4; n < 128; ++n) journal.frame(11, 0, n + 300);
-    assert(uint32_t(journal.read(23)) == 323 && !journal.read(24));
+    assert(uint32_t(journal.read(9)) == 309 && !journal.read(10));
+    assert(journal.total(0) == 126 && journal.total(1) == 1 &&
+           journal.total(2) == 1 && journal.total(3) == 124);
+    ConversionLog live{};
+    for (unsigned i = 1; i <= 40; ++i) {
+        live.frame(1, 9792, 3*i);
+        live.commit(i, 123, 3, 3*i+1);
+        live.frame(i == 39 ? 21 : i == 40 ? 22 : 20, i, 3*i+2);
+    }
+    assert(uint32_t(live.read(23)) == 26 && !live.read(24));
+    assert(live.total(0) == 40 && live.total(1) == 38 && live.total(2) == 0 &&
+           live.total(3) == 2 && live.total(4) == 0);
 
     MapLabels labels;
     assert(labels.update(3) == 1 && labels.update(3) == 2);

@@ -5615,3 +5615,11 @@ F46gj 仅在 `ROTHKO_LAB_TIMED_RETURN` 下以原子操作协调窗口快速复�
 沿用 8e38a72 的 F46gj 和 v16，未重刷。USB SSH 写入并核对 afbc_priv=0、rp_hazard=0、trace_frames=32。开控制中心前后有物理触摸报告，画面从控制中心切到媒体页再回到主屏。第 114 帧底部仍留有控制中心内容，第 156 帧主屏 14 个图标和 Dock 四项可见。最后完整统计 jobs=141/141，failed=fatal=fault=0，offscreenRp=2187、computeDisp=pipeFail=0、afbcTex=29。SSH 和回 A 后的 APFS 均读到 0 字节 nmv2-trace.log，不能确认目标进程采到设置，不能据此判断 rp_hazard 的效果。配置已清空。
 
 175497 ms 时 op 193 返回 1。8 核 16 KiB、N12 首个非黑脉冲 #1。balanced 至 K70BUF idle 完整，仍有三条 VMERR，缺 RESET CRC，严格 shutdown 校验未通过。TURUA 一次，UFSERR、NOSPACE、APPTRAP 均为零。自动返回 Android A 桌面，root 和 Enforcing 正常，主备 GPT 和 boot_b 一致。v3 xid=22856，剩余 250779.14 MiB，v15 与 v16 六个文件匹配，活动及系统库路径均 52/52，IconState 41、DesiredIconState 43。历史 Preferences 上下文签名仍为 6 次。
+
+### F46gk 候选 / v17 运行中转换和有效开关（主机）
+
+复核 NativeMaliMetal 7445c697 + 0021 后的 24B156 条件分支，设备构造函数把 rp_pipeline 设为 false，rp_hazard 的成员初值也是 false，rp_tib_opt 为 true，scanout_split 为 false。读取普通 boot policy 的 setter 在另一个编译分支。gj2 写入 rp_hazard=0 可能与初态一致，不能视为已切换屏障策略。旧版任意加载插件的进程还可能在策略初始化时清空跟踪，即使该进程没有提交任何 CB。尚无进程级证据将 gj2 空文件归因于此。
+
+- v17 只让 backboardd 读取配置、重置跟踪和消费重启请求。0022 在队列首次覆盖前保存设备初值，清空配置时还原。每个采到的 CB 打印实际 hazard、pipe、tib、split。跟踪所有权限于当前 CB，新配置不截断正在写入的 CB。重启请求只在同一常规文件上把对应的 1 改成 0 且成功关闭文件后退出。拒绝链接、超长配置与数值溢出。
+- 保留八次启动转换。可通过 rgha_frames 单独请求主屏阶段的 RGhA 到 BGRA 转换，每进程最多追加 32 次，重复写配置不会重置上限。内核连接也最多接受 40 次报告。仍要求同步完成、无其他未完成引用、176 字节计算流退休、指定私有缓冲和整帧像素匹配，失败保留原显示路径。保留启动期 24 行日志，新 USB 只读 op 199（rgcounts）统计尝试、匹配且送显、被替换、失败。独立计数可能跨越新事件，比较时取稳定样本。该模式仍有 CPU 校验和复制成本。
+- Linux 上 test_live_debug.py 的进程隔离、活跃跟踪、配置清空、硬链接拒绝、重启消费、八线程共享预算测试，以及标签与图标统计测试均通过。Windows 上 test_glass_trace、test_conversion_log、test_lab_rgha、test_icon_passes 合计 23 项通过。34 个编译单元合编，v17 签名后 8487136 字节，SHA-256 `e70cffc176ba59921f15d16083c49b64ecdb6ccd4ca0e23a521dca92a540169f`，CDHash `5675610e067a58e7a2a99f1179201dd39776805d`。verify_metal_bundle 通过，目标为 nmm，保留 nmm-next 的 v16。

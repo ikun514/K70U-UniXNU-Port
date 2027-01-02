@@ -14,10 +14,14 @@ def analyze(data, *, surfaces=None):
     run = 0
     for chunk in data.split("=== CB ")[1:]:
         header, *rows = chunk.splitlines()
-        match = re.fullmatch(r"ops=(\d+) fused=0 ===", header)
+        match = re.fullmatch(r"ops=(\d+) fused=0(?: hazard=([01]) pipe=([01]) tib=([01]) split=([01]))? ===", header)
         if not match:
             raise ValueError("unsupported CB header or fused tail")
         cb = Counter(cb=1)
+        if match[2] is not None:
+            cb["policy_cb"] = 1
+            for key, flag in zip(("hazard", "pipe", "tib", "split"), match.groups()[1:], strict=True):
+                cb[key] = int(flag)
         targets = set()
         sources = set()
         on_display = False
@@ -110,6 +114,8 @@ def main():
     fields = ("cb rp compute sampled omitted glass blur display_glass afbc nonlinear "
               "covered longest_linear_sample_run").split()
     print(" ".join(f"{k}={counts[k]}" for k in fields))
+    if counts["policy_cb"]:
+        print(" ".join(f"{k}={counts[k]}" for k in ("policy_cb", "hazard", "pipe", "tib", "split")))
     if surfaces is not None:
         bindings = ("display_rp matches_prior_display_base other_base same_target_base "
                     "no_prior_display_base unknown_base").split()

@@ -3,6 +3,7 @@
 // participates only in the synchronous v12 command-buffer retirement path.
 #pragma once
 #include "RothkoRghaSurface.hpp"
+#include "RothkoLiveDebug.hpp"
 #include "air_to_nir/bitcode_reader.hpp"
 #include <atomic>
 #include <cstring>
@@ -88,9 +89,7 @@ struct LiveFrame {
 // in-flight references are checked separately, before this callback.
 inline void offerFenced(INmMaliBackend &be, const NmMaliTexture &src, bool isolated)
 {
-    static std::atomic<unsigned> attempts{0};
-    if (attempts.load(std::memory_order_relaxed) >= 8 ||
-        attempts.fetch_add(1, std::memory_order_relaxed) >= 8) return;
+    if (!RothkoLiveDebug::takeConversion()) return;
     LiveFrame frame{be};
     const unsigned stage = isolated ? frame.run(src) : 11;
     be.rothko_offer(stage == 1 ? frame.dst.handle : 0, stage, src.row_stride_bytes());

@@ -31,6 +31,14 @@ class GlassTraceTests(unittest.TestCase):
             self.assertEqual(result["covered"], 4)
             self.assertEqual(result["longest_linear_sample_run"], 2)
 
+    def test_policy(self):
+        traced = self.sample.replace("fused=0", "fused=0 hazard=0 pipe=0 tib=1 split=0")
+        counts = analyze(traced + traced.replace("hazard=0", "hazard=1") + self.sample)
+        self.assertEqual([counts[k] for k in ("cb", "policy_cb", "hazard", "pipe", "tib", "split")],
+                         [3, 2, 1, 0, 2, 0])
+        with self.assertRaises(ValueError):
+            analyze(traced.replace("pipe=0", "pipe=2"))
+
     def test_surface_labels(self):
         rows = []
         data = self.sample.replace("0.00)\n", "0.00) surf=2 base=17 scan=0 shadow=1\n")

@@ -50,7 +50,7 @@ GLASS_FIELDS = {
 CONVERSION_OPS = {f"rglog{i}": 170+i for i in range(12)}
 OPS = {**CONVERSION_OPS,
        "shutdown": 193, "g_unlock": 194, "g_cc_open": 195, "g_cc_next": 196,
-       "g_swipe_left": 197, "g_swipe_right": 198,
+       "g_swipe_left": 197, "g_swipe_right": 198, "rgcounts": 199,
        **{k: 192+i for i, k in enumerate(GLASS_FIELDS)},
        **{k: 188+i for i, k in enumerate(ORIGIN_FIELDS)},
        **{k: 184+i for i, k in enumerate(FORMAT_FIELDS)},
@@ -426,6 +426,8 @@ def execute(link, name, output=None, cal=None):
         detail = " guarded={} passed={} last_bytes={} last_span={}".format(*payload)
     if name in CONVERSION_OPS:
         detail = " word0={} us0={} word1={} us1={}".format(*payload)
+    if name == "rgcounts":
+        detail = " attempts={} presented={} replaced={} failed={}".format(*payload)
     if name == "icbounds":
         detail = " prepared={} expanded={} prepared204={} expanded204={}".format(*payload)
     if name == "icclip":

@@ -107,7 +107,7 @@ struct StartupLock {
     }
 };
 
-// At most 8 offers, 8 results and the first 8 panel commits of the timed
+// Journal the first 8 offers, their results and first 8 panel commits of the timed
 // trial. Append before attempting the lossy ACM write. A reader gets either
 // an empty row or one complete event. Rows are never recycled within a boot.
 struct ConversionLog {
@@ -120,8 +120,22 @@ struct ConversionLog {
         const unsigned i = __atomic_fetch_add(&used, 1u, __ATOMIC_RELAXED);
         if (i < count) __atomic_store_n(&rows[i], (uint64_t(event) << 32) | us, __ATOMIC_RELEASE);
     }
+    // The old 24 rows remain a startup-only trace. Later trials use
+    // counters, never addresses. A replacement retires the older offer.
+    unsigned totals[4]{};
+    unsigned total(unsigned i) const {
+        return i < 4 ? __atomic_load_n(&totals[i], __ATOMIC_RELAXED) : 0;
+    }
     void frame(unsigned step, unsigned value, uint64_t us) {
-        if (step && step <= 22 && value <= 0xffffff) append((step << 24) | value, us);
+        if (!step || (step > 14 && step < 20) || step > 22 ||
+            value > 0xffffff || !us || us > UINT32_MAX) return;
+        const bool offer = step <= 14;
+        const unsigned n = offer ? __atomic_add_fetch(&totals[0], 1u, __ATOMIC_RELAXED) : total(0);
+        if (step != 1) {
+            const unsigned i = step == 20 ? 1 : step == 14 ? 2 : 3;
+            __atomic_fetch_add(&totals[i], 1u, __ATOMIC_RELAXED);
+        }
+        if (n <= 8) append((step << 24) | value, us);
     }
     void commit(uint64_t seq, uint64_t ink, uint64_t pulse, uint64_t us) {
         if (seq && seq <= 8 && ink <= 1220 * 2712 && pulse <= 3)

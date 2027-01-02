@@ -19,6 +19,9 @@
 extern "C" {
 #endif
 
+/* Diagnostic conversion limits, per process and per Metal connection. */
+#define ROTHKO_MALI_RGHA_STARTUP 8U
+#define ROTHKO_MALI_RGHA_EXTRA  32U
 #define ROTHKO_MALI_ABI_VERSION          1U
 #define ROTHKO_MALI_SERVICE_NAME         "RothkoMaliCsfService"
 #define ROTHKO_MALI_ACCELERATOR_NAME     "RothkoCPUDisplay"

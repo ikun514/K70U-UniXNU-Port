@@ -1270,6 +1270,9 @@ static void answer(Ecm &e, uint8_t *image)
                 : ROTHKO_MALI_ICON_V1_WORDS + (e.command - 182) * 4;
             for (unsigned i = 0; i < 4; ++i)
                 Ecm::store(e.reply+44+4*i, __atomic_load_n(&iconWords[start+i], __ATOMIC_RELAXED));
+        } else if (e.command == 199) {
+            for (unsigned i = 0; i < 4; ++i)
+                Ecm::store(e.reply+44+4*i, conversionLog.total(i));
         } else if (e.command == 193) {
             Ecm::store(e.reply+44, rothkoHostShutdown());
         } else if (e.command >= 194 && e.command <= 198) {

@@ -1,0 +1,86 @@
+--- a/objc/NativeMaliMetalV2/NMMTelemetryPolicy.mm
++++ b/objc/NativeMaliMetalV2/NMMTelemetryPolicy.mm
+@@ -127,16 +127,6 @@
+         sPol.fb_bgra = !(sPol.has_boot_args && scanBootArgToken(sPol.boot_args, "fb-bgra=0"));
+ #if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
+         (void)RothkoLiveDebug::poll(0u);
+-        {
+-            const auto &ls = RothkoLiveDebug::state();
+-            int v;
+-            if ((v = ls.afbc_priv.load(std::memory_order_relaxed)) >= 0) sPol.afbc_priv = (v != 0);
+-            if ((v = ls.rp_tib_opt.load(std::memory_order_relaxed)) >= 0) sPol.rp_tib_opt = (v != 0);
+-            if ((v = ls.rp_hazard.load(std::memory_order_relaxed)) >= 0) sPol.rp_hazard = (v != 0);
+-            if ((v = ls.rp_pipeline.load(std::memory_order_relaxed)) >= 0) sPol.rp_pipeline = (v != 0);
+-            if ((v = ls.comp_hazard.load(std::memory_order_relaxed)) >= 0) sPol.comp_hazard = (v != 0);
+-            if ((v = ls.scanout_split.load(std::memory_order_relaxed)) >= 0) sPol.scanout_split = (v != 0);
+-        }
+ #endif
+     });
+     return sPol;
+--- a/runtime/src/nm_mali_cmdbuf.cpp
++++ b/runtime/src/nm_mali_cmdbuf.cpp
+@@ -103,23 +103,36 @@
+     const std::shared_ptr<NmMaliQueueState> &active_q,
+     std::vector<std::shared_ptr<NmMaliCommandBuffer>> *fused_tail) {
+ #if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
+-    if (dev_ && RothkoLiveDebug::poll(static_cast<uint64_t>(steady_seconds_now() * 1e6))) {
++    if (dev_ && RothkoLiveDebug::displayServer()) {
++        (void)RothkoLiveDebug::poll(static_cast<uint64_t>(steady_seconds_now() * 1e6));
+         const auto &ls = RothkoLiveDebug::state();
+-        int v;
+-        if ((v = ls.rp_tib_opt.load(std::memory_order_relaxed)) >= 0) dev_->set_rp_tib_opt_enabled(v != 0);
+-        if ((v = ls.rp_hazard.load(std::memory_order_relaxed)) >= 0) dev_->set_rp_hazard_opt_enabled(v != 0);
+-        if ((v = ls.rp_pipeline.load(std::memory_order_relaxed)) >= 0) dev_->set_rp_pipeline_opt_enabled(v != 0);
+-        if ((v = ls.comp_hazard.load(std::memory_order_relaxed)) >= 0) dev_->set_comp_hazard_opt_enabled(v != 0);
+-        if ((v = ls.scanout_split.load(std::memory_order_relaxed)) >= 0) dev_->set_scanout_split_opt_enabled(v != 0);
++        // The 24B156 singleton uses different defaults from nmv2BootPolicy.
++        // Capture the actual values once before applying any live overrides.
++        auto setting = [](const std::atomic<int> &field, bool initial) {
++            const int v = field.load(std::memory_order_relaxed);
++            return v < 0 ? initial : v != 0;
++        };
++        static const bool default_rp_tib_opt = dev_->rp_tib_opt_enabled();
++        dev_->set_rp_tib_opt_enabled(setting(ls.rp_tib_opt, default_rp_tib_opt));
++        static const bool default_rp_hazard = dev_->rp_hazard_opt_enabled();
++        dev_->set_rp_hazard_opt_enabled(setting(ls.rp_hazard, default_rp_hazard));
++        static const bool default_rp_pipeline = dev_->rp_pipeline_opt_enabled();
++        dev_->set_rp_pipeline_opt_enabled(setting(ls.rp_pipeline, default_rp_pipeline));
++        static const bool default_comp_hazard = dev_->comp_hazard_opt_enabled();
++        dev_->set_comp_hazard_opt_enabled(setting(ls.comp_hazard, default_comp_hazard));
++        static const bool default_scanout_split = dev_->scanout_split_opt_enabled();
++        dev_->set_scanout_split_opt_enabled(setting(ls.scanout_split, default_scanout_split));
+     }
+     struct RothkoTraceGuard {
+         bool active = false;
+         ~RothkoTraceGuard() { if (active) RothkoLiveDebug::endFrameTrace(); }
+-    } rothko_tg{RothkoLiveDebug::beginFrameTrace()};
++    } rothko_tg{dev_ && RothkoLiveDebug::beginFrameTrace()};
+     if (rothko_tg.active) {
+         char hdr[128];
+-        std::snprintf(hdr, sizeof(hdr), "=== CB ops=%zu fused=%zu ===",
+-                      ops_.size(), fused_tail ? fused_tail->size() : 0u);
++        std::snprintf(hdr, sizeof(hdr), "=== CB ops=%zu fused=%zu hazard=%d pipe=%d tib=%d split=%d ===",
++                      ops_.size(), fused_tail ? fused_tail->size() : 0u,
++                      int(dev_->rp_hazard_opt_enabled()), int(dev_->rp_pipeline_opt_enabled()),
++                      int(dev_->rp_tib_opt_enabled()), int(dev_->scanout_split_opt_enabled()));
+         RothkoLiveDebug::logTrace(hdr);
+     }
+ #endif
+@@ -1133,7 +1146,7 @@
+                 else {
+                     RothkoIcons::add(RothkoIcons::OffscreenRp);
+                 }
+-                if (RothkoLiveDebug::state().trace_active.load(std::memory_order_relaxed) > 0) {
++                if (rothko_tg.active) {
+                     char rline[256];
+                     std::snprintf(rline, sizeof(rline),
+                         "RP %ux%u fmt=%u ios=%d afbc=%d ml=%d load=%s store=%d disc=%d draws=%zu clear=(%.2f,%.2f,%.2f,%.2f) surf=%u base=%u scan=%d shadow=%d",
+@@ -2050,7 +2063,7 @@
+                     }
+ #if defined(ROTHKO_RGHA_LIVE) && PAN_ARCH == 12
+                     RothkoIcons::add(RothkoIcons::ComputeDisp);
+-                    if (RothkoLiveDebug::state().trace_active.load(std::memory_order_relaxed) > 0) {
++                    if (rothko_tg.active) {
+                         const char *csn = (c.pso && c.pso->cs) ? c.pso->cs->debug_name.c_str() : "-";
+                         char cline[160];
+                         std::snprintf(cline, sizeof(cline), "CS %.64s", csn);

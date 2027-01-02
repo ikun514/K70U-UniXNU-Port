@@ -164,7 +164,8 @@ class RothkoMaliUserClient final : public IOUserClient {
     // single, exact-size private allocation after a matching completed
     // compute job. The display reader also compares the entire visible frame.
     IOReturn offerRgha(IOExternalMethodArguments *args) {
-        if (rghaReports_ >= 8 || kmd_quarantined_ || !live_session_opened_ ||
+        if (rghaReports_ >= ROTHKO_MALI_RGHA_STARTUP + ROTHKO_MALI_RGHA_EXTRA ||
+            kmd_quarantined_ || !live_session_opened_ ||
             !getProvider() || !getProvider()->metaCast("RothkoCPUDisplay") ||
             !args->structureInput || args->structureInputSize != sizeof(RothkoMaliAbiRghaOffer) ||
             args->structureOutputSize != 0) return kIOReturnBadArgument;
