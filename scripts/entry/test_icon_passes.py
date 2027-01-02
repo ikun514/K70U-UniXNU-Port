@@ -55,6 +55,43 @@ class IconReports(unittest.TestCase):
             with self.assertRaises(ValueError):
                 summary(bad, areas=True)
 
+    @staticmethod
+    def descriptors(start, count, mask=1, high=2, outside=0):
+        with contextlib.redirect_stdout(out := io.StringIO()):
+            for name, words in (
+                ("icbounds", (2, 1, 1, 0)), ("icclip", (2, 1, 1, 0)),
+                ("icmask", (mask, 0, 1, 0)), ("icview", (high, outside, 3, 2)),
+                ("iclayout", (1, 2, 3, 4)), ("ictypes", (4, 3, 2, 1)),
+            ):
+                with patch.object(usb, "command", return_value=(10, start + 12, words)):
+                    usb.execute(None, name)
+        return capture(start, count) + out.getvalue().splitlines()
+
+    def test_descriptor_pages(self):
+        self.assertEqual([usb.OPS[k] for k in usb.FORMAT_FIELDS], list(range(184, 188)))
+        first = self.descriptors(0, 2)
+        second = self.descriptors(20, 4, mask=9, high=(1 << 23) | 2)
+        meta, row = summary(first + second, formats=True)
+        self.assertEqual(meta["format_ids"], "0,3,48,97,119")
+        self.assertEqual(row["icview"]["override"], 3)
+        self.assertEqual(row["iclayout"]["missingVa"], 4)
+        self.assertEqual(row["ictypes"]["rgba8"], 4)
+        self.assertNotIn("icmask", summary(first + second, areas=True)[1])
+
+    def test_invalid_descriptors(self):
+        first, second = self.descriptors(0, 2), self.descriptors(20, 4)
+        for bad in (first[:-4] + second, first + second[:-1], first + self.descriptors(20, 4, mask=2),
+                    first + self.descriptors(20, 4, high=4), first + self.descriptors(20, 4, mask=1 << 24),
+                    first + self.descriptors(20, 4, high=1 << 24)):
+            with self.assertRaises(ValueError):
+                summary(bad, formats=True)
+        empty = [x.replace("fmt0=1", "fmt0=0").replace("fmt48=1", "fmt48=0")
+                 .replace("fmt96=2", "fmt96=0") for x in first + second]
+        with self.assertRaisesRegex(ValueError, "descriptor evidence"):
+            summary(empty, formats=True)
+        outside = [x.replace("outside=0", "outside=1") for x in empty]
+        self.assertEqual(summary(outside, formats=True)[0]["format_ids"], "outside")
+
     def test_unusable_reports(self):
         lines = capture(0, 2) + capture(20, 4)
         for bad in (lines[:-1], lines[1:], lines + capture(40, 1),

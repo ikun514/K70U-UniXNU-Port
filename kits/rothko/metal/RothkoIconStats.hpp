@@ -23,6 +23,10 @@ enum Bin : unsigned {
     NoCopy, NoCopy204, Offscreen204, Completed,
     Prepared, Expanded, Prepared204, Expanded204,
     Draw204, Scissor204, Top608, Bottom672,
+    Fmt0, Fmt24, Fmt48, Fmt72,
+    Fmt96, OutOfRange, ViewOverride, Swizzled,
+    Tiled, NativePitch, Baked, MissingVa,
+    Rgba8, R8, Rg8, Packed10,
     Count
 };
 inline std::atomic<uint32_t> totals[Count]{};
@@ -39,6 +43,22 @@ inline bool classify(uint64_t w, uint64_t h, bool binding) {
     if (w >= 28 && w <= 128) add(binding ? SmallBinding : Small);
     if (w > 128 && w <= 256) add(binding ? NearBinding : NearSize);
     return false;
+}
+
+// Five 24-bit masks cover all pinned v12 formats (0..110). Record only
+// descriptor properties for sampled 204x204 textures, never a VA or pixel.
+template<class Binding> inline void descriptor(const Binding &b, uint32_t fmt) {
+    if (fmt < 120) {
+        totals[Fmt0 + fmt / 24].fetch_or(1u << (fmt % 24), std::memory_order_relaxed);
+    } else {
+        add(OutOfRange);
+    }
+    if (b.view_format && b.view_format != b.format) add(ViewOverride);
+    if (b.has_swizzle) add(Swizzled);
+    if (b.tiling) add(Tiled);
+    if (!b.row_stride_bytes) add(NativePitch);
+    if (b.baked_sampled) add(Baked);
+    if (!b.gpu_va) add(MissingVa);
 }
 
 // Count actual framebuffer preparations, never the shader-key query. A 204

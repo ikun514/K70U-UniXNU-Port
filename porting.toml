@@ -256,6 +256,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46gc lab USB selectors 184..187 carry sampled format and layout counts. No change to normal images.",
   "F46ga XNU and offline window verified with v11. F46gb adds per-fence WAIT_SYNC and retryable group destruction without changing firmware termination failure policy.",
   "Append 0078 to the pinned iOS 27 XNU series for a distinct full16 user store with existing metadata checks.",
   "F46fz keeps the GPUEB transaction and power readiness gates, starting on a published submit or after 45 seconds idle.",
@@ -968,6 +969,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "LabLog and MTU3 expose four additional counter pages only under the existing opt-in lab gates.",
   "F46gb XID 18489 verified 52 executables and the first complete 0078 full16-last rotation with 52 path hits. No NOSPACE or UFSERR.",
   "BootTrace records up to eight MFENCE observations independently of the first-submit budget. No new persistent path or storage writes.",
   "0078: rotate the exact 11501568-byte v2 user store only on 16 KiB, to a separate full16 destination. Preserve original, small and 4 KiB full stores. GCC UBSan tests pass.",
@@ -1562,6 +1564,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Check effective format and layout on 204x204 fragment reads with --formats. Distinct format masks and separately sampled class counts cannot identify individual icons.",
   "F46gb v11 leaves most icon images missing. Of 863 sampled 204x204 binds only 314 were RGBA16F and none BGRA. Identify the remaining formats before changing rendering.",
   "F46fz on 16 KiB reached Home after an early swipe with v10, missing most icon images despite 52 confirmed LS entries. Pin v11 on the other tree to test post-render cache visibility.",
   "F46fy had 40 frame changes but only one GPU completion. Black frames alternated with the lock screen, without Home.",
@@ -2175,6 +2178,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap. F46fx uses --lab-mali-metal with NativeMaliMetalV2 v10 on backboardd. The timed RGhA comparison is bounded to eight candidates."]
 procedure = ["Use check_metal_live.py for worker completion and ring bounds, check_icon_passes.py --areas for icon draws, and check_conversion_log.py plus check_lab_scan.py --require-split for readback versus scanout."]
 findings = [
+  "0018 adds effective sampled 204x204 format masks and descriptor counts to the lab plugin. Signed v12 compiled with all 34 units, no render changes.",
   "F46gb 16 KiB with the fence and destroy fixes reached Home. Two sampled segments ended at 1450/1450 live completions with 2 guards. No MFENCE sample. Device reproduction of lock contention remains open.",
   "Applied owner fence/retry fixes. Original lost re-acquisitions return -9, retry returns -5. With the shared fence predicate all 9 schedules and 256 threaded races pass, retry returns 0 and frees group/slot. Failed termination remains quarantined.",
   "F46fz v10 2130/2130 GPU completions, all 9 guarded submissions passed. 8 converted candidates matched. Sampling paused during SSH, first-gesture end record missing.",
@@ -2486,6 +2490,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "Lab MTU3 diagnostics add four read-only replies for sampled format masks, layout and class totals. No additional network endpoint.",
   "F46fz verified the v10 read-only overlay, installed v11 into the verified inactive tree, then read both binaries and signed files back over pinned USB SSH.",
   "USB worker sees a pending GPU submission before the 45 s idle probe. F46fy SSH verified the v10 overlay and found 52 LaunchServices placeholders.",
   "F46fx completed pinned USB SSH, LS and v10 body checks while on the 16 KiB kernel. The timed return signal was observed at 385243 ms.",
@@ -2677,6 +2682,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "NativeMaliMetal build replays 18 pinned patches. Signed v12 is verified offline before selection.",
   "Stage CSF wait helper for iPhone kernel composition, retain existing v11 identity pair.",
   "F46ga selects signed v11 from nmm after checking both trees. 181 pinned XNU patches replayed, bundle verifier rejected v9/v10.",
   "Include 0078 in the iPhone resolver and fixed patch order, retaining 0071 and 0072.",
@@ -3194,6 +3200,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Icon report checker requires all area and descriptor pages in --formats mode. Host tests cover bit loss, out-of-range masks and old reports.",
   "F46gb returned to rooted Android A automatically with a type 1 preemption panic between processes and sync (9701 us net, 9230 us threshold). Capture gap precludes residency validation.",
   "Decode bounded MFENCE samples showing sync return during later work. Phase-1 and UBSan plus deterministic lock replay and real two-thread schedules pass.",
   "F46fz first sample after SSH crossed a completion. Combined worker counters check through 385020 ms, uninterrupted residency unverified.",

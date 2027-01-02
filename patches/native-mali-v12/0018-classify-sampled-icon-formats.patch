@@ -1,0 +1,12 @@
+--- a/runtime/src/nm_mali_cmdbuf.cpp
++++ b/runtime/src/nm_mali_cmdbuf.cpp
+@@ -1385,4 +1385,9 @@
+                     matched = true;
+                     const auto fmt = b.view_format ? b.view_format : b.format;
++                    descriptor(b, fmt);
++                    if (fmt == NM_MALI_CSF_FMT_RGBA8_UNORM || fmt == NM_MALI_CSF_FMT_RGBA8_SRGB) add(Rgba8);
++                    if (fmt == NM_MALI_CSF_FMT_R8_UNORM || fmt == NM_MALI_CSF_FMT_R8_SRGB) add(R8);
++                    if (fmt == NM_MALI_CSF_FMT_RG8_UNORM || fmt == NM_MALI_CSF_FMT_RG8_SRGB) add(Rg8);
++                    if (fmt == NM_MALI_CSF_FMT_RGB10A2_UNORM || fmt == NM_MALI_CSF_FMT_BGR10A2_UNORM) add(Packed10);
+                     if (fmt == NM_MALI_CSF_FMT_RGBA16_FLOAT) add(BoundHalf);
+                     if (fmt == NM_MALI_CSF_FMT_BGRA8_UNORM || fmt == NM_MALI_CSF_FMT_BGRA8_SRGB) add(BoundBgra);

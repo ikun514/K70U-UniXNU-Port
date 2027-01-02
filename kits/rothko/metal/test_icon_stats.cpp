@@ -63,6 +63,23 @@ int main() {
     assert(totals[Prepared204] == 2 && totals[Expanded204] == 1);
     assert(totals[Draw204] == 7 && totals[Scissor204] == 4);
     assert(totals[Top608] == 1 && totals[Bottom672] == 1);
+    struct Binding {
+        uint32_t view_format, format, row_stride_bytes;
+        bool has_swizzle, tiling, baked_sampled;
+        uint64_t gpu_va;
+    };
+    Binding view{5, 1, 0, true, true, true, 0};
+    descriptor(view, 5);
+    descriptor(view, 5);
+    const Binding plain{0, 4, 1664, false, false, false, 1};
+    for (unsigned i : {0u, 23u, 24u, 48u, 72u, 96u, 110u, 119u, 120u, UINT32_MAX})
+        descriptor(plain, i);
+    assert(totals[Fmt0] == ((1u << 23) | 33u));
+    assert(totals[Fmt24] == 1 && totals[Fmt48] == 1 && totals[Fmt72] == 1);
+    assert(totals[Fmt96] == ((1u << 23) | (1u << 14) | 1u));
+    assert(totals[OutOfRange] == 2 && totals[MissingVa] == 2);
+    assert(totals[ViewOverride] == 2 && totals[Swizzled] == 2);
+    assert(totals[Tiled] == 2 && totals[NativePitch] == 2 && totals[Baked] == 2);
     Sink sink;
     for (unsigned i = 0; i < 50500; ++i) publish(sink);
     assert(sink.calls == 4096);

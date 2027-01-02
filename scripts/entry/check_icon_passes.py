@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 import re
 
-from usb_debug import ICON_FIELDS
+from usb_debug import FORMAT_FIELDS, ICON_FIELDS
 
 
 AREA_FIELDS = {
@@ -13,8 +13,15 @@ AREA_FIELDS = {
 }
 
 
-def groups(lines, *, areas=False):
-    fields = {**ICON_FIELDS, **AREA_FIELDS} if areas else ICON_FIELDS
+MASKS = {f"fmt{i}": i for i in range(0, 120, 24)}
+
+
+def groups(lines, *, areas=False, formats=False):
+    fields = dict(ICON_FIELDS)
+    if areas or formats:
+        fields.update(AREA_FIELDS)
+    if formats:
+        fields.update(FORMAT_FIELDS)
     keys = list(fields)
     group = {}
     previous_ms = -1
@@ -45,6 +52,8 @@ def groups(lines, *, areas=False):
         frame = values.pop("frame")
         if ms < previous_ms or any(n > 50_000_000 for n in values.values()):
             raise ValueError("device clock regressed or count outside lab range")
+        if any(n >= 1 << 24 for k, n in values.items() if k in MASKS):
+            raise ValueError("format mask exceeds 24 bits")
         previous_ms = ms
         if not group:
             start_ms = ms
@@ -56,11 +65,14 @@ def groups(lines, *, areas=False):
         raise ValueError("truncated icon report")
 
 
-def summary(lines, *, areas=False):
+def summary(lines, *, areas=False, formats=False):
     last = first = None
     count = updates = 0
-    for start, end, frame, group in groups(lines, areas=areas):
+    for start, end, frame, group in groups(lines, areas=areas, formats=formats):
         count += 1
+        if last and any((n & last[name][k]) != last[name][k] for name, values in group.items()
+                        for k, n in values.items() if k in MASKS):
+            raise ValueError("format mask lost bits")
         if last and any(n < last[name][k] for name, values in group.items() for k, n in values.items()):
             raise ValueError("counter regression, check producer restart or interleaved reports")
         completed = group["icother"]["completed"]
@@ -71,18 +83,30 @@ def summary(lines, *, areas=False):
         last = group
     if first is None or updates < 2:
         raise ValueError("need at least two observed changes to the completed counter")
-    if areas and not last["icbounds"]["prepared"]:
+    if (areas or formats) and not last["icbounds"]["prepared"]:
         raise ValueError("no RGBA16F display load preparations recorded")
-    return dict(groups=count, updates=updates, first_ms=first, last_ms=end, frame=frame), last
+    meta = dict(groups=count, updates=updates, first_ms=first, last_ms=end, frame=frame)
+    if formats:
+        masks = {**last["icmask"], **last["icview"]}
+        ids = [base + bit for k, base in MASKS.items() for bit in range(24)
+               if masks[k] & (1 << bit)]
+        # These pages are polled separately, so do not equate sums across pages.
+        if not last["icbind"]["size204"] or not (ids or masks["outside"]):
+            raise ValueError("no sampled 204x204 descriptor evidence")
+        meta["format_ids"] = ",".join(map(str, ids)) or "outside"
+    return meta, last
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
     parser.add_argument("--areas", action="store_true", help="require the v10 framebuffer and scissor pages")
+    parser.add_argument("--formats", action="store_true",
+                        help="also require area and sampled 204x204 descriptor pages")
     args = parser.parse_args()
     try:
-        meta, report = summary(args.log.read_text(encoding="utf8").splitlines(), areas=args.areas)
+        meta, report = summary(args.log.read_text(encoding="utf8").splitlines(), areas=args.areas,
+                               formats=args.formats)
     except ValueError as exc:
         parser.error(str(exc))
     for name, row in [("observed", meta), *report.items()]:

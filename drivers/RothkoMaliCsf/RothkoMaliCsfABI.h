@@ -234,7 +234,8 @@ typedef struct RothkoMaliAbiBoCpuUnmap {
 #define ROTHKO_MALI_RGHA_OFFER 0x5247U
 #define ROTHKO_MALI_ICON_COUNTS 0x4943U
 #define ROTHKO_MALI_ICON_V1_WORDS 48U
-#define ROTHKO_MALI_ICON_WORDS 56U
+#define ROTHKO_MALI_ICON_V2_WORDS 56U
+#define ROTHKO_MALI_ICON_WORDS 72U
 typedef struct RothkoMaliAbiRghaOffer {
     uint64_t handle;
     uint32_t stage;
