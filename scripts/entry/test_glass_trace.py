@@ -40,6 +40,23 @@ class GlassTraceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             analyze(self.sample, surfaces=[])
 
+    def test_binding_order_and_unknown_bases(self):
+        def labeled(rp, target, read):
+            return (rp.replace("0.00)\n", f"0.00) surf=1 base={target} scan=0 shadow=0\n")
+                    .replace("128x128:f4:tl0", f"1220x2712:f4:tl0:b{read}"))
+
+        display = labeled(render(), 17, 17)
+        blur = labeled(self.blur, 20, 17)
+        data = (cb(display, blur, labeled(self.blur, 21, 8), labeled(self.blur, 21, 0))
+                + cb(blur))
+        pair = analyze(cb(display, labeled(render(), 21, 17)), surfaces=[])
+        self.assertEqual(pair["matches_prior_display_base"], 1)
+        self.assertEqual(analyze(cb(blur.replace(":b17", "")), surfaces=[])["unknown_base"], 1)
+        counts = analyze(data, surfaces=[])
+        for key in ("matches_prior_display_base", "other_base", "same_target_base",
+                    "no_prior_display_base", "unknown_base"):
+            self.assertEqual(counts[key], 1, key)
+
     def test_caps(self):
         result = analyze(cb(render(count=30), "CS kernel\n"))
         self.assertEqual((result["sampled"], result["omitted"], result["compute"]), (24, 6, 1))

@@ -21,6 +21,7 @@ def analyze(data, *, surfaces=None):
         targets = set()
         sources = set()
         on_display = False
+        target_base = display_base = None
         expected = index = 0
         for line in rows:
             if line.startswith("  D"):
@@ -30,8 +31,19 @@ def analyze(data, *, surfaces=None):
                 index += 1
                 cb["sampled"] += 1
                 if surfaces is not None:
-                    sources.update(int(label) for label in re.findall(
-                        r" t\d+=1220x2712:f4:tl\d+:b(\d+)\b", line))
+                    for label in re.findall(r" t\d+=1220x2712:f4:tl\d+(?::b(\d+))?\b", line):
+                        base = int(label or 0)
+                        sources.add(base)
+                        if not base or not target_base:
+                            cb["unknown_base"] += 1
+                        elif base == target_base:
+                            cb["same_target_base"] += 1
+                        elif not display_base:
+                            cb["no_prior_display_base"] += 1
+                        elif base == display_base:
+                            cb["matches_prior_display_base"] += 1
+                        else:
+                            cb["other_base"] += 1
                 cb["nonlinear"] += sum(int(t) != 0 for t in re.findall(r":tl(\d+)", line))
                 if draw[2].startswith("variable_blur"):
                     cb["blur"] += 1
@@ -43,6 +55,10 @@ def analyze(data, *, surfaces=None):
             if index != expected:
                 raise ValueError("incomplete draw samples")
             expected = index = 0
+            # Only completed earlier passes in this CB are candidates.
+            if on_display:
+                display_base = target_base
+            on_display = False
             if line.startswith("CS "):
                 cb["compute"] += 1
                 continue
@@ -52,10 +68,13 @@ def analyze(data, *, surfaces=None):
             if not rp:
                 raise ValueError("unsupported render pass record")
             on_display = rp.groups()[:3] == ("1220x2712", "4", "1")
-            if surfaces is not None and on_display:
+            if surfaces is not None:
                 if rp[6] is None:
                     raise ValueError("surface labels require the 0021 trace")
-                targets.add(tuple(map(int, rp.groups()[5:])))
+                target_base = int(rp[7])
+                if on_display:
+                    targets.add(tuple(map(int, rp.groups()[5:])))
+                    cb["display_rp"] += 1
             cb["rp"] += 1
             cb["afbc"] += int(rp[4])
             expected = min(24, int(rp[5]))
@@ -92,6 +111,9 @@ def main():
               "covered longest_linear_sample_run").split()
     print(" ".join(f"{k}={counts[k]}" for k in fields))
     if surfaces is not None:
+        bindings = ("display_rp matches_prior_display_base other_base same_target_base "
+                    "no_prior_display_base unknown_base").split()
+        print(" ".join(f"{k}={counts[k]}" for k in bindings))
         for i, (targets, sources) in enumerate(surfaces, 1):
             labels = ",".join(f"{sid}/{base}/{scan}/{shadow}" for sid, base, scan, shadow in targets)
             reads = ",".join(map(str, sources))

@@ -5600,3 +5600,12 @@ gh4 的 `check_icon_passes.py --glass` 通过（50 组、6 次更新），末次
 原 `BootTrace.cpp` 对 CLEAN 的保护限于已进入 resident 的情况。op 193 可以更早启动 BSD 关机，若窗口到期时 resident 资格检查失败，原有 WINDOW 路径仍可调用 `finishSample()` 封口并触发快速复位。用 `drivers/RothkoRamMedia/Test/test_trace.py` 驱动原 C++ 实现，模拟先发 USB 关机、再结束窗口，观察到 `!requests && !frozen()` 断言失败。此时序与 gh6 一致，但设备上的每一步执行顺序无法由两行日志确定。
 
 F46gj 仅在 `ROTHKO_LAB_TIMED_RETURN` 下以原子操作协调窗口快速复位与正常关机，已有正常关机时跳过窗口结束的快速复位。保留原有 panic、硬件看门狗与引导重试处理。修复后两种先后顺序、重复请求、线程创建失败重试和既有 trace 回归通过。
+
+### F46gj / v16 实机双缓冲追踪与关机边界回归（2027-01-02）
+
+`8e38a72`，16 KiB 严格预链接 0 missing、0 stubbed、264 分支核对通过。F46gj 离线包 SHA-256 `a361d25bc3909f5e863bb025d2699e585cf0932980246bad09502c3ddfe1e96d`，`K70U-F46gj/boot.lab.bin` SHA-256 `a17becab9ba72d71e45326e812b5eded4721bfcee39872234b14cacece49988a`。经验证签名、B 父链与实际扇区范围后，仅更新 boot_b，64 MiB 全区回读一致。试启动进入桌面并通过 USB SSH 取回 306171 字节追踪，配置恢复为空。两台无关 VM 只读查询，指定构建机的临时固件和本次预链接产物已清理，三台均确认 TERMINATED。
+
+1. `check_icon_passes.py --glass` 101 组、17 次更新。末次采样 frame=119、jobs=118/118、failed=fatal=fault=0、offscreenRp=422、computeDisp=pipeFail=0、afbcTex=6。控制中心仍有放大图标与矩形残留。预览 x=32..99、y=93..161 的像素在 112/114/116/118 与 113/115/117 内分别相同。
+2. `check_glass_trace.py --surfaces --linear-samples` 解析 32 个未融合 CB、382 个 RP、1871 个 draw 样本，另有 534 个 draw 未记录。119 个全屏 RGBA16Float IOSurface RP 全部 load=load、store=1、disc=0。每个 CB 只出现一个全屏目标，两组 surf/base/scan/shadow 为 1/1/0/0 与 2/9/0/0，交替各 16 次。全部 88 个可见全屏纹理绑定都匹配同 CB 内最近一个先前全屏 RP 的基址，other_base、same_target_base、no_prior_display_base、unknown_base 均为 0。实际未走 scanout_split 所需的 scanout 标志。玻璃 190、全屏玻璃 121、模糊 56，11 个 CB 同时有模糊和全屏玻璃。关闭新建私有 RT 的 AFBC 后仍见 1 个 AFBC 目标，最长连续 10 个覆盖 CB 的样本均为线性。该追踪没有验证真实像素内容、采样坐标或帧号对应关系，不能证明某个缓冲区损坏。
+3. 在 204222 ms 发起关机，op 193 返回 1。原始 pmsg 中 WINDOW 结束（205544552 µs）位于 processes 与 sync 之间。其后出现 sync、notify、volumes、dexts、final、VFS final pass returned、K70BUF idle，先前在此处被快速复位打断的路径走完。仍有 3 条 VMERR（dexts 后、final 前），缺 F44 封口 CRC，故 `check_native_pages.py --scanout` 通过，`--shutdown` 仍失败。无 K70PAN、K70TIME、K70DAT、K70SITE、APPTRAP、APPFAULT、UFSERR、VRERR、BIOERR 或 NOSPACE，出现一次 TURUA 29/02。
+4. 自动回 Android A 桌面，root、Enforcing 与主备 GPT 一致。8 核 16 KiB，N12 首次非黑 pulse #1。APFS v3 xid=22624，剩余 250901.57 MiB，v15/v16 6 个文件逐字节匹配。预置目录、活动库、系统库与 full16-last 路径均 52/52，活动库 11501568 字节、系统库 11461864 字节，活动与保存副本非字节相同，IconState 41、DesiredIconState 43。
