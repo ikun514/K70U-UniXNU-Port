@@ -5649,3 +5649,10 @@ F46gj 仅在 `ROTHKO_LAB_TIMED_RETURN` 下以原子操作协调窗口快速复�
 0023 为 24B156 v12 RGhA 的同步显示提交增加分段。按实际生成的指令长度检测，保留末尾 64 字节空隙。在没有异步前段和 RCH9 别名、启用末端清理的前提下，仅对超过 65472 字节且含多个完整渲染通道的批次重做指令生成。恢复生成前的 arena 游标，保留已准备的绘制输入，按原顺序递归二分并分别生成独立指令流。全部通过检查后才开始提交，每段在同一队列完成同步等待。中途失败立即停止，禁止重放已提交的前段。单通道仍超限、混合计算、空间不足均保留错误路径。重新生成时底层 FB 准备次数可能增加，不能直接当作实际硬件通道数。
 
 v18 跟踪增加每个 CB 的 END 记录，含生成前后最大指令长度、计划段数、提交成功数及终止位置。check_glass_trace.py --batches 要求每个采样 CB 的同步路径走完。backboardd 命令错误按固定类别记录，脱离可选诊断端口。Linux 上使用实际 v12 类型与模拟生成器测试 64 KiB 边界、递归拆分、顺序、越界、后段生成失败和中途提交失败，UBSan 通过。六组 Python 共 30 项通过。v18 合编 34 个单元，签名后 8488288 字节，SHA-256 `edb7eff0244ebf4df6f4b0ba849550b3d94c1e9d4c4bf074ee785385d1bc944b`，CDHash `8b6d065db9776dce50cd3577109175a0091e7db8`。verify_metal_bundle 通过，目标 nmm-next，保留 nmm 的 v17。此处尚未核实大批次是否解释真机残影。
+
+### F46gl / v18 构建与预装（2027-01-02）
+
+- 对应 fc9a93f3391b724ed8b976471ef75fac6bc0080a，16 KiB，严格预链接 0 missing、0 stubbed，214 + 50 个分支核对通过。解包检查 v18/v17/v16/probe 计数为 1/0/0/2，选择 nmm-next。离线包 50831360 字节，SHA-256 `8aaad79ec1c43ae14fb29c9d106fd784154a1f91798e791969eee66d5eedef67`。本地 AVB 校验通过，K70U-F46gl/boot.lab.bin SHA-256 `7dac43805b1e82b99b562ff910485af6d84e0700c3a187cdfee3f0f117b00ce1`。已从构建机清理本轮临时固件、预链接文件，确认三台 VM 均 TERMINATED。
+- gk3 仍为 F46gk / v17。启动后至 138299 ms 停在第 5 帧，未匹配 Dock，CSF 12/12。通过 USB SSH 校验了活动 v17，检查备用签名目录时 SSH 命令失败，尚未执行写入。163064 ms 的 op 193 返回 1，自动回 Android A。桌面、root、SELinux、主备 GPT 和 B 镜像正常。APFS v3 xid=23926，v17、v16 六个文件与上轮一致，配置为空。日志到 K70BUF idle，3 条 VMERR，缺 RESET 封口。APFS 还保留上轮的 16 个 CB，不能当作本次采样。后续安装以 Dock 匹配为前提，只读 SSH 退出 255 时最多重试一次，写入不重试。
+- gk4 第 33 帧匹配四个 Dock 图标，核对活动只读映射、备用路径和 v16 正文后，仅写 nmm-next 的主程序。USB SSH 回读 v18 三个文件，活动 v17 未变。第 464 帧 CSF 472/472、large=98、最长 21990 µs，无 failed、fatal、fault、UFSERR、BIOERR、VRERR、NOSPACE。199438 ms 的 op 193 返回 1。日志至 K70BUF idle，缺封口，4 条 VMERR。自动回 A，桌面、root、Enforcing、GPT 与旧 B 均通过。APFS v3 xid=24204，剩余 250106.76 MiB，核对 v17、v18 六个文件一致，配置为空，应用库及系统库各 52，IconState 41，DesiredIconState 43。
+- 2027-01-03 复核指定设备、已解锁的 Android A、GPT 主备、B 的 AVB 父链及旧镜像摘要，确认 boot_b 为 sdc70、4 KiB LBA 445696..462079。仅更新该分区，64 MiB 读回 SHA-256 与 F46gl 签名结果相同。已移除手机临时文件。
