@@ -39,6 +39,22 @@ class IconReports(unittest.TestCase):
                 usb.execute(None, name)
             self.assertTrue(out.getvalue().strip().endswith(expected))
 
+    def test_area_groups(self):
+        def pages(start, count, n):
+            with contextlib.redirect_stdout(out := io.StringIO()), patch.object(
+                    usb, "command", return_value=(10, start + 12, (n, n, n, n))):
+                usb.execute(None, "icbounds")
+                usb.execute(None, "icclip")
+            return capture(start, count) + out.getvalue().splitlines()
+        first, second = pages(0, 2, 1), pages(20, 4, 3)
+        meta, row = summary(first + second, areas=True)
+        self.assertEqual((meta["updates"], row["icbounds"]["prepared"]), (2, 3))
+        self.assertNotIn("icbounds", summary(first + second)[1])
+        for bad in (first[:-1] + second, first + second[:-2], first + pages(20, 4, 0),
+                    pages(0, 2, 0) + pages(20, 4, 0), first + second + [second[-1]]):
+            with self.assertRaises(ValueError):
+                summary(bad, areas=True)
+
     def test_unusable_reports(self):
         lines = capture(0, 2) + capture(20, 4)
         for bad in (lines[:-1], lines[1:], lines + capture(40, 1),

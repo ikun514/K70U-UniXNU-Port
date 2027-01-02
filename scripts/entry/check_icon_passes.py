@@ -7,8 +7,15 @@ import re
 from usb_debug import ICON_FIELDS
 
 
-def groups(lines):
-    keys = list(ICON_FIELDS)
+AREA_FIELDS = {
+    "icbounds": "prepared expanded prepared204 expanded204",
+    "icclip": "draws204 scissor204 top608 bottom672",
+}
+
+
+def groups(lines, *, areas=False):
+    fields = {**ICON_FIELDS, **AREA_FIELDS} if areas else ICON_FIELDS
+    keys = list(fields)
     group = {}
     previous_ms = -1
     for line in lines:
@@ -20,11 +27,11 @@ def groups(lines):
             if group:
                 raise ValueError("incomplete icon report")
             continue
-        if name not in ICON_FIELDS:
+        if name not in fields:
             continue
         if name != keys[len(group)]:
             raise ValueError("missing, duplicate or out-of-order icon counter")
-        labels = ["uptime_ms", "frame", "rtt_ms", *ICON_FIELDS[name].split()]
+        labels = ["uptime_ms", "frame", "rtt_ms", *fields[name].split()]
         if len(words) != len(labels) + 1:
             raise ValueError("wrong field count")
         values = {}
@@ -49,10 +56,10 @@ def groups(lines):
         raise ValueError("truncated icon report")
 
 
-def summary(lines):
+def summary(lines, *, areas=False):
     last = first = None
     count = updates = 0
-    for start, end, frame, group in groups(lines):
+    for start, end, frame, group in groups(lines, areas=areas):
         count += 1
         if last and any(n < last[name][k] for name, values in group.items() for k, n in values.items()):
             raise ValueError("counter regression, check producer restart or interleaved reports")
@@ -64,15 +71,18 @@ def summary(lines):
         last = group
     if first is None or updates < 2:
         raise ValueError("need at least two observed changes to the completed counter")
+    if areas and not last["icbounds"]["prepared"]:
+        raise ValueError("no RGBA16F display load preparations recorded")
     return dict(groups=count, updates=updates, first_ms=first, last_ms=end, frame=frame), last
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
+    parser.add_argument("--areas", action="store_true", help="require the v10 framebuffer and scissor pages")
     args = parser.parse_args()
     try:
-        meta, report = summary(args.log.read_text(encoding="utf8").splitlines())
+        meta, report = summary(args.log.read_text(encoding="utf8").splitlines(), areas=args.areas)
     except ValueError as exc:
         parser.error(str(exc))
     for name, row in [("observed", meta), *report.items()]:
