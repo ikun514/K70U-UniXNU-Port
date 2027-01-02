@@ -578,13 +578,18 @@ public:
         return true;
     }
 
-    /* Always issues BO_CPU_SYNC (never skipped on WC-flagged BOs; matches RothkoMaliCsfService.h). */
     bool rgha_offer(uint64_t handle, uint32_t stage, uint32_t pitch) const {
         if (!opened_) return false;
         RothkoMaliAbiRghaOffer req{handle, stage, pitch};
         return tr_.call(ROTHKO_MALI_RGHA_OFFER, &req, sizeof(req), nullptr, 0U).rc == ROTHKO_MALI_OK;
     }
 
+    bool icon_counts(const uint32_t *words, uint32_t count) const {
+        if (!opened_ || !words || count != ROTHKO_MALI_ICON_WORDS) return false;
+        return tr_.call(ROTHKO_MALI_ICON_COUNTS, words, count * sizeof(*words), nullptr, 0U).rc == ROTHKO_MALI_OK;
+    }
+
+    /* Always issues BO_CPU_SYNC (never skipped on WC-flagged BOs; matches RothkoMaliCsfService.h). */
     bool bo_cpu_sync(uint64_t handle, uint64_t offset, uint64_t size, uint32_t direction) const {
         if (!opened_ || !handle) return false;
         if (!size) return true;

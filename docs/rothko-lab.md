@@ -5112,3 +5112,16 @@ F46fn 自动回 A 约 618 秒，启动器、root、CE、SELinux、两份 GPT 正
 [真我 GT7 的 BoardMali.cpp](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/blob/6ddd719779eae66210d6b30e01802710fe269f31/patches/xnu-12377/added/iokit/Kernel/BoardMali.cpp#L1244-L1277) 对小图标处理客户内存快照、偏移和行距。[该仓库的已知问题](https://github.com/songyingqi12321/mtk-dimensity-ios-xnu/blob/6ddd719779eae66210d6b30e01802710fe269f31/README.md) 也包含设置图标缺失。本机应以 [Mesa 标注的 G720 v12](https://docs.mesa3d.org/drivers/panfrost.html) 为准。[Metal 线性纹理约束](https://developer.apple.com/documentation/metal/mtlbuffer/maketexture%28descriptor%3Aoffset%3Abytesperrow%3A%29) 要求区分有效行长与真实行距，实际对齐值由设备和格式决定。204×8 的有效行长是 1632，按当前导入实现的 64 字节对齐为 1664。补充合成数据回归覆盖两种行距的缓冲区读回、局部替换及错误分支，分别在目标配置和两个对照配置上通过。
 
 下一步在实际图层中按尺寸和格式汇总纹理创建、采样绑定、影子上传及失败数，区分未导入、输入空白与绘制后丢失。对交替缺图单独记录 [Metal 颜色附件加载及保存动作](https://developer.apple.com/documentation/metal/setting-load-and-store-actions/)、裁剪矩形和受影响区域，核对两块缓冲的局部重绘。文件尺寸无法给出运行时 IOSurface 的实际行距。
+
+### F46fp 候选版，定位 Home 图标缺口
+
+从 `cca093e` 继续，NativeMaliMetal 固定在 `7445c69`。0014 在显式开启 `--rgha-air` 的调试构建中汇总图层统计。v8 的 34 个翻译单元已合编，主程序签名后 8433088 字节，核过 2042 页和 3 个特殊槽，未增加 entitlement。保留 nmm 的 v7，候选使用 nmm-next 的 v8。签名和打包固定值见 `kits/rothko/ssh/package.py`。计数不会选择显示后端，也不改变 F46fo 的 8 次转换上限。
+
+USB 158 至 169 各返回 4 项。只在调试组合启用，使用活动 Metal 客户端上报的定长 192 字节，每个连接最多 4096 次。按进程汇总，在含显示目标的命令缓冲完成路径发布，前 1024 个逐个上报，其后每 16 个上报一次。不同组之间可能跨帧，客户端数据只作诊断。用 `python -B scripts/entry/check_icon_passes.py LOG` 检查顺序、范围、回退与更新，记录各组最新累计值。
+
+- `icimport`、`icresult`、`icpitch`、`iccenter` 统计 IOSurface 请求、204 方形的普通或影子导入、行距和颜色。small 为 28 至 128 方形，near 为 129 至 256 方形中除 204 以外的项。颜色采样限已持只读锁、非分平面、204×204 的 RGhA，要求 Metal 格式 RGBA16Float，并核对地址、行距和分配长度。只记录五个点是否存在非零 RGB 和非零 alpha，不写像素内容。
+- `icbuf` 统计缓冲区纹理视图。`icupload`、`iccopy` 统计 204 方形影子输入的同步、跳过、失败、行距变化和成功同步后半精度副本的相同采样。失败包括同步前被拒绝的跨度。
+- `icbind`、`icformat` 对绘制时显式绑定的片元纹理计数，排除 storage，检查线性布局 64 字节对齐。这里只能证明编码时提供了绑定，不能判断片元是否实际读了纹理，也不含经 bindless 表间接引用的资源。
+- `icpass`、`icdraw` 限 1220×2712 的首个 IOSurface 颜色附件，记录加载、清除、无需保留、丢弃和局部裁剪。`icother` 统计无复制入口、其他目标上带 204 方形纹理的绘制和上报进度。任何单一尺寸都无法识别具体应用。
+
+主机通过 `test_icon_stats.cpp` 的 1632/1664、短跨度、负零、非对齐、上报次数边界，`test_shadow_sync.py` 三配置与 `test_display_schedule.py` 四配置均通过。入口测试共 128 项通过。此时只验证了构建与合成数据，待实机对照黑块。

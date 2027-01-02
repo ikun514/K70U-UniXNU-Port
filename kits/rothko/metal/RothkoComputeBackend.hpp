@@ -246,6 +246,10 @@ public:
         return sync_aliases(aliases, count, ROTHKO_MALI_SYNC_TO_DEVICE);
     }
 #if defined(ROTHKO_RGHA_LIVE)
+    void rothko_icon_counts(const uint32_t *words, uint32_t count) override {
+        std::lock_guard<std::mutex> guard(mutex_);
+        if (ready_) (void)tr_.icon_counts(words, count);
+    }
     void rothko_offer(uint64_t handle, uint32_t step, uint32_t pitch) override {
         std::lock_guard<std::mutex> guard(mutex_);
         if (ready_) (void)tr_.rgha_offer(handle, step, pitch);

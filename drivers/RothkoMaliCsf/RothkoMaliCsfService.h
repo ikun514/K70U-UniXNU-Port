@@ -110,6 +110,7 @@ extern "C" unsigned rothkoTrace35(const char *, unsigned long long, unsigned lon
 
 #if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
 extern "C" void rothkoRghaEvent(unsigned, unsigned);
+extern "C" void rothkoIconCounts(const uint32_t *);
 extern "C" bool rothkoOfferRgha(const void *, unsigned);
 #endif
 
@@ -134,6 +135,21 @@ class RothkoMaliUserClient final : public IOUserClient {
     uint64_t rghaFence_ = 0;
     bool rghaRetired_ = false;
     unsigned rghaReports_ = 0;
+    unsigned iconReports_ = 0;
+    IOReturn reportIcons(IOExternalMethodArguments *args) {
+        uint32_t words[ROTHKO_MALI_ICON_WORDS];
+        if (iconReports_ >= 4096 || kmd_quarantined_ || !live_session_opened_ ||
+            !getProvider() || !getProvider()->metaCast("RothkoCPUDisplay") ||
+            !args->structureInput || args->structureInputSize != sizeof(words) ||
+            args->structureOutputSize != 0 || args->scalarInputCount ||
+            args->scalarOutputCount) return kIOReturnBadArgument;
+        __builtin_memcpy(words, args->structureInput, sizeof(words));
+        for (auto value : words) if (value > 50000000U) return kIOReturnBadArgument;
+        ++iconReports_;
+        rothkoIconCounts(words);
+        return kIOReturnSuccess;
+    }
+
     // This is an input-only method on the Metal accelerator. Accept a
     // single, exact-size private allocation after a matching completed
     // compute job. The display reader also compares the entire visible frame.
@@ -721,8 +737,8 @@ public:
             return kIOReturnBusy;
         }
 #if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
-        if (selector == ROTHKO_MALI_RGHA_OFFER) {
-            const IOReturn result = offerRgha(args);
+        if (selector == ROTHKO_MALI_RGHA_OFFER || selector == ROTHKO_MALI_ICON_COUNTS) {
+            const IOReturn result = selector == ROTHKO_MALI_RGHA_OFFER ? offerRgha(args) : reportIcons(args);
             IOLockUnlock(lock_);
             return result;
         }

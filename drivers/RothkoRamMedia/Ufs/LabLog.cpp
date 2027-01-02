@@ -124,6 +124,16 @@ constexpr bool withGradient = false;
 #endif
 #endif
 
+#if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
+// Advisory per-word counters from the lab bundle. Never used for scheduling.
+static_assert(ROTHKO_MALI_ICON_WORDS == 12 * 4, "USB icon report layout");
+static uint32_t iconWords[ROTHKO_MALI_ICON_WORDS]{};
+extern "C" void rothkoIconCounts(const uint32_t *words) {
+    for (unsigned i = 0; i < ROTHKO_MALI_ICON_WORDS; ++i)
+        __atomic_store_n(&iconWords[i], words[i], __ATOMIC_RELAXED);
+}
+#endif
+
 namespace {
 const uint8_t csfBlob[] = {
 #include "CsfBytes.inc"
@@ -1238,6 +1248,12 @@ static void answer(Ecm &e, uint8_t *image)
             Ecm::store(e.reply+48, liveBoundary.fault);
             Ecm::store(e.reply+52, liveBoundary.failureBytes);
             Ecm::store(e.reply+56, liveBoundary.failureSpan);
+#if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
+        } else if (e.command >= 158 && e.command <= 169) {
+            const unsigned start = (e.command - 158) * 4;
+            for (unsigned i = 0; i < 4; ++i)
+                Ecm::store(e.reply+44+4*i, __atomic_load_n(&iconWords[start+i], __ATOMIC_RELAXED));
+#endif
 #else
             __builtin_memcpy(e.reply+44, csfResult, 16);
 #endif

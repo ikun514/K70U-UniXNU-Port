@@ -18,7 +18,22 @@ MAGIC = b"\x88\xb5K70D"
 WIDTH, HEIGHT = 610, 1356
 SIZE = WIDTH * HEIGHT * 2
 LIGHT_PRESETS = {"dim": 147, "medium": 148, "bright": 149}
-OPS = {**LIGHT_PRESETS, "backlight": 146, "ping": 1, "status": 2, "screen": 3, "spring": 4, "backboard": 5,
+ICON_FIELDS = {
+    "icimport": "surface small near size204",
+    "icresult": "direct shadow failed half",
+    "icpitch": "row1632 row1664 other64 other",
+    "iccenter": "sampled color alpha bgra",
+    "icbuf": "buffer size204 shadow failed",
+    "icupload": "ios buf skip failed",
+    "iccopy": "sampled color alpha padded",
+    "icbind": "sampled small near size204",
+    "icformat": "half bgra alignErr offset",
+    "icpass": "load clear dontcare discard",
+    "icdraw": "display partial with204 partial204",
+    "icother": "nocopy nc204 fs204offscreen completed",
+}
+OPS = {**LIGHT_PRESETS, **{k: 158+i for i, k in enumerate(ICON_FIELDS)},
+       "backlight": 146, "ping": 1, "status": 2, "screen": 3, "spring": 4, "backboard": 5,
        "lsd": 6, "setup": 7, "setupwait": 8, "data": 9, "mfg": 10,
        "cpu0": 11, "cpu4": 12, "cpu7": 13, "lvts0": 14, "lvts1": 15, "lvts2": 16, "lvts3": 17, "boot": 18,
        "gpupath": 19, "gpu": 20, "volup": 21,
@@ -387,6 +402,8 @@ def execute(link, name, output=None, cal=None):
         detail = " max_us={} extended={} recovered={} failure_us={}".format(*payload)
     if name == "csfedge":
         detail = " guarded={} passed={} last_bytes={} last_span={}".format(*payload)
+    if name in ICON_FIELDS:
+        detail = "".join(f" {k}={v}" for k, v in zip(ICON_FIELDS[name].split(), payload, strict=True))
     if name == "csfexcept":
         detail = " fatal={:#x} fault={:#x} failed_bytes={} failed_span={}".format(*payload)
     if name == "csfstage":

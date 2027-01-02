@@ -1,0 +1,205 @@
+--- a/objc/NativeMaliMetalV2/NMMDeviceQueue.mm
++++ b/objc/NativeMaliMetalV2/NMMDeviceQueue.mm
+@@ -3,4 +3,7 @@
+ // and Principal Plugin Class NativeMaliMetalV2Device.
+ #import "NMMInternal.h"
++#if defined(ROTHKO_RGHA_LIVE)
++#include "RothkoIconStats.hpp"
++#endif
+
+ using namespace nmv2::detail;
+@@ -1626,4 +1629,8 @@
+                          plane:(NSUInteger)plane {
+     if (!_dev || !descriptor || !iosurface) return nil;
++#if defined(ROTHKO_RGHA_LIVE)
++    RothkoIcons::Attempt ic{isBackboarddProcess() &&
++        RothkoIcons::classify(descriptor.width, descriptor.height, false), RothkoIcons::Failed};
++#endif
+
+     const size_t planes = IOSurfaceGetPlaneCount(iosurface);
+@@ -1741,4 +1748,10 @@
+         obj->_iosurfaceUseCounted = false;
+         obj->_logicalPixelFormat = descriptor.pixelFormat;
++#if defined(ROTHKO_RGHA_LIVE)
++        if (ic.pending) {
++            RothkoIcons::add(obj->_impl->is_shadow_alias() ? RothkoIcons::Shadow : RothkoIcons::Direct);
++            ic.done();
++        }
++#endif
+         return obj;
+     }
+@@ -1760,4 +1773,17 @@
+     size_t alloc_sz = IOSurfaceGetAllocSize(iosurface);
+     uint32_t sid = IOSurfaceGetID(iosurface);
++#if defined(ROTHKO_RGHA_LIVE)
++    if (ic.pending) {
++        using namespace RothkoIcons;
++        add(bpr == 1632 ? Row1632 : bpr == 1664 ? Row1664 : bpr && !(bpr & 63) ? Other64 : OtherRow);
++        if (descriptor.pixelFormat == MTLPixelFormatRGBA16Float) {
++            add(Half);
++            if (!planes && plane_addr == root_base && square(plane_w, plane_h) &&
++                IOSurfaceGetPixelFormat(iosurface) == 0x52476841u)
++                center(root_base, bpr, alloc_sz, false);
++        } else if (descriptor.pixelFormat == MTLPixelFormatBGRA8Unorm ||
++                   descriptor.pixelFormat == MTLPixelFormatBGRA8Unorm_sRGB) add(Bgra);
++    }
++#endif
+ #if defined(NM_TARGET_IOS_24B156) && PAN_ARCH == 12
+     if (IOSurfaceUnlock(iosurface, kIOSurfaceLockReadOnly, nullptr) != KERN_SUCCESS) return nil;
+@@ -1859,4 +1885,10 @@
+         t->set_surface_use_hooks(std::move(hooks));
+     }
++#if defined(ROTHKO_RGHA_LIVE)
++    if (ic.pending) {
++        RothkoIcons::add(t->is_shadow_alias() ? RothkoIcons::Shadow : RothkoIcons::Direct);
++        ic.done();
++    }
++#endif
+     NMV2Texture *obj = [[NMV2Texture alloc] init];
+     obj.device = self;
+@@ -1896,4 +1928,10 @@
+                     deallocator:(void (^)(void *pointer, NSUInteger length))deallocator {
+     if (!_dev || !bytes || !descriptor) return nil;
++#if defined(ROTHKO_RGHA_LIVE)
++    if (isBackboarddProcess()) {
++        RothkoIcons::add(RothkoIcons::NoCopy);
++        if (RothkoIcons::square(descriptor.width, descriptor.height)) RothkoIcons::add(RothkoIcons::NoCopy204);
++    }
++#endif
+     if (NMV2LinearTextureLayout *layout = [NMV2LinearTextureLayout layoutWithDescriptor:descriptor]) {
+         if (length == 0u) length = layout.size;
+--- a/objc/NativeMaliMetalV2/NMMResourceEncoders.mm
++++ b/objc/NativeMaliMetalV2/NMMResourceEncoders.mm
+@@ -3,4 +3,7 @@
+ // and command encoders (Compute/Render/ParallelRender/Blit/Indirect).
+ #import "NMMInternal.h"
++#if defined(ROTHKO_RGHA_LIVE)
++#include "RothkoIconStats.hpp"
++#endif
+
+ using namespace nmv2::detail;
+@@ -130,7 +133,19 @@
+     td.storage_mode = NmStorageMode::Shared;
+     td.allow_afbc = false;
++#if defined(ROTHKO_RGHA_LIVE)
++    const bool track = isBackboarddProcess();
++    if (track) RothkoIcons::add(RothkoIcons::Buffer);
++    const bool icon = track && RothkoIcons::square(td.width, td.height);
++    if (icon) RothkoIcons::add(RothkoIcons::Buffer204);
++#endif
+     std::string err;
+     auto tex = _impl->new_texture_view(td, static_cast<uint64_t>(offset),
+                                        static_cast<uint32_t>(bytesPerRow), err);
++#if defined(ROTHKO_RGHA_LIVE)
++    if (icon) {
++        if (!tex) RothkoIcons::add(RothkoIcons::BufferFailed);
++        else if (tex->is_shadow_alias()) RothkoIcons::add(RothkoIcons::BufferShadow);
++    }
++#endif
+     if (!tex) {
+         if (!isBackboarddProcess() && isWatchedDiagProcess() && gDiagLink.port != 0u) {
+--- a/runtime/src/nm_mali_resources.cpp
++++ b/runtime/src/nm_mali_resources.cpp
+@@ -2,4 +2,7 @@
+ // Cycle 6 Stage 4 (T1-2): NativeMaliMetalV2 Runtime TU — Resources (SharedEvent, Slab, Heap, Buffer, Texture)
+ #include "nm_mali_runtime_internal.h"
++#if defined(ROTHKO_RGHA_LIVE)
++#include "RothkoIconStats.hpp"
++#endif
+
+ namespace nm::mali::rt {
+@@ -1391,4 +1394,7 @@
+ bool NmMaliTexture::sync_shadow_in() {
+     if (!is_shadow_alias_) return true;
++#if defined(ROTHKO_RGHA_LIVE)
++    RothkoIcons::Attempt upload{RothkoIcons::square(desc_.width, desc_.height), RothkoIcons::UploadFailed};
++#endif
+     if (!alloc_.cpu_ptr || primary_offset_ >= alloc_.size_bytes) return !kRequireAliasSync;
+     const uint8_t *src = nullptr;
+@@ -1411,4 +1417,8 @@
+             if (shadow_synced_once_ && cur_seed != 0u && cur_seed == shadow_synced_seed_ &&
+                 env_shadow_seed_skip_enabled()) {
++#if defined(ROTHKO_RGHA_LIVE)
++                if (upload.pending) RothkoIcons::add(RothkoIcons::SkipSeed);
++                upload.done();
++#endif
+                 return true;
+             }
+@@ -1465,4 +1475,14 @@
+         shadow_synced_once_ = true;
+     }
++#if defined(ROTHKO_RGHA_LIVE)
++    if (upload.pending) {
++        using namespace RothkoIcons;
++        add(is_iosurface_ ? UploadIOS : UploadBuffer);
++        if (row_stride_bytes_ != src_bpr) add(CopyPadded);
++        if (desc_.format == NM_MALI_CSF_FMT_RGBA16_FLOAT && bpp == 8)
++            center(dst, row_stride_bytes_, bo_avail, true);
++        upload.done();
++    }
++#endif
+     return true;
+ }
+--- a/runtime/include/nm_mali_runtime.hpp
++++ b/runtime/include/nm_mali_runtime.hpp
+@@ -60,4 +60,5 @@
+ #if defined(ROTHKO_RGHA_LIVE)
+     virtual void rothko_offer(uint64_t, uint32_t, uint32_t) {}
++    virtual void rothko_icon_counts(const uint32_t *, uint32_t) {}
+ #endif
+     virtual const NmMaliCsfHwProps &hw_props() const = 0;
+--- a/runtime/src/nm_mali_cmdbuf.cpp
++++ b/runtime/src/nm_mali_cmdbuf.cpp
+@@ -6,4 +6,5 @@
+ #if defined(ROTHKO_RGHA_LIVE)
+ #include "RothkoRghaLive.hpp"
++#include "RothkoIconStats.hpp"
+ #endif
+ #if defined(NM_TARGET_IOS_24B156) && PAN_ARCH == 12
+@@ -1080,4 +1081,11 @@
+                 for (int i = 0; i < 4; ++i) rp.clear_rgba[i] = c0.clear_rgba[i];
+                 rp.color0_discard_store = c0.texture->is_memoryless() || !c0.store_enable;
++#if defined(ROTHKO_RGHA_LIVE)
++                if (c0.texture->is_iosurface() && fb_w == 1220 && fb_h == 2712) {
++                    using namespace RothkoIcons;
++                    add(c0.clear_enable ? Clear : c0.load_existing ? Load : DontCare);
++                    if (rp.color0_discard_store) add(Discard);
++                }
++#endif
+                 if (!r.draws.empty()) rp.color0_blend = r.draws[0].pso->color_blends[0];
+                 if (c0.resolve_texture && !c0.resolve_texture->is_memoryless()) {
+@@ -1355,4 +1363,28 @@
+             dc.fs_bindings.textures = d.fs_tex_cnt ? (r.fs_tex_pool.data() + d.fs_tex_off) : nullptr;
+             dc.fs_bindings.texture_count = d.fs_tex_cnt;
++#if defined(ROTHKO_RGHA_LIVE)
++            {
++                using namespace RothkoIcons;
++                bool matched = false;
++                for (uint32_t i = 0; i < d.fs_tex_cnt; ++i) {
++                    const auto &b = dc.fs_bindings.textures[i];
++                    if (b.is_storage || !classify(b.width, b.height, true)) continue;
++                    matched = true;
++                    const auto fmt = b.view_format ? b.view_format : b.format;
++                    if (fmt == NM_MALI_CSF_FMT_RGBA16_FLOAT) add(BoundHalf);
++                    if (fmt == NM_MALI_CSF_FMT_BGRA8_UNORM || fmt == NM_MALI_CSF_FMT_BGRA8_SRGB) add(BoundBgra);
++                    if (!b.tiling && ((b.row_stride_bytes | (b.gpu_va + b.byte_offset)) & 63u)) add(Misaligned);
++                    if (b.byte_offset) add(HasOffset);
++                }
++                if (fb_w == 1220 && fb_h == 2712 && !r.pass.colors.empty() &&
++                    r.pass.colors[0].texture && r.pass.colors[0].texture->is_iosurface()) {
++                    add(DisplayDraw);
++                    const bool partial = d.has_scissor && (d.sc_x || d.sc_y || d.sc_w < fb_w || d.sc_h < fb_h);
++                    if (partial) add(Partial);
++                    if (matched) add(Display204);
++                    if (partial && matched) add(Partial204);
++                } else if (matched) add(Offscreen204);
++            }
++#endif
+             dc.fs_bindings.samplers = d.fs_smp_cnt ? (r.fs_smp_pool.data() + d.fs_smp_off) : nullptr;
+             dc.fs_bindings.sampler_count = d.fs_smp_cnt;
+@@ -3577,4 +3609,5 @@
+         RothkoRgha::offerFenced(be, *rothko_target,
+             dev_->rothko_other_uses_complete(*rothko_target, this));
++    if (rothko_target) RothkoIcons::publish(be);
+ #endif
+     finish_cb_after_pre_drain(NmCommandBufferStatus::Completed, "");

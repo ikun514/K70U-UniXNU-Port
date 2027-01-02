@@ -171,6 +171,9 @@ struct Ecm {
         if (op == 46) return true;
 #if defined(ROTHKO_LAB_MALI_LIVE)
         if (op >= 153 && op <= 157) return true;
+#if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
+        if (op >= 158 && op <= 169) return true;
+#endif
 #endif
 #if defined(ROTHKO_LAB_AS0)
         if (op == 47) return true;

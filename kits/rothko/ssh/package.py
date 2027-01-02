@@ -204,8 +204,8 @@ METAL_PROBE_SHA256 = "6451dd9a17e9af2db5e322cfd8bcd43ce1feca5c85ed05ad052ce124ec
 # F46eq same metal_surface binary signed with platform-application + no-container for IOSurfaceRoot.
 METAL_PROBE_ENT_SHA256 = "0170bc4622bc13b559b6cb79087b785ec60f7cf256ccd223686478b72efe2cec"
 METAL_PROBE_DIGESTS = (METAL_PROBE_SHA256, METAL_PROBE_ENT_SHA256)
-# NativeMaliMetalV2 revision 7, v12 through 0013. No additional entitlements.
-METAL_BUNDLE_SHA256 = "24b98b81f639ea043e45f9b8738989d7f8119e5a52a6b7ef31f2eaf2307c64bc"
+# NativeMaliMetalV2 revision 8, v12 through 0014. No additional entitlements.
+METAL_BUNDLE_SHA256 = "44cf7c2c86783a52a4bf57b5b486192f52e593427bebdd14eca911f944b60ae7"
 METAL_INFO_SHA256 = "fe9a1071368a0f1e0a6b9211ce6b258284db47140ee588c204a58231dd018dcd"
 METAL_RES_SHA256 = "25a766a2ce13c90d40e07aae9195dc52818cea84bd51f3fd623e36916b7a3616"
 COMPUTE_DIGESTS = (COMPUTE_SHA256, COMPUTE_CACHE_SHA256, COMPUTE_LAYER_SHA256, TRIANGLE_SHA256,
@@ -239,8 +239,8 @@ def add_mali(blob, binary):
 
 # The board image and the external program form one pinned pair. Stage
 # the next identity in the other tree before changing this selection.
-METAL_VIEW = "nmm"
-METAL_BUNDLE_CDHASH = "647dd597ce8d7e945ce1cd0bb64025f5e2cc8149"
+METAL_VIEW = "nmm-next"
+METAL_BUNDLE_CDHASH = "d75c2700b058ec2cd8505a19f3a9b12567640a77"
 
 
 def metal_source():

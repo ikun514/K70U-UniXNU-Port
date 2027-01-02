@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include <atomic>
+#include <cstdint>
+#include <cstring>
+
+// Lab-only transport. Sizes describe candidate textures, never app identities.
+// Keep the order in sync with ICON_FIELDS in usb_debug.py (four words per op).
+namespace RothkoIcons {
+enum Bin : unsigned {
+    Surface, Small, NearSize, Surface204,
+    Direct, Shadow, Failed, Half,
+    Row1632, Row1664, Other64, OtherRow,
+    SourceSampled, SourceColor, SourceAlpha, Bgra,
+    Buffer, Buffer204, BufferShadow, BufferFailed,
+    UploadIOS, UploadBuffer, SkipSeed, UploadFailed,
+    CopySampled, CopyColor, CopyAlpha, CopyPadded,
+    SampleBinding, SmallBinding, NearBinding, Binding204,
+    BoundHalf, BoundBgra, Misaligned, HasOffset,
+    Load, Clear, DontCare, Discard,
+    DisplayDraw, Partial, Display204, Partial204,
+    NoCopy, NoCopy204, Offscreen204, Completed,
+    Count
+};
+inline std::atomic<uint32_t> totals[Count]{};
+inline void add(Bin bin) { totals[bin].fetch_add(1, std::memory_order_relaxed); }
+
+inline bool square(uint64_t w, uint64_t h) { return w == 204 && h == 204; }
+inline bool classify(uint64_t w, uint64_t h, bool binding) {
+    add(binding ? SampleBinding : Surface);
+    if (w != h) return false;
+    if (w == 204) {
+        add(binding ? Binding204 : Surface204);
+        return true;
+    }
+    if (w >= 28 && w <= 128) add(binding ? SmallBinding : Small);
+    if (w > 128 && w <= 256) add(binding ? NearBinding : NearSize);
+    return false;
+}
+
+struct Attempt {
+    bool pending;
+    Bin failure;
+    void done() { pending = false; }
+    ~Attempt() { if (pending) add(failure); }
+};
+
+// Only probe already accessible, flat 204x204 RGBA16Float rows. Five sample
+// positions produce two booleans. No channel values or pointers leave here.
+inline void center(const void *base, uint64_t pitch, uint64_t span, bool copy) {
+    if (!base || pitch < 1632 || pitch > 8192 || 203 * pitch + 1632 > span) return;
+    bool color = false, alpha = false;
+    for (unsigned k = 0; k < 5; ++k) {
+        const unsigned x = k == 4 ? 102 : (k & 1) ? 110 : 94;
+        const unsigned y = k == 4 ? 102 : (k & 2) ? 110 : 94;
+        uint16_t v[4];
+        std::memcpy(v, static_cast<const uint8_t *>(base) + y * pitch + 8 * x, sizeof v);
+        color |= ((v[0] | v[1] | v[2]) & 0x7fff) != 0;
+        alpha |= (v[3] & 0x7fff) != 0;
+    }
+    add(copy ? CopySampled : SourceSampled);
+    if (color) add(copy ? CopyColor : SourceColor);
+    if (alpha) add(copy ? CopyAlpha : SourceAlpha);
+}
+
+template<class Backend> inline void publish(Backend &backend) {
+    const auto n = totals[Completed].fetch_add(1, std::memory_order_relaxed) + 1;
+    if (n > 1024 && (n > 50176 || n % 16 != 0)) return;
+    uint32_t words[Count];
+    for (unsigned i = 0; i < Count; ++i) words[i] = totals[i].load(std::memory_order_relaxed);
+    backend.rothko_icon_counts(words, Count);
+}
+} // namespace RothkoIcons
