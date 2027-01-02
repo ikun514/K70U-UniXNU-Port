@@ -44,9 +44,13 @@ inline bool scene(const uint16_t *rgb, unsigned step)
 // One genuine clock frame must precede it. Any other scene ends this path.
 struct StartupLock {
     unsigned confirmed = 0, last = 0;
-    bool barOnly = false;
+    // 80 x 23 sample points in the clock region. Store only a bit per
+    // bright point and discard the match on gaps or other screen content.
+    uint32_t clockMask[(80 * 23 + 31) / 32]{};
+    unsigned bright = 0;
+    bool lockTransition = false;
     void observe(const uint16_t *rgb, unsigned seq) {
-        barOnly = false;
+        lockTransition = false;
         if (!rgb || !seq || seq > 5 || seq != last + 1) {
             confirmed = 0;
             last = seq;
@@ -55,16 +59,34 @@ struct StartupLock {
         last = seq;
         if (scene(rgb, 1)) {
             confirmed = seq;
+            bright = 0;
+            for (auto &word : clockMask) word = 0;
+            unsigned i = 0;
+            for (unsigned y = 116; y < 208; y += 4) {
+                for (unsigned x = 146; x < 464; x += 4, ++i) {
+                    if ((rgb[y * width + x] & 0xc618) != 0xc618) continue;
+                    clockMask[i / 32] |= 1u << (i % 32);
+                    ++bright;
+                }
+            }
             return;
         }
         if (!confirmed || seq - confirmed > 3) return;
-        // The clock can fade over two frames. Only permit its bounded
-        // clock/date area during the transition. The last frame needs
-        // a centered bright gesture bar and an entirely dark body.
-        unsigned fading = 0;
-        for (unsigned y = 116; y < 208; y += 4)
-            for (unsigned x = 146; x < 464; x += 4)
-                fading += rgb[y * width + x] != 0;
+        // Before disappearing the same clock may remain dim indefinitely.
+        // Accept only a dim gray subset of a non-solid confirmed clock.
+        unsigned fading = 0, i = 0;
+        bool same = bright <= 80 * 23 * 3 / 4;
+        for (unsigned y = 116; y < 208; y += 4) {
+            for (unsigned x = 146; x < 464; x += 4, ++i) {
+                const unsigned v = rgb[y * width + x];
+                if (!v) continue;
+                ++fading;
+                const unsigned r = v >> 11, g = (v >> 6) & 31, b = v & 31;
+                if (!(clockMask[i / 32] & (1u << (i % 32))) ||
+                    r > 16 || g > 16 || b > 16 || r > g + 1 || g > r + 1 ||
+                    b > g + 1 || g > b + 1) same = false;
+            }
+        }
         for (unsigned y = 0; y < height; ++y) {
             for (unsigned x = 0; x < width; ++x) {
                 const auto v = rgb[y * width + x];
@@ -75,10 +97,10 @@ struct StartupLock {
                 return;
             }
         }
-        barOnly = !fading;
+        lockTransition = !fading || (same && fading >= 360 && fading * 10 >= bright * 9);
     }
     bool allow(unsigned step, unsigned seq, unsigned presented) const {
-        return (step == 1 || step == 4) && barOnly && confirmed && seq == last && seq == presented;
+        return (step == 1 || step == 4) && lockTransition && confirmed && seq == last && seq == presented;
     }
 };
 

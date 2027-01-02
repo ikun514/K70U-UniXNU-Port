@@ -131,6 +131,41 @@ int main()
         clock(0x8410);
         lock.observe(pixels.data(), 4);
         assert(!lock.allow(1, 4, 4));
+        // The F46ft clock fades before the first scheduled upward flick.
+        // A flat fill (above), a moved clock, a colored fill and a missing bar
+        // must never be mistaken for the dim copy of a confirmed clock.
+        StartupLock dim{};
+        clock(0);
+        auto shape = [&](unsigned n, unsigned offset, uint16_t value) {
+            for (unsigned i = offset; i < offset + n; ++i)
+                pixels[(116 + 4 * (i / 80)) * width + 146 + 4 * (i % 80)] = value;
+        };
+        shape(647, 0, 0xffff);
+        dim.observe(pixels.data(), 1);
+        dim.observe(pixels.data(), 2);
+        auto moved = dim, color = dim, noEdge = dim, gap = dim, sparse = dim;
+        clock(0);
+        shape(641, 0, 0x73ae);
+        dim.observe(pixels.data(), 3);
+        assert(dim.allow(1, 3, 3) && dim.allow(4, 3, 3));
+        assert(!dim.allow(2, 3, 3) && !dim.allow(3, 3, 3) && !dim.allow(1, 3, 4));
+        gap.observe(pixels.data(), 4);
+        assert(!gap.allow(1, 4, 4));
+        pixels[1345 * width + 240] = 0;
+        noEdge.observe(pixels.data(), 3);
+        assert(!noEdge.allow(1, 3, 3));
+        pixels[1345 * width + 240] = 0xffff;
+        shape(641, 0, 0x03e0);
+        color.observe(pixels.data(), 3);
+        assert(!color.allow(1, 3, 3));
+        clock(0);
+        shape(400, 0, 0x73ae);
+        sparse.observe(pixels.data(), 3);
+        assert(!sparse.allow(1, 3, 3));
+        clock(0);
+        shape(641, 700, 0x73ae);
+        moved.observe(pixels.data(), 3);
+        assert(!moved.allow(1, 3, 3));
         auto stale = lock, extra = lock, noBar = lock;
         clock(0);
         lock.observe(pixels.data(), 5);

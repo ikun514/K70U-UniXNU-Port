@@ -251,6 +251,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "LabSwipe changes are confined to timed display scene recognition. Physical cancellation and existing gesture budget remain in force.",
   "The display counter audit rejects incomplete extended snapshots and legacy zero extension in areas mode.",
   "Timed lab accepts exactly 48 or 56 bounded counter words from the active display GPU service and exports the added pages separately.",
   "The host bounds reader consumes the existing 610x1356 USB preview format only. It restricts analysis to the RGB565 rows compared by the capture index, without changing the firmware payload.",
@@ -1526,6 +1527,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46ft stayed on a dim lock clock at frame 4, so v10 had not exercised area expansion at 335 seconds. Timed-only startup recognition now checks that the dim pattern is a dense gray subset of a previously confirmed bright clock.",
   "Same F46fs v9, different input timing. Frame 25 had 11 visible Home targets and an empty dock. Calendar bounds were complete in samples 25 and 32, clock absent. Prior boot had a partial calendar and a populated dock.",
   "The next timed image selects the alternate tree for a full-area display load comparison with F46fs.",
   "F46fs Home cuts map to source Y 608 and 672. The next timed trial distinguishes framebuffer-area tightening from original draw scissors. Complete hardware jobs do not establish visual correctness.",
@@ -2122,6 +2124,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "v10 early lock screen prepared seven display loads, none originally tightened by the area optimization. A Home sample is still needed.",
   "F46fs repeat with unchanged v9 replaced an offer after 178454 ms on renewed input. Jobs stayed at 8/8 until frame progress resumed. Ended at 59/59. A pending offer alone does not measure GPU execution.",
   "Timed selector now pairs v10 with nmm-next after USB readback of all three files. Live v9 verified unchanged. No v10 rendering claim yet.",
   "e1a5bd5 G720 bundle linked from 34 units and verified across all 2042 code pages plus three special slots. Hardware effect remains open.",
@@ -3105,6 +3108,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "UBSan swipe cases cover moved, sparse, solid and colored clocks, missing bar and sequence mismatch. Frames 2 and 4 from F46ft matched when simulated as adjacent. This does not verify frame 3.",
   "check_icon_passes.py --areas requires 14 counter pages per group with nonzero display preparations. F46fs legacy replay still reports 240 groups. 137 tests passed.",
   "USB 182 and 183 report display-load framebuffer preparations and 204-binding scissors. Legacy 48-word input remains valid with zero extension. 136 entry tests passed.",
   "Track half-open nonblack bounds by presentation parity. In F46fs frames 323 through 765, 30 saved images represent 68 samples. Calendar ended at 336 on all odd samples and 351 on all even ones.",
