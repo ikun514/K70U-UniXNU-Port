@@ -4696,3 +4696,49 @@ APFS v3 检查点 140，XID 11702，可用 256006 MiB，双库各 52 项，
 布局 41 个目标，Preferences 报告仍为 2 份。保留日志中 K70ROOT
 平衡，VFS 返回，缓冲空闲，未见 panic、UFSERR、VRERR、BIOERR
 或 NOSPACE。WINDOW 后记录 VMERR 3 次。
+
+### F46fi 第五版 GPU 首轮
+
+设备源码 3cd3cecc768ecbb44c401f773052f00ac1b6807b，Silicium-Rothko
+23052cf。F46fi.offline.bin 50819072 字节，SHA-256
+`e391803ed2482e93cc4aa5968d3761fe34c77f5acaa40f5dbcfcc5dc0ed64c70`。
+K70U-F46fi/boot.lab.bin 67108864 字节，SHA-256
+`df499b38d5c1b5b087eb1a965b965accafeb519eddef7efffce02095691c65a8`。
+7744 MiB 窗口、8 核、12 GiB ADT。严格预链接 214+50，未命中和
+桩均为 0。核对最终卷、八文件入口、六个身份、外置第五版、AVB、
+Android A、唯一设备、GPT 主备、XID 11702 和目标边界。只写入
+boot_b，4 KiB LBA 445696 至 462079，整分区回读一致。
+
+WINDOW 88099 毫秒，VST2 stage=8，目录 197，error=0，tries=5，
+ring=2、armed=0、wdt_ready=1、timed=1。按专用卷无保留日志模式
+检查，UI 采样前进 100 秒，连续 93 秒触摸轮询均值 8.859 毫秒。
+G720 作业 8/8，7 个大作业，无 guarded 作业，最长 11807 微秒，
+fatal、fault、失败均为 0。锁屏实际出现 7 帧。上滑于 210136 至
+210443 毫秒完成，帧号和作业数没有继续增加。225140 和 240145
+毫秒翻页分别因场景不符跳过，三手势验收失败。物理报告为 0。
+
+MSCAN 1 至 7 全为 RGhA，映射号 1 和 2 交替。1、2、4、5、7 帧
+的源和历史在 142 个固定点中至少一处 RGB888 有差异，1、2、7 帧
+的源和同帧预览 RGB565 也有差异。3、6 帧均通过。源取样发生在
+拷贝和提交之后，预览来自历史，两项检查共用较晚读取的源，无法
+区分并发写入、缓存可见性和转换差异。下一步分别比对拷贝前后、
+历史和预览。本次没有首页画面，不能判定 0011 是否修复缺图。
+
+SSH 核对只读插件视图、两份元数据及主程序 8348544 字节全量回读
+均与第五版相符。移动端命令环境未发现 mv、chmod、stat、mkdir、
+install、cp、ditto。应用视图只读且可浏览，52 个目标均有目录，
+LS 52/52，无占位符。IconState 两页共 43 项，其中 41 个目标。
+其余仍是 7 个海报提供者、Bridge、Camera、News 和 TVRemote。
+前两个硬件能力为 0，News restricted=1。DesiredIconState 有 43
+个目标。布局结果不能替代图标像素检查。
+
+AUTORET 在 448171 毫秒启动，最后状态样本 476159 毫秒，随后
+WinError 121，断线前 APPFAULT、APPTRAP、UFSERR、VRERR、
+BIOERR、NOSPACE 均为 0，关机阶段 VMERR 3 次。13 轮首段样本
+均为一次 TUR UA 29/02 后 ready，不能反推历史 LBA 1 错误的 ASC。
+
+627 秒后自动回到 Android A，前台启动器、ADB、root、Enforcing、
+GPT、Android 映射和 B 回读正常。APFS v3 检查点 140，XID 11900，
+可用 255870 MiB。两份 LS 库各 52 个目标，布局仍为 41 个。
+Preferences 仍有 2 份报告，SpringBoard 和 backboardd 均为 0。
+本轮无 pmsg，不据此判断 VFS 返回或 VMERR 的地址与原因。
