@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+import unittest
+
+from check_glass_trace import analyze
+
+
+def render(size="1220x2712", shader="glass_background_cr_lph", count=1):
+    return (f"RP {size} fmt=4 ios=1 afbc=0 ml=0 load=load store=1 disc=0 draws={count} "
+            "clear=(0.00,0.00,0.00,0.00)\n" +
+            "".join(f"  D{i} fs={shader} vs=v t0=128x128:f4:tl0\n" for i in range(min(24, count))))
+
+
+def cb(*passes):
+    return f"=== CB ops={len(passes)} fused=0 ===\n" + "".join(passes)
+
+
+class GlassTraceTests(unittest.TestCase):
+    def setUp(self):
+        self.blur = render("128x128", "variable_blur_downsample_frag_lph")
+        self.sample = cb(self.blur, render())
+
+    def test_same_buffer(self):
+        self.assertEqual(analyze(cb(self.blur) + cb(render()))["covered"], 0)
+        self.assertEqual(analyze(cb(self.blur, render("128x128")))["covered"], 0)
+        for wrong in ("fmt=1 ios=1", "fmt=4 ios=0"):
+            self.assertEqual(analyze(self.sample.replace("fmt=4 ios=1", wrong))["covered"], 0)
+
+    def test_coverage_and_run(self):
+        for key, alternate in (("afbc=0", "afbc=1"), ("tl0", "tl1"), ("tl0", "tl2")):
+            result = analyze(self.sample * 2 + self.sample.replace(key, alternate, 1) + self.sample)
+            self.assertEqual(result["covered"], 4)
+            self.assertEqual(result["longest_linear_sample_run"], 2)
+
+    def test_caps(self):
+        result = analyze(cb(render(count=30), "CS kernel\n"))
+        self.assertEqual((result["sampled"], result["omitted"], result["compute"]), (24, 6, 1))
+
+    def test_incomplete(self):
+        for data in ("", self.sample[:-1], self.sample.split("  D0")[0],
+                     self.sample.replace("D0", "D1"), self.sample.replace("ops=2", "ops=3"),
+                     self.sample.replace("fused=0", "fused=1"), self.sample + "unknown\n"):
+            with self.assertRaises(ValueError):
+                analyze(data)
+
+
+if __name__ == "__main__":
+    unittest.main()

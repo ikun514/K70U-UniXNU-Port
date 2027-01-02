@@ -5577,3 +5577,12 @@ Android A 回槽复核通过：前台桌面、root、SELinux `Enforcing`、电�
 gh4 的 `check_icon_passes.py --glass` 通过（50 组、6 次更新），末次采样 frame=200、CSF 189/189、fatal=fault=0、offscreenRp=915、pipeFail=0、computeDisp=0、afbcTex=7。帧 174、175、176 可见左上角旧桌面消失后又出现。第一段仅 `afbc_priv=0` 的 trace 只覆盖 6 个单 RP 的 CB，无 glass 或 blur。后两段叠加关闭 rp_tib_opt、再关闭 rp_pipeline，分别包含 70 和 100 个 RP，所有 RP 均 afbc=0，分别有 38、72 个 glass_background 调用。无法仅凭这些窗口将单个开关与问题帧一一对应。`icimport surface=2` 是累计计数，未识别每帧的目标。壁纸黑屏与进程授权的关联仍缺少证据，保留原有进程名单。
 
 回 A 后只读复核 Android 桌面、SELinux Enforcing、主备 GPT、B 区整区摘要与 F46gh 匹配，APFS v3 xid=21913，剩余 251349.01 MiB。两套插件 v15/v14 共 6 个文件与签名输入逐字节一致，nmv2.conf 为 501 所有、单链接、空文件。补齐 F46ge 至 F46gh 的证据基线完整 Git 提交号。
+
+### F46gh / gh5 只关闭新建私有 RT 的 AFBC（2027-01-02）
+
+基于 `71af978`，继续使用原 F46gh B 镜像和 v15。Android A 先核对设备、分区和 B 摘要，经标准硬件 fastboot 切至 B，未刷写。检测到四个 Dock 图标后，SSH 写入并回读 `afbc_priv=0`、`trace_frames=32`，只发送一次 `g_cc_open`。取回 379123 字节追踪后清空配置并回读，再发送 op 193。22:00:48 启动 B，22:03:13 关机请求返回 1，22:06:06 自动回到 Android A 且启动完成。全程约 5 分 18 秒。
+
+- `check_icon_passes.py --glass` 得 64 组、17 次更新。末次采样 frame=128、CSF 129/129、failed=fatal=fault=0、offscreenRp=396、pipeFail=0、computeDisp=0、afbcTex=7。控制中心仍有方块和缺失的背景，Dock 保持旧桌面。USB 预览里，取左上图标区域 x=32..99、y=93..161，帧 121 与 127 逐字节相同，124、126、128 为另一组相同像素。此前 gh4 的 174/176 与 158 相同，175/177 与 153 相同。区域复现不能证明缓冲区身份。
+- `python -B scripts/entry/check_glass_trace.py --linear-samples <trace>` 按未融合的命令缓冲区分别检查，要求同一 CB 出现 variable_blur 与全屏 RGBA16Float IOSurface 上的 glass_background。gh5 的 27 个 CB 共 494 个 RP，玻璃 165 次（全屏 156）、模糊 66 次。第 7 个 CB 仍有 1 个 640×192 AFBC 目标和 1 个 tl1 采样绑定。其后 20 个 CB 均未观察到 AFBC 或非线性采样，最长连续 18 个同时满足玻璃与模糊条件。工具能拒绝 gh4 的 noafbc 窗口。v15 每个 RP 只记录前 24 个 draw，每个 draw 只记录前 4 个片段纹理，gh5 记录了 2414 个 draw，另有 603 个未记录。不能据此排除所有格式问题或一一对应屏幕帧。
+- 固定上游 `7445c697` 的 `nm_format_is_display_scanout` 不含 `NM_MALI_CSF_FMT_RGBA16_FLOAT=4`。本机全屏 fmt=4 目标虽通过 N12 尺寸判断，但不满足该 scanout 标志。未将切换 `scanout_split` 作为验证。下一步在同一条追踪中记录匿名化的目标与采样纹理标识，并核对实际读写关系。
+- 回 A 后 Android 桌面、root、Enforcing、主备 GPT、B 摘要与 v15/v14 六个文件一致，nmv2.conf 为空，APFS v3 xid=22127，剩余 251217.35 MiB。8 核 16 KiB、N12 首次非黑 pulse #1 通过，十项关机标记按序出现，仍有 3 条 VMERR 和 1 条 TURUA，UFSERR 与 NOSPACE 均为 0。两条 CLEAN 均为 shadow=1 current_init=0，无封口 CRC，`--shutdown` 仍不通过。

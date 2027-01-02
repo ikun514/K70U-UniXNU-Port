@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+"""Check coverage of the bounded v12 nmv2 trace. A CB is not a display frame."""
+import argparse
+from collections import Counter
+from pathlib import Path
+import re
+
+
+def analyze(data):
+    """Accept only unfused CBs with all advertised ops and draw samples present."""
+    if not data.endswith("\n") or not data.startswith("=== CB "):
+        raise ValueError("empty or incomplete trace")
+    totals = Counter()
+    run = 0
+    for chunk in data.split("=== CB ")[1:]:
+        header, *rows = chunk.splitlines()
+        match = re.fullmatch(r"ops=(\d+) fused=0 ===", header)
+        if not match:
+            raise ValueError("unsupported CB header or fused tail")
+        cb = Counter(cb=1)
+        on_display = False
+        expected = index = 0
+        for line in rows:
+            if line.startswith("  D"):
+                draw = re.match(r"  D(\d+) fs=(\S+) vs=", line)
+                if not draw or index >= expected or int(draw[1]) != index:
+                    raise ValueError("missing or unordered draw")
+                index += 1
+                cb["sampled"] += 1
+                cb["nonlinear"] += sum(int(t) != 0 for t in re.findall(r":tl(\d+)", line))
+                if draw[2].startswith("variable_blur"):
+                    cb["blur"] += 1
+                if draw[2].startswith("glass_background"):
+                    cb["glass"] += 1
+                    if on_display:
+                        cb["display_glass"] += 1
+                continue
+            if index != expected:
+                raise ValueError("incomplete draw samples")
+            expected = index = 0
+            if line.startswith("CS "):
+                cb["compute"] += 1
+                continue
+            rp = re.fullmatch(r"RP (\d+x\d+) fmt=(\d+) ios=([01]) afbc=([01]) ml=[01] "
+                              r"load=(?:load|clr|dc) store=[01] disc=[01] draws=(\d+) clear=\([^)]+\)", line)
+            if not rp:
+                raise ValueError("unsupported render pass record")
+            on_display = rp.groups()[:3] == ("1220x2712", "4", "1")
+            cb["rp"] += 1
+            cb["afbc"] += int(rp[4])
+            expected = min(24, int(rp[5]))
+            cb["omitted"] += int(rp[5]) - expected
+        if index != expected or cb["rp"] + cb["compute"] != int(match[1]):
+            raise ValueError("incomplete draw or operation samples")
+        # A positive observation applies to the logged subset only. The trace
+        # records at most 24 draws per RP and four fragment textures per draw.
+        covered = cb["display_glass"] and cb["blur"]
+        cb["covered"] = int(bool(covered))
+        linear = covered and not cb["afbc"] and not cb["nonlinear"]
+        run = run + 1 if linear else 0
+        totals["longest_linear_sample_run"] = max(totals["longest_linear_sample_run"], run)
+        totals.update(cb)
+    return totals
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("trace", type=Path)
+    parser.add_argument("--linear-samples", action="store_true",
+                        help="require a covered CB with no observed AFBC RT or non-linear sampled binding")
+    args = parser.parse_args()
+    try:
+        counts = analyze(args.trace.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        parser.error(str(exc))
+    fields = ("cb rp compute sampled omitted glass blur display_glass afbc nonlinear "
+              "covered longest_linear_sample_run").split()
+    print(" ".join(f"{k}={counts[k]}" for k in fields))
+    if not counts["covered"]:
+        parser.error("no CB with both variable blur and full-size RGhA IOSurface glass draws")
+    if args.linear_samples and not counts["longest_linear_sample_run"]:
+        parser.error("no covered CB with only linear samples")
+
+
+if __name__ == "__main__":
+    main()
