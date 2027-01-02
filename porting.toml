@@ -1558,6 +1558,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46fz on 16 KiB reached Home after an early swipe with v10, missing most icon images despite 52 confirmed LS entries. Pin v11 on the other tree to test post-render cache visibility.",
   "F46fy had 40 frame changes but only one GPU completion. Black frames alternated with the lock screen, without Home.",
   "F46fx first nonblack presentation was 85.998 s after WINDOW. Test the fresh scene without changing the classification or display pipeline.",
   "F46fx reached the lock clock at 111.166 s. Two completed synthetic gestures did not reach Home. Zero physical reports during 92414 ms of resident sampling. 52 LS confirmations and 41 corresponding entries in IconState.",
@@ -2169,6 +2170,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap. F46fx uses --lab-mali-metal with NativeMaliMetalV2 v10 on backboardd. The timed RGhA comparison is bounded to eight candidates."]
 procedure = ["Use check_metal_live.py for worker completion and ring bounds, check_icon_passes.py --areas for icon draws, and check_conversion_log.py plus check_lab_scan.py --require-split for readback versus scanout."]
 findings = [
+  "F46fz v10 2130/2130 GPU completions, all 9 guarded submissions passed. 8 converted candidates matched. Sampling paused during SSH, first-gesture end record missing.",
   "F46fy fence 1 waited 26106984 us before pickup, timed out in GROUP_SUBMIT and finished on G720 in 9269 us without MRETURN. A published submit may now start the single GPUEB handshake before the idle timer.",
   "Retain the verified v10 plugin while testing the earlier trigger. No variation to the stream or heap.",
   "F46fx signed v10 verified by USB SSH on the read-only nmm-next view. 10/10 jobs, 4 large, max 22616 us. Four full nonblack RGhA matches, fifth candidate still awaiting a swap. No guarded stream or 204 bind observed.",
@@ -2352,6 +2354,7 @@ next_action = [
   "First exercise the 4080-byte ring boundary and 204-pixel bindings on v10 with 16 KiB CPU pages. Compare v11 render postflush on the same Home scene only after capturing the baseline. Require frame comparisons and CSF completion counters.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fz/boot.lab.bin", revision = "c2dab7e9490feb3c0077b0591176bfa9dca50c59", result = "16 KiB v10 Home, 2130 successful jobs, no failed jobs, 9 guarded passes, 8 matching conversions, 258 matching scanout samples. Missing icon images."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fy/boot.lab.bin", revision = "f9b27905bac1edd48df5b0090da5da395fa7d103", result = "16 KiB, submitted 40804563 us, picked 66911547 us, GROUP_SUBMIT timed out, one late GPU completion, no user return."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fx/boot.lab.bin, check_metal_live.py and check_icon_passes.py --areas", revision = "8b492de78ff1499bf6655008ca2acd8f53a11b2f", result = "10 completed, 0 failures, 305 groups, 2 updates, 7 prepared and 0 expanded. Four lock frames and no Home evidence."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fv/boot.lab.bin", revision = "9b48389864976ca5aa63f1149a4eec71ff0b7048", result = "USB after the gap showed phase 6, fatal 0x40, 4080 bytes, 4096 span and zero extract. Android A returned, XID 16012."},
@@ -2475,6 +2478,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "F46fz verified the v10 read-only overlay, installed v11 into the verified inactive tree, then read both binaries and signed files back over pinned USB SSH.",
   "USB worker sees a pending GPU submission before the 45 s idle probe. F46fy SSH verified the v10 overlay and found 52 LaunchServices placeholders.",
   "F46fx completed pinned USB SSH, LS and v10 body checks while on the 16 KiB kernel. The timed return signal was observed at 385243 ms.",
   "F46fs pinned USB SSH checked the read-only v9 overlay and replaced the inactive v8 executable. Readback of v10 finished at 58 seconds.",
@@ -2665,6 +2669,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46ga selects signed v11 from nmm after checking both trees. 181 pinned XNU patches replayed, bundle verifier rejected v9/v10.",
   "Include 0078 in the iPhone resolver and fixed patch order, retaining 0071 and 0072.",
   "F46fy timed B with v10 reached 16 KiB scanout but failed online LS and shutdown. Keep v10 for first-submit comparison.",
   "b713b52 replayed all 180 patches in the configured 16 KiB arm64e profile. Zig swipe tests and 142 Python entry tests passed.",
@@ -3180,6 +3185,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "F46fz first sample after SSH crossed a completion. Combined worker counters check through 385020 ms, uninterrupted residency unverified.",
   "Add APFS retained full16 store length, active inode alias and path token checks. 145 entry tests passed.",
   "Decode K70GPU submit/timer and check first fence timing independently of scanout. F46fy failed the clean shutdown gate at processes.",
   "Recognize early 16 KiB and historical gesture schedules and reject out-of-window events. Entry tests passed.",
