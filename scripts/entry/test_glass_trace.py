@@ -31,6 +31,15 @@ class GlassTraceTests(unittest.TestCase):
             self.assertEqual(result["covered"], 4)
             self.assertEqual(result["longest_linear_sample_run"], 2)
 
+    def test_surface_labels(self):
+        rows = []
+        data = self.sample.replace("0.00)\n", "0.00) surf=2 base=17 scan=0 shadow=1\n")
+        data = data.replace("128x128:f4:tl0", "1220x2712:f4:tl0:b17")
+        analyze(data, surfaces=rows)
+        self.assertEqual(rows, [([(2, 17, 0, 1)], [17])])
+        with self.assertRaises(ValueError):
+            analyze(self.sample, surfaces=[])
+
     def test_caps(self):
         result = analyze(cb(render(count=30), "CS kernel\n"))
         self.assertEqual((result["sampled"], result["omitted"], result["compute"]), (24, 6, 1))

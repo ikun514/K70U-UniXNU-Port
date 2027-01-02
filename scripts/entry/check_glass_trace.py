@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 
-def analyze(data):
+def analyze(data, *, surfaces=None):
     """Accept only unfused CBs with all advertised ops and draw samples present."""
     if not data.endswith("\n") or not data.startswith("=== CB "):
         raise ValueError("empty or incomplete trace")
@@ -18,6 +18,8 @@ def analyze(data):
         if not match:
             raise ValueError("unsupported CB header or fused tail")
         cb = Counter(cb=1)
+        targets = set()
+        sources = set()
         on_display = False
         expected = index = 0
         for line in rows:
@@ -27,6 +29,9 @@ def analyze(data):
                     raise ValueError("missing or unordered draw")
                 index += 1
                 cb["sampled"] += 1
+                if surfaces is not None:
+                    sources.update(int(label) for label in re.findall(
+                        r" t\d+=1220x2712:f4:tl\d+:b(\d+)\b", line))
                 cb["nonlinear"] += sum(int(t) != 0 for t in re.findall(r":tl(\d+)", line))
                 if draw[2].startswith("variable_blur"):
                     cb["blur"] += 1
@@ -42,10 +47,15 @@ def analyze(data):
                 cb["compute"] += 1
                 continue
             rp = re.fullmatch(r"RP (\d+x\d+) fmt=(\d+) ios=([01]) afbc=([01]) ml=[01] "
-                              r"load=(?:load|clr|dc) store=[01] disc=[01] draws=(\d+) clear=\([^)]+\)", line)
+                              r"load=(?:load|clr|dc) store=[01] disc=[01] draws=(\d+) clear=\([^)]+\)"
+                              r"(?: surf=(\d+) base=(\d+) scan=([01]) shadow=([01]))?", line)
             if not rp:
                 raise ValueError("unsupported render pass record")
             on_display = rp.groups()[:3] == ("1220x2712", "4", "1")
+            if surfaces is not None and on_display:
+                if rp[6] is None:
+                    raise ValueError("surface labels require the 0021 trace")
+                targets.add(tuple(map(int, rp.groups()[5:])))
             cb["rp"] += 1
             cb["afbc"] += int(rp[4])
             expected = min(24, int(rp[5]))
@@ -60,6 +70,8 @@ def analyze(data):
         run = run + 1 if linear else 0
         totals["longest_linear_sample_run"] = max(totals["longest_linear_sample_run"], run)
         totals.update(cb)
+        if surfaces is not None:
+            surfaces.append((sorted(targets), sorted(sources)))
     return totals
 
 
@@ -68,14 +80,22 @@ def main():
     parser.add_argument("trace", type=Path)
     parser.add_argument("--linear-samples", action="store_true",
                         help="require a covered CB with no observed AFBC RT or non-linear sampled binding")
+    parser.add_argument("--surfaces", action="store_true",
+                        help="list 0021 target labels and sampled full-size RGhA bases per CB (0 means unknown)")
     args = parser.parse_args()
+    surfaces = [] if args.surfaces else None
     try:
-        counts = analyze(args.trace.read_text(encoding="utf-8"))
+        counts = analyze(args.trace.read_text(encoding="utf-8"), surfaces=surfaces)
     except ValueError as exc:
         parser.error(str(exc))
     fields = ("cb rp compute sampled omitted glass blur display_glass afbc nonlinear "
               "covered longest_linear_sample_run").split()
     print(" ".join(f"{k}={counts[k]}" for k in fields))
+    if surfaces is not None:
+        for i, (targets, sources) in enumerate(surfaces, 1):
+            labels = ",".join(f"{sid}/{base}/{scan}/{shadow}" for sid, base, scan, shadow in targets)
+            reads = ",".join(map(str, sources))
+            print(f"cb={i} surf/base/scan/shadow={labels or '-'} sampled_bases={reads or '-'}")
     if not counts["covered"]:
         parser.error("no CB with both variable blur and full-size RGhA IOSurface glass draws")
     if args.linear_samples and not counts["longest_linear_sample_run"]:

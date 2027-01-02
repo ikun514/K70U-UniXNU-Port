@@ -5586,3 +5586,9 @@ gh4 的 `check_icon_passes.py --glass` 通过（50 组、6 次更新），末次
 - `python -B scripts/entry/check_glass_trace.py --linear-samples <trace>` 按未融合的命令缓冲区分别检查，要求同一 CB 出现 variable_blur 与全屏 RGBA16Float IOSurface 上的 glass_background。gh5 的 27 个 CB 共 494 个 RP，玻璃 165 次（全屏 156）、模糊 66 次。第 7 个 CB 仍有 1 个 640×192 AFBC 目标和 1 个 tl1 采样绑定。其后 20 个 CB 均未观察到 AFBC 或非线性采样，最长连续 18 个同时满足玻璃与模糊条件。工具能拒绝 gh4 的 noafbc 窗口。v15 每个 RP 只记录前 24 个 draw，每个 draw 只记录前 4 个片段纹理，gh5 记录了 2414 个 draw，另有 603 个未记录。不能据此排除所有格式问题或一一对应屏幕帧。
 - 固定上游 `7445c697` 的 `nm_format_is_display_scanout` 不含 `NM_MALI_CSF_FMT_RGBA16_FLOAT=4`。本机全屏 fmt=4 目标虽通过 N12 尺寸判断，但不满足该 scanout 标志。未将切换 `scanout_split` 作为验证。下一步在同一条追踪中记录匿名化的目标与采样纹理标识，并核对实际读写关系。
 - 回 A 后 Android 桌面、root、Enforcing、主备 GPT、B 摘要与 v15/v14 六个文件一致，nmv2.conf 为空，APFS v3 xid=22127，剩余 251217.35 MiB。8 核 16 KiB、N12 首次非黑 pulse #1 通过，十项关机标记按序出现，仍有 3 条 VMERR 和 1 条 TURUA，UFSERR 与 NOSPACE 均为 0。两条 CLEAN 均为 shadow=1 current_init=0，无封口 CRC，`--shutdown` 仍不通过。
+
+### F46gi / v16 追踪目标与采样绑定（编译验证）
+
+基于 `8fa2038` 与 NativeMaliMetal `7445c697`，加入 0021。仅在调试追踪窗口内记录 RP 的 `surf/base/scan/shadow` 和片段纹理的 `:bN`。两套进程内编号分别标识 IOSurface ID 与 GPU 基址，0 为未知，不写原始值。相同基址可能对应不同生命周期、平面或偏移，不等于同一个逻辑纹理。用 `check_glass_trace.py --surfaces` 对照每个 CB 的全屏目标和全屏采样基址，不能直接当作显示帧号。
+
+`NativeMaliMetalV2-v16` 完成 G720 v12 的 30 个原生单元与 4 个 Objective-C++ 单元构建和签名，签名后 8485264 字节，SHA-256 `86c6b23d3b29d2c2dd709ee78bda074e3389a73f1865c7a05e6b6f095d2592da`，CDHash `7b835ff146f40463c7ca0533fbbfb8a6529036bf`。`verify_metal_bundle` 通过。Host 的标签碰撞、容量、并发和 UBSan 测试、92 字计数测试以及 5 个 Python 追踪测试通过。固定备用视图 `nmm-next`，保留 `nmm` 中的 v15。此处只记录编译和宿主验证。

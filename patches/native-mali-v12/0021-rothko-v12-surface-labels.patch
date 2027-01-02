@@ -1,0 +1,57 @@
+--- a/runtime/src/nm_mali_cmdbuf.cpp
++++ b/runtime/src/nm_mali_cmdbuf.cpp
+@@ -11,6 +11,7 @@
+ #include "RothkoIconStats.hpp"
+ #if PAN_ARCH == 12
+ #include "RothkoLiveDebug.hpp"
++#include "RothkoTraceSlots.hpp"
+ extern "C" void rothko_trace_fb_bounds(const NmMaliCsfRenderPass *pass, bool expanded) {
+     RothkoIcons::bounds(*pass, expanded);
+ }
+@@ -1135,7 +1136,7 @@
+                 if (RothkoLiveDebug::state().trace_active.load(std::memory_order_relaxed) > 0) {
+                     char rline[256];
+                     std::snprintf(rline, sizeof(rline),
+-                        "RP %ux%u fmt=%u ios=%d afbc=%d ml=%d load=%s store=%d disc=%d draws=%zu clear=(%.2f,%.2f,%.2f,%.2f)",
++                        "RP %ux%u fmt=%u ios=%d afbc=%d ml=%d load=%s store=%d disc=%d draws=%zu clear=(%.2f,%.2f,%.2f,%.2f) surf=%u base=%u scan=%d shadow=%d",
+                         fb_w, fb_h, static_cast<unsigned>(c0.texture->format()),
+                         c0.texture->is_iosurface() ? 1 : 0,
+                         c0.texture->is_afbc() ? 1 : 0,
+@@ -1144,7 +1145,10 @@
+                         c0.store_enable ? 1 : 0,
+                         rp.color0_discard_store ? 1 : 0,
+                         r.draws.size(),
+-                        c0.clear_rgba[0], c0.clear_rgba[1], c0.clear_rgba[2], c0.clear_rgba[3]);
++                        c0.clear_rgba[0], c0.clear_rgba[1], c0.clear_rgba[2], c0.clear_rgba[3],
++                        RothkoTrace::surface(c0.texture->is_iosurface() ? c0.texture->iosurface_id() : 0u),
++                        RothkoTrace::base(c0.texture->gpu_va()),
++                        c0.texture->is_scanout() ? 1 : 0, c0.texture->is_shadow_alias() ? 1 : 0);
+                     RothkoLiveDebug::logTrace(rline);
+                     const size_t dmax = r.draws.size() < 24u ? r.draws.size() : 24u;
+                     for (size_t di = 0u; di < dmax; ++di) {
+@@ -1152,7 +1156,7 @@
+                         const char *fsn = (dr.pso && dr.pso->fs) ? dr.pso->fs->debug_name.c_str() : "-";
+                         const char *vsn = (dr.pso && dr.pso->vs) ? dr.pso->vs->debug_name.c_str() : "-";
+                         const auto &bl = dr.pso ? dr.pso->color_blends[0] : NmMaliCsfBlendState{};
+-                        char dline[320];
++                        char dline[384];
+                         int dp = std::snprintf(dline, sizeof(dline),
+                             "  D%zu fs=%.36s vs=%.24s sc=%d(%u,%u,%u,%u) vp=%d(%.0f,%.0f,%.0f,%.0f) bl=%d/%d/%d/%d/%d wm=%u/%d",
+                             di, fsn, vsn,
+@@ -1161,13 +1165,13 @@
+                             bl.blend_enable ? 1 : 0, int(bl.rgb_src_factor), int(bl.rgb_dst_factor),
+                             int(bl.alpha_src_factor), int(bl.alpha_dst_factor),
+                             unsigned(bl.color_write_mask), bl.blend_shader_gpu_va ? 1 : 0);
+-                        for (uint32_t ti = 0u; ti < 4u && ti < dr.fs_tex_cnt && dp > 0 && dp < 270; ++ti) {
++                        for (uint32_t ti = 0u; ti < 4u && ti < dr.fs_tex_cnt && dp > 0 && dp < 334; ++ti) {
+                             const size_t idx = size_t(dr.fs_tex_off) + ti;
+                             if (idx >= r.fs_tex_pool.size()) break;
+                             const auto &tx = r.fs_tex_pool[idx];
+                             dp += std::snprintf(dline + dp, sizeof(dline) - size_t(dp),
+-                                " t%u=%ux%u:f%u:tl%u", ti, tx.width, tx.height,
+-                                unsigned(tx.format), unsigned(tx.tiling));
++                                " t%u=%ux%u:f%u:tl%u:b%u", ti, tx.width, tx.height,
++                                unsigned(tx.format), unsigned(tx.tiling), RothkoTrace::base(tx.gpu_va));
+                         }
+                         RothkoLiveDebug::logTrace(dline);
+                     }
