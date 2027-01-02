@@ -5462,3 +5462,5 @@ TURUA 29/02 一次，UFSERR、BIOERR、VRERR、NOSPACE、APPFAULT、APPTRAP、VM
 核对指定设备、A 状态、主备 GPT、B 范围和摘要、APFS XID 18489 后，直接复用已写入的 71774396b8640e41c758a9369235e9aaf29167c6 的 K70U-F46gb/boot.lab.bin，未再次刷写。系统和用户 LSRENAME 在 100.606、100.861 秒。首帧 110.508 秒。三步 SWIPE 各有开始和完成，第三步缺相邻采样，check_lab_swipe 拒绝。前八笔 RGhA 候选全部匹配并完成脉冲。早段 65 笔 MSCAN 含 33 对相邻帧，均匹配。第 179.656 秒采样时 GPU 完成 490/490 笔。LS 在线确认 52，0 个占位，IconState 41。
 
 为传输插件暂停预览。固定主机密钥的 USB SSH 回读活动 v11 和元数据，确认 nmm 只读挂载、备用 nmm-next 未挂载、路径可写且无符号链接、v10 旧正文和元数据相符。写入 v12 的正文后再次回读三个文件及活动 v11。103 秒完成，活动 v11 未变。F46gc 选择 nmm-next 的 v12，打包签名和散列校验接受 v12、拒绝 v10 和 v11。
+
+F46gc 第一次构建在 test_trace 的补丁顺序检查停下。已在 series 增加 0079，遗漏 scripts/resolve-iphone.py 的固定列表。补全该列表，逐项核对 79 个设备补丁顺序和文件存在性通过。保留原有校验。

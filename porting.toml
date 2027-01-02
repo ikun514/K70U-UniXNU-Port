@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "Fix the F46gc preflight after test_trace rejected a missing 0079 in resolve-iphone.py. Ordered device series and fixed tuple now agree on all 79 files.",
   "List 0079 after 0078, requiring the existing DEVELOPMENT, 24B156 and wake trace switches for K70SITE.",
   "Stage RothkoMaliCsfFence.h with the CSF service in the iPhone Linux build.",
   "0078 keeps lab-only refresh, dedicated volume and gen 3 gates. PAGE_SIZE 4096 rejects the new store.",
@@ -257,6 +258,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The iPhone resolver now includes 0079 in its ordered device patch identity.",
   "0079 records bounded relative call sites only on an already fatal development preemption timeout, preserving timeout policy.",
   "F46gc lab USB selectors 184..187 carry sampled format and layout counts. No change to normal images.",
   "F46ga XNU and offline window verified with v11. F46gb adds per-fence WAIT_SYNC and retryable group destruction without changing firmware termination failure policy.",
@@ -2687,6 +2689,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The compiler and resolver both require the 79th device patch. No relaxation of the pinned series validation.",
   "Select only the signed v12 0018 bundle from nmm-next. Signature and metadata checks passed and rejected v10/v11.",
   "Decode only bounded K70SITE offsets from the matching DEVELOPMENT image. The separate RELEASE symbol reference is unsuitable for this record.",
   "NativeMaliMetal build replays 18 pinned patches. Signed v12 is verified offline before selection.",
@@ -3207,6 +3210,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "The test_trace guard caught the partial 0079 registration and passed on retry with the complete ordered list. The kernel build then replayed through 0079.",
   "K70SITE pairs the saved three start frames with up to eight frames at a fatal preemption timeout. Host tests reject malformed offsets and treat a site-only receipt as failed shutdown.",
   "Icon report checker requires all area and descriptor pages in --formats mode. Host tests cover bit loss, out-of-range masks and old reports.",
   "F46gb returned to rooted Android A automatically with a type 1 preemption panic between processes and sync (9701 us net, 9230 us threshold). Capture gap precludes residency validation.",
