@@ -5526,3 +5526,27 @@ Android A 回槽复核通过：前台桌面、root、SELinux `Enforcing`、电�
 该结果排除了 204×204 纹理在 CPU 侧输入或绑定前为零的可能：全部 1142 次绑定均含非零像素（`rgba8nz=554`、`halfnz=588`、`zero=0`），且 7 个 `newtex` 均经 `replaceRegion` 填充（4 个彩色、3 个非彩色、0 个零值），无 `heaptex` / `blitdst` / `rt204`。视觉上，`frame-46` 时 13 个灰色占位图标、搜索胶囊与 Dock 玻璃底栏均正常；`frame-61` 时 13 个图标与 Dock 玻璃底栏同步变黑（`zero` 仍为 0）；`frame-105` 仅时钟局部矩形恢复灰色渐变；`frame-137` 备忘录、地图、健康、钱包、日历、时钟在局部重绘内恢复垂直渐变灰色并出现共享右边界切口；`frame-2176` 仅 FaceTime、Dock 四图标与时钟秒针正常。说明故障位于 GPU 侧缓存同步、采样或后续显示/合成 pass。
 
 Android A 回槽复核通过：前台桌面、root、SELinux `Enforcing`、电量 100%、主备 GPT 与 `projection13.offline` 一致、`boot_b` 匹配 `K70U-F46ge/boot.lab.bin`。APFS v3 `count=140`、`xid=19873`（较 `F46gd` 19358 前进）、剩余约 `252383.23 MiB`；`v12`（`nmm-next`）与 `v13`（`nmm`）共 6 个文件逐字节校验一致；`ls_bytes=11501568`、`ls_system_bytes=11461864`、`ls_full16_last=True`、`app_path_hits` / `system_path_hits` / `saved_path_hits_full16_last` 均为 `52/52`，`icons_entries=41/52`、`desired_entries=43/52`。诊断报告累计 `eligible=333`、`skipped=1`、`SpringBoard=36`（+2）、`Preferences=25`（+0）、`other=62`、`trap=6`（+0，均在 `_IconServices_SwiftUI+0x5eec`）、`ungrouped=0`。三台 GCP 构建机均确认为 `TERMINATED`。
+
+### F46gf 解除 KMD 64-BO/VMA 上限，桌面 14/14、控制中心与 App 资源库完整恢复
+
+基于 `F46ge`（`f84ab16`）`icorig newtex=7, repcolor=4, zero=0` 的定位结果，核查发现 `drivers/RothkoMaliCsf/RothkoMaliCsfKmd.h` 仍停留在 Phase-1 上限 `ROTHKO_MALI_MAX_BOS=64U`、`ROTHKO_MALI_MAX_VMAS=64U`（`RothkoMaliCsfService.h` `kMaxTables=256U`），而常驻模式丢弃 `MLIVE 91` 错误。本轮仅将上限调整为 `1024U` / `1024U` / `512U` 并补充 128 并发 BO/VMA 回归测试（`test_rothko_mali_csf.c`），**零插件改动**，直接复用 `sdc94` 上已验证的 `NativeMaliMetalV2-v13`（`nmm`）。
+
+`F46gf` 在 `k70u-f46a-1229` 增量构建并通过全部主机 UBSan 测试（含 128 并发 BO/VMA 映射、地址翻译、解绑与释放）、严格预链接（0 缺失 / 0 存根 / 264 分支）与打包校验（`F46gf.offline.bin` SHA-256 `076df23de4e9eed2546069d78385a6cc7223870a357c304eb6ce89c904f968b6`，`unpacked v13 v12 v11 probe counts [1, 0, 0, 2]`）；临时/私密文件清理后三台 GCP 虚拟机均确认为 `TERMINATED`。本地签名并通过 AVB（`K70U-F46gf/boot.lab.bin` SHA-256 `a13e3a8de9f3b1e996494ea8f722baed157ac20bf48ac43a1f1d3715a6871aba`），仅写 `boot_b`（`sdc70`）并完成 64 MiB 全量回读。
+
+真机于 `19:35:00` 从槽位 B 启动（约 `67.5s` 时发生一次主机侧 USB 瞬时断开，未 panic，立即重连 `watch46ge.py gf-post 420` 完整采集至 `412.5s`）。`gf-pmsg.bin`（110578 字节，单次启动）通过 `check_native_pages.py --scanout`：八核 16 KiB、`TG0=2 TG1=1`、user 47 位 / kernel 39 位、`timers=0xff`、N12 回读匹配、首笔非黑完整脉冲 `#1`。零 `K70PAN`、`K70TIME`、`K70SITE`、`K70DAT`、`APPTRAP`、`APPFAULT`、`UFSERR`、`VRERR`、`BIOERR`、`NOSPACE`；全部 10 项关机标记依次完成至 `K70VFS: final pass returned` 与 `K70BUF: idle`，在 `dexts` 与 `final` 之间记录 3 条晚期 `VMERR`（`pid=116` 与两条 `pid=1`，`prot=5 type=4 error=10`）。`TURUA` 一次 `29/02`。
+
+`gf-post.log`（168 张唯一帧）显示 `csflive` 1970/1970 成功、`failed=0`、`large=221`、`max_us=44895`、`guarded=4/4`、`fatal=0x0`、`fault=0x0`、`mmu_irq=0x0`、`vmerr=3`。`check_icon_passes.py --origins` 与 `F46ge` 对比：
+
+| 指标 | `F46ge`（64 BO/VMA） | `F46gf`（1024 BO/VMA） |
+| --- | ---: | ---: |
+| `icbuf buffer` | 11 | **90** |
+| `icorig newtex / replace` | 7 / 7 | **40 / 40** |
+| `icrt204 repnz / repcolor / repzero` | 7 / 4 / 0 | **40 / 27 / 0** |
+| `icbind sampled / near / size204` | 19237 / 0 / 1142 | **65915 / 12343 / 6081** |
+| `icbindpx zero / gray / color` | 0 / 873 / 269 | **0 / 3087 / 2994** |
+| `icbindfmt rgba8nz / halfnz` | 554 / 588 | **741 / 5340** |
+| 桌面网格彩色图标（终态） | 1/14（13 黑） | **14/14（0 黑）** |
+
+视觉验收证实单变量修改彻底消除了黑图标与液态玻璃缺块：桌面 `frame-13`（3 彩 11 灰、0 黑）逐步加载至 `frame-237`、`frame-1050`、`frame-2037` 全程保持 **14/14 全彩图标、Dock 4/4、玻璃底栏、搜索胶囊与 `23:31` 状态栏**完整无缺口；中间交互帧（`frame-538` 控制中心媒体卡片、`frame-576` 连接面板液态玻璃、`frame-630` App 资源库 40+ 彩色图标与玻璃文件夹）亦全部完整渲染。
+
+Android A 回槽复核通过：前台桌面、root、SELinux `Enforcing`、电量 100%、主备 GPT 与 `projection13.offline` 一致、`boot_b` 匹配 `K70U-F46gf/boot.lab.bin`。APFS v3 `count=140`、`xid=20121`（较 `F46ge` 19873 前进）、剩余约 `252260.02 MiB`；`v12`（`nmm-next`）与 `v13`（`nmm`）共 6 个文件逐字节校验一致；`ls_bytes=11501568`、`ls_system_bytes=11461864`、`ls_full16_last=True`、`app_path_hits` / `system_path_hits` / `saved_path_hits_full16_last` 均为 `52/52`，`icons_entries=41/52`、`desired_entries=43/52`。诊断报告累计 `eligible=337`、`skipped=1`、`SpringBoard=38`（+2）、`Preferences=25`（+0）、`other=62`、`trap=6`（+0，均在 `_IconServices_SwiftUI+0x5eec`）、`ungrouped=0`。三台 GCP 构建机均确认为 `TERMINATED`。

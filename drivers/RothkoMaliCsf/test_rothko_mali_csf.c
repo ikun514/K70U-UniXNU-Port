@@ -616,8 +616,51 @@ static void test_destroy_retry_after_busy(void) {
     pool_cleanup(&pool);
 }
 
+static void test_large_bo_vma_capacity(void) {
+    MockPool pool = {0};
+    MockHw hw = {0};
+    RothkoLpaeTableMeta meta[32];
+    RothkoMaliClient *c = (RothkoMaliClient *)calloc(1, sizeof(*c));
+    assert(c != NULL);
+    init_client(c, &hw, &pool, meta, 32U);
+    RothkoMaliAbiBoAllocReply bos[128];
+    uint64_t vas[128];
+    for (uint32_t i = 0; i < 128U; ++i) {
+        assert(rothko_mali_bo_register(c, ROTHKO_MALI_PAGE_SIZE, ROTHKO_MALI_BO_FLAG_WRITE_COMBINE,
+                                       0x220000000ULL + (uint64_t)i * ROTHKO_MALI_PAGE_SIZE,
+                                       NULL, NULL, &bos[i]) == ROTHKO_MALI_OK);
+        RothkoMaliAbiVmMap m = {
+            bos[i].handle, 0x10200000ULL + (uint64_t)i * ROTHKO_MALI_PAGE_SIZE,
+            ROTHKO_MALI_PAGE_SIZE, 0ULL,
+            ROTHKO_MALI_VM_FLAG_READ | ROTHKO_MALI_VM_FLAG_WRITE | ROTHKO_MALI_VM_FLAG_NON_CACHEABLE,
+            0U
+        };
+        RothkoMaliAbiVmMapReply r;
+        assert(rothko_mali_vm_map(c, &m, &r) == ROTHKO_MALI_OK);
+        vas[i] = r.gpu_va;
+    }
+    for (uint32_t i = 0; i < 128U; ++i) {
+        uint64_t pa = 0ULL;
+        assert(rothko_lpae_translate(&c->lpae, vas[i], &pa, NULL) == ROTHKO_MALI_OK);
+        assert(pa == 0x220000000ULL + (uint64_t)i * ROTHKO_MALI_PAGE_SIZE);
+    }
+    for (uint32_t i = 0; i < 128U; ++i) {
+        RothkoMaliAbiVmUnmap u = { vas[i], ROTHKO_MALI_PAGE_SIZE };
+        assert(rothko_mali_vm_unmap(c, &u) == ROTHKO_MALI_OK);
+        RothkoMaliAbiBoFree f = { bos[i].handle };
+        assert(rothko_mali_bo_free(c, &f) == ROTHKO_MALI_OK);
+    }
+    assert(hw.releases == 128U);
+    assert(rothko_mali_client_close(c) == ROTHKO_MALI_OK);
+    assert(pool.allocs == pool.frees);
+    pool_cleanup(&pool);
+    free(c);
+    puts("PASS: 128 concurrent BOs and VMAs mapped, translated, unmapped, and freed");
+}
+
 int main(void) {
     test_destroy_retry_after_busy();
+    test_large_bo_vma_capacity();
     test_lpae_defects_fixed();
     test_16k_backing();
     test_gpu_cache_policy();

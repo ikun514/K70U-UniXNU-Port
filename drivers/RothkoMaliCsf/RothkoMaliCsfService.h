@@ -26,7 +26,7 @@ static constexpr uint64_t kCpuPage = 1ULL << ARM_PGSHIFT;
 static_assert(kCpuPage == 16384 && kCpuPage == 4 * ROTHKO_MALI_PAGE_SIZE,
               "expected 16 KiB XNU and 4 KiB Mali translations");
 static constexpr uint64_t kMaliPaMask40 = (kMaliPaLimit - 1) & ~(kCpuPage - 1);
-static constexpr uint32_t kMaxTables    = 256U;
+static constexpr uint32_t kMaxTables    = 512U;
 static constexpr uint32_t kCacheLine    = 64U;
 
 static SyncBudget syncBudget{};

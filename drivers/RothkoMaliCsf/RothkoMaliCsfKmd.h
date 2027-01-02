@@ -27,8 +27,8 @@
 extern "C" {
 #endif
 
-#define ROTHKO_MALI_MAX_BOS        64U
-#define ROTHKO_MALI_MAX_VMAS       64U
+#define ROTHKO_MALI_MAX_BOS        1024U
+#define ROTHKO_MALI_MAX_VMAS       1024U
 #define ROTHKO_MALI_MAX_GROUPS     8U
 
 typedef struct RothkoMaliBo {
