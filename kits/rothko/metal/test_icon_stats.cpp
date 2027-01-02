@@ -80,6 +80,37 @@ int main() {
     assert(totals[OutOfRange] == 2 && totals[MissingVa] == 2);
     assert(totals[ViewOverride] == 2 && totals[Swizzled] == 2);
     assert(totals[Tiled] == 2 && totals[NativePitch] == 2 && totals[Baked] == 2);
+    // Test 0019 RGBA8 / FP16 origin and pixel sampling helpers.
+    {
+        std::vector<uint8_t> rgba(204 * 832, 0);
+        recordReplace204(1u, rgba.data(), 832u, 204u, 204u, 0u, 0u);
+        recordBind204(1u, rgba.data(), 832u, rgba.size());
+        // Gray pixel at (102, 102)
+        rgba[102 * 832 + 102 * 4 + 0] = 156;
+        rgba[102 * 832 + 102 * 4 + 1] = 158;
+        rgba[102 * 832 + 102 * 4 + 2] = 156;
+        rgba[102 * 832 + 102 * 4 + 3] = 255;
+        recordBind204(1u, rgba.data(), 832u, rgba.size());
+        // Chromatic pixel at (94, 94) inside partial replace rect
+        rgba[94 * 832 + 94 * 4 + 0] = 240;
+        rgba[94 * 832 + 94 * 4 + 1] = 40;
+        rgba[94 * 832 + 94 * 4 + 2] = 20;
+        recordReplace204(1u, rgba.data() + 94 * 832 + 94 * 4, 832u, 17u, 17u, 94u, 94u);
+        recordBind204(5u, rgba.data(), 832u, rgba.size());
+        // Partial replace that misses center region -> counted in Replace204 only
+        recordReplace204(1u, rgba.data(), 832u, 32u, 32u, 0u, 0u);
+        // FP16 zero + chromatic (1.0, 0.0, 0.0, 1.0)
+        std::vector<uint8_t> half(204 * 1664, 0);
+        recordBind204(4u, half.data(), 1664u, half.size());
+        half[102 * 1664 + 102 * 8 + 1] = 0x3c; // 1.0 in fp16 R
+        recordBind204(4u, half.data(), 1664u, half.size());
+        assert(totals[Replace204] == 3 && totals[ReplaceZero] == 1 &&
+               totals[ReplaceNonZero] == 1 && totals[ReplaceColor] == 1);
+        assert(totals[BindSampled204] == 5 && totals[BindZeroRgb] == 2 &&
+               totals[BindGrayRgb] == 1 && totals[BindColorRgb] == 2);
+        assert(totals[BindRgba8Zero] == 1 && totals[BindRgba8NonZero] == 2 &&
+               totals[BindHalfZero] == 1 && totals[BindHalfNonZero] == 1);
+    }
     Sink sink;
     for (unsigned i = 0; i < 50500; ++i) publish(sink);
     assert(sink.calls == 4096);

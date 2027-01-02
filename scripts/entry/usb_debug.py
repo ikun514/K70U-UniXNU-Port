@@ -38,8 +38,15 @@ FORMAT_FIELDS = {
     "iclayout": "tiled nativePitch baked missingVa",
     "ictypes": "rgba8 r8 rg8 packed10",
 }
+ORIGIN_FIELDS = {
+    "icorig": "newtex heaptex replace blitdst",
+    "icrt204": "rt204 repnz repcolor repzero",
+    "icbindpx": "sampled zero gray color",
+    "icbindfmt": "rgba8zero rgba8nz halfzero halfnz",
+}
 CONVERSION_OPS = {f"rglog{i}": 170+i for i in range(12)}
-OPS = {**CONVERSION_OPS, **{k: 184+i for i, k in enumerate(FORMAT_FIELDS)},
+OPS = {**CONVERSION_OPS, **{k: 188+i for i, k in enumerate(ORIGIN_FIELDS)},
+       **{k: 184+i for i, k in enumerate(FORMAT_FIELDS)},
        "icbounds": 182, "icclip": 183, **LIGHT_PRESETS, **{k: 158+i for i, k in enumerate(ICON_FIELDS)},
        "backlight": 146, "ping": 1, "status": 2, "screen": 3, "spring": 4, "backboard": 5,
        "lsd": 6, "setup": 7, "setupwait": 8, "data": 9, "mfg": 10,
@@ -418,6 +425,8 @@ def execute(link, name, output=None, cal=None):
         detail = " draws204={} scissor204={} top608={} bottom672={}".format(*payload)
     if name in FORMAT_FIELDS:
         detail = "".join(f" {k}={v}" for k, v in zip(FORMAT_FIELDS[name].split(), payload, strict=True))
+    if name in ORIGIN_FIELDS:
+        detail = "".join(f" {k}={v}" for k, v in zip(ORIGIN_FIELDS[name].split(), payload, strict=True))
     if name in ICON_FIELDS:
         detail = "".join(f" {k}={v}" for k, v in zip(ICON_FIELDS[name].split(), payload, strict=True))
     if name == "csfexcept":

@@ -27,6 +27,10 @@ enum Bin : unsigned {
     Fmt96, OutOfRange, ViewOverride, Swizzled,
     Tiled, NativePitch, Baked, MissingVa,
     Rgba8, R8, Rg8, Packed10,
+    NewTex204, HeapTex204, Replace204, BlitDst204,
+    Rt204, ReplaceNonZero, ReplaceColor, ReplaceZero,
+    BindSampled204, BindZeroRgb, BindGrayRgb, BindColorRgb,
+    BindRgba8Zero, BindRgba8NonZero, BindHalfZero, BindHalfNonZero,
     Count
 };
 inline std::atomic<uint32_t> totals[Count]{};
@@ -118,6 +122,124 @@ inline void center(const void *base, uint64_t pitch, uint64_t span, bool copy) {
     add(copy ? CopySampled : SourceSampled);
     if (color) add(copy ? CopyColor : SourceColor);
     if (alpha) add(copy ? CopyAlpha : SourceAlpha);
+}
+
+inline float fp16ToFloat(uint16_t h) {
+    const uint32_t s = (uint32_t(h) & 0x8000u) << 16u;
+    const uint32_t e = (h >> 10u) & 0x1fu;
+    const uint32_t m = h & 0x3ffu;
+    uint32_t bits = 0u;
+    if (e == 0u) {
+        if (m == 0u) bits = s;
+        else {
+            uint32_t nm = m, ne = 113u;
+            while ((nm & 0x400u) == 0u) { nm <<= 1u; --ne; }
+            bits = s | (ne << 23u) | ((nm & 0x3ffu) << 13u);
+        }
+    } else if (e == 31u) {
+        bits = s | 0x7f800000u | (m << 13u);
+    } else {
+        bits = s | ((e + 112u) << 23u) | (m << 13u);
+    }
+    float f = 0.0f;
+    std::memcpy(&f, &bits, sizeof f);
+    return f;
+}
+
+inline bool sampleRgba8(const void *base, uint64_t pitch, uint64_t span,
+                        bool &nonZero, bool &chromatic) {
+    nonZero = false;
+    chromatic = false;
+    if (!base || pitch < 816 || pitch > 8192 || 110 * pitch + 111 * 4 > span) return false;
+    for (unsigned k = 0; k < 5; ++k) {
+        const unsigned x = k == 4 ? 102 : (k & 1) ? 110 : 94;
+        const unsigned y = k == 4 ? 102 : (k & 2) ? 110 : 94;
+        uint8_t v[4];
+        std::memcpy(v, static_cast<const uint8_t *>(base) + y * pitch + 4 * x, sizeof v);
+        if (v[0] | v[1] | v[2]) nonZero = true;
+        const int hi = (v[0] > v[1] ? (v[0] > v[2] ? v[0] : v[2]) : (v[1] > v[2] ? v[1] : v[2]));
+        const int lo = (v[0] < v[1] ? (v[0] < v[2] ? v[0] : v[2]) : (v[1] < v[2] ? v[1] : v[2]));
+        if (hi - lo > 8) chromatic = true;
+    }
+    return true;
+}
+
+inline bool sampleHalf(const void *base, uint64_t pitch, uint64_t span,
+                       bool &nonZero, bool &chromatic) {
+    nonZero = false;
+    chromatic = false;
+    if (!base || pitch < 1632 || pitch > 8192 || 110 * pitch + 111 * 8 > span) return false;
+    for (unsigned k = 0; k < 5; ++k) {
+        const unsigned x = k == 4 ? 102 : (k & 1) ? 110 : 94;
+        const unsigned y = k == 4 ? 102 : (k & 2) ? 110 : 94;
+        uint16_t v[4];
+        std::memcpy(v, static_cast<const uint8_t *>(base) + y * pitch + 8 * x, sizeof v);
+        if ((v[0] | v[1] | v[2]) & 0x7fffu) nonZero = true;
+        const float r = fp16ToFloat(v[0]), g = fp16ToFloat(v[1]), b = fp16ToFloat(v[2]);
+        const float hi = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        const float lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        if (hi > 0.005f && (hi - lo) > 0.03f) chromatic = true;
+    }
+    return true;
+}
+
+inline void recordReplace204(uint32_t fmt, const void *src, uint32_t bpr,
+                             uint32_t w, uint32_t h, uint32_t x, uint32_t y) {
+    add(Replace204);
+    if (!src || x > 94 || y > 94 || uint64_t(x) + w < 111 || uint64_t(y) + h < 111) return;
+    const bool isRgba8 = (fmt == 1u || fmt == 5u);
+    const bool isHalf = (fmt == 4u);
+    if (!isRgba8 && !isHalf) return;
+    const uint64_t bpp = isHalf ? 8u : 4u;
+    const uint64_t effBpr = bpr ? uint64_t(bpr) : uint64_t(w) * bpp;
+    if (effBpr < uint64_t(w) * bpp || effBpr > 8192u) return;
+    bool nonZero = false, chromatic = false;
+    const uint8_t *base = static_cast<const uint8_t *>(src);
+    for (unsigned k = 0; k < 5; ++k) {
+        const unsigned px = (k == 4 ? 102u : (k & 1) ? 110u : 94u) - x;
+        const unsigned py = (k == 4 ? 102u : (k & 2) ? 110u : 94u) - y;
+        const uint8_t *ptr = base + uint64_t(py) * effBpr + uint64_t(px) * bpp;
+        if (isRgba8) {
+            uint8_t v[4];
+            std::memcpy(v, ptr, sizeof v);
+            if (v[0] | v[1] | v[2]) nonZero = true;
+            const int hi = (v[0] > v[1] ? (v[0] > v[2] ? v[0] : v[2]) : (v[1] > v[2] ? v[1] : v[2]));
+            const int lo = (v[0] < v[1] ? (v[0] < v[2] ? v[0] : v[2]) : (v[1] < v[2] ? v[1] : v[2]));
+            if (hi - lo > 8) chromatic = true;
+        } else {
+            uint16_t v[4];
+            std::memcpy(v, ptr, sizeof v);
+            if ((v[0] | v[1] | v[2]) & 0x7fffu) nonZero = true;
+            const float r = fp16ToFloat(v[0]), g = fp16ToFloat(v[1]), b = fp16ToFloat(v[2]);
+            const float hi = r > g ? (r > b ? r : b) : (g > b ? g : b);
+            const float lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
+            if (hi > 0.005f && (hi - lo) > 0.03f) chromatic = true;
+        }
+    }
+    if (nonZero) {
+        add(ReplaceNonZero);
+        if (chromatic) add(ReplaceColor);
+    } else {
+        add(ReplaceZero);
+    }
+}
+
+inline void recordBind204(uint32_t fmt, const void *base, uint64_t pitch, uint64_t span) {
+    const bool isRgba8 = (fmt == 1u || fmt == 5u);
+    const bool isHalf = (fmt == 4u);
+    if (!isRgba8 && !isHalf) return;
+    bool nonZero = false, chromatic = false;
+    const bool ok = isRgba8 ? sampleRgba8(base, pitch, span, nonZero, chromatic)
+                            : sampleHalf(base, pitch, span, nonZero, chromatic);
+    if (!ok) return;
+    add(BindSampled204);
+    if (!nonZero) {
+        add(BindZeroRgb);
+        add(isRgba8 ? BindRgba8Zero : BindHalfZero);
+    } else {
+        add(chromatic ? BindColorRgb : BindGrayRgb);
+        add(isRgba8 ? BindRgba8NonZero : BindHalfNonZero);
+    }
 }
 
 template<class Backend> inline void publish(Backend &backend) {

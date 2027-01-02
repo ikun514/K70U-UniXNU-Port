@@ -1,0 +1,172 @@
+diff --git a/runtime/include/nm_mali_runtime.hpp b/runtime/include/nm_mali_runtime.hpp
+index da47779..eb28651 100644
+--- a/runtime/include/nm_mali_runtime.hpp
++++ b/runtime/include/nm_mali_runtime.hpp
+@@ -703,6 +703,9 @@ public:
+     const NmMaliCsfImageLayoutEx &layout_ex() const { return layout_ex_; }
+     uint64_t allocated_bytes() const { return memoryless_ ? 0u : alloc_.size_bytes; }
+     uint64_t bo_handle() const { return memoryless_ ? 0u : alloc_.handle; }
++#if defined(ROTHKO_RGHA_LIVE)
++    const NmGpuAllocation &rothko_alloc() const noexcept { return alloc_; }
++#endif
+     bool is_complete() const;
+     void wait_until_complete() const;
+ 
+diff --git a/runtime/src/nm_mali_cmdbuf.cpp b/runtime/src/nm_mali_cmdbuf.cpp
+index fb8e114..baa301b 100644
+--- a/runtime/src/nm_mali_cmdbuf.cpp
++++ b/runtime/src/nm_mali_cmdbuf.cpp
+@@ -1089,6 +1089,7 @@ void NmMaliCommandBuffer::execute_on_queue_thread(
+                 for (int i = 0; i < 4; ++i) rp.clear_rgba[i] = c0.clear_rgba[i];
+                 rp.color0_discard_store = c0.texture->is_memoryless() || !c0.store_enable;
+ #if defined(ROTHKO_RGHA_LIVE)
++                if (RothkoIcons::square(c0.texture->width(), c0.texture->height())) RothkoIcons::add(RothkoIcons::Rt204);
+                 if (c0.texture->is_iosurface() && fb_w == 1220 && fb_h == 2712) {
+                     using namespace RothkoIcons;
+ #if PAN_ARCH == 12
+@@ -1393,6 +1394,22 @@ void NmMaliCommandBuffer::execute_on_queue_thread(
+                     if (fmt == NM_MALI_CSF_FMT_BGRA8_UNORM || fmt == NM_MALI_CSF_FMT_BGRA8_SRGB) add(BoundBgra);
+                     if (!b.tiling && ((b.row_stride_bytes | (b.gpu_va + b.byte_offset)) & 63u)) add(Misaligned);
+                     if (b.byte_offset) add(HasOffset);
++                    if (fb_w == 1220 && fb_h == 2712 && !r.pass.colors.empty() &&
++                        r.pass.colors[0].texture && r.pass.colors[0].texture->is_iosurface() && !b.tiling) {
++                        for (const auto &kt : r.keep_texs) {
++                            if (!kt || kt->is_memoryless() || kt->gpu_va() != b.gpu_va ||
++                                !square(kt->width(), kt->height())) continue;
++                            const auto &al = kt->rothko_alloc();
++                            if (al.cpu_ptr && b.byte_offset < al.size_bytes && b.row_stride_bytes >= 816u && b.row_stride_bytes <= 8192u) {
++                                const uint64_t sync_off = b.byte_offset + 94u * uint64_t(b.row_stride_bytes);
++                                const uint64_t sync_end = b.byte_offset + 111u * uint64_t(b.row_stride_bytes);
++                                if (!kt->is_iosurface() && al.handle && sync_end <= al.size_bytes)
++                                    (void)dev_->backend().sync_gpu_to_cpu(al, sync_off, sync_end - sync_off);
++                                recordBind204(fmt, al.cpu_ptr + b.byte_offset, b.row_stride_bytes, al.size_bytes - b.byte_offset);
++                            }
++                            break;
++                        }
++                    }
+                 }
+                 if (fb_w == 1220 && fb_h == 2712 && !r.pass.colors.empty() &&
+                     r.pass.colors[0].texture && r.pass.colors[0].texture->is_iosurface()) {
+diff --git a/runtime/src/nm_mali_device.cpp b/runtime/src/nm_mali_device.cpp
+index 4d2e7a6..1469ead 100644
+--- a/runtime/src/nm_mali_device.cpp
++++ b/runtime/src/nm_mali_device.cpp
+@@ -1,6 +1,9 @@
+ // SPDX-License-Identifier: MIT
+ // Cycle 6 Stage 4 (T1-2): NativeMaliMetalV2 Runtime TU — Device & QueueState (Pools, C6-2 Reclaim, PSO Caches)
+ #include "nm_mali_runtime_internal.h"
++#if defined(ROTHKO_RGHA_LIVE)
++#include "RothkoIconStats.hpp"
++#endif
+ 
+ namespace nm::mali::rt {
+ 
+@@ -1722,6 +1725,9 @@ std::shared_ptr<NmMaliTexture> NmMaliDevice::new_texture(const NmTextureDescript
+                 nullptr, 0u, 0u, false,
+                 NM_MALI_CSF_TILING_AFBC_16X16, false);
+             tex->set_layout_ex(ex);
++#if defined(ROTHKO_RGHA_LIVE)
++            if (RothkoIcons::square(desc.width, desc.height)) RothkoIcons::add(RothkoIcons::NewTex204);
++#endif
+             return tex;
+         }
+     }
+@@ -1757,6 +1763,9 @@ std::shared_ptr<NmMaliTexture> NmMaliDevice::new_texture(const NmTextureDescript
+             nullptr, 0u, 0u, false,
+             NM_MALI_CSF_TILING_LINEAR, false);
+         tex->set_layout_ex(zl);
++#if defined(ROTHKO_RGHA_LIVE)
++        if (RothkoIcons::square(desc.width, desc.height)) RothkoIcons::add(RothkoIcons::NewTex204);
++#endif
+         return tex;
+     }
+ 
+@@ -1790,6 +1799,9 @@ std::shared_ptr<NmMaliTexture> NmMaliDevice::new_texture(const NmTextureDescript
+         nullptr, 0u, 0u, false,
+         NM_MALI_CSF_TILING_LINEAR, false);
+     tex->set_layout_ex(ex);
++#if defined(ROTHKO_RGHA_LIVE)
++    if (RothkoIcons::square(desc.width, desc.height)) RothkoIcons::add(RothkoIcons::NewTex204);
++#endif
+     return tex;
+ }
+ 
+diff --git a/runtime/src/nm_mali_encoders.cpp b/runtime/src/nm_mali_encoders.cpp
+index 3a063f1..948cb17 100644
+--- a/runtime/src/nm_mali_encoders.cpp
++++ b/runtime/src/nm_mali_encoders.cpp
+@@ -1,6 +1,9 @@
+ // SPDX-License-Identifier: MIT
+ // Cycle 6 Stage 4 (T1-2): NativeMaliMetalV2 Runtime TU — Encoders (Library, NonUniformGrid, Compute/Render/Parallel/Blit)
+ #include "nm_mali_runtime_internal.h"
++#if defined(ROTHKO_RGHA_LIVE)
++#include "RothkoIconStats.hpp"
++#endif
+ 
+ namespace nm::mali::rt {
+ 
+@@ -1981,6 +1984,9 @@ bool NmMaliBlitEncoder::copy_from_buffer_to_texture(std::shared_ptr<NmMaliBuffer
+     op.gy = (height + 7u) / 8u;
+     op.gz = 1u;
+     op.is_blit = true;
++#if defined(ROTHKO_RGHA_LIVE)
++    if (RothkoIcons::square(dst->width(), dst->height())) RothkoIcons::add(RothkoIcons::BlitDst204);
++#endif
+     op.is_ds_single_plane_blit = (aspect != NmBlitAspect::Color);
+     cb_.record_compute(std::move(op));
+     return true;
+@@ -2086,6 +2092,9 @@ bool NmMaliBlitEncoder::copy_from_texture_to_texture(std::shared_ptr<NmMaliTextu
+                                                      uint32_t src_level, uint32_t src_slice,
+                                                      uint32_t dst_level, uint32_t dst_slice) {
+     if (ended_ || !src || !dst || width == 0u || height == 0u) return false;
++#if defined(ROTHKO_RGHA_LIVE)
++    if (RothkoIcons::square(dst->width(), dst->height())) RothkoIcons::add(RothkoIcons::BlitDst204);
++#endif
+     if (aspect == NmBlitAspect::Color && (src->is_afbc() || dst->is_afbc())) {
+         return encode_afbc_tex_copy(std::move(src), src_x, src_y, std::move(dst), dst_x, dst_y,
+                                     width, height, src_level, src_slice, dst_level, dst_slice);
+diff --git a/runtime/src/nm_mali_resources.cpp b/runtime/src/nm_mali_resources.cpp
+index 0c9f8d6..b126078 100644
+--- a/runtime/src/nm_mali_resources.cpp
++++ b/runtime/src/nm_mali_resources.cpp
+@@ -304,6 +304,9 @@ std::shared_ptr<NmMaliTexture> NmMaliHeap::new_texture_impl(const NmTextureDescr
+                     NM_MALI_CSF_TILING_AFBC_16X16, false, shared_from_this());
+                 if (!has_offset) tex->mark_heap_auto_suballoc();
+                 tex->set_layout_ex(ex);
++#if defined(ROTHKO_RGHA_LIVE)
++                if (RothkoIcons::square(desc.width, desc.height)) RothkoIcons::add(RothkoIcons::HeapTex204);
++#endif
+                 return tex;
+             }
+             /* AFBC superblock rounding overflowed remaining heap space: fall through to LINEAR! */
+@@ -336,6 +339,9 @@ std::shared_ptr<NmMaliTexture> NmMaliHeap::new_texture_impl(const NmTextureDescr
+             NM_MALI_CSF_TILING_LINEAR, false, shared_from_this());
+         if (!has_offset) tex->mark_heap_auto_suballoc();
+         tex->set_layout_ex(zl);
++#if defined(ROTHKO_RGHA_LIVE)
++        if (RothkoIcons::square(desc.width, desc.height)) RothkoIcons::add(RothkoIcons::HeapTex204);
++#endif
+         return tex;
+     }
+ 
+@@ -361,6 +367,9 @@ std::shared_ptr<NmMaliTexture> NmMaliHeap::new_texture_impl(const NmTextureDescr
+         NM_MALI_CSF_TILING_LINEAR, false, shared_from_this());
+     if (!has_offset) tex->mark_heap_auto_suballoc();
+     tex->set_layout_ex(ex);
++#if defined(ROTHKO_RGHA_LIVE)
++    if (RothkoIcons::square(desc.width, desc.height)) RothkoIcons::add(RothkoIcons::HeapTex204);
++#endif
+     return tex;
+ }
+ 
+@@ -1667,6 +1676,10 @@ bool NmMaliTexture::replace_region_ex(uint32_t x, uint32_t y, uint32_t z,
+             if (!dev_->backend().sync_cpu_to_gpu(alloc_, sync_start, sync_len) && kRequireAliasSync) return false;
+         }
+     }
++#if defined(ROTHKO_RGHA_LIVE)
++    if (RothkoIcons::square(width(), height()) && level == 0u)
++        RothkoIcons::recordReplace204(format(), src, eff_src_bpr, w, h, x, y);
++#endif
+     if (dev_) dev_->bump_cpu_wc_write_gen();
+     if (is_shadow_alias_ && level == 0u && slice == 0u && z == 0u && !sync_shadow_out()) return false;
+     return true;

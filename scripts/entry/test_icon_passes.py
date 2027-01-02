@@ -78,6 +78,28 @@ class IconReports(unittest.TestCase):
         self.assertEqual(row["ictypes"]["rgba8"], 4)
         self.assertNotIn("icmask", summary(first + second, areas=True)[1])
 
+    def test_origin_pages(self):
+        self.assertEqual([usb.OPS[k] for k in usb.ORIGIN_FIELDS], list(range(188, 192)))
+        def with_origins(start, count, v):
+            with contextlib.redirect_stdout(out := io.StringIO()):
+                for name, words in (
+                    ("icorig", (v, v + 1, v + 2, v + 3)),
+                    ("icrt204", (v, v + 1, v, v + 2)),
+                    ("icbindpx", (v + 4, v + 1, v + 1, v + 2)),
+                    ("icbindfmt", (v, v + 2, v + 1, v + 1)),
+                ):
+                    with patch.object(usb, "command", return_value=(10, start + 16, words)):
+                        usb.execute(None, name)
+            return self.descriptors(start, count) + out.getvalue().splitlines()
+        first, second = with_origins(0, 2, 1), with_origins(20, 4, 3)
+        meta, row = summary(first + second, origins=True)
+        self.assertEqual(meta["format_ids"], "0,48,97")
+        self.assertEqual(row["icorig"]["replace"], 5)
+        self.assertEqual(row["icrt204"]["repzero"], 5)
+        self.assertEqual(row["icbindpx"]["color"], 5)
+        self.assertEqual(row["icbindfmt"]["halfnz"], 4)
+        self.assertNotIn("icorig", summary(first + second, formats=True)[1])
+
     def test_invalid_descriptors(self):
         first, second = self.descriptors(0, 2), self.descriptors(20, 4)
         for bad in (first[:-4] + second, first + second[:-1], first + self.descriptors(20, 4, mask=2),

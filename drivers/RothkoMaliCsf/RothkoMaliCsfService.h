@@ -147,7 +147,8 @@ class RothkoMaliUserClient final : public IOUserClient {
         if (iconReports_ >= 4096 || kmd_quarantined_ || !live_session_opened_ ||
             !getProvider() || !getProvider()->metaCast("RothkoCPUDisplay") ||
             !args->structureInput ||
-            (bytes != sizeof(words) && bytes != ROTHKO_MALI_ICON_V2_WORDS * sizeof(uint32_t) &&
+            (bytes != sizeof(words) && bytes != ROTHKO_MALI_ICON_V3_WORDS * sizeof(uint32_t) &&
+             bytes != ROTHKO_MALI_ICON_V2_WORDS * sizeof(uint32_t) &&
              bytes != ROTHKO_MALI_ICON_V1_WORDS * sizeof(uint32_t)) ||
             args->structureOutputSize != 0 || args->scalarInputCount ||
             args->scalarOutputCount) return kIOReturnBadArgument;

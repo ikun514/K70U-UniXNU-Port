@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 import re
 
-from usb_debug import FORMAT_FIELDS, ICON_FIELDS
+from usb_debug import FORMAT_FIELDS, ICON_FIELDS, ORIGIN_FIELDS
 
 
 AREA_FIELDS = {
@@ -16,12 +16,14 @@ AREA_FIELDS = {
 MASKS = {f"fmt{i}": i for i in range(0, 120, 24)}
 
 
-def groups(lines, *, areas=False, formats=False):
+def groups(lines, *, areas=False, formats=False, origins=False):
     fields = dict(ICON_FIELDS)
-    if areas or formats:
+    if areas or formats or origins:
         fields.update(AREA_FIELDS)
-    if formats:
+    if formats or origins:
         fields.update(FORMAT_FIELDS)
+    if origins:
+        fields.update(ORIGIN_FIELDS)
     keys = list(fields)
     group = {}
     previous_ms = -1
@@ -65,10 +67,10 @@ def groups(lines, *, areas=False, formats=False):
         raise ValueError("truncated icon report")
 
 
-def summary(lines, *, areas=False, formats=False):
+def summary(lines, *, areas=False, formats=False, origins=False):
     last = first = None
     count = updates = 0
-    for start, end, frame, group in groups(lines, areas=areas, formats=formats):
+    for start, end, frame, group in groups(lines, areas=areas, formats=formats, origins=origins):
         count += 1
         if last and any((n & last[name][k]) != last[name][k] for name, values in group.items()
                         for k, n in values.items() if k in MASKS):
@@ -83,10 +85,10 @@ def summary(lines, *, areas=False, formats=False):
         last = group
     if first is None or updates < 2:
         raise ValueError("need at least two observed changes to the completed counter")
-    if (areas or formats) and not last["icbounds"]["prepared"]:
+    if (areas or formats or origins) and not last["icbounds"]["prepared"]:
         raise ValueError("no RGBA16F display load preparations recorded")
     meta = dict(groups=count, updates=updates, first_ms=first, last_ms=end, frame=frame)
-    if formats:
+    if formats or origins:
         masks = {**last["icmask"], **last["icview"]}
         ids = [base + bit for k, base in MASKS.items() for bit in range(24)
                if masks[k] & (1 << bit)]
@@ -103,10 +105,12 @@ if __name__ == "__main__":
     parser.add_argument("--areas", action="store_true", help="require the v10 framebuffer and scissor pages")
     parser.add_argument("--formats", action="store_true",
                         help="also require area and sampled 204x204 descriptor pages")
+    parser.add_argument("--origins", action="store_true",
+                        help="also require v13 204x204 origin and pixel sampling pages")
     args = parser.parse_args()
     try:
         meta, report = summary(args.log.read_text(encoding="utf8").splitlines(), areas=args.areas,
-                               formats=args.formats)
+                               formats=args.formats, origins=args.origins)
     except ValueError as exc:
         parser.error(str(exc))
     for name, row in [("observed", meta), *report.items()]:
