@@ -14,6 +14,8 @@ def fragments(root):
                   src.index("bool NmMaliTexture::is_complete()")]
     methods += src[src.index("bool NmMaliTexture::replace_region_ex("):
                    src.index("bool NmMaliTexture::get_bytes(")]
+    methods += src[src.index("bool NmMaliTexture::get_bytes_ex("):
+                   src.index("} // namespace nm::mali::rt", src.index("bool NmMaliTexture::get_bytes_ex("))]
     cfg = (root / "runtime/src/nm_mali_runtime_internal.h").read_text(encoding="utf8")
     at = cfg.index("inline constexpr bool kRequireAliasSync")
     policy = cfg[cfg.rindex("#if", 0, at):cfg.index("#endif", at)+6]
@@ -35,8 +37,11 @@ MOCK = r'''
 
 // POLICY
 struct Buffer {
-    uint8_t *contents() { return nullptr; }
-    uint64_t length() { return 0; }
+    uint8_t *ptr;
+    uint64_t bytes;
+    uint8_t *contents() { return ptr; }
+    uint64_t length() { return bytes; }
+    bool sync_gpu_to_cpu(uint64_t, uint64_t) { assert(false); return false; }
     bool is_wc_staged() { return false; }
     bool is_slab_suballocated() { return false; }
     bool sync_cpu_to_gpu(uint64_t, uint64_t) { assert(false); return false; }
@@ -79,7 +84,11 @@ struct NmMaliTexture {
     uint32_t backing_buf_row_stride_=0;
     uint8_t *shadow_host_ptr_=nullptr;
     struct { uint32_t width, height, format, rotation, tex_dim=2; } desc_{};
-    bool memoryless_=false;
+    bool memoryless_=false, ycbcr_source_=false;
+    bool sync_ycbcr_if_dirty(bool) { assert(false); return false; }
+    void wait_until_complete() {}
+    bool get_bytes_ex(void *,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,
+                      uint32_t,uint32_t,uint32_t,uint32_t,uint32_t);
     bool is_afbc() const { return false; }
     unsigned width() const { return desc_.width; }
     unsigned height() const { return desc_.height; }
@@ -182,6 +191,47 @@ static void partial(bool advance_seed, bool enable_skip, bool fail_upload) {
     for (unsigned y=0; y<56; ++y)
         for (unsigned x=src; x<dst; ++x) assert(gpu[5+y*dst+x]==0x3b);
 }
+// The Metal buffer view can share an unaligned, padded bitmap with the CPU.
+// CPU changes after view creation must survive both getBytes and a later edit.
+static void buffer_bitmap(unsigned edge, unsigned src, bool read, bool fail_upload) {
+    constexpr unsigned dst=256, offset=3;
+    Device dev;
+    NmMaliTexture t;
+    std::vector<uint8_t> host(offset+src*edge+15,0x71), gpu(5+dst*edge+13,0x3b);
+    Buffer buf{host.data(),offset+src*edge};
+    t.dev_=&dev;
+    t.desc_={edge,edge,4,0};
+    t.backing_buf_=&buf;
+    t.backing_buf_offset_=offset;
+    t.backing_buf_row_stride_=src;
+    t.row_stride_bytes_=dst;
+    t.alloc_={gpu.data(),5+dst*edge};
+    t.is_iosurface_=false;
+    assert(t.sync_shadow_in());
+    for (unsigned y=0; y<edge; ++y)
+        for (unsigned x=0; x<4*edge; ++x) host[offset+y*src+x]=uint8_t(y*17+x);
+    auto expected=host;
+    dev.fail=fail_upload;
+    if (read) {
+        std::vector<uint8_t> out(src*edge+11,0x43), want=out;
+        if (!fail_upload)
+            for (unsigned y=0; y<edge; ++y)
+                std::memcpy(want.data()+4+y*src,host.data()+offset+y*src,4*edge);
+        assert(t.get_bytes_ex(out.data()+4,src,0,0,0,0,edge,edge,1,0,0)==!fail_upload);
+        assert(out==want);
+    } else {
+        uint8_t rect[3*32];
+        for (unsigned i=0;i<sizeof(rect);++i) rect[i]=uint8_t(255-i);
+        if (!fail_upload)
+            for (unsigned r=0;r<3;++r)
+                std::memcpy(expected.data()+offset+(11+r)*src+7*4,rect+r*32,5*4);
+        assert(t.replace_region_ex(7,11,0,5,3,1,0,0,rect,32,0)==!fail_upload);
+    }
+    assert(host==expected);
+    assert(dev.downloads==!fail_upload && dev.uploads==((fail_upload || read) ? 2u : 3u));
+    for (unsigned y=0; y<edge; ++y)
+        for (unsigned x=4*edge; x<dst; ++x) assert(gpu[5+y*dst+x]==0x3b);
+}
 int main() {
     trial(28,28,4,0);
     trial(28,28,8,1);
@@ -195,6 +245,12 @@ int main() {
     trial(137,135,8,7);
     trial(1220,2712,8,32);
     if (kRequireAliasSync) {
+        for (bool read : {true, false})
+            for (bool fail : {false, true}) {
+                buffer_bitmap(58, 232, read, fail);
+                buffer_bitmap(60, 240, read, fail);
+                buffer_bitmap(60, 256, read, fail);
+            }
         for (bool advance : {false, true})
             for (bool skip : {false, true})
                 for (bool fail : {false, true}) partial(advance, skip, fail);
@@ -217,4 +273,4 @@ if __name__ == "__main__":
             subprocess.run([*sys.argv[2:], "-std=c++20", "-Wall", "-Wextra", "-Werror",
                             "-UNDEBUG", *flags, source, "-o", binary], check=True)
             subprocess.run([binary], check=True)
-            print(f"PASS shadow rows, cache errors and retry PAN_ARCH={arch} 24B156={ios}")
+            print(f"PASS shadow rows, buffer views, cache errors and retry PAN_ARCH={arch} 24B156={ios}")

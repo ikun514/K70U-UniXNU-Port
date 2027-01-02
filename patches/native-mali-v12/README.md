@@ -143,7 +143,19 @@ refreshes the remaining pixels from the host before that writeback, even
 when a different writer left the seed unchanged. The full-level fast path
 and GPU rotation path are unchanged.
 
-Run the host regression after staging all ten patches.
+## 0011 • Unaligned Metal buffer views
+
+The buffer texture fallback reads backing_buf_ using its byte offset and
+row stride. On v12 24B156, refresh the shadow before both a partial
+replacement and a CPU getBytes read. Otherwise, CPU edits after view
+creation can be lost when unrelated pixels are written back.
+
+The host test also covers 58 and 60 pixel square buffer views, a three-byte
+offset, 232, 240 and 256 byte row strides, caller and GPU padding and failed
+refreshes. This tests actual runtime methods with a mock backend. The v4
+device bundle ends at 0010 and remains pinned separately.
+
+Run the host regression after staging all eleven patches.
 
 ~~~sh
 python3 -B kits/rothko/metal/test_shadow_sync.py "$NM" clang++

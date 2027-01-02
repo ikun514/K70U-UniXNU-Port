@@ -1468,6 +1468,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "An unaligned 58x58 MTLBuffer texture view reproducibly returned stale bitmap contents and overwrote CPU edits outside a 5x3 replace. Patch 0011 passed the 232, 240 and 256 B stride host cases. The Home screen path has not been identified.",
   "The timed gesture build samples 142 points of held scanout, valid RGB history and same-sequence preview. Map labels follow the three retained IOKit mappings. This is not panel readback.",
   "F46fg v4 has the same 43 entries as CPU F46ff. Ten of fourteen icon centres are black. A fixed strip above Phone matches the streak on all 49 sampled odd frames and the clean strip on all 41 even frames from 189 through 1211. Compare held source, history and preview next.",
   "F46ff frame 939 shows 14 first-page and four dock icons. Only the dynamic clock center differs from F46en at one decimal mean absolute RGB error. F46ey frame 300 had nine black centers.",
@@ -2009,6 +2010,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "Patch 0011 updates v12 24B156 backing_buf_ shadow refresh before get_bytes_ex and partial replace_region_ex. A guarded host replay reproduced both failures with 0010 and passed with 0011, including failed refreshes and padding. Deployed v4 still ends at 0010.",
   "MSCAN compares post-composition RGB565 output to the retained source in sampled swap pairs without changing Metal or CSF submissions.",
   "F46fg v4 recorded 1375/1375 real jobs, 102 large, maximum 31384 B, 2/2 guarded completions including 8192 B in a 16384 B ring. No fault or fatal in the observed interval. Home pixels are still incorrect.",
   "GT7 58x58 and 60x60 image shapes at pitches 232, 240 and 256 passed host shadow boundary tests. F46ff is the v4 provisioning boot, CPU composition only.",
@@ -2419,6 +2421,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "build_metal_bundle.py --check-sources stages eleven patches against 7445c697 and validates 30 native and four Objective-C++ units. No v4 device identity changes.",
   "The instrumented diagnostic uses the existing lab swipe header and flags. No extra boot files or changes to the v4 plugin.",
   "F46fg strict link 214+50 branches, zero missing or stubbed, 8 payload files and all 6 owner identities matched v4. 64 MiB B read back exactly.",
   "Stage the inert LabSwipe.h for focal HID incremental builds even without the optional define. Verified separate v4 digest, six identities and rejection of v3. Three window tests passed.",
@@ -2892,6 +2895,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "The Metal buffer regression exercises the actual texture read and replace methods against separate CPU and GPU storage. A mock backend cannot establish SpringBoard causality.",
   "Only timed gestures emit MSCAN counters. Test covers 142 positions, labels, held source disagreement, stale preview and absence.",
   "F46fg USB resumed at 218 s after an interruption. During shutdown a single type 4 prot 5 VMERR followed AUTORET by 4.7 s. No panic. Two matching historical Preferences traps remain.",
   "For F46fg accept a single lock swipe at 117, 122 or 127 and page swipes only at 137 and 152. F46fe was rejected with three gate failures.",
