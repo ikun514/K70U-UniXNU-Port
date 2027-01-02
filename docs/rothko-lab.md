@@ -5464,3 +5464,13 @@ TURUA 29/02 一次，UFSERR、BIOERR、VRERR、NOSPACE、APPFAULT、APPTRAP、VM
 为传输插件暂停预览。固定主机密钥的 USB SSH 回读活动 v11 和元数据，确认 nmm 只读挂载、备用 nmm-next 未挂载、路径可写且无符号链接、v10 旧正文和元数据相符。写入 v12 的正文后再次回读三个文件及活动 v11。103 秒完成，活动 v11 未变。F46gc 选择 nmm-next 的 v12，打包签名和散列校验接受 v12、拒绝 v10 和 v11。
 
 F46gc 第一次构建在 test_trace 的补丁顺序检查停下。已在 series 增加 0079，遗漏 scripts/resolve-iphone.py 的固定列表。补全该列表，逐项核对 79 个设备补丁顺序和文件存在性通过。保留原有校验。
+
+F46gb 第二次的两段 GPU 计数按时间顺序审计到 384.460 秒，共 2116/2116 成功，118 笔大作业，最长 20416 微秒，最大 26144 字节，无保护边界样本。两段之间的插件传输中断采样，不能用于常驻验收。204×204 绑定共 658，RGBA16F 157，BGRA 0。AUTORET 在 385.502 秒，随后自动回 Android A，确认桌面、root、Enforcing、B 摘要、GPT、APFS v3。XID 18489→18769，剩余 252925 MiB。52 个可执行文件和 v11、v12 的六个文件逐字节核对通过，用户库、系统库和 full16-last 均有 52 个路径。图标生成失败累计 112，历史设置断点仍为 3。未得到新的设置断点栈。
+
+第二次 --scanout 通过，首笔排队 604 微秒、硬件 10734 微秒、完成至观察 30 微秒。MFENCE 仍为零。TURUA 29/02 一次，无 UFSERR、BIOERR、VRERR、NOSPACE、APPFAULT、APPTRAP、VMERR。--shutdown 仍失败，processes 后 type=1，gross 12068、net 11720、limit 9230 微秒，接 K70PAN。
+
+### F46gc 合编与 B 槽回读
+
+K70U-F46gc/boot.lab.bin 对应 6cb3d47e2bb5bfa78419f9d402d2c07915b6f302。构建重试通过 test_trace，补丁回放到 0079。九个等待场景、256 次双线程测试、Phase-1 销毁重试及 UBSan 全通过。核对四项输入与版本相符，独立核对 16 KiB 页、264 个分支、无缺失或占位、MFENCE、K70SITE、0078、定时回槽、v12 唯一身份和六项信任记录。留存同次 DEVELOPMENT 的本地相对符号索引。下载 354 个差异块，合成 50827264 字节并核对云端摘要，完成本地签名。
+
+核对目标机、Android A、root、GPT 主备、实际映射、容量、XID、B 验证链和旧镜像后，单写 sdc70（4 KiB LBA 445696..462079），64 MiB 完整回读相符，移除本机传输临时文件。云端临时固件、生成物及预链接产物已清理，指定构建机已停，三台状态均为 TERMINATED。
