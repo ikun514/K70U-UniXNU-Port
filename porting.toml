@@ -251,6 +251,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The real ACM regex now has regression coverage for the fixed-width RGFRAME event. F46fn reached Android automatically with root, CE, launcher and verified GPT.",
   "F46fo keeps FD 23052cf and the established 7744 MiB window. The capture filter accepts RGFRAME.",
   "F46fl 23052cf eight cores 7744 MiB, timed B, ring 2, automatic return at 447729 ms. ACM supplied single-packet comparison fields for 129 frames.",
   "No firmware changes. The timed input probe still requires the existing lab guards.",
@@ -1501,6 +1502,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46fn repeated boot with v6 showed eight consecutive sampled pairs with map 3 mask 0x0086 and map 4 mask 0x3fe4. All 28 sampled source, history and preview comparisons agreed. The source can already lack content.",
   "The lab swap consumes at most one private BGRA snapshot after checking every channel against the current RGhA IOSurface. Host AIR tests cover tight and padded strides and changed alpha, color and source data.",
   "F46fn only reached the lock screen. Four comparable RGhA samples, no sampled divergence, swipe cancelled with result 4. No Home verification. The active v6 desktop still uses CPU RGhA conversion and damage copy.",
   "F46fm stopped at seven preview frames after its failed standalone job. No evidence of successful RGhA conversion. F46fn keeps v6 and panel handling unchanged.",
@@ -1770,6 +1772,7 @@ next_action = [
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "check_lab_scan.py <ACM> --require-split --home 48 161 --map-pairs", revision = "d77bdd9eaed7dec0aba1d5d4bc262d3e3960a5ba", result = "F46fn with active v6, standby v7 only. Eight paired differing masks on maps 3 and 4, no within-frame sample discrepancies. Home remains incomplete."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fn/boot.lab.bin, check_lab_scan.py --require-split and check_lab_swipe.py", revision = "8f85a10b5b7db1a9bfc75c444a09fbe61d28f930", result = "Four lock screen RGhA samples matched. First swipe cancelled after 411 ms. Home gesture check failed. VMERR=3 after AUTORET."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fl/boot.lab.bin USB previews 49 177 529 1025 and --map-pairs", revision = "950bbd1661407403ccf6250562b772d0a5fb3d81", result = "Names persisted as 12 icon centers turned black. Map 1 acquired extra lit positions. Partial and full-frame damage remain unverified."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fj/boot.lab.bin check_metal_live.py check_lab_scan.py read-only APFS", revision = "40dde26db67d88e2e96f0239de279d0d75e7e058", result = "Three of five lock frames mismatched, no split packets received. No Home result."},
@@ -2073,6 +2076,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "F46fn v6 reproduced missing Home content across two retained RGhA maps despite 208 successful jobs. Geometry, attachment load/store behavior and input textures remain open.",
   "F46fo v7 stages a maximum of eight synchronous backboardd RGhA dispatches. Shader, pitches, resources, completion and destination eligibility are checked independently. Live acceptance still needs device evidence.",
   "F46fn verified a real 176-byte G720 CSF conversion at frame zero. All 3308640 pixels, input and guards matched. Cold submit and wait took 34324 us and verification readback sync took 52777 us. Five subsequent system jobs completed. Dynamic IOSurface binding is host-tested only.",
   "F46fm failed with MMU IRQ 1. All four exported test addresses lay outside the BO. F46fn derives them from the 41 MiB layout, validates packed SRT fields on host and at device compile time and correlates readback to a single job.",
@@ -2520,6 +2524,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Documented the optional patch 0013 compiler input and matched-swap requirements.",
   "Patch 0013 uses the explicitly pinned LLVM 14 RGhA bitcode for arm64e v7. All 34 units linked. The window and external signed bundle verified together.",
   "F46fl verified 264 branches, six identities, nmm-next and v6. New --map-pairs uses only host ACM captures, leaving both images unchanged.",
   "Staged 12 patches, built 34 units and verified signed v6 CDHash 167000ee984c40acc986376ee567bb3bfc5555bb. The package selects nmm-next. Host pairing accepts v6 and rejects v5.",
@@ -3007,6 +3012,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "All eight scan unit tests passed with RGFRAME added to the ACM allowlist regression.",
   "RGFRAME distinguishes a GPU offer, a matched nonzero display submission, a failed submission and a rejected snapshot. Full pulse verification still needs MCOMMIT.",
   "F46fn recorded three VMERR type 4 error 10 about 4.7 seconds after AUTORET, two for PID 1. At XID 13108 there were 98 historical placeholder image failures and two Preferences +0x5eec traps, unchanged since 12617. Settings was not launched this cycle.",
   "XID 12617 cumulative icon failures 21 SpringBoard, 15 Preferences and 62 other. One more SpringBoard report than XID 12179 across two boots. Two retained Preferences traps and their process groups unchanged.",

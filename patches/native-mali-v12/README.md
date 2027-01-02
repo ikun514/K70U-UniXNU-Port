@@ -186,3 +186,46 @@ v5 before judging the effect on pixels.
 ~~~sh
 python3 -B kits/rothko/metal/test_display_schedule.py "$NM" clang++
 ~~~
+
+## 0013 • Fenced RGhA conversion for the timed display experiment
+
+Generate the bitcode outside the repository with LLVM 14, then add
+`--rgha-air /path/to/rgha.bc` to the bundle build. The compiler accepts
+one pinned bytecode digest. Omit the option to keep the pre-0013 submission
+path. The same flag must apply to all C++ units because it changes the
+backend interface.
+
+~~~sh
+python3 -B kits/rothko/metal/test_rgha.py /path/to/rgha.bc clang++
+python3 -B kits/rothko/metal/build_metal_bundle.py --check-sources --nm "$NM" --rgha-air /path/to/rgha.bc
+python3 -B kits/rothko/metal/test_display_schedule.py "$NM" clang++
+~~~
+
+Only try a full portrait RGBA16Float target on the synchronous 0012 path,
+before callbacks can recycle the producer. Inspect the command buffer's
+direct writes and color attachments. Skip an outstanding fence, private
+dirty cache, incompatible texture, or another command referencing the same
+allocation. Keep the source alive through the conversion and its fence.
+The display service accepts one finished private output and makes an
+immutable copy. The next swap validates every visible channel against
+its current IOSurface. This costs CPU time and does not correct geometry
+or content that is already missing in the input.
+
+The first column of each RGFRAME event is the step. The other fields are
+a step-specific value and uptime in milliseconds.
+
+| Step | Meaning | Value |
+| --- | --- | --- |
+| 1 | Accepted copy | Source pitch in bytes |
+| 2–5 | Shader, allocation, source binding, or shader upload failed | 0 |
+| 6–10 | Encoding, descriptor, flush, submission, or readback failed | 0 |
+| 11 | Another command references the resource | 0 |
+| 12–13 | Snapshot unavailable or destination rejected | Source pitch in bytes |
+| 20 | Matched all channels and display submission returned nonzero | Predicted frame |
+| 21 | Matched but display submission failed | Predicted frame |
+| 22 | Discarded candidate and used the normal path | Predicted frame |
+
+A complete panel pulse requires matching MCOMMIT evidence with pulse 3.
+Missing ACM events, CSF completion counts and previews alone cannot
+establish which candidate was used. Check the actual frame number too,
+since the display counts failed attempts separately from presented frames.

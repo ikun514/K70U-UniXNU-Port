@@ -19,7 +19,7 @@ class ScanTest(unittest.TestCase):
         # Exercise the actual host allowlist, including numeric field widths.
         code = Path(__file__).with_name("acm_monitor.ps1").read_text(encoding="utf-8-sig")
         pattern, = re.findall(r"\$line -match '([^']+)'", code)
-        for name in ("WINDOW", "MSCAN", "MSCMP", "SWIPE", "AUTORET"):
+        for name in ("WINDOW", "MSCAN", "MSCMP", "SWIPE", "AUTORET", "RGFRAME"):
             record = f"K70U {name} 0000000001 0000000002 0000000003"
             self.assertRegex(record, pattern)
             self.assertNotRegex(record[:-1], pattern)
