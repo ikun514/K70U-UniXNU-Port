@@ -251,6 +251,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46fs used FD 23052cf. The timed return and first 8 conversion records survived on B. No firmware changes for the 24B156 crash signature check.",
   "Timed lab only, 24 fixed entries capture conversion and pulse progress before optional ACM. 132 entry tests plus host swipe and record limits passed.",
   "F46fq timed bundle on e540c3f passed prelink, FD 23052cf and 7744 MiB window validation. boot_b only written and read back after rechecking the owner device, prior F46fp hash and exact GPT bounds.",
   "Post-F46fp host audit follows RGFRAME 14 replacements and checks the newest conversion against MCOMMIT. 129 entry tests pass including prior pulse and attempt bounds.",
@@ -939,6 +940,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "F46fs timed A return verified B, GPT, root, APFS XID 15059, 52 executables, v8 and v9. Zero NOSPACE, UFSERR, VRERR and BIOERR. One 29/02 at initial readiness.",
   "F46fr returned automatically with APFS XID 14787, 52 verified executables and matching v8/v9 trees. Zero NOSPACE, BIOERR, UFSERR, VRERR. Three VMERR first seen after AUTORET.",
   "F46fr timed return retained v3 XID 14561 and verified 52 binaries, with zero UFSERR, BIOERR, VRERR or NOSPACE. One TURUA 29/02.",
   "RothkoRamMedia lab conversion history occupies volatile memory only. It allows capture on ring 2 boots without requiring a pstore record.",
@@ -1519,6 +1521,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46fs 130 source/history/preview probes agreed. In frames 323-765 all 36 odd preview samples cut Calendar at row 336, all 32 even samples reached 351. Earlier clips at rows 288/304. Check 32-source-pixel boundaries, load action and fragment tiling separately.",
   "F46fr v8 resumed on physical input after two blank-state mask rejections. Five adjacent pairs in Home frames 31 through 122 switched maps 4 and 3 with icon mask XOR 0x2012. All 24 paired preview samples agree with source, including visible artifacts.",
   "Pin the timed F46fs overlay to the staged nmm v9 to compare shared range sync with F46fr v8. Keep nmm-next intact for rollback.",
   "A direct shared buffer may be changed through a retained pointer. Test v9 visibility on the same RGhA feed and measure the cost of two cache operations per distinct exposed buffer per segment.",
@@ -1801,6 +1804,7 @@ next_action = [
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fs/boot.lab.bin", revision = "314ddeec3850a7d8237362d37eacc43d372e0aa1", result = "130 matched probes, repeated clipped Calendar and Clock on Home. Physical touch occurred. Timed gesture audit incomplete."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fr/boot.lab.bin", revision = "f91dc53db96801b05545403d1358df4dc53e4f95", result = "Second v8 trial. Touch restored updates, Home showed repeated parity-linked artifacts before scanout. All 24 source/preview probes agreed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fp/boot.lab.bin check_lab_scan.py --require-split and USB Home previews", revision = "babff8b99c4ff626bb0ee22cced42d39ebeb718b", result = "Frames 48 to 144 had six equal pairs with mask 0x3ff8. Preview 358 cut three second-row icons to y=335 while y=410-1119 remained unchanged from frame 47."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fo/boot.lab.bin, check_lab_scan.py <ACM> --require-split --home 128 320 --map-pairs", revision = "d77bdd9eaed7dec0aba1d5d4bc262d3e3960a5ba", result = "100 complete RGhA comparisons with no sampled source/history/preview differences. Nine adjacent Home pairs show masks 0x04a0 on both maps. Missing pixels persist."},
@@ -2108,6 +2112,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "F46fs loaded v9. 1041 completed jobs and 1040 panel submissions. Seven exact nonblack full-pulse conversions plus one discarded after 2862 ms. 2835 bindings of 204x204, 2648 half, 187 not classified. No claim of correct tiling or continuous GPU scanout.",
   "F46fr v8 standby staging run reached 179 completions and 170 frames. Stage 14 replaced an offer aged 154216 ms, seven exact matches included one black frame, failing the strict visible-pulse criterion.",
   "Signed v9 staged in inactive nmm and read back in full before switching the image selector. The running nmm-next v8 remained byte-identical. Pending F46fs device run.",
   "Patch 0015 retains direct Metal contents exposure, synchronizes logical buffer ranges and direct texture aliases around G720 submissions, and propagates failures. The v9 bundle linked all 34 units and its signature verified. No device result yet.",
@@ -2277,6 +2282,7 @@ next_action = [
   "Package and test the standalone C++ marker with normal lab signing, compile and link NativeMaliMetalV2.bundle for Valhall v12 against RothkoMaliCsfTransport.hpp, and verify live MTLDevice compute/render before wiring IOSurface and IOAcceleratorES.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fs/boot.lab.bin", revision = "314ddeec3850a7d8237362d37eacc43d372e0aa1", result = "v9 SSH verified. USB journal yielded 7 exact matches with pulse 3 and 1 expired candidate. 1041 hardware jobs, no job failure. No complete Home render."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fr/boot.lab.bin", revision = "f91dc53db96801b05545403d1358df4dc53e4f95", result = "10/10 hardware jobs, four pulse=3 matches and one outstanding offer. Returned to rooted Android A."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fq/boot.lab.bin with v8, USB pass and worker counts", revision = "e540c3f55cd929ddcfee4abec67af0423c9e51cb", result = "12 completions and 5 display submissions, incomplete ACM pairing. Did not exercise a verified Home swap or stage 14."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fp/boot.lab.bin with V2 v8, check_icon_passes.py and check_lab_rgha.py --pmsg", revision = "babff8b99c4ff626bb0ee22cced42d39ebeb718b", result = "1094 204-square half-float explicit bindings, 953 prior-color loads, 4 clears, no discard. Six real G720 conversions with matching full pulses. Persistent missing content despite successful CSF jobs."},
@@ -2579,6 +2585,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "The F46fs nmm v9 bundle matched over USB SSH and again via APFS after return. The host diagnostics now classify known context traps separately. 133 entry tests passed.",
   "The complete window check caught a stale v8 file digest before flashing. Co-located SHA256, directory and CodeDirectory pins for v9. Revalidated the six-entry F46fs build and installed bundle without weakening checks.",
   "Switched the external plugin digest and source together to verified v9, with no change to the number of lab identities. 132 host entry tests passed.",
   "The v9 build stages 15 pinned patches with ROTHKO_SHARED_SYNC for all units. Host signature checks covered 2042 pages and three special slots.",
@@ -3078,6 +3085,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "F46fs APPTRAP and 28x28 pt on USB at 396 s. Three matching 24B156 bitmap-context signatures in APFS, one more trap than XID 14561. No corresponding pmsg stack. Added register and build checks that report only a count. Three VMERR at exit.",
   "F46fr exit has one VMERR, one more historical icon generation failure (99 total), no increase in Preferences traps. Pmsg and USB agree on four panel pulses.",
   "F46fr timed lab keeps the first eight MCOMMIT samples even if presentation resumes in the resident interval. No framebuffer bytes or process identifiers in the event journal.",
   "F46fq lacked retained pmsg. Live USB observed one VMERR on exit. A read-only XID 14328 sweep saw 279 candidate reports and unchanged 98 placeholder failures and 2 earlier Preferences traps.",
@@ -3410,6 +3418,7 @@ next_action = [
   "Check final USB completion before disconnect. Retain CRC recovery and investigate the recurring ACTIVE gap.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fs/boot.lab.bin", revision = "314ddeec3850a7d8237362d37eacc43d372e0aa1", result = "One USB trap with 28x28 pt sample. Three matching context signatures in XID 15059. Matching pmsg stack unavailable."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46ez/boot.lab.bin check_resident.py --dedicated-no-log, AUTORET and passive ADB observation", revision = "95f853dacb0b24966a31e9c6a052e070b9b7303c", result = "PASS 101238 ms resident sample and timed B to A in 617 s. Android launcher, root and enforcing SELinux verified. Final reset mechanism unknown."},
   {kind = "host", reference = "docs/rothko-lab.md", command = "python3 -B drivers/RothkoRamMedia/Test/test_trace.py clang -lstdc++ with F46ez changes", revision = "8bfb03c8285cd9a59a73fd1c9ed87d808e380a10", result = "Simulated dedicated resident with and without writable log, 24-hour resident and timed-return branches passed, including stale prior log, failed thread allocation, PID 1 cleanup and lower retries. No device claim."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "F46ev boot.lab.bin reselect, ACM, ECM and read-only app-state", revision = "cfc2dc06f16fb2ae4b190bc45b828d0ec5da8eff", result = "52 confirmed and zero placeholders, 41 targets plus two core icons in saved layout. Ring 2 armed 0, UI 177 s at 266.293 s then USB disconnected. No input, lock frame 6 only."},

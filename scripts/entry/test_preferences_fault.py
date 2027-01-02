@@ -69,6 +69,35 @@ class IconReports(unittest.TestCase):
         summary = icon_fault_summary(volume(dict(fault, captureTime="missing"), trap))
         self.assertEqual(summary["processes"], [(1, 1, [])])
 
+    def test_context_signature_requires_full_state_and_matching_build(self):
+        from copy import deepcopy
+        _, trap = self.diagnostics()
+        base = 0x10000000
+        image_id = "f4a6a477-1b2e-3459-95bc-d42ba3ef3f38"
+        trap["usedImages"][0].update(uuid=image_id, base=base)
+        state = dict(pc=dict(value=base+0x5eec), lr=dict(value=base+0x5e5c),
+                     esr=dict(value=0xf2000001), x=[dict(value=0) for _ in range(22)])
+        state["x"][19]["value"] = 12345678
+        trap["threads"][0].update(triggered=True, threadState=state)
+        missing = deepcopy(trap)
+        del missing["threads"][0]["threadState"]["lr"]
+        other = deepcopy(trap)
+        other["usedImages"][0]["uuid"] = "1"*32
+        bad = []
+        for i, value in ((0, 1), (19, 0), (19, -1), (20, 1), (21, False)):
+            v = deepcopy(trap)
+            v["threads"][0]["threadState"]["x"][i]["value"] = value
+            bad.append(v)
+        for k in ("pc", "lr", "esr"):
+            v = deepcopy(trap)
+            v["threads"][0]["threadState"][k]["value"] += 4
+            bad.append(v)
+        result = icon_fault_summary(volume(trap, missing, other, *bad))
+        self.assertEqual(result["trap"], 3 + len(bad))
+        self.assertEqual(result["context_signature"], 1)
+        for text in (image_id, str(base), "12345678"):
+            self.assertNotIn(text, str(result))
+
     def test_distinct_faults(self):
         fault, trap = self.diagnostics()
         extra = dict(fault["os_fault"], subsystem="other")

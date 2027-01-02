@@ -135,6 +135,33 @@ def _icon_event(report):
     return None
 
 
+def _known_context_trap(report):
+    """Match the 24B156 bitmap-context failure. Return no addresses or image IDs."""
+    from uuid import UUID
+
+    def u64(value):
+        return type(value) is int and 0 <= value < 2**64
+
+    try:
+        thread = report["threads"][report["faultingThread"]]
+        frame = thread["frames"][0]
+        image = report["usedImages"][frame["imageIndex"]]
+        if (thread.get("triggered") is not True or
+                UUID(image["uuid"]) != UUID("f4a6a477-1b2e-3459-95bc-d42ba3ef3f38")):
+            return False
+        state = thread["threadState"]
+        base = image["base"]
+        if not u64(base) or base > (2**64 - 1) - 0x5eec:
+            return False
+        regs = [state["x"][i]["value"] for i in (0, 19, 20, 21)]
+        pc, lr, esr = (state[k]["value"] for k in ("pc", "lr", "esr"))
+        return (all(u64(v) for v in [*regs, pc, lr, esr]) and
+                regs[1] != 0 and regs[0] == regs[2] == regs[3] == 0 and
+                pc == base + 0x5eec and lr == base + 0x5e5c and esr == 0xf2000001)
+    except (KeyError, TypeError, ValueError, IndexError, AttributeError):
+        return False
+
+
 def icon_fault_summary(volume):
     """Bounded aggregate only. A 308 placeholder *image* failure is not an LS flag."""
     from datetime import datetime
@@ -143,7 +170,7 @@ def icon_fault_summary(volume):
     folder = volume.lookup("/mobile/Library/Logs/CrashReporter")
     if not folder or folder[1] != 4:
         raise ValueError("missing crash report directory")
-    counts = dict(eligible=0, skipped=0, SpringBoard=0, Preferences=0, other=0, trap=0,
+    counts = dict(eligible=0, skipped=0, SpringBoard=0, Preferences=0, other=0, trap=0, context_signature=0,
                   ungrouped=0)
     groups = {}
     for name, oid, kind in volume.dir_entries(folder[0]):
@@ -166,6 +193,8 @@ def icon_fault_summary(volume):
         if not event:
             continue
         counts[event] += 1
+        if event == "trap" and _known_context_trap(report):
+            counts["context_signature"] += 1
         if event not in ("Preferences", "trap"):
             continue
         try:
