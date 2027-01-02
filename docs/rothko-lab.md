@@ -5495,6 +5495,8 @@ F46gc 确认 Android A 桌面、root、Enforcing、主备 GPT、B 摘要、52 �
 
 ### F46gd 约束 16 KiB 用户 pmap 的单批释放范围
 
-0080 只对 Rothko 24B156、ARM_PGSHIFT=14、非参考镜像的用户 pmap 生效。沿用同一函数 XR 分支的 128 叶项上限，每次最多 2 MiB，原来一个 16 KiB L2 项可覆盖 2048 个页即 32 MiB。先按原有页表边界截断，再限批并保留 end 约束，以内层实际返回的地址续跑。内核与嵌套映射、单页操作、页表释放、TLB 同步、待抢占检查、调度阈值和 panic 均未改动。单批页数有界不能排除锁等待时间过长。
+第一次 0080 在原始 ac9718f 通过，但在完整构建时未能应用。先前推断的 2048 叶项是页表容量。实际基线有 UniXNU 的 arm64-pmap-remove-batch.patch，已经对 ARM64 使用 128 叶项。F46gc 的 pmap_remove_options+0x74 左移 7 位也印证了 128 项。第一次实验未生成可刷镜像。
 
-scripts/resolve-iphone.py 和 series 的 80 项设备补丁一一相符。以 ac9718f 的 osfmk/arm/pmap/pmap.c 运行 python -B drivers/RothkoRamMedia/Test/test_pmap_remove.py XNU zig cc，提取真实循环。覆盖当前 16 KiB、4 KiB、参考构建和其他设备配置，遍历一个页表内所有起始叶项，检查 0、1、2、127、128、129、2047、2048、2049、4105 页请求及每次仅处理 17 页的提前返回。仅验证每批端点和前进，不模拟实际锁、页表或耗时。
+修订的 0080 只对 Rothko 24B156、ARM_PGSHIFT=14、非参考镜像的用户 pmap 生效。将上限由 128 叶项（2 MiB）降到 32（512 KiB），保持原有 L2 边界和 end 约束，以内层实际返回的地址续跑。内核与嵌套映射、单页操作、页表释放、TLB 同步、待抢占检查、调度阈值和 panic 均未改动。单批页数有界不能排除锁等待时间过长。
+
+scripts/resolve-iphone.py 和 series 的 80 项设备补丁一一相符。原始源码运行 python -B drivers/RothkoRamMedia/Test/test_pmap_remove.py XNU zig cc --core CORE，先应用公共补丁再应用 0080，或直接在实际构建树上运行并省略 --core。测试提取真实循环，覆盖当前 16 KiB、4 KiB、参考构建和其他设备配置，遍历一个页表内所有起始叶项，检查 0、1、2、127、128、129、2047、2048、2049、4105 页请求及每次仅处理 17 页的提前返回。仅验证每批端点和前进，不模拟实际锁、页表或耗时。

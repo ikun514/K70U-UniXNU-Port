@@ -15,7 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
-  "Resolve 0080 as the 80th device patch. The 16 KiB user pmap batch limit excludes the fileset reference, 4 KiB and other devices.",
+  "Resolve 0080 after arm64-pmap-remove-batch.patch. The 32-leaf batch excludes the fileset reference, 4 KiB, non-user pmaps and other devices.",
   "Fix the F46gc preflight after test_trace rejected a missing 0079 in resolve-iphone.py. Ordered device series and fixed tuple now agree on all 79 files.",
   "List 0079 after 0078, requiring the existing DEVELOPMENT, 24B156 and wake trace switches for K70SITE.",
   "Stage RothkoMaliCsfFence.h with the CSF service in the iPhone Linux build.",
@@ -868,7 +868,7 @@ configuration = [
 ]
 procedure = ["Check the UEFI window and per-core translation granules. Run check_native_pages.py --scanout on single-boot pmsg for the N12 display trial."]
 findings = [
-  "Limit Rothko user pmap removals to 128 leaves within a twig. The actual loop passed point-by-point, cross-twig and partial progress tests on four host builds.",
+  "The UniXNU ARM64 baseline already batches 128 leaves, confirmed in F46gc. Apply 0080 on that base and cap 16 KiB user pmaps at 32. Four host configurations passed partial-progress and boundary tests.",
   "F46gc traced the fatal 10885 us non-preemptible window to pmap_remove_options_internal between preemption disable and enable in task teardown. All 11 ARM64 call sites verified against this build.",
   "A 16 KiB v2 LaunchServices store was 11501568 bytes at XID 16653. Gate the new exact size on PAGE_SIZE and gen 3.",
   "F46fx passed check_native_pages.py --scanout on one pmsg. The console and packed layer readbacks both report 51849, no FBPAGE failures.",
@@ -978,7 +978,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
-  "The new host test under RothkoRamMedia/Test exercises the VM teardown loop encountered before volume sync. No storage layout or I/O change.",
+  "The teardown test now requires a patched ARM64 baseline, or applies the common patch using --core before the device patch. No storage layout or I/O change.",
   "F46gc returned to Android A with XID 19109 and 52 verified executables, no UFSERR or NOSPACE. Five additional Settings image generation failures and a fourth matching 0x5eec trap on disk.",
   "LabLog and MTU3 expose four additional counter pages only under the existing opt-in lab gates.",
   "F46gb XID 18489 verified 52 executables and the first complete 0078 full16-last rotation with 52 path hits. No NOSPACE or UFSERR.",
@@ -2700,7 +2700,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
-  "0080 is present in both the resolver and ordered series. The reference path retains its previous pmap behavior.",
+  "0080 now applies to the existing ARM64 limit in the common series. F46gd replay reached the storage header stage. Fileset reference keeps 128 leaves.",
   "F46gc built through 0079 with 16 KiB pages, 264 resolved branches and the v12 signed identity. Matched the full 64 MiB B readback.",
   "The compiler and resolver both require the 79th device patch. No relaxation of the pinned series validation.",
   "Select only the signed v12 0018 bundle from nmm-next. Signature and metadata checks passed and rejected v10/v11.",

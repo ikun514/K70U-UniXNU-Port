@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
-"""Exercise the real pmap_remove_options loop from a 24B156 source checkout."""
+"""Exercise the real pmap_remove_options loop on UniXNU's patched ARM64 tree."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -19,6 +19,9 @@ typedef uint64_t vm_map_address_t;
 typedef struct test_map { int type; } *pmap_t;
 #define PMAP_TYPE_USER 1
 #define XNU_TARGET_OS_XR 0
+#ifndef __arm64__
+#define __arm64__ 1
+#endif
 #define XNU_MONITOR 0
 #define pt_attr_leaf_size(x) (1ULL << ARM_PGSHIFT)
 #define pt_attr_twig_size(x) (1ULL << (2 * ARM_PGSHIFT - 3))
@@ -44,7 +47,7 @@ int main(void) {
     const uint64_t lengths[] = {0, 1, 2, 127, 128, 129, 2047, 2048, 2049, 4105};
     for (int user = 0; user <= 1; user++) {
         struct test_map map = {user};
-        limit = (EXPECT_CAP && user) ? 128 * leaf : twig;
+        limit = (EXPECT_CAP && user ? 32 : 128) * leaf;
         for (uint64_t off = 0; off < twig; off += leaf) {
             for (unsigned n = 0; n < sizeof(lengths)/sizeof(*lengths); n++) {
                 for (int short_return = 0; short_return <= 1; short_return++) {
@@ -62,13 +65,18 @@ int main(void) {
 """
 
 
-def run(source, cc):
+def run(source, cc, core):
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         p = folder / PMAP
         p.parent.mkdir(parents=True)
         p.write_bytes((source / PMAP).read_bytes())
-        if b"Match the XR batch limit" not in p.read_bytes():
+        if b"XNU_TARGET_OS_XR || defined(__arm64__)" not in p.read_bytes():
+            if core is None:
+                raise ValueError("supply --core with the UniXNU checkout for pristine XNU")
+            common = core / "patches/xnu-12377/arm64-pmap-remove-batch.patch"
+            subprocess.run(["git", "apply", "-"], input=common.read_bytes(), cwd=folder, check=True)
+        if b"Bound work while preemption is disabled" not in p.read_bytes():
             subprocess.run(["git", "apply", "-"], input=PATCH.read_bytes(), cwd=folder, check=True)
         text = p.read_text(encoding="utf8")
         start = text.index("\n\tva = start;", text.index("\npmap_remove_options(\n"))
@@ -92,5 +100,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("cc", nargs="+")
+    parser.add_argument("--core", type=Path)
     args = parser.parse_args()
-    run(args.source, args.cc)
+    run(args.source, args.cc, args.core)
