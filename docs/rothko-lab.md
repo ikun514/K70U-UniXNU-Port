@@ -5055,3 +5055,11 @@ Android A 在 B 启动 413 秒后自行恢复，启动器、root、SELinux Enfor
 USB SSH 实测 LS 确认 52/52、零占位，News 的 restricted 标志为 1。只读应用目录 52/52，IconState 包含其中 41 项，另两项为设置和电话。插件叠加目录只读，8348544 字节主程序和两份签名元数据与 v6 一致。448153 毫秒 AUTORET，453314 毫秒首次见退出阶段 VMERR=3。最后的 USB 状态仍为 6 次成功，无 UFSERR、VRERR、BIOERR、NOSPACE。不能把退出时的 VMERR 归因于着色器。
 
 后续源码 `RothkoRghaSurface.hpp` 使用真实的 `NmMaliTexture` 和 `NmGpuAllocation` 接口向 CSF 编码器传入动态绑定。只接受已完成的单层线性 RGBA16Float IOSurface，检查主平面偏移、真实行距、尺寸、分配长度、句柄和地址重叠。输出和常量必须是独立的私有 BO。调用者仍须持有纹理和缓冲、同步参数上传并等待完成。用 `build_metal_bundle.stage` 准备 v6 源码头文件，C++20、PAN_ARCH=12、NM_TARGET_IOS_24B156=1 编译运行 `test_rgha_surface.cpp`，两种行距和拒绝用例通过。该接口尚未接入运行中的 backboardd，也未替换面板路径。
+
+### F46fn 退出与 Android A 只读核验
+
+B 启动后 616 秒 Android A 自行回到启动器。ADB、root、SELinux Enforcing、CE 正常，原有双份 GPT、映射的 Android 文件系统和 boot_b 全分区摘要均符合预期。APFS v3 检查点 140、XID 13108，可用 255201.21 MiB。两份 LS 库各命中 52 个路径。52 份应用标识、可执行文件长度及 SHA-256 均通过，完整标志存在，无临时复制标志。主屏布局仍为 41 个目标，另有设置和电话，七个海报提供者不单独占图标。
+
+单次 pmsg 共 97706 字节，不带快速复位 CRC 尾。六次 MLIVECMP，独立探针关闭记录为 1 提交、1 完成、错误 0。四次 MCOMMIT 均为 pulse 3。7500 次触控轮询内有 6373 次读取和 0 次物理上报。上滑取消的具体输入条件仍未分离。三个 VMERR 集中在 452859 至 452861 毫秒，均为 prot 5、type 4、error 10，其中两次来自 PID 1。发生在 AUTORET 后约 4.7 秒，缺少指向具体映射的证据。未见 panic、APPTRAP、KSTATE。F46fm 和 F46fn 均只见一次 TURUA 29/02 后就绪，无首次 LBA 1 读取失败，未补推旧日志中缺失的 ASC/ASCQ。
+
+XID 13108 上有 272 个候选诊断，跳过 1 个。占位图生成失败 98 个，其中 SpringBoard 21、Preferences 15、其他 62。Preferences 的 `_IconServices_SwiftUI+0x5eec` 仍为两份。相较 XID 12617，计数和进程分组内相对时序均无变化。本次未打开设置，不作为崩溃修复证据。
