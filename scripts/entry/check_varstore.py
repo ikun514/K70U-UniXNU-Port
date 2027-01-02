@@ -401,6 +401,7 @@ def migration_state(volume, app_paths=False):
         ("ls_saved_v2", "/db/.rothko-24B156-ls-v2"),
         ("ls_last", "/db/.rothko-24B156-ls-last"),
         ("ls_full_last", "/db/.rothko-24B156-ls-full-last"),
+        ("ls_full16_last", "/db/.rothko-24B156-ls-full16-last"),
         ("saved", "/db/.rothko-24B156-migration-v1.plist"),
         ("current", "/mobile/Library/Preferences/com.apple.migration.plist"),
         ("trigger", "/datamigrator/migrate"),
@@ -420,12 +421,13 @@ def migration_state(volume, app_paths=False):
                 result[key + "_entries"], result[key + "_ignored"] = icon_layout(node, apps)
             except ValueError:
                 result[key + "_entries"] = result[key + "_ignored"] = "unverified"
-        if key in ("ls_saved", "ls_saved_v2", "ls_last", "ls_full_last"):
-            expected = {"ls_saved": 10108928, "ls_full_last": 11489280}.get(key, 10158080)
+        if key in ("ls_saved", "ls_saved_v2", "ls_last", "ls_full_last", "ls_full16_last"):
+            expected = {"ls_saved": 10108928, "ls_full_last": 11489280,
+                        "ls_full16_last": 11501568}.get(key, 10158080)
             if node.size != expected or item[0] in saved_stores:
                 raise ValueError("unexpected size or alias of retained LaunchServices cache")
             suffix = {"ls_saved": "", "ls_saved_v2": "_v2", "ls_last": "_last",
-                      "ls_full_last": "_full_last"}[key]
+                      "ls_full_last": "_full_last", "ls_full16_last": "_full16_last"}[key]
             saved_stores[item[0]] = (suffix, expected)
         if key == "trigger" and node.size:
             raise ValueError("expected an empty migration trigger")

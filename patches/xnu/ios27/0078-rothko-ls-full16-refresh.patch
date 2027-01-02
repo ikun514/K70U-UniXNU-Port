@@ -1,0 +1,33 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9949,8 +9949,15 @@
+ 	static const char small[] = "/private/var/db/.rothko-24B156-ls-last";
+ 	static const char full[] = "/private/var/db/.rothko-24B156-ls-full-last";
+-	const char *last = size == 11489280ULL ? full : small;
+-	const size_t last_len = size == 11489280ULL ? sizeof(full) : sizeof(small);
+-	/* A full store is eligible only after a confirmed first rotation. */
+-	if (size == 11489280ULL) {
++	static const char full16[] = "/private/var/db/.rothko-24B156-ls-full16-last";
++	const char *last;
++	size_t last_len;
++	switch (size) {
++	case 10158080ULL: last = small; last_len = sizeof(small); break;
++	case 11489280ULL: last = full; last_len = sizeof(full); break;
++	case 11501568ULL: last = full16; last_len = sizeof(full16); break;
++	default: return EINVAL;
++	}
++	/* Keep distinct 4 KiB and 16 KiB full stores after the first rotation. */
++	if (size != 10158080ULL) {
+ 		int prior = rothko_ls_check_store(small, mp, 10158080ULL);
+ 		if (prior) return prior;
+@@ -10027,4 +10034,9 @@
+ 		/* Retained 52-path store at xid 6057 also yielded 52 placeholders. */
+ 		source_bytes = 11489280ULL;
++		rc = rothko_ls_check_store(source, mp, source_bytes);
++	}
++	if (gen == 3 && rc == EINVAL && PAGE_SIZE == 16384) {
++		/* XID 16653: the full v2 store ends on the next 16 KiB page. */
++		source_bytes = 11501568ULL;
+ 		rc = rothko_ls_check_store(source, mp, source_bytes);
+ 	}

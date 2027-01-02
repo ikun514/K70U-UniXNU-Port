@@ -75,3 +75,4 @@ ios27/0074-rothko-systemos-root-ref.patch
 ios27/0075-rothko-metal-staging.patch
 ios27/0076-rothko-early-io-span.patch
 ios27/0077-rothko-timeout-stages.patch
+ios27/0078-rothko-ls-full16-refresh.patch

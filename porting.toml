@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "0078 keeps lab-only refresh, dedicated volume and gen 3 gates. PAGE_SIZE 4096 rejects the new store.",
   "0077 adds DEVELOPMENT-only markers for seven shutdown steps and the type and duration of a fatal kernel timeout.",
   "0076 follows the Metal staging patch and keeps the ARM early I/O cursor consistent with the pmap extent.",
   "F46fw selects CONFIG_XNU_ARM64_16K_PAGES=y and CONFIG_XNU_NATIVE_CS_HASH_CACHE=n. The 4 KiB-only VA43 override is off. The effective flags are checked independently from the arch default.",
@@ -254,6 +255,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Append 0078 to the pinned iOS 27 XNU series for a distinct full16 user store with existing metadata checks.",
   "F46fz keeps the GPUEB transaction and power readiness gates, starting on a published submit or after 45 seconds idle.",
   "The earlier gesture test uses the existing opt-in timed build and has no effect on daily residency.",
   "0077 does not change the reboot mode, timer or panic policy. Collect the existing sealed F44 trailer after slot return.",
@@ -856,6 +858,7 @@ configuration = [
 ]
 procedure = ["Check the UEFI window and per-core translation granules. Run check_native_pages.py --scanout on single-boot pmsg for the N12 display trial."]
 findings = [
+  "A 16 KiB v2 LaunchServices store was 11501568 bytes at XID 16653. Gate the new exact size on PAGE_SIZE and gen 3.",
   "F46fx passed check_native_pages.py --scanout on one pmsg. The console and packed layer readbacks both report 51849, no FBPAGE failures.",
   "Reserve alloc_size in early ARM io_map, including the starting offset. Simulated both memory types and 4/16 KiB granules across 278538 cases.",
   "F46fw on device confirmed TGran16=1 and both translation regimes at 16 KiB on all 8 cores, 47/39 address bits and timer mask 0xff.",
@@ -963,6 +966,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "0078: rotate the exact 11501568-byte v2 user store only on 16 KiB, to a separate full16 destination. Preserve original, small and 4 KiB full stores. GCC UBSan tests pass.",
   "F46fy XID 17378 retains all 52 apps. APPLS phase 5 EINVAL after a 11501568-byte user store, online 52 placeholders despite 41 persisted targets.",
   "The timed swipe C++ tests retain the real-input cancellation paths. 0077 remains enabled for the next shutdown measurement.",
   "Require the final unmount return and idle buffer markers in addition to the 0077 shutdown sequence before accepting clean shutdown.",
@@ -2661,6 +2665,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Include 0078 in the iPhone resolver and fixed patch order, retaining 0071 and 0072.",
   "F46fy timed B with v10 reached 16 KiB scanout but failed online LS and shutdown. Keep v10 for first-submit comparison.",
   "b713b52 replayed all 180 patches in the configured 16 KiB arm64e profile. Zig swipe tests and 142 Python entry tests passed.",
   "Keep 0077 after the early ARM mapping fix. No change to firmware or v10 selection.",
@@ -3175,6 +3180,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Add APFS retained full16 store length, active inode alias and path token checks. 145 entry tests passed.",
   "Decode K70GPU submit/timer and check first fence timing independently of scanout. F46fy failed the clean shutdown gate at processes.",
   "Recognize early 16 KiB and historical gesture schedules and reject out-of-window events. Entry tests passed.",
   "New --shutdown requires a valid reset CRC and all shutdown markers without a panic. F46fx fails this check even though --scanout passes. 142 entry tests passed.",
