@@ -25,6 +25,21 @@ def audit(lines, home=None, require_split=False):
     counts = Counter()
     if home is not None and not (len(home) == 2 and 0 < home[0] <= home[1]):
         raise ValueError("expected an inclusive Home frame range")
+
+    def add_split(seq, value):
+        raw = scans[seq]
+        if (value >= 128 or (value & 32 and value & 15) or
+                (value & 64 and value & 16) or bool(value & 64) != bool(raw & (1 << 17))):
+            raise ValueError("invalid MSCMP flags")
+        if not value & 32 and bool(value & 14) != bool(raw & (1 << 15)):
+            raise ValueError("MSCMP contradicts source vs history")
+        if not raw & (1 << 15) and bool(value & 16) != bool(raw & (1 << 16)):
+            raise ValueError("MSCMP contradicts preview")
+        splits[seq] = value
+        for bit, name in enumerate(PATTERNS):
+            counts[name] += bool(value & (1 << bit))
+
+    packed = None
     for line in lines:
         if "K70U MSCMP" in line:
             match = SPLIT.fullmatch(line.strip())
@@ -33,25 +48,23 @@ def audit(lines, home=None, require_split=False):
             seq, value, ms = map(int, match.groups())
             if not seq or seq != previous or seq in splits or not stamp <= ms < 2**32:
                 raise ValueError("unpaired or out-of-order MSCMP")
-            raw = scans[seq]
-            if (value >= 128 or (value & 32 and value & 15) or
-                    (value & 64 and value & 16) or bool(value & 64) != bool(raw & (1 << 17))):
-                raise ValueError("invalid MSCMP flags")
-            if not value & 32 and bool(value & 14) != bool(raw & (1 << 15)):
-                raise ValueError("MSCMP contradicts source vs history")
-            if not raw & (1 << 15) and bool(value & 16) != bool(raw & (1 << 16)):
-                raise ValueError("MSCMP contradicts preview")
-            splits[seq] = value
+            add_split(seq, value)
             stamp = ms
-            for bit, name in enumerate(PATTERNS):
-                counts[name] += bool(value & (1 << bit))
             continue
         if "K70U MSCAN" not in line:
             continue
         match = EVENT.fullmatch(line.strip())
         if not match:
             raise ValueError("malformed MSCAN record")
-        seq, flags, ms = map(int, match.groups())
+        word, flags, ms = map(int, match.groups())
+        # Bit 19 distinguishes a single-packet sample from older raw
+        # sequence numbers. Never combine both formats in one boot.
+        if word >= 4096 and word >> 19 != 1:
+            raise ValueError("invalid packed frame")
+        if packed is not None and packed != (word >= 4096):
+            raise ValueError("mixed MSCAN encodings")
+        packed = word >= 4096
+        seq = word & 4095
         if not previous < seq < 4096 or not stamp <= ms < 2**32:
             raise ValueError("out-of-order or out-of-range sample")
         if seq > 8 and seq % 16 > 1:
@@ -68,6 +81,8 @@ def audit(lines, home=None, require_split=False):
         if home and home[0] <= seq <= home[1] and not flags & (1 << 17):
             groups[flags >> 19, seq % 2, flags & 0x3fff, (flags >> 14) & 1] += 1
         scans[seq] = flags
+        if packed:
+            add_split(seq, (word >> 12) & 127)
         previous, stamp = seq, ms
     if not total or total == unavailable:
         raise ValueError("no same-frame comparison available")

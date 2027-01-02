@@ -16,6 +16,13 @@ int main()
     assert(labels.update(3) == 4095 && !labels.update(3));
     assert(!Scan::due(0) && Scan::due(1) && Scan::due(6) && Scan::due(8) && !Scan::due(9));
     assert(!Scan::due(31) && Scan::due(32) && Scan::due(33) && !Scan::due(34) && !Scan::due(4096));
+    for (unsigned i = 1; i < 4096; ++i) {
+        if (!Scan::due(i)) continue;
+        for (unsigned value = 0; value < 128; ++value) {
+            const unsigned word = Scan::wire(i, value);
+            assert((word >> 19) == 1 && (word & 4095) == i && ((word >> 12) & 127) == value);
+        }
+    }
     std::vector<uint32_t> rgb(width * height * 4);
     std::vector<uint16_t> thumb(width * height);
     Scan probe;

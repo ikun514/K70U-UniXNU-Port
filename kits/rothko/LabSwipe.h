@@ -69,6 +69,11 @@ struct Scan {
     unsigned flags, differences;
 
     static bool due(unsigned seq) { return seq && seq < 4096 && (seq <= 8 || seq % 16 < 2); }
+    // Use one ACM packet. A second immediate event can be lost while
+    // the first transfer occupies the endpoint. Legacy frames use 1..4095.
+    static unsigned wire(unsigned seq, unsigned split) {
+        return (1u << 19) | (split << 12) | seq;
+    }
     static unsigned position(unsigned i) {
         if (i >= 14 * 9) {
             i -= 14 * 9;

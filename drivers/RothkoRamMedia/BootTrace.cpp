@@ -184,8 +184,7 @@ extern "C" void rothkoScanEvent(unsigned seq, const RothkoSwipe::Scan *scan)
             result = scan->compare(preview, split);
         __atomic_store_n(&previewBusy, 0u, __ATOMIC_RELEASE);
     }
-    liveEvent("MSCAN", seq, result);
-    liveEvent("MSCMP", seq, split);
+    liveEvent("MSCAN", RothkoSwipe::Scan::wire(seq, split), result);
 }
 static void scheduleSwipe(unsigned seconds)
 {

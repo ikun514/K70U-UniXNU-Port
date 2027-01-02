@@ -26,6 +26,20 @@ class ScanTest(unittest.TestCase):
             self.assertNotRegex(record + " extra", pattern)
         self.assertNotRegex("K70U UNKNOWN 0000000001 0000000002 0000000003", pattern)
 
+    def test_single_packet(self):
+        def packed(seq, bits=0, flags=0):
+            return event((1 << 19) | (bits << 12) | seq, flags)
+        rows = [packed(1), packed(16, 64, 1 << 17), packed(17, 0, (3 << 19) | 0xca0)]
+        report = audit(rows, (17, 17), True)
+        self.assertIn("preview_missing=1", report[0])
+        self.assertIn("map=3 parity=1 lit_mask=0x0ca0", report[1])
+        with self.assertRaisesRegex(ValueError, "late_only=1"):
+            audit([packed(1, 4, 3 << 15)], require_split=True)
+        for rows in ([event(1 << 20)], [packed(0)], [packed(1), split(1)],
+                     [packed(1), event(2)], [event(1), packed(2)], [packed(1, 8)]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                audit(rows)
+
     def test_timelines(self):
         ok = [event(1), split(1), event(2, 1 << 17), split(2, 64)]
         self.assertIn("preview_missing=1", audit(ok, require_split=True)[0])
