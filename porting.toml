@@ -259,6 +259,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Only boot_b updated with F46gk, 64 MiB read back. First admission ring=3 timed=0 ended before any CSF job. Same boot image ring=2 timed=1 reached Home and returned to Android A using op 193.",
   "0df652b F46gk strict 16 KiB link, 264 branch mappings verified. Signed boot-only image awaits device measurement.",
   "F46gk lab USB adds read-only op 199 for cumulative RGhA outcomes. No storage commands added.",
   "F46gj verified boot_b against parent AVB and read back the full 64 MiB. The labeled trace reader now counts preceding, same, unknown and different bases within each CB.",
@@ -568,6 +569,7 @@ next_action = [
   "Validate new firmware regions against the live device tree, GCD and final EFI map before changing the two published ranges.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46gk/boot.lab.bin", revision = "0df652b7c044a926e442e989ceae842c11df5e43", result = "Verified boot_b 64 MiB readback and A return. Both ring=3 timed=0 before display and ring=2 timed=1 with Home observed on same image."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/check_resident.py WATCH.log --cache-log CLIENT_LOG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ed/boot.lab.bin. Trial B tries=5 armed=5 ring=0 wdt_ready=1, no timed reboot."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "4689dee65c2bec6a1b82f72bad7aec5139569bec", result = "K70U-F46ec/boot.lab.bin. Returned to Android A, Enforcing at 411s."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "python scripts/entry/window_summary.py PMSG", revision = "46d0512c9da3dbf4e92c0f0f073b7e57ec1c1a0f", result = "K70U-F46eb/boot.lab.bin. Returned to Android A after B, Enforcing at 433s."},
@@ -985,6 +987,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "gk2 UFS ready after one 29/02, no UFSERR or NOSPACE through last USB sample. APFS v3 XID 23708, 52 paths in each LS cache. No retained shutdown trace.",
   "Lab log op 199 reads RAM counters only. ConversionLog keeps its first eight startup offers separate from later GPU samples.",
   "F46gj USB shutdown accepted at 204222 ms. The 180s window ended after processes and before sync. Sync through idle were recorded. No reset CRC trailer; three VMERR rows after dexts. Android A boot and APFS v3 xid=22624 verified.",
   "F46gh gh6 returned a valid reset CRC after swap/processes but never recorded sync through idle. Pre-resident timed WINDOW could reset during an ordinary host shutdown. F46gj atomically arbitrates the two paths only in the timed lab build. The reproducer fails on the parent and passes both orderings after the fix.",
@@ -1318,6 +1321,7 @@ next_action = [
   "Check v3 checkpoint advancement and app persistence across slot changes, and correlate TURUA with LBA 1 errors in multiple cold starts.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46gk/boot.lab.bin", revision = "0df652b7c044a926e442e989ceae842c11df5e43", result = "gk2 USB ready after TURUA 29/02, no UFS or space errors observed. XID 23708 on return."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46gj/boot.lab.bin, op 193 near WINDOW end, check_native_pages.py --scanout --shutdown", revision = "8e38a72d80317fddc2beac646ee6bfe80dfba500", result = "Ten stages reached idle across the window boundary. The combined check still rejects the unsealed log. Android A verified, 52/52 paths, no UFSERR or NOSPACE."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46gh/boot.lab.bin gh6, check_native_pages.py --scanout --shutdown", revision = "bba04591bae3f0b27d2c902cfdedea060a2e8466", result = "Op 193 returned 1 at 205024 ms. End of WINDOW at 205672328 us, reset CRC valid, six downstream shutdown operations and final idle not recorded. Returned to A and read both plugins; no claim of clean unmount."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fx/boot.lab.bin then Android A readback", revision = "8b492de78ff1499bf6655008ca2acd8f53a11b2f", result = "XID 16653, LS 52, IconState 41, NOSPACE=0. AUTORET followed by Android A but K70PAN and no K70VFS/K70BUF."},
@@ -1588,6 +1592,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "gk2 retained enlarged and stale Home content in Control Center. USB preview 150 vs 162 had changes in rows [224,752) matching a sampled CB 12 scissor vertically. No CB-to-swap binding. Correlate retirement and per-surface changes next.",
   "0022 samples actual per-CB hazard, pipeline, tile buffer and split settings. The 24B156 device branch starts with rp_hazard and rp_pipeline disabled, so gj2 did not demonstrate a changed barrier policy.",
   "F46gj/gj2 frame 114 retained lower Control Center content, frame 156 showed 14 Home and four Dock icons. Normal shutdown reached idle without a sealed reset record again.",
   "All 119 full-size RGhA passes in F46gj use load/store without discard, scanout and shadow flags both false. The two surface labels alternate while USB preview regions repeat. Check partial updates and texture coordinates next.",
@@ -1898,6 +1903,7 @@ next_action = [
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46gk/boot.lab.bin", revision = "0df652b7c044a926e442e989ceae842c11df5e43", result = "gk2 Control Center frame 162 retains artifacts. 16 CBs sampled hazard=0 pipe=0 tib=1 split=0, 31 sampled draws in CB 12 match the changed vertical band."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fx/boot.lab.bin then check_native_pages.py --scanout", revision = "8b492de78ff1499bf6655008ca2acd8f53a11b2f", result = "8 CPUs, matched N12 readback, IOSurface and display service started, first nonblack pulse #1. Shutdown timeout recorded separately."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fs/boot.lab.bin", revision = "314ddeec3850a7d8237362d37eacc43d372e0aa1", result = "Repeat deployment boot using v9. 50 display submissions, 59 hardware jobs completed, variable omissions on Home. AUTORET observed, Android A launcher verified after host observation gap."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fs/boot.lab.bin", revision = "314ddeec3850a7d8237362d37eacc43d372e0aa1", result = "130 matched probes, repeated clipped Calendar and Clock on Home. Physical touch occurred. Timed gesture audit incomplete."},
@@ -2212,6 +2218,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap. F46fx uses --lab-mali-metal with NativeMaliMetalV2 v10 on backboardd. The timed RGhA comparison is bounded to eight candidates."]
 procedure = ["Use check_metal_live.py for worker completion and ring bounds, check_icon_passes.py --areas for icon draws, and check_conversion_log.py plus check_lab_scan.py --require-split for readback versus scanout."]
 findings = [
+  "F46gk v17 gk2: first eight matched full pulses, then 10 more RGhA candidates matched all pixels and returned a nonzero present status, no replacement or failure. 175/175 CSF jobs. CPU validation/copy remains, not every swap uses conversion.",
   "gj5 still used F46gj v16, completed 496/496 and read back the staged v17 bundle over USB. Check post-startup conversions separately with check_live_conversions.py.",
   "v17 keeps eight initial display conversions and allows at most 32 additional requested conversions per process, also capped per connection. Same producer isolation and full display match. Linux live config and concurrent quota tests passed.",
   "F46gj/gj2 returned 141/141 CSF jobs, zero fatal/fault, but nmv2-trace.log was empty both online and on APFS. Physical input overlapped the run. Do not attribute residual UI to a hazard setting from this sample.",
@@ -2413,6 +2420,7 @@ next_action = [
   "First exercise the 4080-byte ring boundary and 204-pixel bindings on v10 with 16 KiB CPU pages. Compare v11 render postflush on the same Home scene only after capturing the baseline. Require frame comparisons and CSF completion counters.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46gk/boot.lab.bin", revision = "0df652b7c044a926e442e989ceae842c11df5e43", result = "gk2 v17: 175/175 CSF, eight startup pulses plus 10 subsequent verified RGhA presentations, zero replacements and failures."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46gj/boot.lab.bin", revision = "8e38a72d80317fddc2beac646ee6bfe80dfba500", result = "gj5: 496 successful, v16 active read-only, v17 standby matches three external files over USB. No v17 execution claimed."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46gj/boot.lab.bin", revision = "8e38a72d80317fddc2beac646ee6bfe80dfba500", result = "gj2: 141/141 completed, 2187 offscreen passes, 29 AFBC targets. Empty trace excludes a controlled hazard comparison."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46gj/boot.lab.bin, check_glass_trace.py --surfaces --linear-samples and check_icon_passes.py --glass", revision = "8e38a72d80317fddc2beac646ee6bfe80dfba500", result = "118/118 CSF, 32 CBs, 382 RPs, 119 full-size passes, 88 sampled bases matching the prior full-size pass. Both surfaces lack scanout and shadow flags. CC still has artifacts."},
@@ -2549,6 +2557,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "F46gk gk2 read-only nmm overlay confirmed. USB SSH and APFS traces matched all 287611 bytes and the cleared live configuration persisted.",
   "v17 scopes live configuration consumption and trace reset to backboardd. USB op 199 exposes only four conversion counters.",
   "The F46gi owner package selects the inactive nmm-next view for v16 while retaining the original v15 nmm directory. The USB client and authentication policy are unchanged.",
   "F46gh USB ECM live session returned op 193 status 1. Metal config and trace retrieval use a separate key-authenticated SSH session. On Android A the regular 501-owned nmv2.conf was empty after gh4.",
@@ -2745,6 +2754,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46gk gk2 ran pinned v17, reported 16 CB policies and retained v16 in standby. The six plugin files match after Android return.",
   "F46gk offline image contained exactly one v17 CDHash and no v15 or v16 identities. Verified 50831360 payload bytes over WLAN.",
   "Built 34 staged units through 0022 and verified v17 CDHash 5675610e067a58e7a2a99f1179201dd39776805d for nmm. F46gj v16 stays on nmm-next.",
   "F46gj packages v16 on nmm-next with the pre-resident return guard, zero missing/stubbed entries and 264 verified branches. Only boot_b was written.",
@@ -3274,6 +3284,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "check_preview_scissors validates USB RGB PNGs and sampled RGhA scissors without exporting pixels. 29 tests passed. The geometric match alone cannot map a CB to a display swap.",
   "Require two stable conversion snapshots at both ends of the opt-in interval. Ignore transient intermediate skew and reject missing, over-budget or regressed samples. 26 tests passed.",
   "check_glass_trace parses v16 and v17 headers, counts known policies separately and rejects invalid bits. 23 host parser tests passed.",
   "F46gj check_glass_trace.py --surfaces matches bases only within each CB. Capture includes 1871 draws with 534 more outside the sample cap. Six synthetic trace tests cover ordering and missing labels.",
