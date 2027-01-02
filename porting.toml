@@ -1567,6 +1567,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46gc selects the verified nmm-next v12 overlay with sampled descriptor reports. F46gb ran v11 throughout both trials.",
   "Check effective format and layout on 204x204 fragment reads with --formats. Distinct format masks and separately sampled class counts cannot identify individual icons.",
   "F46gb v11 leaves most icon images missing. Of 863 sampled 204x204 binds only 314 were RGBA16F and none BGRA. Identify the remaining formats before changing rendering.",
   "F46fz on 16 KiB reached Home after an early swipe with v10, missing most icon images despite 52 confirmed LS entries. Pin v11 on the other tree to test post-render cache visibility.",
@@ -2493,6 +2494,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "Pinned USB SSH verified active v11 and inactive v10 before uploading v12 to nmm-next. Standby file and metadata matched, v11 unchanged at 103 seconds.",
   "Lab MTU3 diagnostics add four read-only replies for sampled format masks, layout and class totals. No additional network endpoint.",
   "F46fz verified the v10 read-only overlay, installed v11 into the verified inactive tree, then read both binaries and signed files back over pinned USB SSH.",
   "USB worker sees a pending GPU submission before the 45 s idle probe. F46fy SSH verified the v10 overlay and found 52 LaunchServices placeholders.",
@@ -2685,6 +2687,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Select only the signed v12 0018 bundle from nmm-next. Signature and metadata checks passed and rejected v10/v11.",
   "Decode only bounded K70SITE offsets from the matching DEVELOPMENT image. The separate RELEASE symbol reference is unsuitable for this record.",
   "NativeMaliMetal build replays 18 pinned patches. Signed v12 is verified offline before selection.",
   "Stage CSF wait helper for iPhone kernel composition, retain existing v11 identity pair.",

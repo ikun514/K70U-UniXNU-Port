@@ -5456,3 +5456,9 @@ TURUA 29/02 一次，UFSERR、BIOERR、VRERR、NOSPACE、APPFAULT、APPTRAP、VM
 0079 只在 DEVELOPMENT、ROTHKO_24B156 和 ROTHKO_WAKE_TRACE 下启用。XNU 已在抢占计时起点设置 TF_BACKTRACE，保留其三个返回点。仅在 kern_timeout_try_panic 已决定 panic 且类型为抢占时，额外取得结束端最多八帧。K70SITE 只记录从 vm_kernel_stext 算起的 ARM64 调用指令偏移（返回点减 4），剔除非对齐、映像区间外和超出 28 位的值。零表示缺失，不能当作命中的符号。使用同一次 DEVELOPMENT 合编的未剥离符号和 __TEXT 基址定位，不混用 RELEASE 参考映像。无原始地址、前缀、寄存器或参数。保留原阈值、判定和 panic。
 
 在 ac9718f 的 timeout.c 与 kern_shutdown.c 上依次应用 0077 和 0079 通过。boot_trace 限定 s 三个、e 八个偏移，拒绝宽度异常和高位非零的字段，--shutdown 单独遇到 K70SITE 也会失败。入口测试 147 项通过。
+
+### F46gb 再次启动并分开部署 v12
+
+核对指定设备、A 状态、主备 GPT、B 范围和摘要、APFS XID 18489 后，直接复用已写入的 71774396b8640e41c758a9369235e9aaf29167c6 的 K70U-F46gb/boot.lab.bin，未再次刷写。系统和用户 LSRENAME 在 100.606、100.861 秒。首帧 110.508 秒。三步 SWIPE 各有开始和完成，第三步缺相邻采样，check_lab_swipe 拒绝。前八笔 RGhA 候选全部匹配并完成脉冲。早段 65 笔 MSCAN 含 33 对相邻帧，均匹配。第 179.656 秒采样时 GPU 完成 490/490 笔。LS 在线确认 52，0 个占位，IconState 41。
+
+为传输插件暂停预览。固定主机密钥的 USB SSH 回读活动 v11 和元数据，确认 nmm 只读挂载、备用 nmm-next 未挂载、路径可写且无符号链接、v10 旧正文和元数据相符。写入 v12 的正文后再次回读三个文件及活动 v11。103 秒完成，活动 v11 未变。F46gc 选择 nmm-next 的 v12，打包签名和散列校验接受 v12、拒绝 v10 和 v11。
