@@ -5324,3 +5324,11 @@ ArmCpu 逐核采集 TGran16 与 TG1/TG0。默认 IOSurface 按 CPU 页分配，M
 在 0016 基础上，`build_metal_bundle.py --render-postflush` 可选开启 v12 的流内写回。单独片元流等候绘制和同步槽后、释放资源前调用已有的 emit_host_visible_cache_flush。已为可见性查询刷新的路径跳过。组合批次清完等待掩码后，仅有渲染且末项未显式发信号时追加。两处各预留四个指令字，不改变 KMD 的 0x3304、等待和失败隔离。默认关闭。
 
 用指定 SDK 和固定 Mesa 合编 30 个原生单元、4 个 Objective-C++ 单元。v11 未签名 MH_BUNDLE 正文 8363384 字节。对照两份 arm64e 符号表与 BL 指令，指向 emit_host_visible_cache_flush 的直接调用点，独立片元路径 0→1，组合批次 3→4，独立计算路径 0→0。此为链接验证，尚未上机。云端临时目录已删除。F46fw 继续使用原来签名的 v10，不应用本实验。
+
+### F46fw 16 KiB 严格预链接通过
+
+宿主源码基于 ef2a98ea09ae609024780f33c2278201941258f2 的开发内核、c3322f6c5650b96129951a7f5b8f558a28da9072 的原生页偏移适配与本段七项配对。对照内核的构建记录显示 ARM64_16K_PAGES=1、NATIVE_CS_HASH_CACHE=0。上游构建器仅在不运行的 RELEASE 对照副本排除 67 个缺少实现的强制导出，重链得到 17272392 字节。开发内核导出未改。
+
+首次配对有 8 处未解析，分属 AppleARMPlatform、APFS、IOHIDFamily 和 IOStorageFamily，共 7 个不同函数。核对五个不同历史开发内核的同一份 24B156 匹配记录，每个原始函数名及零偏移都一致。六个由 reference-verified 得出，一个由 calls 得出，后者调用了 kern_stack_snapshot_internal。新步骤逐项核对原始函数完整摘要、边界、原始 fixup、两份新内核的唯一具名入口，并拒绝重复绑定或冲突。不依靠函数顺序。沿用输入摘要与参考校验通过的本次配对文件，补齐 7 项。最终 MH_FILESET 为 95993856 字节，page_size=16384，缺失与存根皆空。264 条原生到原厂分支中，原有 214 条与基准一致，另 50 条仅来自 IOHIDFamily。
+
+F46fw.offline.bin 为 50827264 字节，解包核对六项模块表和 v10 插件标识。沿用 23052cf、7744 MiB 窗口和 256 GiB Data，不改分区。此时只有构建结果。

@@ -62,7 +62,7 @@ def check(core, profile, manifest, kernelcache, native):
     layout.validate()
     print(f"{len(cache.entries)} fileset entries, {len(roots)} roots, "
           f"{len(members)-len(kpis)} executable dependencies including roots, {len(kpis)} KPIs")
-    print(f"{CPU_PAGE_SIZE // 1024} KiB layout {layout.size:#x}, current diagnostic window {24 << 20:#x}")
+    print(f"{CPU_PAGE_SIZE // 1024} KiB layout {layout.size:#x}")
     print("Layout only. No symbol binding, root volume mount, or user-space boot.")
 
 

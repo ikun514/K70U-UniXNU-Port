@@ -252,6 +252,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "F46fw uses a fresh 16 KiB RELEASE reference (17272392 bytes) and verified native executable. Keep 23052cf and the F46fv storage geometry.",
   "check_native_pages.py compares VMSTART and VMABI with all eight CPUPAGE samples for the arm64e target.",
   "The 24B156 page-shift GOT slot is checked against its stock fixup and directed to native PAGE_SHIFT_CONST in the temporary matcher for 16 KiB.",
   "F46fw keeps the Android boot layout and Silicium FD unchanged. The native kernel, RELEASE comparison and prelink now target 16 KiB CPU pages.",
@@ -2626,6 +2627,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Seven stock targets checked against complete body hashes, fixups and both named executables resolve eight missing sites. 95993856-byte 16 KiB MH_FILESET, no missing or stubbed references, 264 original branches validated.",
   "Patch 0017 is compile gated for v12. All 34 plugin units linked with the external SDK. The F46fw owner payload remains v10.",
   "Entry tests pass with the single-boot CPU granule validator and negative prelink fixtures (140 tests).",
   "Reject changes to the pinned single site or its addend. The native 25372320-byte development Mach-O and C/assembly flags passed verification.",
@@ -3134,6 +3136,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "F46fw 16 KiB package retains timed shutdown and v10. Deployment must verify CPU granules and GPU completion separately.",
   "The page audit rejects the actual F46fv 4 KiB trace, duplicate cores, mixed boots, wrong TG1 and incomplete timers.",
   "F46fv stream ACK 0x40000001 identifies bit 30. No paired CS_REQ bit 26 observation proves tiler OOM. Keep the tests separate.",
   "Decode CPUPAGE per CPU and distinguish guarded 4080/8192 submissions from the large-job counter. The entry audit still requires matching completions.",

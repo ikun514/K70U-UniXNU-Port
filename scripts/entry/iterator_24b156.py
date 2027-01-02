@@ -1,4 +1,6 @@
-"""K70U 24B156 device-tree iterator binding. No neighbor/order inference."""
+"""Reviewed K70U 24B156 bindings. No neighbor/order inference."""
+from bisect import bisect_right
+from hashlib import sha256
 from capstone import Cs, CS_ARCH_ARM64, CS_MODE_ARM
 from kc_image import Image
 
@@ -42,6 +44,58 @@ def body(image, pc, globals_, stock=False):
         "mov w0, #1", "ret", "mov w0, #-1", "ret"])
 
 
+# The same stock identities were resolved in five independent K70U maps.
+# Each tuple pins a stock function start, one input fixup, the full original
+# function digest and a symbol required in both new 16 KiB executables.
+REVIEWED = (
+    (0xfffffe000ad1f5a4, 0xfffffe000844eb60, "f67f54eb6696ce1d304c73aac1be6de4e324cb9200a0a7f92df49eed38b146f8",
+     "_mach_vm_pressure_level_monitor"),
+    (0xfffffe000ae08cf4, 0xfffffe000844f000, "4f4d7c221d03259f5a5431d8efdac98d966ea182bd2d7a7edb345a7ef4f7244f",
+     "_vfs_getnewfsid"),
+    (0xfffffe000ae0cd68, 0xfffffe000844f210, "8d3d1853b20cee30ab897644b030b9a469a3d59a987ccda051a1650e6e6cf654",
+     "_vnode_isinuse"),
+    (0xfffffe000b0fd72c, 0xfffffe000844ea18, "0f34b3d86b2732805bb8d5bd293d17043bb8bf266def106cf89e335140903608",
+     "_ktriage_register_subsystem_strings"),
+    (0xfffffe000b18dbdc, 0xfffffe000812e2e0, "5793a673a4b25c31b822f2c16ee5a3f1702aa4eeb207583e3c5044d34465623d",
+     "_kern_stack_snapshot_with_reason"),
+    (0xfffffe000b2ba1dc, 0xfffffe000844e4b8, "ded3da72806ca656100cf42b59f903e8e621fe0575f52008fba6415eb21cf918",
+     "_bdevsw_remove"),
+    (0xfffffe000b3e14d4, 0xfffffe0008149038, "c3c4ad5122b204aaa1fe504cc68ac624776affe34c099a8d59b653735272ebdd",
+     "__ZN10IOReporter15configureReportEP19IOReportChannelListjPvS2_"),
+)
+
+
+def reviewed_functions(pairing, stock, fixups, reference, native):
+    starts = sorted(stock.function_starts())
+    functions = pairing["functions"]
+    pending = {}
+    for addr, site, digest, name in REVIEWED:
+        pos = bisect_right(starts, addr)
+        if not (0 < pos < len(starts) and starts[pos-1] == addr and
+                fixups[site][0] == addr and sha256(stock.read(addr, starts[pos]-addr)).hexdigest() == digest):
+            raise ValueError(f"unexpected 24B156 stock reference for {name}")
+        for image in (reference, native):
+            target = named(image, name)
+            if target not in image.function_starts():
+                raise ValueError(f"not a function entry: {name}")
+        key = hex(addr)
+        if key in functions:
+            if int(functions[key]["native"], 16) != target or functions[key].get("addend", 0):
+                raise ValueError(f"conflicting match for {name}")
+            continue
+        if any(int(v["native"], 16) == target for v in (*functions.values(), *pending.values())):
+            raise ValueError(f"already bound target for {name}")
+        pending[key] = dict(native=hex(target), name=name, addend=0, how="reviewed-24B156")
+    if pending:
+        functions.update(pending)
+        stats = pairing["stats"]
+        stats["functions_matched"] += len(pending)
+        methods = stats["functions_by_method"]
+        methods["reviewed-24B156"] = methods.get("reviewed-24B156", 0) + len(pending)
+        stats["kext_targets_named"] += len(pending)
+    print(f"24B156 verified {len(REVIEWED)} stock targets, added {len(pending)} bindings")
+
+
 def bind(pairing, original, native, reference):
     cache = Image(original)
     stock = Image(original, cache.entries["com.apple.kernel"][1])
@@ -50,7 +104,9 @@ def bind(pairing, original, native, reference):
     # Match the original page-shift target before using the native 16 KiB site.
     if fixups[0xfffffe0008143ee0][0] != 0xfffffe0007e00d40:
         raise ValueError("24B156 page shift target mismatch")
-    named(Image(native), "_PAGE_SHIFT_CONST")
+    dev = Image(native)
+    named(dev, "_PAGE_SHIFT_CONST")
+    reviewed_functions(pairing, stock, fixups, Image(reference), dev)
     body(stock, ORIG, GLOBALS, stock=True)
     for raw in (reference, native):
         image = Image(raw)
