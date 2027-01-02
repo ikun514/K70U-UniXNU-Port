@@ -5332,3 +5332,11 @@ ArmCpu 逐核采集 TGran16 与 TG1/TG0。默认 IOSurface 按 CPU 页分配，M
 首次配对有 8 处未解析，分属 AppleARMPlatform、APFS、IOHIDFamily 和 IOStorageFamily，共 7 个不同函数。核对五个不同历史开发内核的同一份 24B156 匹配记录，每个原始函数名及零偏移都一致。六个由 reference-verified 得出，一个由 calls 得出，后者调用了 kern_stack_snapshot_internal。新步骤逐项核对原始函数完整摘要、边界、原始 fixup、两份新内核的唯一具名入口，并拒绝重复绑定或冲突。不依靠函数顺序。沿用输入摘要与参考校验通过的本次配对文件，补齐 7 项。最终 MH_FILESET 为 95993856 字节，page_size=16384，缺失与存根皆空。264 条原生到原厂分支中，原有 214 条与基准一致，另 50 条仅来自 IOHIDFamily。
 
 F46fw.offline.bin 为 50827264 字节，解包核对六项模块表和 v10 插件标识。沿用 23052cf、7744 MiB 窗口和 256 GiB Data，不改分区。此时只有构建结果。
+
+### F46fw 真机通过八核 16 KiB，显示服务未发布
+
+基于 f2873de18881c5ea43fe2f6ff72e8680c78c18ea，核对目标、GPT 主备、Android 映射、A 槽、B 原镜像和新 AVB 后，仅写 boot_b（sdc70，4 KiB LBA 445696..462079），64 MiB 全量回读相同。未改分区。启动后 check_native_pages.py 在同一份 pmsg 中确认 8 个 TGran16=1、TG0=2、TG1=1、用户 47 位、内核 39 位，7 个从核和 0xff 定时器。WINDOW 在 25.254 秒。81/81 个缓存分片有读取。
+
+**最早失败。** 两次 FBMAP 均通过对齐检查，但 FBPAGE 在第 3305 个 4 KiB 偏移处失败。没有 PANEL，MOBILE 的 1、2 阶段状态均为 1，未发布 IOMobileFramebuffer。三次 SpringBoard 执行均发生 SIGTRAP，11 项栈完全相同。用本地 24B156 缓存核对，按 16 KiB 步进扫描候选 slide，只有一处同时匹配 BRK #0 与至少 4 处直接调用，实有 7 处。FrontBoardServices+0x27be4 紧跟 count 检查，空集合跳到 +0x27f54，调用 +0x979ac，断言为 [displays count] > 0，最终在 +0x97a5c 停下。SSH 启动成功，后续与大批子进程一起收到信号 9，128 条同类退出，未见独立签名失败证据。GPU 作业与提交帧均为零。本轮不能评价 v10 环尾修复。
+
+设备自行回 A，没有观测到 AUTORET，不计作 360 秒计时验证。Android 桌面、root、SELinux Enforcing、GPT、B 整区摘要及 256 GiB Data 均复查通过。XID 16012→16050，剩余约 253667 MiB，52 个暂存应用可执行文件和 v9/v10 两组插件三件逐字节一致。没有本轮 LS 桌面计数。TURUA 29/02 一次，UFSERR、BIOERR、VRERR、NOSPACE、K70PAN 均为零。历史 Preferences 同一断点仍有三份，本轮未启动设置。云端临时固件、生成的私有输入和本轮内核已清理，三台实例状态均已查到 TERMINATED。
