@@ -5623,3 +5623,12 @@ F46gj 仅在 `ROTHKO_LAB_TIMED_RETURN` 下以原子操作协调窗口快速复�
 - v17 只让 backboardd 读取配置、重置跟踪和消费重启请求。0022 在队列首次覆盖前保存设备初值，清空配置时还原。每个采到的 CB 打印实际 hazard、pipe、tib、split。跟踪所有权限于当前 CB，新配置不截断正在写入的 CB。重启请求只在同一常规文件上把对应的 1 改成 0 且成功关闭文件后退出。拒绝链接、超长配置与数值溢出。
 - 保留八次启动转换。可通过 rgha_frames 单独请求主屏阶段的 RGhA 到 BGRA 转换，每进程最多追加 32 次，重复写配置不会重置上限。内核连接也最多接受 40 次报告。仍要求同步完成、无其他未完成引用、176 字节计算流退休、指定私有缓冲和整帧像素匹配，失败保留原显示路径。保留启动期 24 行日志，新 USB 只读 op 199（rgcounts）统计尝试、匹配且送显、被替换、失败。独立计数可能跨越新事件，比较时取稳定样本。该模式仍有 CPU 校验和复制成本。
 - Linux 上 test_live_debug.py 的进程隔离、活跃跟踪、配置清空、硬链接拒绝、重启消费、八线程共享预算测试，以及标签与图标统计测试均通过。Windows 上 test_glass_trace、test_conversion_log、test_lab_rgha、test_icon_passes 合计 23 项通过。34 个编译单元合编，v17 签名后 8487136 字节，SHA-256 `e70cffc176ba59921f15d16083c49b64ecdb6ccd4ca0e23a521dca92a540169f`，CDHash `5675610e067a58e7a2a99f1179201dd39776805d`。verify_metal_bundle 通过，目标为 nmm，保留 nmm-next 的 v16。
+
+### F46gk 构建核对与 F46gj 备用视图更新（2027-01-02）
+
+0df652b 的 16 KiB F46gk 严格预链接 0 missing、0 stubbed，核对 214 个既有分支及 50 个 HID 分支。包中 v17/v16/v15/probe 的 CDHash 计数为 1/0/0/2，选择 nmm。离线包 50831360 字节，SHA-256 `d3c829180bb9db86b89d90c6b142f8fcb5985bf3e8e20e00837a2fa5358bf4dd`。本地签名、校验 AVB 后 K70U-F46gk/boot.lab.bin SHA-256 `3ed2e2babb697dd8d0427a74a0a5f4799f0d11e2240103cec046dcab8073e4a4`。构建机临时固件和本次预链接产物已清理，确认三台 VM 均 TERMINATED。此处未作 F46gk 真机结论。
+
+- 以下三次仍运行 8e38a72 的 F46gj / v16。gj3 在读取活动插件时主机内存分配失败，未写入，op 193 于 223593 ms 返回 1。回 A 后 xid=23096，两个旧插件匹配，日志达 K70BUF idle，缺封口 CRC，仍有 3 条 VMERR。改为在 D 盘临时文件接收插件，按 128 KiB 比对并检查提交内存余量。
+- gj4 在 78248 ms 后 USB 读超时，末次 boot 为 tries=5、ring=3、armed=0，帧号和 GPU 作业均为零，未执行插件更新。自动回 A 后没有可识别的 XNU 启动记录，原因未定。xid=23156，旧插件 6 个文件匹配，配置为空。
+- gj5 在首帧前增加 progress 和 data 采样，减少重复 USB 请求。ring=2、armed=0、timed=1，gear=4。第 35 帧 Dock 四项匹配，核对活动 nmm-next 的只读映射、v16 正文及元数据，核对备用 nmm 路径和原 v15 后，只更新备用可执行文件。USB SSH 回读 v17 三个文件匹配，活动 v16 未变。末次在第 488 帧，作业 496/496，failed=fatal=fault=0，UFSERR、VRERR、BIOERR、NOSPACE 均为零。208078 ms 发出 op 193，返回 1。
+- check_live_conversions.py 只计算启动八次以后的差值，前后均需至少两条相同且收支相符的计数，拒绝计数倒退和多份提交预算。与其余四组脚本一起通过 26 个测试。
