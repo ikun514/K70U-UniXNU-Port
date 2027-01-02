@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 #pragma once
 #include "RothkoComputeDevice.hpp"
+#ifdef ROTHKO_TRIANGLE
+#include "RothkoProbeDevice.hpp"
+#endif
 #include <cstdio>
 #include <cstring>
 
@@ -93,20 +96,7 @@ inline int probe(bool accelerator) {
     std::setvbuf(stdout,nullptr,_IONBF,0);
     std::string error;
     std::shared_ptr<RothkoComputeBackend> backend;
-    if (accelerator) {
-        void *lib = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW | RTLD_LOCAL);
-        if (!lib) return 65;
-        auto match = reinterpret_cast<void *(*)(const char *)>(dlsym(lib, "IOServiceMatching"));
-        auto get = reinterpret_cast<unsigned (*)(unsigned,void *)>(dlsym(lib, "IOServiceGetMatchingService"));
-        auto release = reinterpret_cast<int (*)(unsigned)>(dlsym(lib, "IOObjectRelease"));
-        void *dict = match && get && release ? match(ROTHKO_MALI_ACCELERATOR_NAME) : nullptr;
-        unsigned port = dict ? get(0,dict) : 0;
-        if (port) {
-            backend = open_rothko_metal_backend(port,error);
-            release(port);
-        } else error = "no RothkoCPUDisplay";
-        dlclose(lib);
-    } else backend = open_rothko_backend(error);
+    backend = accelerator ? open_probe_accelerator(error) : open_rothko_backend(error);
     int rc = backend ? run(*backend) : 66;
     std::printf("TRIANGLE %s path=%s rc=%d %s\n", rc ? "FAIL" : "PASS",
                 accelerator ? "IOAcceleratorES" : "CSF", rc, error.c_str());

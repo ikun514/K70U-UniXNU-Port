@@ -4,6 +4,9 @@
 #include "ComputeMarker.h"
 
 #include "RothkoBlend.hpp"
+#ifdef ROTHKO_RGHA
+#include "RothkoRghaProbe.hpp"
+#endif
 #ifdef ROTHKO_TRIANGLE
 #include "RothkoTriangle.hpp"
 #endif
@@ -324,6 +327,10 @@ extern "C" int rothko_app_state(void);
 #endif
 
 int main(int argc, char **argv) {
+#ifdef ROTHKO_RGHA
+    if (argc == 2 && std::strcmp(argv[1],"--metal-rgha") == 0)
+        return RothkoRgha::probe::run();
+#endif
 #ifdef ROTHKO_TRIANGLE
     if (argc == 2 && std::strcmp(argv[1],"--triangle") == 0)
         return rothko::triangle::probe(false);

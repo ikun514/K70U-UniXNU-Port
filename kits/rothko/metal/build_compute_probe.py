@@ -87,6 +87,10 @@ def build(args):
                "-D_LIBCPP_PSTL_CPU_BACKEND_SERIAL=1",
                "-I"+str(HERE.parents[2]/"drivers/RothkoMaliCsf"),
                *["-I"+str(i) for i in includes],"-c",HERE/"compute_backend_smoke.cpp","-o",obj]
+        if args.rgha:
+            require(args.rgha.name == "RothkoRgha.inc" and args.rgha.is_file(),
+                    "generate RothkoRgha.inc with test_rgha_csf first")
+            cmd.extend(["-DROTHKO_RGHA", "-I"+str(args.rgha.resolve().parent)])
         if args.triangle:
             require(args.triangle.name == "RothkoTriangle.inc" and args.triangle.is_file(),
                     "generate RothkoTriangle.inc with the v12 host compiler first")
@@ -114,4 +118,5 @@ if __name__=="__main__":
     for name in ("clang","cxx","ld"):
         p.add_argument("--"+name,required=True)
     p.add_argument("--triangle", type=Path)
+    p.add_argument("--rgha", type=Path)
     build(p.parse_args())
