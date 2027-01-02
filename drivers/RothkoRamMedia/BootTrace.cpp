@@ -180,6 +180,9 @@ extern "C" void rothkoSwipeEvent(unsigned step, unsigned result)
 }
 extern "C" void rothkoRghaEvent(unsigned stage, unsigned value)
 {
+#if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
+    conversionLog.frame(stage, value, rothkoTraceUsec());
+#endif
     liveEvent("RGFRAME", stage, value);
 }
 extern "C" void rothkoScanEvent(unsigned seq, const RothkoSwipe::Scan *scan)
@@ -210,8 +213,12 @@ static void scheduleSwipe(unsigned seconds)
             RothkoSwipe::current(seconds, spring, backboard) &&
             !__atomic_exchange_n(&previewBusy, 1u, __ATOMIC_ACQUIRE)) {
             const unsigned seq = __atomic_load_n(&previewSeq, __ATOMIC_RELAXED);
-            if (schedule.matches(step, seq, rothkoPresentationCount()) &&
-                RothkoSwipe::scene(preview, step == 4 ? 1 : step)) permit = seq;
+            const unsigned presented = rothkoPresentationCount();
+            bool matches = RothkoSwipe::scene(preview, step == 4 ? 1 : step);
+#if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
+            matches = matches || startupLock.allow(step, seq, presented);
+#endif
+            if (schedule.matches(step, seq, presented) && matches) permit = seq;
             __atomic_store_n(&previewBusy, 0u, __ATOMIC_RELEASE);
         }
         if (schedule.finish(seconds, permit)) rothkoSwipeEvent(step, 3);
@@ -268,6 +275,9 @@ extern "C" uint64_t rothkoTouchDown()
 // Share the sampling decision so dropped records cost no full RGB pass.
 extern "C" bool rothkoSampleCommit(unsigned sequence)
 {
+#if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
+    if (sequence && sequence <= 8) return true;
+#endif
 #if defined(ROTHKO_RESIDENT)
     if (residentActive()) return false;
 #endif
@@ -276,6 +286,9 @@ extern "C" bool rothkoSampleCommit(unsigned sequence)
 
 extern "C" unsigned rothkoTrace35(const char *kind, Word a, Word b, Word c)
 {
+#if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
+    if (same(kind, "MCOMMIT") && a <= 8) conversionLog.commit(a, b, c, rothkoTraceUsec());
+#endif
     unsigned ticket = 0;
 #if defined(ROTHKO_RESIDENT)
     if (residentActive()) {

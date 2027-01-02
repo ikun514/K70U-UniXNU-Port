@@ -7,6 +7,23 @@
 using namespace RothkoSwipe;
 int main()
 {
+    ConversionLog journal{};
+    journal.frame(0, 0, 20);
+    journal.commit(9, 1, 3, 1);
+    journal.commit(1, 1220 * 2712 + 1, 3, 100);
+    journal.commit(1, 1220 * 2712, 4, 100);
+    journal.frame(1, 9792, UINT64_MAX);
+    assert(!journal.read(0) && !journal.read(ConversionLog::count));
+    journal.frame(1, 9792, 100);
+    journal.frame(14, 9792, 180);
+    journal.commit(8, 1220 * 2712, 3, 220);
+    journal.frame(20, 8, 230);
+    assert(journal.read(0) == ((uint64_t(0x01000000 | 9792) << 32) | 100));
+    assert(journal.read(1) >> 32 == (0x0e000000 | 9792));
+    assert(journal.read(2) >> 32 == (0x87c00000 | (1220 * 2712)));
+    for (unsigned n = 4; n < 128; ++n) journal.frame(11, 0, n + 300);
+    assert(uint32_t(journal.read(23)) == 323 && !journal.read(24));
+
     MapLabels labels;
     assert(labels.update(3) == 1 && labels.update(3) == 2);
     assert(labels.update(1) == 1 && labels.update(0) == 1);
@@ -99,6 +116,37 @@ int main()
     backboard[0] = 107;
     assert(!current(117, spring, backboard));
     std::vector<uint16_t> pixels(width * height);
+    {
+        StartupLock lock{};
+        for (unsigned x = 208; x < 402; ++x) pixels[1345 * width + x] = 0xffff;
+        lock.observe(pixels.data(), 1);
+        assert(!lock.allow(1, 1, 1));
+        auto clock = [&](uint16_t v) {
+            for (unsigned y = 116; y < 208; y += 4)
+                for (unsigned x = 146; x < 464; x += 4) pixels[y * width + x] = v;
+        };
+        clock(0xffff);
+        lock.observe(pixels.data(), 2);
+        lock.observe(pixels.data(), 3);
+        clock(0x8410);
+        lock.observe(pixels.data(), 4);
+        assert(!lock.allow(1, 4, 4));
+        auto stale = lock, extra = lock, noBar = lock;
+        clock(0);
+        lock.observe(pixels.data(), 5);
+        assert(lock.allow(1, 5, 5) && lock.allow(4, 5, 5));
+        assert(!lock.allow(2, 5, 5) && !lock.allow(1, 4, 4) && !lock.allow(1, 5, 6));
+        stale.observe(pixels.data(), 6);
+        assert(!stale.allow(1, 6, 6));
+        pixels[1000 * width + 100] = 1;
+        extra.observe(pixels.data(), 5);
+        assert(!extra.allow(1, 5, 5));
+        pixels[1000 * width + 100] = 0;
+        pixels[1345 * width + 240] = 0;
+        noBar.observe(pixels.data(), 5);
+        assert(!noBar.allow(1, 5, 5));
+        pixels.assign(width * height, 0);
+    }
     assert(!scene(nullptr, 1) && !scene(pixels.data(), 1));
     for (unsigned y = 116; y < 208; y++)
         for (unsigned x = 146; x < 464; x++) pixels[y * width + x] = 0xffff;

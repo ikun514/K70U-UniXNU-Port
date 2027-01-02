@@ -20,7 +20,7 @@ def capture(start, count):
 class IconReports(unittest.TestCase):
     def test_wire_order(self):
         self.assertEqual([usb.OPS[k] for k in usb.ICON_FIELDS], list(range(158, 170)))
-        self.assertEqual(sum(v >= 158 for v in usb.OPS.values()), 12)
+        self.assertEqual(sum(158 <= v <= 169 for v in usb.OPS.values()), 12)
         meta, row = summary(capture(0, 0) + capture(20, 1) + capture(40, 4))
         self.assertEqual((meta["first_ms"], meta["last_ms"], meta["updates"]), (20, 51, 2))
         self.assertEqual(row["icother"]["completed"], 4)

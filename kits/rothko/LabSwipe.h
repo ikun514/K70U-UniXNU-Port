@@ -40,6 +40,73 @@ inline bool scene(const uint16_t *rgb, unsigned step)
     return step == 1 ? clock >= 360 && bar >= 40 && !dock : bar < 8 && dock >= 3;
 }
 
+// Restrict a missing-clock retry to a short, uninterrupted startup sequence.
+// One genuine clock frame must precede it. Any other scene ends this path.
+struct StartupLock {
+    unsigned confirmed = 0, last = 0;
+    bool barOnly = false;
+    void observe(const uint16_t *rgb, unsigned seq) {
+        barOnly = false;
+        if (!rgb || !seq || seq > 5 || seq != last + 1) {
+            confirmed = 0;
+            last = seq;
+            return;
+        }
+        last = seq;
+        if (scene(rgb, 1)) {
+            confirmed = seq;
+            return;
+        }
+        if (!confirmed || seq - confirmed > 3) return;
+        // The clock can fade over two frames. Only permit its bounded
+        // clock/date area during the transition. The last frame needs
+        // a centered bright gesture bar and an entirely dark body.
+        unsigned fading = 0;
+        for (unsigned y = 116; y < 208; y += 4)
+            for (unsigned x = 146; x < 464; x += 4)
+                fading += rgb[y * width + x] != 0;
+        for (unsigned y = 0; y < height; ++y) {
+            for (unsigned x = 0; x < width; ++x) {
+                const auto v = rgb[y * width + x];
+                if (y >= 1338 && y < 1353 && x >= 192 && x < 418) {
+                    if (y != 1345 || x < 208 || x >= 402 || (v & 0xc618) == 0xc618) continue;
+                } else if (!v || (fading >= 360 && y >= 80 && y < 216 && x >= 140 && x < 470)) continue;
+                confirmed = 0;
+                return;
+            }
+        }
+        barOnly = !fading;
+    }
+    bool allow(unsigned step, unsigned seq, unsigned presented) const {
+        return (step == 1 || step == 4) && barOnly && confirmed && seq == last && seq == presented;
+    }
+};
+
+// At most 8 offers, 8 results and the first 8 panel commits of the timed
+// trial. Append before attempting the lossy ACM write. A reader gets either
+// an empty row or one complete event. Rows are never recycled within a boot.
+struct ConversionLog {
+    static constexpr unsigned count = 24;
+    uint64_t rows[count]{};
+    unsigned used = 0;
+    void append(unsigned event, uint64_t us) {
+        if (!event || !us || us > UINT32_MAX) return;
+        if (__atomic_load_n(&used, __ATOMIC_RELAXED) >= count) return;
+        const unsigned i = __atomic_fetch_add(&used, 1u, __ATOMIC_RELAXED);
+        if (i < count) __atomic_store_n(&rows[i], (uint64_t(event) << 32) | us, __ATOMIC_RELEASE);
+    }
+    void frame(unsigned step, unsigned value, uint64_t us) {
+        if (step && step <= 22 && value <= 0xffffff) append((step << 24) | value, us);
+    }
+    void commit(uint64_t seq, uint64_t ink, uint64_t pulse, uint64_t us) {
+        if (seq && seq <= 8 && ink <= 1220 * 2712 && pulse <= 3)
+            append(0x80000000u | (unsigned(seq - 1) << 24) | (unsigned(pulse) << 22) | unsigned(ink), us);
+    }
+    uint64_t read(unsigned i) const {
+        return i < count ? __atomic_load_n(&rows[i], __ATOMIC_ACQUIRE) : 0;
+    }
+};
+
 // A label is meaningful only while RecentScanouts holds the same map.
 // Mirror its three-entry move-to-front order without storing any addresses.
 struct MapLabels {

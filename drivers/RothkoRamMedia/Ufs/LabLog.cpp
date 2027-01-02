@@ -3,6 +3,11 @@
 #include <mach/mach_types.h>
 #include <stdint.h>
 #include "LabLog.h"
+#if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
+#include "LabSwipe.h"
+static RothkoSwipe::ConversionLog conversionLog{};
+static RothkoSwipe::StartupLock startupLock{};
+#endif
 #if defined(ROTHKO_LAB_MALI_LIVE)
 #include "RothkoMaliCsfABI.h"
 #include "RothkoMaliCsfSlot.h"
@@ -1140,6 +1145,9 @@ extern "C" void rothkoPreview(const void *source, uint64_t stride, unsigned seq,
     if (preview) {
         Ecm::sample(preview, source, stride, changed,
                     __atomic_load_n(&previewSeq, __ATOMIC_RELAXED), seq);
+#if defined(ROTHKO_LAB_SWIPE) && defined(ROTHKO_LAB_DAMAGE) && defined(ROTHKO_LAB_MALI_METAL)
+        if (seq <= 6) startupLock.observe(preview, seq);
+#endif
         __atomic_store_n(&previewSeq, seq, __ATOMIC_RELEASE);
     }
     __atomic_store_n(&previewBusy, 0u, __ATOMIC_RELEASE);
@@ -1253,6 +1261,12 @@ static void answer(Ecm &e, uint8_t *image)
             const unsigned start = (e.command - 158) * 4;
             for (unsigned i = 0; i < 4; ++i)
                 Ecm::store(e.reply+44+4*i, __atomic_load_n(&iconWords[start+i], __ATOMIC_RELAXED));
+        } else if (e.command >= 170 && e.command <= 181) {
+            for (unsigned i = 0; i < 2; ++i) {
+                const auto row = conversionLog.read((e.command - 170) * 2 + i);
+                Ecm::store(e.reply+44+8*i, uint32_t(row >> 32));
+                Ecm::store(e.reply+48+8*i, uint32_t(row));
+            }
 #endif
 #else
             __builtin_memcpy(e.reply+44, csfResult, 16);
