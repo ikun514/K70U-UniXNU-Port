@@ -23,6 +23,19 @@ class RghaTest(unittest.TestCase):
         self.assertEqual(r["elapsed_ms"], [90])
         self.assertEqual(r["pitch"], [9792])
 
+    def test_replace_unclaimed(self):
+        newer = event(14, 9984, 2060)
+        r = audit([OFFER, newer, MATCH], [PULSE])
+        self.assertEqual(r["pitch"], [9984])
+        self.assertEqual(r["elapsed_ms"], [30])
+        self.assertEqual(r["attempts"], 2)
+        self.assertEqual(r["full_pulse"], [6])
+        for log in ([newer, MATCH], [OFFER, newer], [OFFER] + [newer] * 8 + [MATCH]):
+            with self.assertRaises(ValueError):
+                audit(log)
+        with self.assertRaises(ValueError):
+            audit([OFFER, newer, MATCH], [PULSE.replace("2090999", "2059999")])
+
     def test_nonzero_is_not_dual(self):
         self.assertIsNone(audit([OFFER, MATCH])["full_pulse"])
         for row in (PULSE.replace("pulse=3", "pulse=1"), PULSE.replace("=100", "=0"),

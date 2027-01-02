@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
-"""Check one synchronous v7 RGhA pilot against its own timed boot."""
+"""Check one synchronous RGhA pilot against its own timed boot."""
 from collections import Counter
 import re
 
@@ -24,12 +24,12 @@ def audit(lines, commits=None):
             raise ValueError("non-monotone or invalid event time")
         stamp = ms
         steps[step] += 1
-        if step in (1, 12, 13):
+        if step in (1, 12, 13, 14):
             if not 9760 <= value <= 16384 or value % 8:
                 raise ValueError("invalid source pitch")
-            if step == 1:
-                if pending:
-                    raise ValueError("more than one pending snapshot")
+            if step in (1, 14):
+                if bool(pending) != (step == 14):
+                    raise ValueError("snapshot offer or replacement out of order")
                 pending = ms, value
         elif 2 <= step <= 11:
             if value:
@@ -42,7 +42,7 @@ def audit(lines, commits=None):
             last, pending = value, None
         else:
             raise ValueError("unexpected RGFRAME step")
-    attempts = sum(steps[i] for i in range(1, 14))
+    attempts = sum(steps[i] for i in range(1, 15))
     if not 1 <= attempts <= 8 or pending:
         raise ValueError("missing, incomplete or mixed pilot")
     full = []

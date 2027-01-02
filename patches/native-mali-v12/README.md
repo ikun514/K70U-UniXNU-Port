@@ -221,6 +221,7 @@ a step-specific value and uptime in milliseconds.
 | 6–10 | Encoding, descriptor, flush, submission, or readback failed | 0 |
 | 11 | Another command references the resource | 0 |
 | 12–13 | Snapshot unavailable or destination rejected | Source pitch in bytes |
+| 14 | A newer conversion replaced a pending, unclaimed snapshot | New source pitch in bytes |
 | 20 | Matched all channels and display submission returned nonzero | Predicted frame |
 | 21 | Matched but display submission failed | Predicted frame |
 | 22 | Discarded candidate and used the normal path | Predicted frame |

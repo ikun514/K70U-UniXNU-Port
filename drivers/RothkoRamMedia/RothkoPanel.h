@@ -15,6 +15,49 @@ constexpr unsigned packed = width * 4, secondBytes = height * packed;
 static_assert(base + bytes <= second && second + secondBytes <= 0xfffff000,
               "both layers inside N12 reserved memory");
 constexpr unsigned busy = 1U << 31;
+
+// One timed-lab candidate. An unclaimed conversion may outlive a lock-screen
+// idle period. Allow the next fenced conversion to reuse that storage. A
+// consumer owns the bytes exclusively until it records its result and frees
+// them. Never wait on the other side of the display swap.
+class RghaSlot {
+    enum : unsigned { Empty, Owned, Ready };
+    unsigned state = Empty;
+    uint8_t *bytes = nullptr;
+    unsigned pitch = 0;
+public:
+    template<class Allocate, class Copy, class Report>
+    bool offer(const void *src, unsigned stride, Allocate allocate, Copy copy, Report report) {
+        unsigned previous = __atomic_load_n(&state, __ATOMIC_RELAXED);
+        if (!src || previous == Owned ||
+            !__atomic_compare_exchange_n(&state, &previous, Owned, false,
+                                         __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return false;
+        if (previous == Empty) bytes = allocate();
+        if (!bytes) {
+            __atomic_store_n(&state, Empty, __ATOMIC_RELEASE);
+            return false;
+        }
+        copy(bytes, src);
+        pitch = stride;
+        report(previous == Ready ? 14u : 1u, stride);
+        __atomic_store_n(&state, Ready, __ATOMIC_RELEASE);
+        return true;
+    }
+
+    uint8_t *take(unsigned &stride) {
+        unsigned ready = Ready;
+        if (!__atomic_compare_exchange_n(&state, &ready, Owned, false,
+                                         __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return nullptr;
+        stride = pitch;
+        auto *out = bytes;
+        bytes = nullptr;
+        return out;
+    }
+
+    // Only the caller that received a non-null pointer from take() may release.
+    void release() { __atomic_store_n(&state, Empty, __ATOMIC_RELEASE); }
+};
+
 // The inherited rothko physical counter runs at 13 MHz. These waits cover
 // distinct events. Never use the post-pulse deadline to qualify DCS writes.
 constexpr unsigned ticksPerUs = 13;

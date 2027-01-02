@@ -186,7 +186,7 @@ class RothkoMaliUserClient final : public IOUserClient {
             const auto *data = buffer->getBytesNoCopy();
             if (!data) break;
             const bool accepted = rothkoOfferRgha(data, req.pitch);
-            rothkoRghaEvent(accepted ? 1 : 12, req.pitch);
+            if (!accepted) rothkoRghaEvent(12, req.pitch);
             return accepted ? kIOReturnSuccess : kIOReturnBusy;
         }
         rothkoRghaEvent(13, req.pitch);

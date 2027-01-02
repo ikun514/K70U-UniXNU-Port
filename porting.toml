@@ -251,6 +251,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Post-F46fp host audit follows RGFRAME 14 replacements and checks the newest conversion against MCOMMIT. 129 entry tests pass including prior pulse and attempt bounds.",
   "F46fp image on babff8b passed timed-return and 264 branch checks plus FD and 7744 MiB window validation. Cleared remote temporary inputs and intermediate firmware after transfer.",
   "F46fp timed lab preserves the F46fo boot path while attaching read-only USB counters to the v8 plugin. Host check_icon_passes.py and its tests validate report continuity; test only against the paired lab image.",
   "The new optional icon cache check reads the verified Data layout from Android A. The F46fo CLI run independently matched XID 13613 and both GPT projections.",
@@ -936,6 +937,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "Within RothkoRamMedia the new slot owns only a transient display buffer. The F46fq source does not change UFS transport, APFS, or the disk layout. The latest F46fo shutdown reached K70VFS and K70BUF without storage errors.",
   "Second F46fo run returned to Android A in 618 s at APFS XID 13841, 254824.48 MiB available, 52 paths in each current LS store, 41 in IconState. Matched v7 and v8 files offline. After checking mirrored GPT, Android A and AVB parent, wrote and read back the single 64 MiB boot_b extent for F46fp.",
   "F46fp lab instrumentation in Ufs/LabLog and Mtu3Ecm only publishes fixed-size counters. F46fo before staging retained APFS xid 13613 and Android A root with matching GPT and v7/v6 plugin trees.",
   "The bounded read-only 24B156 cache check linked 157 files to 46 known system apps. Under the RGBA16F hypothesis all 86 linked 204-square candidates contained an opaque nonblack majority.",
@@ -1510,6 +1512,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Post-F46fp source lets the next fenced conversion replace an unclaimed RGhA snapshot after the 220 s stale candidate seen on F46fo. Consumer holds the slot through validation, display, release and result. Host race and panel tests passed; pending live comparison.",
   "On F46fo staging v8 the first swipe cancelled at 205938 ms. A later 23 physical reports preceded Home. The Dock, Notes and long diagonal artifacts varied by retained surface. The three late VM errors fail the full live audit.",
   "F46fp lab counts load/clear/dont-care/discard and partial scissors for RT0 portrait IOSurfaces. Counters do not change display scheduling or F46fo conversion limits. Compare with live Home gaps.",
   "Six G720-packed frames entered the existing display path. In later Home frames 128 through 320, nine adjacent samples had identical incomplete masks on both retained mappings. A 93.793 second interval added 290 frames. No smoothness or complete icon claim.",
@@ -2088,6 +2091,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "F46fq source still validates completed BO and compares every visible pixel with an eight-offer ceiling. Reuses only a ready, unclaimed snapshot, emits RGFRAME 14 under exclusive ownership. No v8 plugin ABI change or assertion of sustained GPU scanout.",
   "Staging F46fp on the second F46fo boot reproduced changing Home geometry on v7. Four sampled pairs across frames 58-131 had even map 3 lit 0x3feb and odd map 4 lit 0x3de9. 21 sampled source/history/preview comparisons agreed. Diagnosis still needs texture and vertex evidence.",
   "F46fp candidate on cca093e, NativeMaliMetal 7445c69 + 0014. Built and ad-hoc signed v8 with gated per-process texture, shadow copy, FS binding and pass counters. Host checked row bounds and report cap. Bindless use and actual shader samples remain unknown.",
   "Observed 204-square cache payloads motivate runtime checks for actual pitch, format, load/store actions and sampled texture paths. Synthetic host checks alone cannot prove a live texture was bound.",
@@ -2543,6 +2547,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "F46fq source adds RGFRAME 14 to the existing signed v8 pairing. The lab checker now times each replacement separately, keeps the 8-attempt bound, and accepts the earlier F46fo/fp event vocabulary.",
   "USB SSH on F46fo confirmed the v6 standby preimage and active v7, then replaced only the inactive program. Read back all three v8 files and the active v7 binary. Timed lab image SHA256 f848947b802ae9a715043b0344a294e0e40b58e4fae3b5673790b3507791f380.",
   "F46fp pins nmm-next v8 in the lab package. All 34 units linked, signed program 8433088 bytes, 2042 pages and three special slots verified. Preserve active v7 until readback.",
   "check_varstore --icon-cache emits aggregate counts only. No icon payload or cache identifier enters the repository.",
@@ -3035,6 +3040,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "check_lab_rgha.py accepts an in-order event 14 only when an earlier candidate is pending. The earlier pitch and timestamp are discarded. Existing stage 1,12,13 and 20-22 recordings remain readable.",
   "check_icon_passes.py reads cumulative lab counters across USB polls. A size match is not app identity or GPU sampling evidence. Host entry tests passed, awaiting a live session.",
   "F46fo preview 320 had entirely black inner 48-square samples for Settings, Maps, Mail and App Store despite populated cache candidates. FaceTime and Photos had nonblack previews with low average RGB difference. Runtime import is not established.",
   "F46fo matched RGFRAME step 20 for frames 1 through 6 against nonblack MCOMMIT pulse 3 in the same offer intervals. No automatic swipe pass. Icons remained incomplete with 52 registered and no LS placeholders.",
