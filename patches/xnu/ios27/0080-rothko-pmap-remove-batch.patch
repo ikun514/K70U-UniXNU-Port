@@ -1,0 +1,21 @@
+diff --git a/osfmk/arm/pmap/pmap.c b/osfmk/arm/pmap/pmap.c
+--- a/osfmk/arm/pmap/pmap.c
++++ b/osfmk/arm/pmap/pmap.c
+@@ -4525,6 +4525,17 @@
+ #else /* XNU_TARGET_OS_XR */
+ 		l = ((va + pt_attr_twig_size(pt_attr)) & ~pt_attr_twig_offmask(pt_attr));
++#if defined(ROTHKO_24B156) && (ARM_PGSHIFT == 14) && !defined(XNU_FILESET_REFERENCE)
++		/* Match the XR batch limit within each twig for user pmaps.
++		 * A 16 KiB twig can otherwise hold the lock across 2048 leaves.
++		 * Keep the existing end clamp and advance only by the returned VA. */
++		if (pmap->type == PMAP_TYPE_USER) {
++			vm_map_address_t const batch = 128 * pt_attr_leaf_size(pt_attr);
++			if (l - va > batch) {
++				l = va + batch;
++			}
++		}
++#endif
+ #endif /* XNU_TARGET_OS_XR */
+ 		if (l > end) {
+ 			l = end;
+ 		}

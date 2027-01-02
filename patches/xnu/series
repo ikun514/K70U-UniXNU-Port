@@ -77,3 +77,4 @@ ios27/0076-rothko-early-io-span.patch
 ios27/0077-rothko-timeout-stages.patch
 ios27/0078-rothko-ls-full16-refresh.patch
 ios27/0079-rothko-preemption-sites.patch
+ios27/0080-rothko-pmap-remove-batch.patch

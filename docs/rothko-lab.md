@@ -5492,3 +5492,9 @@ F46gc 确认 Android A 桌面、root、Enforcing、主备 GPT、B 摘要、52 �
 八核 16 KiB、--scanout 通过，首笔排队 896 微秒，硬件 10791 微秒，观察延迟 37 微秒。未见 MFENCE。TURUA 一次 29/02，UFSERR、BIOERR、VRERR、NOSPACE、APPFAULT、VMERR 均为 0。--shutdown 失败，processes 后 type=1，gross 11066、net 10885、limit 9230 微秒，K70PAN。0079 首次记录到 K70SITE。
 
 按 F46gc 的 DEVELOPMENT 符号表与预链接内核 __TEXT_EXEC 相对 __TEXT 的布局差校正 0x3188000。在解压后的窗口内，两处指向 backtrace 的 ARM64 BL 共同确定了唯一的代码位置，11 个调用点均核实为预期目标。起点 pmap_remove_options_internal+0x74 调用 _disable_preemption，终点同函数 +0x1e8 调用 _enable_preemption，紧接在 +0x1e4 的 lck_rw_unlock_exclusive 之后。上层为 pmap_remove_options、vm_map_delete_handle_entry、vm_map_delete_and_iunlock_internal、vm_map_terminate、task_terminate_internal。锁等待和锁内工作各耗时多少仍未知。
+
+### F46gd 约束 16 KiB 用户 pmap 的单批释放范围
+
+0080 只对 Rothko 24B156、ARM_PGSHIFT=14、非参考镜像的用户 pmap 生效。沿用同一函数 XR 分支的 128 叶项上限，每次最多 2 MiB，原来一个 16 KiB L2 项可覆盖 2048 个页即 32 MiB。先按原有页表边界截断，再限批并保留 end 约束，以内层实际返回的地址续跑。内核与嵌套映射、单页操作、页表释放、TLB 同步、待抢占检查、调度阈值和 panic 均未改动。单批页数有界不能排除锁等待时间过长。
+
+scripts/resolve-iphone.py 和 series 的 80 项设备补丁一一相符。以 ac9718f 的 osfmk/arm/pmap/pmap.c 运行 python -B drivers/RothkoRamMedia/Test/test_pmap_remove.py XNU zig cc，提取真实循环。覆盖当前 16 KiB、4 KiB、参考构建和其他设备配置，遍历一个页表内所有起始叶项，检查 0、1、2、127、128、129、2047、2048、2049、4105 页请求及每次仅处理 17 页的提前返回。仅验证每批端点和前进，不模拟实际锁、页表或耗时。

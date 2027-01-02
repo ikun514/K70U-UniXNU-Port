@@ -94,6 +94,7 @@ DEVICE_PATCHES = (
     "patches/xnu/ios27/0077-rothko-timeout-stages.patch",
     "patches/xnu/ios27/0078-rothko-ls-full16-refresh.patch",
     "patches/xnu/ios27/0079-rothko-preemption-sites.patch",
+    "patches/xnu/ios27/0080-rothko-pmap-remove-batch.patch",
 )
 
 
