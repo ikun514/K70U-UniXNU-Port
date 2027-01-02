@@ -1497,6 +1497,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "F46fn only reached the lock screen. Four comparable RGhA samples, no sampled divergence, swipe cancelled with result 4. No Home verification. The active v6 desktop still uses CPU RGhA conversion and damage copy.",
   "F46fm stopped at seven preview frames after its failed standalone job. No evidence of successful RGhA conversion. F46fn keeps v6 and panel handling unchanged.",
   "F46fm compares one 9792-to-4992 RGhA frame with convertRghaRow. The device probe cannot write scanout. Desktop v6 and the live CPU panel path remain unchanged.",
   "At F46fl frame 177, 12 of 14 Home centers were black while all 14 label strips matched frame 49. Map 1 later had a large yellow triangle. Check color attachment reuse and draw geometry upstream of the panel copy.",
@@ -1764,6 +1765,7 @@ next_action = [
   "Reduce comparison and RGB sampling costs on mostly unchanged frames. Measure touch-to-display latency independently.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fn/boot.lab.bin, check_lab_scan.py --require-split and check_lab_swipe.py", revision = "8f85a10b5b7db1a9bfc75c444a09fbe61d28f930", result = "Four lock screen RGhA samples matched. First swipe cancelled after 411 ms. Home gesture check failed. VMERR=3 after AUTORET."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fl/boot.lab.bin USB previews 49 177 529 1025 and --map-pairs", revision = "950bbd1661407403ccf6250562b772d0a5fb3d81", result = "Names persisted as 12 icon centers turned black. Map 1 acquired extra lit positions. Partial and full-frame damage remain unverified."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fj/boot.lab.bin check_metal_live.py check_lab_scan.py read-only APFS", revision = "40dde26db67d88e2e96f0239de279d0d75e7e058", result = "Three of five lock frames mismatched, no split packets received. No Home result."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fi/boot.lab.bin check_metal_live.py check_lab_scan.py check_lab_swipe.py", revision = "3cd3cecc768ecbb44c401f773052f00ac1b6807b", result = "Seven RGhA lock samples. Late source differed from history in five, preview in three. No Home frames."},
@@ -2065,6 +2067,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "F46fn verified a real 176-byte G720 CSF conversion at frame zero. All 3308640 pixels, input and guards matched. Cold submit and wait took 34324 us and verification readback sync took 52777 us. Five subsequent system jobs completed. Dynamic IOSurface binding is host-tested only.",
   "F46fm failed with MMU IRQ 1. All four exported test addresses lay outside the BO. F46fn derives them from the 41 MiB layout, validates packed SRT fields on host and at device compile time and correlates readback to a single job.",
   "F46fm host compiled AIR through NIR and Panfrost for G720. The 384-byte shader emits 176-byte CSF roots for three N12 pitch pairs. Device probe uses a private BO and reports submit wait separately from readback.",
   "F46fl executed v6 from nmm-next. 1036 G720 jobs completed, 115 large, one guarded pass, max 21597 us. No CSF exceptions. Source occupancy diverged by mapping even when all 129 same-frame samples agreed.",
@@ -2217,6 +2220,7 @@ next_action = [
   "Package and test the standalone C++ marker with normal lab signing, compile and link NativeMaliMetalV2.bundle for Valhall v12 against RothkoMaliCsfTransport.hpp, and verify live MTLDevice compute/render before wiring IOSurface and IOAcceleratorES.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fn/boot.lab.bin, rothko-mali-smoke --metal-rgha, check_rgha.py", revision = "8f85a10b5b7db1a9bfc75c444a09fbe61d28f930", result = "G720 completed one 176-byte root before frame 1. 3308640 pixels, 303744 padding bytes, guards and source matched. Later 6/6 jobs, no MMU IRQ. Private BO only."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fm/boot.lab.bin, rothko-mali-smoke --metal-rgha", revision = "cd135e680034c3a6e4de16b5065d689d781cab9b", result = "One failed 176-byte root at phase 6, MMU IRQ 1, 576 us, no readback. Host inspection confirmed four unallocated addresses."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fl/boot.lab.bin check_metal_live.py, USB and ACM check_lab_scan.py --map-pairs", revision = "950bbd1661407403ccf6250562b772d0a5fb3d81", result = "v6 active. 1036/1036 successful jobs at last USB sample. 129 same-frame checks passed. 35 subsequent pairs had different lit masks and previews showed missing images and diagonal artifacts."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46fk/boot.lab.bin check_metal_live.py and check_lab_scan.py --require-split", revision = "e8566acca3079fb1b6d2c7f40cd948a384f61688", result = "v5 8/8 jobs, max 12842 us. MSCAN failed with four late-only mismatches across six samples. v6 staged and read back, not executed in this boot."},
@@ -2329,6 +2333,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "F46fn owner SSH confirmed the v6 overlay, 52 LS registrations, zero placeholders and 41 target icons in the layout. No app reinstall or new access rights.",
   "Replaced the invalid F46fm probe pin. The F46fn package passes all owner checks and a negative test rejects F46fm. No additional entitlements.",
   "F46fm pins the signed arm64e RGhA probe without extra entitlements. Only entry seven changed in the validated eight-file owner package.",
   "F46fl SSH readback verified the three active nmm-next files. LS checked 52/52 with no placeholders. Status and SSH share a single WinUSB interface.",
