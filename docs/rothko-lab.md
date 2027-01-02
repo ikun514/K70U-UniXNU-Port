@@ -5428,3 +5428,17 @@ F46ga 的 XNU 合编、预链接、打包和本地窗口镜像核验通过，FD�
 销毁只在 evict 返回 BUSY 时保留可重试状态。固件 TERMINATE 失败仍隔离组与槽位。close 对 DMA 资源的保护不变。当前 externalMethod 在 live_busy_ 为真时先拒绝写操作，直接调用 KMD 的复现不能证明桌面遇到了此路径。F46fy 的首笔在提交队列滞留 26 秒，与完成后重抢锁的窗口分开。
 
 主机的 Phase-1、UBSan、9 个调度场景及 256 次双线程测试均通过。线程测试通过条件变量固定次序，让 B 在 A 能拿回互斥锁之前提交，覆盖同队列、其他队列和超时唤醒，也验证引用计数、无关唤醒、未完成、错误编号和真实致命位。驱动目录运行 python3 test_sync_reacquire.py，另以 C11 编译 RothkoMaliCsfKmd.c、RothkoMaliCsfLpae.c，再以 C++17、-pthread 链接两个对象和 test_submit_fence.cpp。入口脚本 145 项通过。
+
+### F46gb 真机回读与 v11 桌面
+
+K70U-F46gb/boot.lab.bin 对应 71774396b8640e41c758a9369235e9aaf29167c6。XNU 合编、预链接、窗口打包和解包检查通过。核对四个驱动文件、MFENCE、0078、v11 和八核 7744 MiB 配置，264 个分支已解析。核对目标、A 槽 root、主备 GPT、AVB、原 B、XID 和实际映射后只写 sdc70（4 KiB LBA 445696..462079），64 MiB 完整回读相符。云端临时私有输入与本次产物已删除，三台 VM 已核对为 TERMINATED。
+
+八核 16 KiB，--scanout 通过。K70GPU 为 timer，首笔排队 1027 微秒，硬件 10685 微秒，完成后 35 微秒见 MRETURN。未见 MFENCE。现有日志无法确认是否真正发生了抢锁，主机回归与真机启动需分开判断。APPLS phase=2，系统和用户 LSRENAME 各一次，分别在 101.797 和 101.980 秒。111.943 秒首帧。第一步滑动在 112.453 至 112.754 秒，主屏出现。第二步返回 8，取消第三步。采集至第 270 秒时物理报告数 45。check_lab_swipe 失败。
+
+USB SSH 核对 v11 正文 8434048 字节及元数据，在线 LS 注册 52、占位 0，IconState 41，DesiredIconState 43。第 92 和 1283 帧仍只有 FaceTime、时钟指针和 Dock 等可辨，14 个名称可见。第 465 帧与 F46fz 第 466 帧在预览第 75 至 1347 行中有 1261 行逐字节相同。0017 没解决图标缺图。前八个 RGhA 候选均匹配并完成脉冲。早段 65 个 MSCAN 样本含 28 对相邻帧，未发现不一致。
+
+约 270 至 345 秒采集断开，恢复后取得 385.451 秒前的计数。仅按顺序合并计数，两段 check_metal_live.audit(require_guard=True) 共 1450/1450 成功，2/2 笔边界保护通过，141 笔大作业，最长 24287 微秒，最大 26144 字节。check_resident 未通过，缺连续采集和 AUTORET 行。204×204 采样绑定 863 次，RGBA16F 314 次、BGRA 0 次，其余 549 次须查实际描述符。带此类纹理的显示绘制 863 次，局部裁剪 452 次，扩区 1 次。
+
+自动回到 Android A，确认桌面、root、Enforcing、GPT 与 B 读回。APFS v3 XID 18226→18489，剩余 253076 MiB。0078 首次轮换到 full16-last，含 52 个路径。活动用户库 11501568 字节、系统库 11461864 字节，各命中 52，52 个可执行文件和 v10、v11 六个文件回读一致。缓存 160 项，140 个关联，按紧密 RGBA16F 假设 86/86 个 204 候选有多数不透明彩色像素，涉及 43 个应用，不能据此确认绘制使用的纹理。图标生成失败累计 110，历史设置同签名断点仍为 3，本次未能关联新的崩溃栈。
+
+TURUA 29/02 一次，UFSERR、BIOERR、VRERR、NOSPACE、APPFAULT、APPTRAP、VMERR 均为零。--shutdown 仍失败，processes 后、sync 前再次出现 K70TIME type=1，gross 10114、net 9701、limit 9230 微秒，随后 K70PAN。自动回槽成功不代表正常关机。
