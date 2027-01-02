@@ -1595,6 +1595,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "The settled Control Center previews with default settings and the linear trial differ at seven of 827160 pixels. Both sampled transitions lost all 8772 exact chromatic Home Dock pixels. The default path retains CPU conversion after startup.",
   "F46gl with afbc_priv=0 and an extra live conversion budget presented 16 of 17 post-startup conversions, one replaced. Eight sampled Control Center previews from frame 110 through 122 kept zero of 8772 exact chromatic Home Dock samples. CPU validation, copy and fallback remain.",
   "gk2 frames 150 to 154 advanced without observed progress in CSF or completed CB totals. Record pre-submit failures and re-encoded sizes before inferring a swap or crop fault.",
   "gk2 retained enlarged and stale Home content in Control Center. USB preview 150 vs 162 had changes in rows [224,752) matching a sampled CB 12 scissor vertically. No CB-to-swap binding. Correlate retirement and per-surface changes next.",
@@ -2224,6 +2225,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap. F46fx uses --lab-mali-metal with NativeMaliMetalV2 v10 on backboardd. The timed RGhA comparison is bounded to eight candidates."]
 procedure = ["Use check_metal_live.py for worker completion and ring bounds, check_icon_passes.py --areas for icon draws, and check_conversion_log.py plus check_lab_scan.py --require-split for readback versus scanout."]
 findings = [
+  "F46gl default render settings, trace_frames=24 only. 92 AFBC targets, 5 oversized batches split, 19 command buffers completed and 24 pieces submitted. 187/187 CSF jobs. No extra post-Home RGhA conversions requested.",
   "F46gl v18 measured three batches of 96440, 99968 and 83336 bytes on Control Center. Re-encoding at whole render pass boundaries produced two submissions each. All 17 traced command buffers completed, all 20 pieces submitted, 151/151 CSF jobs succeeded.",
   "F46gk gk4 reached frame 464 and completed 472/472 jobs. USB SSH staged v18 only in nmm-next after the Dock check. Android A independently matched all six v17/v18 bundle files at APFS xid 24204. F46gl boot_b read back in full. Its render behavior remains to be tested.",
   "v18 re-emits oversize synchronous G720 RGhA render batches at whole pass boundaries, validating every piece before sequential fenced submits. No increase of the 64 KiB hardware limit. Host failure and boundary tests passed.",
@@ -2429,6 +2431,7 @@ next_action = [
   "First exercise the 4080-byte ring boundary and 204-pixel bindings on v10 with 16 KiB CPU pages. Compare v11 render postflush on the same Home scene only after capturing the baseline. Require frame comparisons and CSF completion counters.",
 ]
 evidence = [
+  {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46gl/boot.lab.bin", revision = "fc9a93f3391b724ed8b976471ef75fac6bc0080a", result = "gl2 default AFBC policy, 5 splits across 19 completed CBs, 24/24 pieces, largest 61872 bytes. Cleared config, booted Android A and matched the 274603-byte trace on disk. No pmsg tail to assess shutdown."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46gl/boot.lab.bin", revision = "fc9a93f3391b724ed8b976471ef75fac6bc0080a", result = "Control Center gl run with afbc_priv=0, rgha_frames=32 and trace_frames=24. Three over-limit batches split, maximum submitted length 61384 bytes, 17/17 command buffers done, 20/20 pieces submitted. 151 successful hardware jobs, zero CSF errors."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46gk/boot.lab.bin", revision = "0df652b7c044a926e442e989ceae842c11df5e43", result = "gk3 failed during the SSH directory check before any write. gk4 verified the inactive v18 update and unchanged active v17, then returned to Android A. Four shutdown VMERR records and no sealed reset log."},
   {kind = "device", reference = "docs/rothko-lab.md", command = "K70U-F46gk/boot.lab.bin", revision = "0df652b7c044a926e442e989ceae842c11df5e43", result = "gk2 v17: 175/175 CSF, eight startup pulses plus 10 subsequent verified RGhA presentations, zero replacements and failures."},

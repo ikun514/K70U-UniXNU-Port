@@ -5674,3 +5674,10 @@ v18 跟踪增加每个 CB 的 END 记录，含生成前后最大指令长度、�
 gl 回 Android A 后，桌面、root、SELinux Enforcing、主备 GPT 与 B 摘要匹配。APFS v3 xid=24442，剩余 250008.80 MiB，配置为空，两个插件六个文件正确。APFS 追踪和 USB SSH 的 262369 字节完全一致。活跃库和系统库各 52，IconState 41、DesiredIconState 43。历史 Preferences 同签名仍为 6 份，此轮未打开设置。主机入口 165 项测试通过。
 
 **关机未通过严格校验。** 8 核 16 KiB，N12 首个非黑脉冲 #1。关机期间有一条 VMERR。十项关机标记齐全，但 K70BUF idle 后仍有 CENSUS、SMPCORE、MREFRESH 等，再出现一条 K70PAN，格式为 Ticket spinlock timeout。未见 KLOCK、KFRAME、K70TIME、K70SITE 或 RESET 封口，不能确认锁、持有者或发生线程。此处 panic 晚于合成采样，不能按成功返回 A 推定正常关机，也没有证据将其归因于分段提交。
+
+### F46gl 第二轮 / 默认压缩和显示策略（2027-01-03）
+
+- gl2 复核同一镜像后切 B，没有重刷。ring=2、armed=0、timed=1、gear=4。第 35 帧四个 Dock 图标匹配，核对 nmm-next 只读挂载。只设置 trace_frames=24 采样，使用默认 AFBC 和显示转换策略，没有申请额外转换。无物理触控报告。启动 8 次转换均匹配，均有非黑全屏脉冲。末次转换计数仍为 8/8。控制中心的渲染作业使用硬件，未在此次主屏后执行额外的硬件显示格式转换。
+- 第 7、9、10、11、12 个 CB 的原始指令分别为 96440、99968、92744、84432、84432 字节，均各自分成两段。19/19 个 CB 到 done，24/24 段提交，最大段 61872 字节。333 个 RP 中有 92 个 AFBC 目标，记录到 607 个非线性绑定。98 个全屏 RGhA 通道，82 个采样基址命中前序全屏目标。玻璃和模糊同现于 13 个 CB。两轮合计 8 个超长批次都观察到拆分并完成，但没有对照关闭分段的 v18，仍需区分实测与单因归因。
+- 以 Home 第 130 帧为参考，157、160 帧均保留 8772 个原位彩色点。162、166、167、168、170、171、172、173 均保留零个。两个版本的比较限于 USB 预览。gl2 的 172 到 173 帧也仅在 [534,559) × [87,99) 内变化 264 个像素。gl 的 122 帧与 gl2 的 173 帧共 827160 个像素中仅 7 个不同。两轮均未重现旧的矩形残留。
+- 末次 173 帧，CSF 187/187，large=78，最长 28523 µs，extended=recovered=failed=fatal=fault=0，offscreenRp=295、pipeFail=0。一次 TURUA 29/02 后 ready=1。关机前采样 UFSERR、VRERR、BIOERR、NOSPACE、APPTRAP、APPFAULT、VMERR 全零。配置已清空，167109 ms 的 op 193 返回 1。自动回 A，桌面、root、Enforcing、GPT 主备及 B 全区匹配，无可用 pmsg，无法核实关机末段。APFS v3 xid=24666，剩余 249864.25 MiB。v17、v18 各三个文件一致，274603 字节追踪与 SSH 取回版本相同。两份应用库各 52 个目标，IconState 41、DesiredIconState 43。历史设置同签名 6 份。
