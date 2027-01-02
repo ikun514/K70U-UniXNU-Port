@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 import unittest
 
-from check_native_pages import audit
+from check_native_pages import audit, scanout
 
 
 class NativePages(unittest.TestCase):
@@ -19,3 +19,26 @@ class NativePages(unittest.TestCase):
                     capture(pair=10), capture(timers=127), capture() + capture()):
             with self.assertRaises(ValueError):
                 audit(bad)
+
+    def test_n12_handoff(self):
+        rows = [
+            "FBMAP width=1220 pitch=4992 aligned=1",
+            "MIRROR mapped=1 copied=100 readback=100",
+            "PANEL ink=100 readback=100 pulse=5",
+            "MOBILE stage=9 status=0 detail=1",
+            "MOBILE stage=16 status=1 detail=1",
+            "MOBILE stage=12 status=1 detail=0",
+            "MCOMMIT sequence=1 nonblack=1 pulse=3",
+        ]
+        self.assertIn("pulse #1", scanout(rows))
+        for i in range(len(rows)):
+            with self.assertRaises(ValueError):
+                scanout(rows[:i] + rows[i+1:])
+        for bad in (rows + ["FBPAGE mismatch=3305 reserved1=0 reserved2=0"],
+                    rows + ["MOBILE stage=2 status=1 detail=0"],
+                    rows[:-1] + ["MCOMMIT sequence=1 nonblack=10 pulse=5"],
+                    rows[:-1] + ["MCOMMIT sequence=1 nonblack=0 pulse=3"],
+                    rows[:1] + ["MIRROR mapped=1 copied=99 readback=99"] + rows[2:],
+                    rows[:4] + rows[5:6] + rows[4:5] + rows[6:]):
+            with self.assertRaises(ValueError):
+                scanout(bad)

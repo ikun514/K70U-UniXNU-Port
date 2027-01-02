@@ -253,6 +253,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Optional post-boot scanout validation uses pmsg only and requires a full N12 pulse. 141 entry tests passed.",
   "The early mapping fix changes only the XNU device patch stack. The F46fx boot profile retains firmware 23052cf and the 7744 MiB window.",
   "F46fw uses a fresh 16 KiB RELEASE reference (17272392 bytes) and verified native executable. Keep 23052cf and the F46fv storage geometry.",
   "check_native_pages.py compares VMSTART and VMABI with all eight CPUPAGE samples for the arm64e target.",
@@ -1543,6 +1544,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "Check panel readback, default surface, publication and service start before accepting the first full nonblack MCOMMIT. F46fv passed the display portion alone.",
   "The old early mapping cursor reached 0xce9000 after the N12 pixel base with 1024 bytes still visible. Both 4 KiB subpage walks remain mandatory.",
   "F46fw failed FBPAGE at offset 3305*4096 twice before panel registration. All three SpringBoard stacks point to the empty displays assertion in FrontBoardServices+0x97a5c.",
   "The optional v11 postflush comparison leaves the tested v10 overlay unchanged. Keep the KMD clean and per-frame comparison until on-device evidence.",
@@ -2635,6 +2637,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "8b492de resolved 179 patches. F46fx strict prelink retained the 264-branch check and v10 module table.",
   "Add 0076 to both the device patch list and the pinned iPhone resolver. Keep the matched 16 KiB RELEASE reference and v10 for F46fx.",
   "Seven stock targets checked against complete body hashes, fixups and both named executables resolve eight missing sites. 95993856-byte 16 KiB MH_FILESET, no missing or stubbed references, 264 original branches validated.",
   "Patch 0017 is compile gated for v12. All 34 plugin units linked with the external SDK. The F46fw owner payload remains v10.",
@@ -3145,6 +3148,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "Optional --scanout rejects F46fw at FBPAGE 3305 after the 8-core check. A boot artwork pulse alone is insufficient.",
   "Match F46fw failures at FBPAGE 3305 to the primary console offset. Preserve all scanout checks for the F46fx comparison.",
   "F46fw passed the 8-core native page verifier and returned to Android A after three SpringBoard SIGTRAPs. No AUTORET receipt.",
   "F46fw 16 KiB package retains timed shutdown and v10. Deployment must verify CPU granules and GPU completion separately.",
