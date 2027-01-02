@@ -1,0 +1,78 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9707,22 +9707,65 @@
+ 		if (status || stage != 5) return;
+ 	}
+ 	if (expected == 8) {
+-		static const struct rothko_var_dir ndirs[] = {
+-			{501, 501, 0755, "mobile/nmm"},
+-			{501, 501, 0755, "mobile/nmm/NativeMaliMetalV2.bundle"},
+-			{501, 501, 0755, "mobile/nmm/NativeMaliMetalV2.bundle/_CodeSignature"},
++		// Only the signed kernel selects the read-only view. The other tree
++		// is never overlaid and may be staged for a later GPU boot.
++		extern const char *rothkoMetalSource(void);
++		const char *esrc = rothkoMetalSource();
++		static const char prefix[] = "/private/var/";
++		static const struct rothko_var_dir ndirs[2][3] = {
++			{
++				{501, 501, 0755, "mobile/nmm"},
++				{501, 501, 0755, "mobile/nmm/NativeMaliMetalV2.bundle"},
++				{501, 501, 0755, "mobile/nmm/NativeMaliMetalV2.bundle/_CodeSignature"},
++			}, {
++				{501, 501, 0755, "mobile/nmm-next"},
++				{501, 501, 0755, "mobile/nmm-next/NativeMaliMetalV2.bundle"},
++				{501, 501, 0755, "mobile/nmm-next/NativeMaliMetalV2.bundle/_CodeSignature"},
++			}
+ 		};
+-		for (unsigned k = 0; k < sizeof(ndirs) / sizeof(ndirs[0]); k++) {
+-			(void)rothko_var_directory(p, scratch + 0x100, mp, &ndirs[k]);
++		if (!esrc || strncmp(esrc, prefix, sizeof(prefix) - 1)) return;
++		const char *relative = esrc + sizeof(prefix) - 1;
++		unsigned selected = 0;
++		if (strcmp(relative, ndirs[0][0].name)) {
++			if (strcmp(relative, ndirs[1][0].name)) return;
++			selected = 1;
++		}
++		vnode_t parent = NULLVP;
++		if (vnode_lookup("/private/var/mobile", VNODE_LOOKUP_NOFOLLOW, &parent, ctx)) return;
++		bool good = vnode_mount(parent) == mp && vnode_vtype(parent) == VDIR;
++		vnode_put(parent);
++		if (!good) return;
++		for (unsigned slot = 0; slot < 2; slot++) {
++			int rc = 0;
++			for (unsigned k = 0; k < 3 && !rc; k++) {
++				const struct rothko_var_dir *row = &ndirs[slot][k];
++				rc = rothko_var_directory(p, scratch + 0x100, mp, row);
++				if (rc) break;
++				// Existing paths must belong to mobile too. Check each
++				// component before descending to the next one.
++				char path[208] = "/private/var/";
++				strlcat(path, row->name, sizeof(path));
++				vnode_t vp = NULLVP;
++				rc = vnode_lookup(path, VNODE_LOOKUP_NOFOLLOW, &vp, ctx);
++				if (rc) break;
++				struct vnode_attr va;
++				VATTR_INIT(&va);
++				VATTR_WANTED(&va, va_uid);
++				rc = vnode_getattr(vp, &va, ctx);
++				if (!rc && (vnode_mount(vp) != mp || vnode_vtype(vp) != VDIR ||
++				    va.va_uid != row->uid)) rc = EPERM;
++				vnode_put(vp);
++			}
++			rothkoTrace35("MTLVIEW", slot, rc, selected);
++			if (rc && slot == selected) return;
+ 		}
+ 		volatile int mstage = 0, mstatus = -1;
+-		static const char esrc[] = "/private/var/mobile/nmm";
+ 		static const char ept[] = "/System/Library/Extensions";
+ 		static const char evis[] = "/System/Library/Extensions";
+ 		static const char eown[] = "/System/Library/Extensions/NativeMaliMetalV2.bundle/Info.plist";
+-		native_gpu_addon_mount(p, scratch, 0x400, esrc, sizeof(esrc), ept, sizeof(ept),
++		native_gpu_addon_mount(p, scratch, 0x400, esrc, strlen(esrc) + 1, ept, sizeof(ept),
+ 		    evis, eown, &mstage, &mstatus);
+-		rothkoTrace35("MTLMNT", mstage, mstatus, 0);
++		rothkoTrace35("MTLMNT", mstage, mstatus, selected);
+ 	}
+ }
+ #endif

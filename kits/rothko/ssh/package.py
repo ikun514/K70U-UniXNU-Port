@@ -234,7 +234,21 @@ def add_mali(blob, binary):
     return full
 
 
+# The board image and the external program form one pinned pair. Stage
+# the next identity in the other tree before changing this selection.
+METAL_VIEW = "nmm"
 METAL_BUNDLE_CDHASH = "d9f41db3e8c7ee95978f35360e9a21c56f1b63c2"
+
+
+def metal_source():
+    check(METAL_VIEW in ("nmm", "nmm-next"), "unexpected Metal view")
+    return "/private/var/mobile/" + METAL_VIEW
+
+
+def check_metal_source(kernel):
+    paths = ["/private/var/mobile/" + name for name in ("nmm", "nmm-next")]
+    found = [path for path in paths if path.encode("ascii") + b"\0" in kernel]
+    check(found == [metal_source()], "kernel Metal view differs from pinned bundle")
 
 
 def verify_metal_bundle(bundle_dir):

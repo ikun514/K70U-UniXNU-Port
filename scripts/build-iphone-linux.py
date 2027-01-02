@@ -264,7 +264,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
         with_over = lab_gpu_client and owner_count == 7
         with_mali = lab_mali_live and owner_count in (7, 8)
         require(not lab_mali_metal or with_metal, "--lab-mali-metal requires an 8-file owner package")
-        owner_hashes = runpy.run_path(str(ROOT / "kits/rothko/ssh/package.py"))["validate"](
+        owner = runpy.run_path(str(ROOT / "kits/rothko/ssh/package.py"))
+        owner_hashes = owner["validate"](
             owner_blob, with_over=with_over, with_mali=with_mali, with_metal=with_metal)
         want_hashes = 3 + int(with_over or with_mali) + (2 if with_metal else 0)
         require(len(owner_hashes) == want_hashes and all(len(bytes.fromhex(h)) == 20 for h in owner_hashes),
@@ -514,6 +515,8 @@ def build(deps, work, jobs, prepare, reference, appos_media=False, trace=False, 
                     flags.write("#define ROTHKO_USB_SERVER 1\n")
                     owner_files = 8 if with_metal else (7 if (with_over or with_mali) else 6)
                     flags.write(f"#define ROTHKO_OWNER_FILES {owner_files}\n")
+                    if with_metal:
+                        flags.write('#define ROTHKO_METAL_SOURCE "' + owner["metal_source"]() + '"\n')
                     with (builder.parent / "UsbOwner.inc").open("xb") as out:
                         for pos in range(0, len(owner_blob), 32):
                             out.write(("".join(f"{v}," for v in owner_blob[pos:pos+32]) + "\n").encode())

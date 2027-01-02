@@ -13,6 +13,15 @@ extern "C" int rothkoOwnerFileCount()
     static_assert(ROTHKO_OWNER_FILES == 6 || ROTHKO_OWNER_FILES == 7 || ROTHKO_OWNER_FILES == 8);
     return ROTHKO_OWNER_FILES;
 }
+extern "C" const char *rothkoMetalSource()
+{
+#if defined(ROTHKO_LAB_MALI_METAL)
+    static_assert(ROTHKO_OWNER_FILES == 8);
+    return ROTHKO_METAL_SOURCE;
+#else
+    return nullptr;
+#endif
+}
 extern "C" int native_ram_block_gpu_addon(const uint8_t **data, uint64_t *size)
 {
     // Keep the compressed payload in a non-executable, resident section.

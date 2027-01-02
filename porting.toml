@@ -15,6 +15,7 @@ inputs = ["24B156 iPhone18,2 profile and MT6989 SoC pin"]
 configuration = ["board.toml selects the external ios-27.2.1-24B156 profile for rothko."]
 procedure = ["Compare IPSW identity, phone ADT and source revision using scripts/verify-rothko.py --profile."]
 findings = [
+  "0075 follows 0074. The eight-file build pins one of two plugin directory names along with the existing program identity. No runtime selector.",
   "Copy the fixed gesture header for both HID startup configurations so the incremental file set is stable. The timed lab flag alone enables synthetic input with its four build prerequisites.",
   "--lab-swipe is off by default. Removing timed return, live ACM, focal HID or lab Metal individually caused the intended preflight rejection.",
   "Append iOS 27 patch 0074 to the series and resolver. It applies to the separate load_init_program SystemOS path in 0007. The upstream rootvnode patch only covers native_owner_cache_prepare.",
@@ -247,6 +248,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "Host pairing retained the 23052cf firmware input and F46fi geometry. No new image flashed for 0075.",
   "F46fi paired with Silicium-Rothko 23052cf, signed B with v5 external identity reached lock, SSH and automatic shutdown.",
   "The new reader accepts only numeric MSCAN events from the timed build. It does not change image contents.",
   "F46fh on 23052cf took 625 seconds back to enforcing Android A. Both GPT copies and the B image match.",
@@ -918,6 +920,7 @@ procedure = [
   "Check BIND, POLICY, AUTH and ACCEPT together, then verify the selected SystemOS device, read-only union and dyld flags in the same boot.",
 ]
 findings = [
+  "0075 stages a second plugin directory on the same Data volume only for eight-file Metal. Existing directory checks include type, volume and mobile ownership. Host branch simulation only.",
   "F46fi returned to Android A after 627 seconds. Launcher resumed, GPT, Android mapping and boot_b matched. APFS v3 checkpoint 140 XID 11900, free 255870 MiB, LS 52/52 in both stores, 41 Home targets. No pmsg.",
   "F46ff transfer returned to Android A after 615 s, mirrored GPT and B readback matched. Dedicated v3 XID 11702, 256006 MiB free, both stores 52/52.",
   "The new touch and early scan probes reuse RAM and initiated USB polling. No changes to data format or UFS writes.",
@@ -1476,6 +1479,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "0075 retains the GPU Extensions overlay while the alternate plugin directory is provisioned. No change to scanout or composition.",
   "F46fi lock frame MSCAN gave 5/7 source vs history mismatches and 3/7 source vs USB preview mismatches. Re-read the same points before copy to disambiguate late writes from copy errors. No Home samples.",
   "F46ff transfer run frame 1001 matched 17 of 18 Home center patches exactly, with the moving clock excluded. The post-transfer host capture ended early.",
   "The host MSCAN checker compares paired source and preview samples. Group by map label and parity only for a separately established Home interval.",
@@ -2029,6 +2033,7 @@ inputs = ["Immortalis-G720 resources and memory ownership"]
 configuration = ["Lab-only GPUEB power and identity diagnostics. Optional --lab-csf stages private firmware in a temporary contiguous allocation on the CPU. Optional --lab-as0 cleans the allocation to PoC and round-trips the inactive GPU address space. --lab-mcu requests L2 and a one-shot CSF version, ping and halt. The optional AIR lab renders a fixed GPU layer. The CPU stages it into the two display buffers on the first nonblack IOSurface swap."]
 procedure = ["Use --lab-meters --lab-gpueb --lab-gpu-id and compare gpustatus, gpupower, gpuactive, gpuid and gpupath over USB."]
 findings = [
+  "Prepare an inactive plugin tree on GPU boots to avoid a CPU transfer boot. Never replace a mapped executable. The current v5 path remains nmm. Device transition still pending.",
   "F46fi v5 on G720 finished 8/8 jobs, 7 large, max 11807 us, no faults. Stopped at the lock screen so the 0011 Home effect remains untested.",
   "F46ff staging only, no Metal submissions. Signed v5 main executable matched all 8348544 bytes on readback. Retain the current version while staging future updates in a distinct directory.",
   "The next timed image requires NativeMaliMetalV2 v5. The detached bundle verifier accepts v5 and rejects v4.",
@@ -2279,6 +2284,7 @@ inputs = ["MT6989 USB0 in peripheral mode", "MT6639 Wi-Fi and Bluetooth controll
 configuration = ["Enable --lab-ecm with live ACM and CPU scanout.", "No radio service selected."]
 procedure = ["Use usb_debug.py watch on a trusted Windows host and compare status with ACM.", "Inventory bus, clocks and firmware transport."]
 findings = [
+  "The eight-file service can prepare the inactive tree before SSH is used even when mkdir is absent. Active file identity and a full inactive-tree readback are required before a future switch.",
   "F46fi SSH verified both metadata files and all 8348544 signed v5 bytes via the active overlay. The mobile shell did not expose mkdir, mv, chmod, stat, install, cp or ditto.",
   "F46ff seven-file window with pinned SSH verified the absent plugin view and v4 bytes before replacing the inactive main program. In-place transfer is not atomic. Avoid updating a loaded file.",
   "External plugin checking through the SSH packaging helper accepts v5 only for the eight-file mode. No new service, permission or command.",
@@ -2451,6 +2457,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Metal packing and final image inspection check the unique kernel directory against the selected external v5 identity. Four image tests and existing v5 image passed.",
   "F46fi 7744 MiB window, 8 cores and 12 GiB ADT, 264 strict prelinks with no misses or stubs. Signed B full readback matched.",
   "Standalone check_lab_scan.py and its tests parse ACM captures on the host. No private data or additional owner entries are required.",
   "The v5 executable SHA-256 and CodeDirectory identity are pinned together. The separate seven-file CPU image retains its own configuration.",
@@ -2929,6 +2936,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "MTLVIEW reports directory, status and selected index, MTLMNT also records the index. Mock vnode and mount calls covered 76 branch cases. Device validation pending.",
   "F46fi timed return started at 448171 ms. Ring 2 without a retained log at startup. Last status 476159 ms. No app trap or fault, 3 VMERR during shutdown.",
   "check_lab_scan.py rejects malformed, reordered, missing and mismatching samples. Six scan and gesture unit tests passed.",
   "Four timing regression tests passed. F46fh established 6 lock frames are possible so the first 8 frames now provide MSCAN comparisons.",

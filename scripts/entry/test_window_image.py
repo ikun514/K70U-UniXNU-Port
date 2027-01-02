@@ -34,24 +34,41 @@ class PublisherTests(unittest.TestCase):
     def test_metal_pairing(self):
         import struct
         from unittest.mock import patch
-        from check_window_image import check_metal_fileset
+        from check_window_image import ROOT, check_metal_fileset, runpy
         digests = [bytes([i]*20) for i in range(1, 7)]
-        owner = {"verify_metal_bundle": lambda folder: digests[-1].hex(),
-                 "validate": lambda addon, **flags: [d.hex() for d in digests]}
+        owner = runpy.run_path(str(ROOT / "kits/rothko/ssh/package.py"))
+        owner["verify_metal_bundle"] = lambda folder: digests[-1].hex()
+        owner["validate"] = lambda addon, **flags: [d.hex() for d in digests]
         header = struct.pack("<5I", 4, 20, 44, 68, 92) + bytes(72) + struct.pack("<I16sI", 2, bytes(16), 6)
         records = [h + bytes((2, 0, 0, 0)) for h in digests]
         cache = header + b"".join(records)
         addon = b"test-addon"
-        kernel = b"MTLPLUG\0MTLMNT\0/usr/libexec/metal_surface\0" + addon
+        root = owner["metal_source"]().encode() + b"\0"
+        other = b"/private/var/mobile/nmm-next\0" if root.endswith(b"/nmm\0") else b"/private/var/mobile/nmm\0"
+        markers = b"MTLPLUG\0MTLMNT\0/usr/libexec/metal_surface\0"
+        kernel = markers + root + addon
         with patch("check_window_image.runpy.run_path", return_value=owner):
             check_metal_fileset(kernel, cache, addon, "external")
             for bad in (cache[:-1], cache+b"extra", cache[:-24]+records[0],
                         cache[:-4]+bytes(4), cache[:-1]+b"\1", cache[:19]):
                 with self.assertRaises(ValueError):
                     check_metal_fileset(kernel, bad, addon, "external")
-            for bad in (kernel[:-1], kernel[1:]):
+            for bad in (kernel[:-1], kernel[1:], markers + addon, kernel + other,
+                        markers + other + addon, markers + root[:-1] + addon):
                 with self.assertRaises(ValueError):
                     check_metal_fileset(bad, cache, addon, "external")
+
+    def test_select_view(self):
+        from check_window_image import ROOT, runpy
+        owner = runpy.run_path(str(ROOT / "kits/rothko/ssh/package.py"))
+        check = owner["check_metal_source"]
+        for name in ("nmm", "nmm-next"):
+            check.__globals__["METAL_VIEW"] = name
+            check(b"/private/var/mobile/" + name.encode() + b"\0")
+        for name in ("", "nmm/", "nmm/../nmm-next"):
+            check.__globals__["METAL_VIEW"] = name
+            with self.assertRaisesRegex(ValueError, "unexpected Metal view"):
+                check(b"/private/var/mobile/nmm\0")
 
     def test_stale_and_malformed(self):
         from check_window_image import check_publishers

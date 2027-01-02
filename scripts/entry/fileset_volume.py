@@ -570,6 +570,8 @@ def main():
                       and b"/usr/libexec/metal_surface\0" in kernel)
         with_mali = (count in (7, 8) and b"MLIVE" in kernel and b"RothkoMaliCsf" in kernel
                      and b"/usr/libexec/rothko-mali-smoke\0" in kernel)
+        if with_metal:
+            owner["check_metal_source"](kernel)
         with_over = count == 7 and not with_mali
         if with_over:
             require(b"RothkoOverService\0" in kernel and b"RothkoOverClient\0" in kernel,

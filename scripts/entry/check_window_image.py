@@ -67,6 +67,7 @@ def check_publishers(fd, window_mib):
 def check_metal_fileset(kernel, cache, addon, bundle_dir):
     """Compare the final FAT files with the separately provisioned plugin."""
     owner = runpy.run_path(str(ROOT / "kits/rothko/ssh/package.py"))
+    owner["check_metal_source"](kernel)
     identity = owner["verify_metal_bundle"](bundle_dir)
     expected = owner["validate"](addon, with_mali=True, with_metal=True)
     require(len(expected) == len(set(expected)) == 6 and expected[-1] == identity,
