@@ -247,6 +247,7 @@ inputs = ["Silicium-Rothko, DarwinBoot and MT6989 memory map"]
 configuration = ["board.toml retains the external Silicium-Rothko platform reference."]
 procedure = ["Establish a recoverable non-LK boot path and reconcile the firmware reservations."]
 findings = [
+  "The new reader accepts only numeric MSCAN events from the timed build. It does not change image contents.",
   "F46fh on 23052cf took 625 seconds back to enforcing Android A. Both GPT copies and the B image match.",
   "The host ACM allowlist recognizes numeric MSCAN records from the timed build. Boot selection and firmware are unchanged.",
   "F46fg on 23052cf returned to enforcing rooted Android A with foreground launcher, intact mirrored GPT and matching boot_b.",
@@ -1471,6 +1472,7 @@ inputs = ["1220x2712 panel and GOP framebuffer"]
 configuration = ["The previous framebuffer ABI is version-specific."]
 procedure = ["Validate stride, format, flush and the iPhone compositor interface."]
 findings = [
+  "The host MSCAN checker compares paired source and preview samples. Group by map label and parity only for a separately established Home interval.",
   "MSCAN includes the first eight frames as well as the later pairs. Only comparison flags and format are meaningful on lock.",
   "F46fh stayed on lock frame 6. The first scheduled gesture reached HID 6736 ms after first presentation. The desktop tests skipped. No frame 32 and no MSCAN, so the origin of the F46fg pixel errors remains open.",
   "An unaligned 58x58 MTLBuffer texture view reproducibly returned stale bitmap contents and overwrote CPU edits outside a 5x3 replace. Patch 0011 passed the 232, 240 and 256 B stride host cases. The Home screen path has not been identified.",
@@ -2434,6 +2436,7 @@ procedure = [
   "Check the pinned profile, strict 24B156 closure, matching F43 marker and the firmware version. Keep keys and images outside the checkout.",
 ]
 findings = [
+  "Standalone check_lab_scan.py and its tests parse ACM captures on the host. No private data or additional owner entries are required.",
   "The v5 executable SHA-256 and CodeDirectory identity are pinned together. The separate seven-file CPU image retains its own configuration.",
   "F46fh v4 passed strict 214+50 prelink and verified 64 MiB boot_b readback. Separately compiled v5 with external SDK. All 2021 signed pages and three special slots matched and no new entitlements were added.",
   "build_metal_bundle.py --check-sources stages eleven patches against 7445c697 and validates 30 native and four Objective-C++ units. No v4 device identity changes.",
@@ -2910,6 +2913,7 @@ configuration = [
 ]
 procedure = ["Assign a source revision and artifact name to every captured boot stage.", "On F46ap and newer, use usb_debug.py watch --processes --health for live counters alongside ACM. F46aq adds --smp and firstio. Summarize the two host streams with usb_summary.py ACM WATCH. The ACM listener tolerates device removal during disposal after the end marker. check_smp.py accepts 80, 120, 240 or 300 second CRC trials."]
 findings = [
+  "check_lab_scan.py rejects malformed, reordered, missing and mismatching samples. Six scan and gesture unit tests passed.",
   "Four timing regression tests passed. F46fh established 6 lock frames are possible so the first 8 frames now provide MSCAN comparisons.",
   "F46fh showed zero frame movement over 94726 ms of continuous resident samples despite UI progress. First VMERR at 452553 ms followed AUTORET by 4706 ms. Shutdown finished, no panic.",
   "The Metal buffer regression exercises the actual texture read and replace methods against separate CPU and GPU storage. A mock backend cannot establish SpringBoard causality.",
