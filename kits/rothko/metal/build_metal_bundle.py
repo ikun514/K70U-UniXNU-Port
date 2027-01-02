@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 DEVICE = HERE.parents[2]
 NAME = "NativeMaliMetalV2"
 REV = "7445c697949f8f70f412f2cf872188f00cb7413c"
-PATCH_COUNT = 16
+PATCH_COUNT = 17
 MESA_REV = "44945d704522ab12da29e6ab039c437337e2ee10"
 TARGET = "arm64e-apple-ios27.2"
 PARTS = ("air-to-nir", "compiler", "csf-mali", "cache", "runtime")
@@ -138,6 +138,8 @@ def build_bundle(args, root, sources):
     require(len(sources) == 34 and len({p.stem for p in sources}) == 34, "unexpected source set")
 
     rgha = stage_rgha(root, getattr(args, "rgha_air", None))
+    if getattr(args, "render_postflush", False):
+        rgha.append("-DROTHKO_RENDER_POSTFLUSH=1")
 
     def compile_one(src):
         flags = compile_args(root, args.mesa, args.generated or args.mesa_ios, args.shims, sdk, src)
@@ -189,6 +191,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--nm", type=Path, required=True, help="NativeMaliMetal git repository")
     parser.add_argument("--check-sources", action="store_true")
+    parser.add_argument("--render-postflush", action="store_true",
+                        help="experimentally clean L2/LSC and wait at G720 render completion")
     parser.add_argument("--rgha-air", type=Path, help="timed RGhA presentation test, pinned v12 AIR bitcode")
     for key in ("sdk", "mesa", "mesa-ios", "shims", "output"):
         parser.add_argument("--"+key, type=Path)

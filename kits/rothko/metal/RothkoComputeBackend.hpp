@@ -80,8 +80,9 @@ class RothkoComputeBackend final : public INmMaliBackend {
     }
 
     // Upstream allocates streams at 64-byte alignment within a shared arena.
-    // The current live CSG accepts a page-aligned 4 KiB ring. Copy only the
-    // encoded stream. Descriptors and shader addresses remain in the arena.
+    // The live CSG requires a 4 KiB-aligned ring base. The driver validates
+    // the full power-of-two span separately from the encoded insert offset.
+    // Descriptors and shader addresses remain in the arena.
     bool run(uint32_t q, const NmMaliGpuArena &arena, uint64_t va, uint32_t bytes,
              std::string &err, bool render = false, uint64_t frag = 0, uint32_t fragBytes = 0) {
         std::lock_guard<std::mutex> guard(mutex_);

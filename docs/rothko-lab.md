@@ -5318,3 +5318,9 @@ ArmCpu 逐核采集 TGran16 与 TG1/TG0。默认 IOSurface 按 CPU 页分配，M
 ### F46fw 真机页表验收
 
 运行 `python scripts/entry/check_native_pages.py PMSG`。单次启动中，要求 VMSTART 和 VMABI 一致、TG0=2，八核各有一条 CPUPAGE、TGran16 支持 16 KiB 且 TG1=1、TG0=2，末次 CPUS 显示 7 个从核和 0xff 定时器位图。此项单独验收页表，不能代替桌面或 GPU 检查。用 F46fv 的真机日志验证会拒绝 4 KiB，合成样本另覆盖漏核、重复、错误 TG1、无能力、无定时器与混入两次启动。入口脚本 140 个测试全部通过。
+
+### 0017 仅供 G720 渲染末尾刷缓存的对照实验
+
+在 0016 基础上，`build_metal_bundle.py --render-postflush` 可选开启 v12 的流内写回。单独片元流等候绘制和同步槽后、释放资源前调用已有的 emit_host_visible_cache_flush。已为可见性查询刷新的路径跳过。组合批次清完等待掩码后，仅有渲染且末项未显式发信号时追加。两处各预留四个指令字，不改变 KMD 的 0x3304、等待和失败隔离。默认关闭。
+
+用指定 SDK 和固定 Mesa 合编 30 个原生单元、4 个 Objective-C++ 单元。v11 未签名 MH_BUNDLE 正文 8363384 字节。对照两份 arm64e 符号表与 BL 指令，指向 emit_host_visible_cache_flush 的直接调用点，独立片元路径 0→1，组合批次 3→4，独立计算路径 0→0。此为链接验证，尚未上机。云端临时目录已删除。F46fw 继续使用原来签名的 v10，不应用本实验。

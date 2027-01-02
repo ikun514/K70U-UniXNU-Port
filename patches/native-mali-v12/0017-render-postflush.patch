@@ -1,0 +1,41 @@
+--- a/csf-mali/src/csf_v13_submit.c
++++ b/csf-mali/src/csf_v13_submit.c
+@@ -2128,5 +2128,9 @@
+     }
+
++#if defined(ROTHKO_RENDER_POSTFLUSH) && PAN_ARCH == 12
++    const uint32_t frag_cap_qwords = 68u + (prep.oq_clear_count ? (16u + prep.oq_clear_count * 4u) : 0u);
++#else
+     const uint32_t frag_cap_qwords = 64u + (prep.oq_clear_count ? (16u + prep.oq_clear_count * 4u) : 0u);
++#endif
+     void *frag_cs_cpu = NULL;
+     uint64_t frag_cs_gpu = 0u;
+@@ -2153,4 +2157,9 @@
+
+     emit_render_pass_frag_into_cs(&prep, &fb_cs);
++#if defined(ROTHKO_RENDER_POSTFLUSH) && PAN_ARCH == 12
++    /* The standalone fragment path has drained the iteration and sync slots.
++     * OQ readback already emits the same clean and wait. */
++    if (!prep.oq_clear_count) emit_host_visible_cache_flush(&fb_cs);
++#endif
+     cs_req_res(&fb_cs, 0u);
+     cs_end(&fb_cs);
+@@ -2201,4 +2210,7 @@
+     uint64_t initial_heap_ctx = params->tiler_heap_ctx_gpu_va;
+     uint64_t total_qwords = 64u; /* prologue + scoreboard init + epilogue + REQ_RESOURCE(0) */
++#if defined(ROTHKO_RENDER_POSTFLUSH) && PAN_ARCH == 12
++    total_qwords += 4u; /* reserve space for the final clean and wait */
++#endif
+
+     for (uint32_t i = 0u; i < params->op_count; ++i) {
+@@ -2610,4 +2622,10 @@
+         pending_iter_mask = 0u;
+     }
++#if defined(ROTHKO_RENDER_POSTFLUSH) && PAN_ARCH == 12
++    /* End of the batch, after the deferred fragment/iteration waits.
++     * The explicit fence path has already cleaned before its final signal. */
++    if (out->render_pass_count && !params->ops[params->op_count - 1u].signal_fence_gpu_va)
++        emit_host_visible_cache_flush(&b);
++#endif
+     if (active_sb_slot != NM_SB_ITER_0 || cur_iter_idx != 0u) {
+         nm_select_iter_sb(&b, NM_SB_ITER_0);
