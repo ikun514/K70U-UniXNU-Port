@@ -17,7 +17,7 @@ PATTERNS = ("early_only", "history_only", "late_only", "all_different", "preview
             "early_missing", "preview_missing")
 
 
-def audit(lines, home=None, require_split=False):
+def audit(lines, home=None, require_split=False, map_pairs=False):
     previous = stamp = 0
     history = preview = unavailable = pairs = half = total = 0
     groups = Counter()
@@ -25,6 +25,11 @@ def audit(lines, home=None, require_split=False):
     counts = Counter()
     if home is not None and not (len(home) == 2 and 0 < home[0] <= home[1]):
         raise ValueError("expected an inclusive Home frame range")
+
+    if map_pairs:
+        if home is None:
+            raise ValueError("map pairs require a confirmed Home interval")
+        require_split = True
 
     def add_split(seq, value):
         raw = scans[seq]
@@ -97,11 +102,30 @@ def audit(lines, home=None, require_split=False):
             raise ValueError("missing early source samples" + detail)
     if history or preview or counts["early_only"]:
         raise ValueError(f"mismatched frames history={history} preview={preview} unavailable={unavailable}" + detail)
-    return [f"sampled={total} RGhA={half} BGRA={total-half} adjacent={pairs} "
+    result = [f"sampled={total} RGhA={half} BGRA={total-half} adjacent={pairs} "
             f"preview_checked={total-unavailable} unavailable={unavailable}" + detail] + [
         f"map={label or 'unknown'} parity={parity} lit_mask={mask:#06x} green={green} samples={n}"
         for (label, parity, mask, green), n in sorted(groups.items())
     ]
+    if map_pairs:
+        # Compare the even and following odd frame from one sampling period.
+        # Do not bridge missing records or treat occupancy as icon identity.
+        pairs_by_map = Counter()
+        for seq, a in scans.items():
+            if seq % 2 or not home[0] <= seq < home[1] or seq + 1 not in scans:
+                continue
+            b = scans[seq + 1]
+            first, second = a >> 19, b >> 19
+            if (not first or not second or first == second or (a | b) & (1 << 17)
+                    or (a ^ b) & (1 << 18)):
+                continue
+            pairs_by_map[first, second, a & 0x3fff, b & 0x3fff] += 1
+        if not pairs_by_map:
+            raise ValueError("no adjacent even/odd samples on distinct known maps")
+        for (first, second, a, b), count in sorted(pairs_by_map.items()):
+            result.append(f"even_map={first} odd_map={second} even_lit={a:#06x} odd_lit={b:#06x} "
+                          f"lit_xor={a ^ b:#06x} pairs={count}")
+    return result
 
 
 if __name__ == "__main__":
@@ -110,10 +134,12 @@ if __name__ == "__main__":
     cli.add_argument("--home", type=int, nargs=2, metavar=("FIRST", "LAST"))
     cli.add_argument("--require-split", action="store_true",
                      help="require paired early-source comparisons for every sample")
+    cli.add_argument("--map-pairs", action="store_true",
+                     help="group adjacent even and odd Home samples on different maps, require split data")
     args = cli.parse_args()
     try:
         data = args.acm.read_bytes()
         encoding = "utf-16" if data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
-        print(*audit(data.decode(encoding).splitlines(), args.home, args.require_split), sep="\n")
+        print(*audit(data.decode(encoding).splitlines(), args.home, args.require_split, args.map_pairs), sep="\n")
     except (ValueError, OSError) as exc:
         cli.error(str(exc))

@@ -75,6 +75,28 @@ class ScanTest(unittest.TestCase):
             audit(lines, (1, 1))
         self.assertIn("map=unknown", audit(lines, (6, 6))[1])
 
+    def test_home_map_pairs(self):
+        def sample(seq, label, mask, flags=0):
+            return event((1 << 19) | seq, (label << 19) | flags | mask)
+        rows = [sample(16, 2, 0xa0), sample(17, 1, 0xe3), sample(32, 2, 0xa0),
+                sample(33, 1, 0xe3), sample(49, 1, 0xa0)]
+        self.assertEqual(audit(rows, (16, 49), map_pairs=True)[-1],
+                         "even_map=2 odd_map=1 even_lit=0x00a0 odd_lit=0x00e3 lit_xor=0x0043 pairs=2")
+        self.assertIn("pairs=1", audit(rows, (17, 49), map_pairs=True)[-1])
+        with self.assertRaisesRegex(ValueError, "confirmed Home"):
+            audit(rows, map_pairs=True)
+        with self.assertRaisesRegex(ValueError, "incomplete MSCMP"):
+            audit([event(16), event(17)], (16, 17), map_pairs=True)
+
+    def test_map_pairs_exclusions(self):
+        a = event((1 << 19) | 16, 2 << 19)
+        for b in (event((1 << 19) | 17, 0), event((1 << 19) | 17, 2 << 19),
+                  event((1 << 19) | 17, (1 << 19) | (1 << 18)),
+                  event((1 << 19) | (64 << 12) | 17, (1 << 19) | (1 << 17)),
+                  event((1 << 19) | 33, 1 << 19)):
+            with self.subTest(b=b), self.assertRaisesRegex(ValueError, "no adjacent"):
+                audit([a, b], (16, 33), map_pairs=True)
+
     def test_invalid(self):
         for lines in ([], [event(1, 1 << 17)], [event(1, 1 << 15)], [event(2, 1 << 16)],
                       [event(2, 3 << 16)], [event(1, 1 << 31)], [event(9)], [event(4096)],
