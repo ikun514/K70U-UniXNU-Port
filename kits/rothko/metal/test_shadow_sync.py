@@ -48,12 +48,12 @@ struct Buffer {
 };
 struct Alloc { uint8_t *cpu_ptr; uint64_t size_bytes; };
 struct Device {
-    unsigned uploads=0, downloads=0, writes=0;
+    unsigned uploads=0, downloads=0, writes=0, pitch=256;
     bool fail=false;
     Device &backend() { return *this; }
     bool sync_cpu_to_gpu(Alloc &a,uint64_t offset,uint64_t size) {
         assert((offset == 5 && size == a.size_bytes - 5) ||
-               (offset == 5 + 11 * 256 && size == 3 * 256 && offset+size <= a.size_bytes));
+               (offset == 5 + 11 * pitch && size == 3 * pitch && offset+size <= a.size_bytes));
         ++uploads;
         return !fail;
     }
@@ -161,46 +161,49 @@ static void trial(unsigned width,unsigned height,unsigned bytes,unsigned pad) {
 }
 // A producer changes the IOSurface after the first texture upload. Replacing
 // a small rectangle must not restore the old shadow over the other pixels.
+template<unsigned edge, unsigned bpp>
 static void partial(bool advance_seed, bool enable_skip, bool fail_upload) {
     Device dev;
     NmMaliTexture t;
     t.dev_=&dev;
-    t.desc_={56,56,4,0};
-    constexpr unsigned src=224, dst=256;
-    std::vector<uint8_t> host(src*56+21,0x7c), gpu(5+dst*56+23,0x3b);
+    t.desc_={edge,edge,bpp,0};
+    constexpr unsigned src=edge*bpp, dst=(src+63)&~63u, rectPitch=8*bpp;
+    dev.pitch=dst;
+    std::vector<uint8_t> host(src*edge+21,0x7c), gpu(5+dst*edge+23,0x3b);
     t.shadow_host_ptr_=host.data()+3;
-    t.shadow_host_plane_bytes_=src*56;
+    t.shadow_host_plane_bytes_=src*edge;
     t.shadow_host_bpr_=src;
     t.row_stride_bytes_=dst;
-    t.alloc_={gpu.data(),5+dst*56};
+    t.alloc_={gpu.data(),5+dst*edge};
     skip_seed=enable_skip;
     assert(t.sync_shadow_in());
     if (advance_seed) ++seed;
-    for (unsigned y=0; y<56; ++y)
+    for (unsigned y=0; y<edge; ++y)
         for (unsigned x=0; x<src; ++x) host[3+y*src+x]=uint8_t(y*17+x);
     auto expected=host;
-    uint8_t rect[3*32];
+    uint8_t rect[3*rectPitch];
     for (unsigned i=0;i<sizeof(rect);++i) rect[i]=uint8_t(255-i);
     if (!fail_upload)
         for (unsigned r=0;r<3;++r)
-            std::memcpy(expected.data()+3+(11+r)*src+7*4, rect+r*32, 5*4);
+            std::memcpy(expected.data()+3+(11+r)*src+7*bpp, rect+r*rectPitch, 5*bpp);
     dev.fail=fail_upload;
-    assert(t.replace_region_ex(7,11,0,5,3,1,0,0,rect,32,0) == !fail_upload);
+    assert(t.replace_region_ex(7,11,0,5,3,1,0,0,rect,rectPitch,0) == !fail_upload);
     assert(host==expected);
     assert(dev.uploads==(fail_upload ? 2u : 3u) && dev.downloads==!fail_upload);
-    for (unsigned y=0; y<56; ++y)
+    for (unsigned y=0; y<edge; ++y)
         for (unsigned x=src; x<dst; ++x) assert(gpu[5+y*dst+x]==0x3b);
 }
 // The Metal buffer view can share an unaligned, padded bitmap with the CPU.
 // CPU changes after view creation must survive both getBytes and a later edit.
-static void buffer_bitmap(unsigned edge, unsigned src, bool read, bool fail_upload) {
-    constexpr unsigned dst=256, offset=3;
+static void buffer_bitmap(unsigned edge, unsigned src, bool read, bool fail_upload, unsigned bpp=4) {
+    const unsigned dst=(edge*bpp+63)&~63u, offset=3, rectPitch=8*bpp;
     Device dev;
+    dev.pitch=dst;
     NmMaliTexture t;
     std::vector<uint8_t> host(offset+src*edge+15,0x71), gpu(5+dst*edge+13,0x3b);
     Buffer buf{host.data(),offset+src*edge};
     t.dev_=&dev;
-    t.desc_={edge,edge,4,0};
+    t.desc_={edge,edge,bpp,0};
     t.backing_buf_=&buf;
     t.backing_buf_offset_=offset;
     t.backing_buf_row_stride_=src;
@@ -209,28 +212,28 @@ static void buffer_bitmap(unsigned edge, unsigned src, bool read, bool fail_uplo
     t.is_iosurface_=false;
     assert(t.sync_shadow_in());
     for (unsigned y=0; y<edge; ++y)
-        for (unsigned x=0; x<4*edge; ++x) host[offset+y*src+x]=uint8_t(y*17+x);
+        for (unsigned x=0; x<bpp*edge; ++x) host[offset+y*src+x]=uint8_t(y*17+x);
     auto expected=host;
     dev.fail=fail_upload;
     if (read) {
         std::vector<uint8_t> out(src*edge+11,0x43), want=out;
         if (!fail_upload)
             for (unsigned y=0; y<edge; ++y)
-                std::memcpy(want.data()+4+y*src,host.data()+offset+y*src,4*edge);
+                std::memcpy(want.data()+4+y*src,host.data()+offset+y*src,bpp*edge);
         assert(t.get_bytes_ex(out.data()+4,src,0,0,0,0,edge,edge,1,0,0)==!fail_upload);
         assert(out==want);
     } else {
-        uint8_t rect[3*32];
+        uint8_t rect[3*64];
         for (unsigned i=0;i<sizeof(rect);++i) rect[i]=uint8_t(255-i);
         if (!fail_upload)
             for (unsigned r=0;r<3;++r)
-                std::memcpy(expected.data()+offset+(11+r)*src+7*4,rect+r*32,5*4);
-        assert(t.replace_region_ex(7,11,0,5,3,1,0,0,rect,32,0)==!fail_upload);
+                std::memcpy(expected.data()+offset+(11+r)*src+7*bpp,rect+r*rectPitch,5*bpp);
+        assert(t.replace_region_ex(7,11,0,5,3,1,0,0,rect,rectPitch,0)==!fail_upload);
     }
     assert(host==expected);
     assert(dev.downloads==!fail_upload && dev.uploads==((fail_upload || read) ? 2u : 3u));
     for (unsigned y=0; y<edge; ++y)
-        for (unsigned x=4*edge; x<dst; ++x) assert(gpu[5+y*dst+x]==0x3b);
+        for (unsigned x=bpp*edge; x<dst; ++x) assert(gpu[5+y*dst+x]==0x3b);
 }
 int main() {
     trial(28,28,4,0);
@@ -241,6 +244,10 @@ int main() {
     trial(60,60,4,0);
     trial(60,60,4,16);
     trial(84,84,4,12);
+    // XID 13613 contains these square 8-byte payload sizes. Exercise
+    // tight source rows and an already padded 204-pixel row separately.
+    for (unsigned edge : {28u, 60u, 84u, 136u, 204u}) trial(edge,edge,8,0);
+    trial(204,204,8,32);
     trial(64,1,4,0);
     trial(137,135,8,7);
     trial(1220,2712,8,32);
@@ -250,10 +257,15 @@ int main() {
                 buffer_bitmap(58, 232, read, fail);
                 buffer_bitmap(60, 240, read, fail);
                 buffer_bitmap(60, 256, read, fail);
+                buffer_bitmap(204, 1632, read, fail, 8);
+                buffer_bitmap(204, 1664, read, fail, 8);
             }
         for (bool advance : {false, true})
             for (bool skip : {false, true})
-                for (bool fail : {false, true}) partial(advance, skip, fail);
+                for (bool fail : {false, true}) {
+                    partial<56,4>(advance, skip, fail);
+                    partial<204,8>(advance, skip, fail);
+                }
     }
 }
 '''
